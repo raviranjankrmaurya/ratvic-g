@@ -12,13 +12,37 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.util.StringUtils;
 
 /**
- * Normalizes Render/Heroku-style postgres:// or postgresql:// DATABASE_URL values
- * into Spring Boot JDBC datasource properties before HikariCP and Flyway initialize.
+ * Normalizes Render environment variables (postgres:// DATABASE_URL, empty OAuth placeholders,
+ * empty optional env vars) before Spring Boot properties validation runs.
  */
 public class DatabaseUrlEnvironmentPostProcessor implements EnvironmentPostProcessor {
 
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
+        Map<String, Object> overrides = new LinkedHashMap<>();
+
+        normalizeDatabaseUrl(environment, overrides);
+        fallbackIfBlank(environment, overrides, "GOOGLE_OAUTH_CLIENT_ID",
+                "spring.security.oauth2.client.registration.google.client-id", "disabled-google-client-id");
+        fallbackIfBlank(environment, overrides, "GOOGLE_OAUTH_CLIENT_SECRET",
+                "spring.security.oauth2.client.registration.google.client-secret", "disabled-google-client-secret");
+        fallbackIfBlank(environment, overrides, "LINKEDIN_OAUTH_CLIENT_ID",
+                "spring.security.oauth2.client.registration.linkedin.client-id", "disabled-linkedin-client-id");
+        fallbackIfBlank(environment, overrides, "LINKEDIN_OAUTH_CLIENT_SECRET",
+                "spring.security.oauth2.client.registration.linkedin.client-secret", "disabled-linkedin-client-secret");
+        fallbackIfBlank(environment, overrides, "REDIS_URL",
+                "spring.data.redis.url", "redis://localhost:6379");
+        fallbackIfBlank(environment, overrides, "RUST_ENGINE_URL",
+                "ratvic.rust-engine.base-url", "http://localhost:8081");
+        fallbackIfBlank(environment, overrides, "JWT_SECRET",
+                "ratvic.jwt.secret", "change-me-in-production-ratvic-256-bit-minimum-signing-secret-key-2026");
+
+        if (!overrides.isEmpty()) {
+            environment.getPropertySources().addFirst(new MapPropertySource("ratvicRenderEnvOverrides", overrides));
+        }
+    }
+
+    private void normalizeDatabaseUrl(ConfigurableEnvironment environment, Map<String, Object> overrides) {
         String rawUrl = environment.getProperty("DATABASE_URL");
         if (!StringUtils.hasText(rawUrl)) {
             rawUrl = environment.getProperty("spring.datasource.url");
@@ -43,7 +67,6 @@ public class DatabaseUrlEnvironmentPostProcessor implements EnvironmentPostProce
         String query = StringUtils.hasText(uri.getRawQuery()) ? "?" + uri.getRawQuery() : "";
         String jdbcUrl = "jdbc:postgresql://" + host + ":" + port + path + query;
 
-        Map<String, Object> overrides = new LinkedHashMap<>();
         overrides.put("spring.datasource.url", jdbcUrl);
 
         String userInfo = uri.getRawUserInfo();
@@ -56,7 +79,17 @@ public class DatabaseUrlEnvironmentPostProcessor implements EnvironmentPostProce
                 overrides.put("spring.datasource.password", URLDecoder.decode(parts[1], StandardCharsets.UTF_8));
             }
         }
+    }
 
-        environment.getPropertySources().addFirst(new MapPropertySource("ratvicDatabaseUrlOverrides", overrides));
+    private void fallbackIfBlank(
+            ConfigurableEnvironment environment,
+            Map<String, Object> overrides,
+            String envKey,
+            String springProp,
+            String fallbackValue) {
+        String val = environment.getProperty(envKey);
+        if (val != null && val.isBlank()) {
+            overrides.put(springProp, fallbackValue);
+        }
     }
 }
