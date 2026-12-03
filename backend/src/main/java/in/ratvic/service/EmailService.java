@@ -1,0 +1,99 @@
+package in.ratvic.service;
+
+import in.ratvic.config.RatvicProperties;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
+
+@Service
+public class EmailService {
+
+    private static final Logger log = LoggerFactory.getLogger(EmailService.class);
+
+    private final RatvicProperties properties;
+    private final RestClient restClient;
+
+    public EmailService(RatvicProperties properties, RestClient.Builder builder) {
+        this.properties = properties;
+        this.restClient = builder.baseUrl(properties.getResend().getBaseUrl()).build();
+    }
+
+    public void sendVerificationOtpAndLink(String toEmail, String fullName, String otpCode, String rawToken) {
+        String verifyUrl = properties.getFrontendUrl() + "/verify-email?token=" + rawToken;
+        String subject = "Verify your RATVIC workspace email";
+        String html = """
+                <div style="font-family:Inter,system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:32px;border:1px solid #26313B;">
+                  <p style="font-size:12px;letter-spacing:0.12em;color:#3DDC97;margin:0 0 12px;">RATVIC SECURITY VERIFICATION</p>
+                  <h2 style="margin:0 0 16px;font-weight:600;">Confirm your email address</h2>
+                  <p style="color:#94A3B8;line-height:1.6;">Hello %s, enter this 6-digit verification code on the verification screen (expires in 15 minutes):</p>
+                  <div style="font-family:monospace;font-size:28px;letter-spacing:0.25em;background:#141A20;border:1px solid #26313B;padding:16px 24px;display:inline-block;margin:16px 0;color:#E8EDF2;">%s</div>
+                  <p style="color:#94A3B8;line-height:1.6;">Or verify directly using this link: <a href="%s" style="color:#3DDC97;">Verify Email</a></p>
+                </div>
+                """.formatted(escapeHtml(fullName), otpCode, verifyUrl);
+
+        dispatch(toEmail, subject, html, "OTP_DISPATCH");
+    }
+
+    public void sendPasswordResetEmail(String toEmail, String fullName, String rawToken) {
+        String resetUrl = properties.getFrontendUrl() + "/reset-password?token=" + rawToken;
+        String subject = "Reset your RATVIC password";
+        String html = """
+                <div style="font-family:Inter,system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:32px;border:1px solid #26313B;">
+                  <p style="font-size:12px;letter-spacing:0.12em;color:#3DDC97;margin:0 0 12px;">RATVIC ACCOUNT RECOVERY</p>
+                  <h2 style="margin:0 0 16px;font-weight:600;">Password reset requested</h2>
+                  <p style="color:#94A3B8;line-height:1.6;">Hello %s, use the link below within 30 minutes to set a new password:</p>
+                  <p style="margin:20px 0;"><a href="%s" style="background:#007A74;color:#E8EDF2;padding:12px 20px;text-decoration:none;font-weight:600;">Reset Password</a></p>
+                </div>
+                """.formatted(escapeHtml(fullName), resetUrl);
+
+        dispatch(toEmail, subject, html, "PASSWORD_RESET_DISPATCH");
+    }
+
+    public void sendLeadNotification(String subject, String summaryBody) {
+        String notifyTo = properties.getResend().getNotifyEmail();
+        String html = """
+                <div style="font-family:Inter,system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:24px;border:1px solid #26313B;">
+                  <p style="font-size:12px;letter-spacing:0.12em;color:#3DDC97;margin:0 0 10px;">RATVIC INBOUND LEAD</p>
+                  <pre style="font-family:monospace;color:#E8EDF2;white-space:pre-wrap;line-height:1.5;">%s</pre>
+                </div>
+                """.formatted(escapeHtml(summaryBody));
+        dispatch(notifyTo, subject, html, "LEAD_NOTIFICATION");
+    }
+
+    private void dispatch(String to, String subject, String html, String tag) {
+        String apiKey = properties.getResend().getApiKey();
+        if (!StringUtils.hasText(apiKey) || apiKey.startsWith("re_test_placeholder")) {
+            log.info("[{}] Resend API key not configured; email to={} subject='{}' suppressed in local/test mode", tag, to, subject);
+            return;
+        }
+        try {
+            restClient.post()
+                    .uri("/emails")
+                    .header("Authorization", "Bearer " + apiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of(
+                            "from", properties.getResend().getFromEmail(),
+                            "to", List.of(to),
+                            "subject", subject,
+                            "html", html
+                    ))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (Exception ex) {
+            log.warn("[{}] Failed to deliver email via Resend to {}: {}", tag, to, ex.getMessage());
+        }
+    }
+
+    private String escapeHtml(String value) {
+        if (value == null) return "";
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;");
+    }
+}

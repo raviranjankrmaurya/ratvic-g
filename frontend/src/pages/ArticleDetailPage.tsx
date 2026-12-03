@@ -1,0 +1,109 @@
+import { Link, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
+import { PublicLayout } from "../components/layout/PublicLayout";
+import { PageDetailSkeleton } from "../components/ui/Skeleton";
+import { StatusMessage } from "../components/ui/StatusMessage";
+import { api } from "../lib/api";
+import { FALLBACK_ARTICLES } from "../data/catalogFallback";
+import { useSeo } from "../lib/seo";
+
+export default function ArticleDetailPage() {
+  const { slug = "" } = useParams<{ slug: string }>();
+  const fallback = FALLBACK_ARTICLES.find((a) => a.slug === slug);
+
+  const { data: article, isLoading } = useQuery({
+    queryKey: ["public", "articles", slug],
+    queryFn: () => api.getArticle(slug),
+    placeholderData: fallback,
+    retry: false,
+  });
+
+  useSeo({
+    title: article ? article.title : "Insight Article",
+    description: article?.excerpt || "RATVIC engineering insights.",
+    path: `/insights/${slug}`,
+  });
+
+  if (isLoading && !article) {
+    return (
+      <PublicLayout>
+        <PageDetailSkeleton />
+      </PublicLayout>
+    );
+  }
+
+  if (!article) {
+    return (
+      <PublicLayout>
+        <div className="mx-auto max-w-4xl px-4 py-16">
+          <StatusMessage
+            type="error"
+            title="Article not found"
+            description="The requested technical note could not be located."
+            action={
+              <Link to="/insights" className="font-mono text-xs text-[#3DDC97] hover:underline">
+                Back to Insights
+              </Link>
+            }
+          />
+        </div>
+      </PublicLayout>
+    );
+  }
+
+  const blocks = article.bodyMarkdown.split("\n\n");
+
+  return (
+    <PublicLayout>
+      <article className="border-b border-[#26313B] py-14 sm:py-20">
+        <div className="mx-auto max-w-3xl px-4 sm:px-6">
+          <Link
+            to="/insights"
+            className="inline-flex items-center gap-1.5 font-mono text-xs text-[#94A3B8] hover:text-[#E8EDF2]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> All Insights
+          </Link>
+
+          <div className="mt-6 flex items-center gap-4 font-mono text-xs text-[#94A3B8]">
+            <span className="text-[#3DDC97]">{article.category}</span>
+            <span>{article.publishedDate}</span>
+            <span>{article.readTimeMinutes} min read</span>
+          </div>
+
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
+            {article.title}
+          </h1>
+          <p className="mt-3 text-sm text-[#94A3B8]">
+            By {article.authorName} — {article.authorRole}
+          </p>
+
+          <div className="mt-8 border border-[#26313B] bg-[#141A20] p-2">
+            <img
+              src={article.imagePath}
+              alt={`${article.title} visual`}
+              className="aspect-video w-full object-cover"
+            />
+          </div>
+
+          <div className="mt-10 space-y-5 text-base leading-relaxed text-[#E8EDF2]">
+            {blocks.map((block, i) => {
+              if (block.startsWith("## ")) {
+                return (
+                  <h2 key={i} className="pt-4 text-xl font-semibold text-[#E8EDF2]">
+                    {block.replace("## ", "")}
+                  </h2>
+                );
+              }
+              return (
+                <p key={i} className="whitespace-pre-line text-[#94A3B8]">
+                  {block}
+                </p>
+              );
+            })}
+          </div>
+        </div>
+      </article>
+    </PublicLayout>
+  );
+}

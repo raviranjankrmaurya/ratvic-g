@@ -1,0 +1,131 @@
+package in.ratvic.web.controller;
+
+import in.ratvic.security.CookieUtil;
+import in.ratvic.security.RatvicUserPrincipal;
+import in.ratvic.service.AuthService;
+import in.ratvic.web.dto.AuthDtos.*;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+public class AuthController {
+
+    private final AuthService authService;
+    private final CookieUtil cookieUtil;
+
+    public AuthController(AuthService authService, CookieUtil cookieUtil) {
+        this.authService = authService;
+        this.cookieUtil = cookieUtil;
+    }
+
+    @PostMapping("/signup")
+    public ResponseEntity<AuthMessageResponse> signUp(
+            @Valid @RequestBody SignUpRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(authService.signUp(request, resolveIp(httpRequest)));
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<AuthMessageResponse> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        AuthService.TokenPair pair = authService.login(
+                request,
+                httpRequest.getHeader("User-Agent"),
+                resolveIp(httpRequest));
+        cookieUtil.setAuthCookies(httpResponse, pair.accessToken(), pair.refreshToken());
+        return ResponseEntity.ok(new AuthMessageResponse("AUTHENTICATED", "Signed in successfully.", pair.user()));
+    }
+
+    @PostMapping("/verify-otp")
+    public ResponseEntity<AuthMessageResponse> verifyOtp(
+            @Valid @RequestBody VerifyOtpRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        AuthService.TokenPair pair = authService.verifyOtp(
+                request,
+                httpRequest.getHeader("User-Agent"),
+                resolveIp(httpRequest));
+        cookieUtil.setAuthCookies(httpResponse, pair.accessToken(), pair.refreshToken());
+        return ResponseEntity.ok(new AuthMessageResponse("VERIFIED", "Email verified successfully.", pair.user()));
+    }
+
+    @PostMapping("/verify-email")
+    public ResponseEntity<AuthMessageResponse> verifyEmail(
+            @Valid @RequestBody VerifyEmailTokenRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        AuthService.TokenPair pair = authService.verifyEmailByToken(
+                request,
+                httpRequest.getHeader("User-Agent"),
+                resolveIp(httpRequest));
+        cookieUtil.setAuthCookies(httpResponse, pair.accessToken(), pair.refreshToken());
+        return ResponseEntity.ok(new AuthMessageResponse("VERIFIED", "Email verified successfully.", pair.user()));
+    }
+
+    @PostMapping("/resend-otp")
+    public ResponseEntity<AuthMessageResponse> resendOtp(
+            @Valid @RequestBody ResendOtpRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(authService.resendOtp(request, resolveIp(httpRequest)));
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<AuthMessageResponse> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(authService.forgotPassword(request, resolveIp(httpRequest)));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<AuthMessageResponse> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(authService.resetPassword(request, resolveIp(httpRequest)));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthMessageResponse> refresh(
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        String rawRefresh = cookieUtil.extractCookie(httpRequest, CookieUtil.REFRESH_COOKIE).orElse(null);
+        AuthService.TokenPair pair = authService.refreshSession(
+                rawRefresh,
+                httpRequest.getHeader("User-Agent"),
+                resolveIp(httpRequest));
+        cookieUtil.setAuthCookies(httpResponse, pair.accessToken(), pair.refreshToken());
+        return ResponseEntity.ok(new AuthMessageResponse("REFRESHED", "Session refreshed.", pair.user()));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<AuthMessageResponse> logout(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        String rawRefresh = cookieUtil.extractCookie(httpRequest, CookieUtil.REFRESH_COOKIE).orElse(null);
+        authService.logout(rawRefresh, principal != null ? principal.getUserId() : null, resolveIp(httpRequest));
+        cookieUtil.clearAuthCookies(httpResponse);
+        return ResponseEntity.ok(new AuthMessageResponse("LOGGED_OUT", "Signed out.", null));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<UserProfileResponse> me(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(authService.getProfile(principal.getUserId()));
+    }
+
+    private String resolveIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
+    }
+}

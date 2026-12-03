@@ -1,0 +1,12 @@
+package in.ratvic.repository;
+
+import in.ratvic.domain.ServiceEntity;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface ServiceRepository extends JpaRepository<ServiceEntity, UUID> {
+    List<ServiceEntity> findByPublishedTrueOrderByDisplayOrderAsc();
+    Optional<ServiceEntity> findBySlugAndPublishedTrue(String slug);
+}

@@ -1,0 +1,79 @@
+package in.ratvic.web.dto;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.util.UUID;
+
+public final class AuthDtos {
+    private AuthDtos() {}
+
+    public record SignUpRequest(
+            @NotBlank(message = "Full name is required")
+            @Size(min = 2, max = 120)
+            String fullName,
+
+            @NotBlank(message = "Work email is required")
+            @Email(message = "Valid email address is required")
+            String email,
+
+            @NotBlank(message = "Password is required")
+            @Size(min = 10, max = 128, message = "Password must be at least 10 characters")
+            String password,
+
+            @Size(max = 160)
+            String companyName,
+
+            @Size(max = 160)
+            String jobTitle
+    ) {}
+
+    public record LoginRequest(
+            @NotBlank @Email String email,
+            @NotBlank String password
+    ) {}
+
+    public record VerifyOtpRequest(
+            @NotBlank @Email String email,
+            @NotBlank @Pattern(regexp = "^[0-9]{6}$", message = "Enter the 6-digit verification code") String otpCode
+    ) {}
+
+    public record ResendOtpRequest(
+            @NotBlank @Email String email
+    ) {}
+
+    public record VerifyEmailTokenRequest(
+            @NotBlank String token
+    ) {}
+
+    public record ForgotPasswordRequest(
+            @NotBlank @Email String email
+    ) {}
+
+    public record ResetPasswordRequest(
+            @NotBlank String token,
+            @NotBlank @Size(min = 10, max = 128) String newPassword
+    ) {}
+
+    public record UserProfileResponse(
+            UUID id,
+            String email,
+            String fullName,
+            String jobTitle,
+            String avatarUrl,
+            String role,
+            String accountStatus,
+            boolean emailVerified,
+            boolean onboardingCompleted,
+            String organizationName,
+            Instant lastLoginAt
+    ) {}
+
+    public record AuthMessageResponse(
+            String status,
+            String message,
+            UserProfileResponse user
+    ) {}
+}

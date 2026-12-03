@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /onboarding
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /account-pending
+Disallow: /auth-error
+
+Sitemap: https://ratvic.in/sitemap.xml

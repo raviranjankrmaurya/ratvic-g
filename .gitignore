@@ -1,0 +1,9 @@
+node_modules/
+frontend/dist/
+frontend/.env
+frontend/playwright-report/
+frontend/test-results/
+backend/target/
+backend/rust-engine/target/
+.DS_Store
+*.log

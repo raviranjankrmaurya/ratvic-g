@@ -1,0 +1,408 @@
+import type {
+  ArticleItem,
+  CaseStudyItem,
+  IndustryItem,
+  ServiceItem,
+  SolutionItem,
+} from "../types/api";
+
+export const FALLBACK_SERVICES: ServiceItem[] = [
+  {
+    id: "svc-1",
+    slug: "ai-agent-development",
+    title: "AI Agent Development",
+    summary: "Task-bounded enterprise agents with typed tool schemas, deterministic policy gates, and full action transcripts.",
+    category: "AI Systems",
+    deliveryModel: "Dedicated Engineering Pod",
+    architectureNotes:
+      "Agents execute inside explicit state machines where model proposals are validated by deterministic rule evaluators before any external state mutation occurs.",
+    capabilities: [
+      "Tool-calling agents with strict JSON Schema boundaries",
+      "Human-in-the-loop approval queues for high-value actions",
+      "Stateful multi-step orchestration with idempotency keys",
+      "Prompt and evaluation regression suites in CI",
+    ],
+    governanceControls: [
+      "Role-scoped tool permissions",
+      "Maximum cost and step budgets per execution",
+      "Immutable SHA-256 execution transcripts",
+      "Automatic fallback to manual review on low confidence",
+    ],
+    deliverables: [
+      "Agent state-machine specification",
+      "Typed tool connector SDK",
+      "Evaluation dataset and regression harness",
+      "Operational runbook and telemetry dashboard",
+    ],
+    imagePath: "/assets/images/service-agents.webp",
+    displayOrder: 1,
+  },
+  {
+    id: "svc-2",
+    slug: "business-process-automation",
+    title: "Business Process Automation",
+    summary: "Event-driven workflow engines replacing fragile spreadsheets across finance, procurement, and operations.",
+    category: "Workflow Systems",
+    deliveryModel: "Architecture + Implementation",
+    architectureNotes:
+      "Built on transactional outbox patterns, dead-letter recovery, and deterministic state transitions backed by PostgreSQL.",
+    capabilities: [
+      "Three-way purchase order and invoice routing",
+      "Exception queues with SLA escalation timers",
+      "Idempotent webhook and queue ingestion",
+      "Cross-department approval matrices",
+    ],
+    governanceControls: [
+      "Full state transition audit trail",
+      "Dual-control sign-off on threshold overrides",
+      "Replayable event logs for compliance audits",
+      "Rate-limited downstream ERP writes",
+    ],
+    deliverables: [
+      "Process topology and failure-mode map",
+      "Transactional workflow service",
+      "Exception workbench UI",
+      "Alerting and SLA monitoring rules",
+    ],
+    imagePath: "/assets/images/service-bpa.webp",
+    displayOrder: 2,
+  },
+  {
+    id: "svc-3",
+    slug: "ai-integration",
+    title: "AI Integration",
+    summary: "Clean integration of LLMs, OCR pipelines, and vector retrieval into SAP, Oracle, NetSuite, and internal APIs.",
+    category: "Platform Integration",
+    deliveryModel: "System Integration Sprint",
+    architectureNotes:
+      "Adapters decouple internal ERP schemas from external model providers through versioned contracts and circuit breakers.",
+    capabilities: [
+      "ERP and WMS bidirectional connectors",
+      "Provider-agnostic LLM gateway with failover",
+      "Structured data extraction into canonical schemas",
+      "Webhook and batch synchronization pipelines",
+    ],
+    governanceControls: [
+      "Zero-retention provider routing policies",
+      "PII redaction prior to external inference",
+      "Contract validation before ERP posting",
+      "Latency and token budget enforcement",
+    ],
+    deliverables: [
+      "Canonical integration schema",
+      "Resilient connector microservices",
+      "Secret rotation and mTLS configuration",
+      "Integration load-test report",
+    ],
+    imagePath: "/assets/images/service-integration.webp",
+    displayOrder: 3,
+  },
+  {
+    id: "svc-4",
+    slug: "software-engineering",
+    title: "Software Engineering",
+    summary: "Production backend platforms, portals, and deterministic microservices engineered in Java, Rust, and TypeScript.",
+    category: "Core Engineering",
+    deliveryModel: "Full-Stack Delivery",
+    architectureNotes:
+      "Clean modular codebases with Flyway database migrations, automated integration tests, and container-ready deployments.",
+    capabilities: [
+      "Java 21 Spring Boot transactional APIs",
+      "Rust high-precision calculation engines",
+      "React and TypeScript operational portals",
+      "PostgreSQL schema design and query tuning",
+    ],
+    governanceControls: [
+      "Automated CI security and dependency scanning",
+      "Testcontainers database integration suites",
+      "Zero-trust HttpOnly cookie session architecture",
+      "Infrastructure-as-code deployment definitions",
+    ],
+    deliverables: [
+      "Production Git repository and CI pipeline",
+      "Versioned database migration history",
+      "API OpenAPI contract documentation",
+      "Containerized staging and production builds",
+    ],
+    imagePath: "/assets/images/service-engineering.webp",
+    displayOrder: 4,
+  },
+  {
+    id: "svc-5",
+    slug: "document-intelligence",
+    title: "Document Intelligence",
+    summary: "High-accuracy extraction and cross-verification for commercial invoices, packing lists, bills of lading, and POs.",
+    category: "Document Pipelines",
+    deliveryModel: "Pipeline Implementation",
+    architectureNotes:
+      "Combines layout-aware document parsing with deterministic arithmetic and checksum validation so extraction errors never pass silently.",
+    capabilities: [
+      "Multi-page PDF and scanned table extraction",
+      "Line-item SKU, HSN, and tax normalization",
+      "Cross-document consistency verification",
+      "Confidence scoring at field and line level",
+    ],
+    governanceControls: [
+      "Arithmetic sum and tax rate verification",
+      "Source bounding-box traceability per field",
+      "Mandatory quarantine for unreadable scans",
+      "Retention and encryption controls at rest",
+    ],
+    deliverables: [
+      "Document classification and parser pipeline",
+      "Canonical JSON document schema",
+      "Verification exception ruleset",
+      "Throughput and accuracy benchmark report",
+    ],
+    imagePath: "/assets/images/service-documents.webp",
+    displayOrder: 5,
+  },
+  {
+    id: "svc-6",
+    slug: "ai-governance-operations",
+    title: "AI Governance & Operations",
+    summary: "Policy enforcement, observability, drift detection, and audit controls for production enterprise AI deployments.",
+    category: "Governance & Ops",
+    deliveryModel: "Advisory + Control Plane",
+    architectureNotes:
+      "Establishes technical guardrails and continuous compliance telemetry across every model endpoint and automated workflow.",
+    capabilities: [
+      "Centralized audit logging and digest signing",
+      "Policy-as-code enforcement for model outputs",
+      "Cost, latency, and accuracy telemetry",
+      "Incident kill-switches and rollback procedures",
+    ],
+    governanceControls: [
+      "SOC2 and ISO-aligned audit evidence export",
+      "Prompt injection and data exfiltration guards",
+      "Model version pinning and canary promotion",
+      "Quarterly red-team and policy review",
+    ],
+    deliverables: [
+      "Enterprise AI governance policy matrix",
+      "Centralized audit trail service",
+      "Operations control-plane runbooks",
+      "Executive risk and readiness assessment",
+    ],
+    imagePath: "/assets/images/service-governance.webp",
+    displayOrder: 6,
+  },
+];
+
+export const FALLBACK_SOLUTIONS: SolutionItem[] = [
+  {
+    id: "sol-1",
+    slug: "invoice-po-reconciliation",
+    title: "Invoice & PO Reconciliation",
+    summary: "Deterministic 3-way matching across purchase orders, goods receipts, and vendor invoices with Rust decimal verification.",
+    domain: "Finance & Procurement",
+    architectureOverview:
+      "Document parsers extract invoice line items into canonical decimal structures. A standalone Rust verification engine evaluates unit prices, quantities, tax totals, and tolerances before generating a SHA-256 audit digest and routing exceptions for human approval.",
+    workflowSteps: [
+      { step: "01", title: "Ingest & Normalize", detail: "Extract vendor invoice PDFs and fetch matching PO and GRN records from ERP." },
+      { step: "02", title: "Deterministic Match", detail: "Rust engine checks every SKU line with exact fixed-point decimal arithmetic." },
+      { step: "03", title: "Policy & Tolerance Gate", detail: "Evaluate price, quantity, and tax thresholds without probabilistic guessing." },
+      { step: "04", title: "Signed Audit Decision", detail: "Emit AUTO_APPROVE or HOLD_FOR_HUMAN_APPROVAL with SHA-256 audit digest." },
+    ],
+    controls: [
+      "Exact Rust decimal arithmetic (zero floating-point drift)",
+      "Configurable per-SKU and tax tolerance policies",
+      "Automatic HOLD_FOR_HUMAN_APPROVAL on unbilled or mismatched lines",
+      "Cryptographic SHA-256 digest attached to every reconciliation record",
+    ],
+    integrations: ["SAP S/4HANA", "Oracle NetSuite", "Zoho Books", "TallyPrime", "PostgreSQL Ledger"],
+    imagePath: "/assets/images/solution-reconciliation.webp",
+    displayOrder: 1,
+  },
+  {
+    id: "sol-2",
+    slug: "export-compliance-copilot",
+    title: "Export Documentation & Compliance Gate",
+    summary: "Cross-checks commercial invoices, packing lists, and shipping bills against destination trade rules before customs filing.",
+    domain: "Trade & Logistics",
+    architectureOverview:
+      "Extracts multi-document shipment packets, validates HS codes, container weights, and Incoterms consistency, and flags discrepancies before customs broker submission.",
+    workflowSteps: [
+      { step: "01", title: "Packet Assembly", detail: "Group commercial invoice, packing list, and bill of lading drafts." },
+      { step: "02", title: "Cross-Document Audit", detail: "Verify gross/net weights, HS codes, and currency totals across files." },
+      { step: "03", title: "Compliance Rule Check", detail: "Screen trade declarations against destination country requirements." },
+      { step: "04", title: "Broker Handoff", detail: "Release verified packet with discrepancy checklist for sign-off." },
+    ],
+    controls: [
+      "Cross-document weight and quantity parity checks",
+      "HS code format and tariff schedule validation",
+      "Immutable pre-filing verification log",
+      "Broker sign-off required on any warning flag",
+    ],
+    integrations: ["ICEGATE EDI", "CargoWise", "SAP TM", "Custom Freight APIs"],
+    imagePath: "/assets/images/solution-export.webp",
+    displayOrder: 2,
+  },
+];
+
+export const FALLBACK_INDUSTRIES: IndustryItem[] = [
+  {
+    id: "ind-1",
+    slug: "manufacturing",
+    title: "Manufacturing",
+    summary: "Automated procurement matching, supplier quality document checks, and plant operations reporting.",
+    operationalContext:
+      "Discrete and process manufacturers process thousands of multi-line vendor invoices, test certificates, and maintenance work orders across ERP and MES systems.",
+    painPoints: [
+      "Manual three-way invoice matching delays vendor payments",
+      "Unstructured supplier material certificates slow receiving",
+      "Disconnected ERP, MES, and spreadsheet workflows",
+    ],
+    automations: [
+      "Deterministic PO-to-Invoice and GRN matching",
+      "Automated mill test certificate extraction and tolerance checks",
+      "Maintenance work-order triage and spare-parts forecasting",
+    ],
+    compliance: [
+      "ISO 9001 quality record traceability",
+      "GST and e-Invoice reconciliation logs",
+      "Role-based plant approval workflows",
+    ],
+    imagePath: "/assets/images/industry-manufacturing.webp",
+    displayOrder: 1,
+  },
+  {
+    id: "ind-2",
+    slug: "export-supply-chain",
+    title: "Export & Supply Chain",
+    summary: "Pre-customs document verification, freight audit automation, and multi-tier shipment visibility.",
+    operationalContext:
+      "Exporters and freight coordinators manage high-stakes paperwork where a single HS code mismatch or weight discrepancy triggers port detention and demurrage.",
+    painPoints: [
+      "Manual reconciliation between commercial invoices and packing lists",
+      "Freight carrier billing discrepancies across lane surcharges",
+      "Fragmented customs broker status updates",
+    ],
+    automations: [
+      "Automated export packet parity validation",
+      "Carrier freight invoice vs rate-card audit engine",
+      "Exception-driven shipment milestone alerts",
+    ],
+    compliance: [
+      "Customs filing audit trails",
+      "Sanctions and restricted-party screening hooks",
+      "Immutable shipment document archiving",
+    ],
+    imagePath: "/assets/images/industry-supply-chain.webp",
+    displayOrder: 2,
+  },
+];
+
+export const FALLBACK_CASE_STUDIES: CaseStudyItem[] = [
+  {
+    id: "cs-1",
+    slug: "deterministic-three-way-invoice-reconciliation",
+    title: "Deterministic Three-Way PO & Invoice Reconciliation Engine",
+    classificationLabel: "Product Demonstration",
+    industrySlug: "manufacturing",
+    summary: "Reference architecture pairing document extraction with a Rust decimal verification engine for zero-drift AP matching.",
+    challenge:
+      "Procurement teams handling multi-page vendor invoices face silent rounding errors, unapproved freight surcharges, and slow manual line-item checks against ERP purchase orders.",
+    architecture:
+      "Spring Boot orchestrates ingestion and PostgreSQL persistence while delegating line-item math, tolerance evaluation, and SHA-256 digest generation to an isolated Rust Axum microservice.",
+    governanceNotes:
+      "Every decision above tolerance routes automatically to HOLD_FOR_HUMAN_APPROVAL with line-level variance explanations and immutable audit logs.",
+    stack: ["Java 21", "Spring Boot", "Rust", "Axum", "rust_decimal", "PostgreSQL"],
+    outcomes: [
+      "Zero floating-point rounding drift across multi-currency lines",
+      "Deterministic SHA-256 audit fingerprint per evaluation",
+      "Sub-10ms verification latency per 100-line invoice",
+    ],
+    imagePath: "/assets/images/case-reconciliation.webp",
+    displayOrder: 1,
+  },
+  {
+    id: "cs-2",
+    slug: "export-shipment-packet-verification",
+    title: "Pre-Customs Export Document Parity & Compliance Gate",
+    classificationLabel: "Concept Project",
+    industrySlug: "export-supply-chain",
+    summary: "Blueprint workflow validating commercial invoices, packing lists, and bills of lading prior to broker submission.",
+    challenge:
+      "Exporters frequently incur port delays when carton counts, net weights, or HS codes diverge across documents prepared by different teams.",
+    architecture:
+      "A canonical shipment model ingests PDF packets, normalizes units, runs deterministic cross-document assertions, and surfaces discrepancies in an operator review queue.",
+    governanceNotes:
+      "Human logistics coordinators retain final customs release authority; automated checks act as a mandatory pre-flight verification gate.",
+    stack: ["TypeScript", "Spring Boot", "Document Parser", "PostgreSQL", "Redis"],
+    outcomes: [
+      "Automated cross-check of weights, quantities, and HS codes",
+      "Structured exception report prior to customs EDI filing",
+      "Full revision trail across document amendments",
+    ],
+    imagePath: "/assets/images/case-export.webp",
+    displayOrder: 2,
+  },
+  {
+    id: "cs-3",
+    slug: "erp-governed-procurement-agent",
+    title: "Policy-Gated Procurement Assistant for Plant Operations",
+    classificationLabel: "Concept Project",
+    industrySlug: "manufacturing",
+    summary: "Concept workflow showing how natural-language supplier queries stay bounded by RBAC and approval thresholds.",
+    challenge:
+      "Plant buyers spend hours translating requisition emails into structured ERP queries while risking unauthorized vendor edits.",
+    architecture:
+      "An enterprise agent translates requests into typed read-only ERP lookups and draft PO proposals, enforced by a deterministic policy gateway before persistence.",
+    governanceNotes:
+      "Read and write capabilities are separated; financial commitments always require signed human approval through corporate SSO.",
+    stack: ["Java 21", "Spring Security", "Typed Tool Schemas", "PostgreSQL", "React"],
+    outcomes: [
+      "Strict separation between draft generation and ERP commit",
+      "Role-scoped data visibility per plant and cost center",
+      "Complete transcript logging for internal audit review",
+    ],
+    imagePath: "/assets/images/case-procurement.webp",
+    displayOrder: 3,
+  },
+];
+
+export const FALLBACK_ARTICLES: ArticleItem[] = [
+  {
+    id: "art-1",
+    slug: "why-ai-workflows-need-deterministic-verification",
+    title: "Why Enterprise AI Workflows Require Deterministic Verification Layers",
+    category: "Architecture",
+    excerpt: "Probabilistic models should propose structured data, never make final financial or compliance arithmetic decisions.",
+    bodyMarkdown:
+      "## Separating Proposal from Verification\n\nLarge language models excel at extracting structure from messy vendor PDFs, emails, and packing lists. However, letting a probabilistic model decide whether an invoice matches a purchase order introduces unacceptable financial risk.\n\nAt RATVIC, we separate extraction from verification:\n\n1. **Extraction Layer**: Parses unstructured documents into a typed canonical JSON contract.\n2. **Deterministic Engine**: Evaluates fixed-point decimal math, unit conversions, tax rules, and tolerance thresholds in Rust.\n3. **Audit Digest**: Signs the inputs, line comparisons, and decision (`AUTO_APPROVE` or `HOLD_FOR_HUMAN_APPROVAL`) with SHA-256.",
+    authorName: "RATVIC Architecture Group",
+    authorRole: "Principal Systems Engineering",
+    readTimeMinutes: 6,
+    publishedDate: "2026-10-14",
+    imagePath: "/assets/images/insight-architecture.webp",
+  },
+  {
+    id: "art-2",
+    slug: "rotating-refresh-tokens-and-httponly-sessions",
+    title: "Implementing Rotating Refresh Token Families Without LocalStorage",
+    category: "Security",
+    excerpt: "How HttpOnly cookies and token-family reuse detection protect enterprise operational portals.",
+    bodyMarkdown:
+      "## Eliminating Browser Token Exposure\n\nStoring bearer JWTs in `localStorage` exposes enterprise sessions to any third-party script or XSS vector.\n\n## Family-Based Rotation\n\nEach login establishes a refresh token family ID stored in PostgreSQL:\n\n- Short-lived 15-minute access JWTs travel exclusively in `HttpOnly`, `Secure`, `SameSite` cookies.\n- Refresh tokens rotate on every use, storing only SHA-256 hashes in the database.\n- If a previously rotated token is presented again, the backend revokes the entire token family immediately.",
+    authorName: "RATVIC Security Engineering",
+    authorRole: "Platform Security",
+    readTimeMinutes: 5,
+    publishedDate: "2026-11-02",
+    imagePath: "/assets/images/insight-security.webp",
+  },
+  {
+    id: "art-3",
+    slug: "three-way-matching-in-manufacturing-erp",
+    title: "Designing Three-Way Invoice Matching for High-SKU Manufacturing",
+    category: "Operations",
+    excerpt: "Handling partial deliveries, tolerance bands, freight surcharges, and GST reconciliation cleanly.",
+    bodyMarkdown:
+      "## Beyond Header-Level Matching\n\nHeader-level total matching fails in manufacturing procurement where partial goods receipts, unit-of-measure conversions, and unscheduled freight charges are routine.\n\n## Canonical Line Normalization\n\nBefore comparing PO and invoice totals, every line item should be normalized by SKU, quantity, unit price, and tax rate. Any unexpected invoice SKU (`MISSING_PO_LINE`) or unit-price variance above the configured band must freeze automated posting and route directly to an exception owner.",
+    authorName: "RATVIC Applied Systems",
+    authorRole: "Industrial Automation",
+    readTimeMinutes: 7,
+    publishedDate: "2026-11-19",
+    imagePath: "/assets/images/insight-operations.webp",
+  },
+];

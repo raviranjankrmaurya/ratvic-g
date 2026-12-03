@@ -1,0 +1,142 @@
+import { Link, useNavigate } from "react-router-dom";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { AuthSplitLayout } from "../../components/layout/AuthSplitLayout";
+import { api, ApiError, DASHBOARD_URL } from "../../lib/api";
+import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { useSeo } from "../../lib/seo";
+
+const loginSchema = z.object({
+  email: z.string().email("Enter a valid work email"),
+  password: z.string().min(1, "Enter your password"),
+});
+
+type LoginValues = z.infer<typeof loginSchema>;
+
+export default function LoginPage() {
+  useSeo({
+    title: "Sign In",
+    description: "Sign in to your RATVIC workspace using HttpOnly session cookies or corporate SSO.",
+    path: "/login",
+  });
+
+  const navigate = useNavigate();
+  const { setUser } = useAuth();
+  const { pushToast } = useToast();
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
+
+  const onSubmit = async (values: LoginValues) => {
+    try {
+      const res = await api.login(values);
+      if (res.user) {
+        setUser(res.user);
+      }
+      pushToast({ variant: "success", title: "Signed in", description: res.message });
+      if (res.user && !res.user.onboardingCompleted) {
+        navigate("/onboarding");
+      } else {
+        window.location.href = DASHBOARD_URL;
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "EMAIL_NOT_VERIFIED") {
+        pushToast({
+          variant: "warning",
+          title: "Verification required",
+          description: err.message,
+        });
+        navigate(`/verify-email?email=${encodeURIComponent(values.email)}`);
+        return;
+      }
+      const msg = err instanceof ApiError ? err.message : "Unable to sign in.";
+      pushToast({ variant: "error", title: "Sign in failed", description: msg });
+    }
+  };
+
+  return (
+    <AuthSplitLayout
+      eyebrow="WORKSPACE ACCESS"
+      title="Sign in to RATVIC"
+      subtitle="Authenticate with your verified work credentials or corporate OAuth provider."
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <a
+          href={api.getOAuthUrl("google")}
+          className="border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
+        >
+          Continue with Google
+        </a>
+        <a
+          href={api.getOAuthUrl("linkedin")}
+          className="border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
+        >
+          Continue with LinkedIn
+        </a>
+      </div>
+
+      <div className="my-5 flex items-center gap-3">
+        <div className="h-px flex-1 bg-[#26313B]" />
+        <span className="font-mono text-[11px] text-[#94A3B8]">OR EMAIL</span>
+        <div className="h-px flex-1 bg-[#26313B]" />
+      </div>
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        <div>
+          <label htmlFor="login-email" className="block text-xs font-medium text-[#E8EDF2]">
+            Work Email
+          </label>
+          <input
+            id="login-email"
+            type="email"
+            autoComplete="email"
+            {...register("email")}
+            className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
+          />
+          {errors.email && <p className="mt-1 text-xs text-[#EF4444]">{errors.email.message}</p>}
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between">
+            <label htmlFor="login-password" className="block text-xs font-medium text-[#E8EDF2]">
+              Password
+            </label>
+            <Link to="/forgot-password" className="text-xs text-[#3DDC97] hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+          <input
+            id="login-password"
+            type="password"
+            autoComplete="current-password"
+            {...register("password")}
+            className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
+          />
+          {errors.password && (
+            <p className="mt-1 text-xs text-[#EF4444]">{errors.password.message}</p>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="w-full border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#007A74]/85 disabled:opacity-50"
+        >
+          {isSubmitting ? "Authenticating..." : "Sign In"}
+        </button>
+      </form>
+
+      <p className="mt-5 text-center text-xs text-[#94A3B8]">
+        Need a workspace account?{" "}
+        <Link to="/signup" className="text-[#3DDC97] hover:underline">
+          Create account
+        </Link>
+      </p>
+    </AuthSplitLayout>
+  );
+}

@@ -1,0 +1,26 @@
+@import "./styles/tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: var(--ratvic-bg);
+    color: var(--ratvic-text);
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.hairline-grid {
+  background-image: linear-gradient(to right, rgba(38, 49, 59, 0.35) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(38, 49, 59, 0.35) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
