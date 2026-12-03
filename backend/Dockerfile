@@ -2,9 +2,9 @@
 FROM maven:3.9.9-eclipse-temurin-21 AS builder
 WORKDIR /build
 COPY pom.xml .
-RUN mvn -B dependency:go-offline
+RUN mvn -B dependency:resolve -DincludeScope=runtime
 COPY src ./src
-RUN mvn -B clean package -DskipTests
+RUN mvn -B clean package -Dmaven.test.skip=true
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app

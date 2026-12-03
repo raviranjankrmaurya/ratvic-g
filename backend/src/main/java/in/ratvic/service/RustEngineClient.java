@@ -13,7 +13,11 @@ public class RustEngineClient {
     private final RestClient restClient;
 
     public RustEngineClient(RatvicProperties properties, RestClient.Builder builder) {
-        this.restClient = builder.baseUrl(properties.getRustEngine().getBaseUrl()).build();
+        String baseUrl = properties.getRustEngine().getBaseUrl().trim();
+        if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
+            baseUrl = "http://" + baseUrl;
+        }
+        this.restClient = builder.baseUrl(baseUrl).build();
     }
 
     public boolean isHealthy() {
