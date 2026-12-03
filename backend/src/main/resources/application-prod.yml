@@ -4,7 +4,7 @@ ratvic:
   cookies:
     secure: true
     same-site: ${COOKIE_SAME_SITE:None}
-    domain: ${COOKIE_DOMAIN:.ratvic.in}
+    domain: ${COOKIE_DOMAIN:}
 
 logging:
   level:
