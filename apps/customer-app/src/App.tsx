@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
 import { LoadingSkeleton, PrimaryButton, TextInput, Toast } from "../../../packages/ui/src";
@@ -55,12 +55,10 @@ function AuthenticatedWorkspace() {
             <p className="mt-1 text-xs text-[#94A3B8]">Uses HttpOnly session cookies shared across ratvic.in.</p>
           </div>
           {authError && <Toast variant="error" title="Authentication failed" description={authError} />}
-          <TextInput id="ca-email" label="Work Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <TextInput id="ca-pass" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <PrimaryButton
-            type="button"
-            className="w-full"
-            onClick={async () => {
+          <form
+            className="space-y-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
               setAuthError(null);
               try {
                 await apiClient.login({ email, password });
@@ -70,11 +68,20 @@ function AuthenticatedWorkspace() {
               }
             }}
           >
-            Sign In
-          </PrimaryButton>
-          <a href={`${WEBSITE_URL}/signup`} className="block text-center text-xs text-[#3DDC97] hover:underline">
-            Create an account on ratvic.in
-          </a>
+            <TextInput id="ca-email" label="Work Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <TextInput id="ca-pass" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PrimaryButton type="submit" className="w-full">
+              Sign In
+            </PrimaryButton>
+          </form>
+          <div className="flex items-center justify-between text-xs">
+            <a href={`${WEBSITE_URL}/forgot-password`} className="text-[#94A3B8] hover:text-[#E8EDF2]">
+              Forgot password?
+            </a>
+            <a href={`${WEBSITE_URL}/signup`} className="text-[#3DDC97] hover:underline">
+              Create an account on ratvic.in
+            </a>
+          </div>
         </div>
       </div>
     );
@@ -94,6 +101,7 @@ function AuthenticatedWorkspace() {
         <Route path="/audit-logs" element={<AuditLogsPage />} />
         <Route path="/settings" element={<OrganizationSettingsPage />} />
         <Route path="/members" element={<UserManagementPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AppShell>
   );

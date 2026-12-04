@@ -12,6 +12,8 @@ export default defineConfig({
       "lucide-react": nm("lucide-react"),
       "framer-motion": nm("framer-motion"),
       zod: nm("zod"),
+      "@tanstack/react-query": nm("@tanstack/react-query"),
+      "react-router-dom": nm("react-router-dom"),
     },
   },
   server: {

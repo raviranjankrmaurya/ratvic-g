@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BrowserRouter, NavLink, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
 import {
@@ -85,12 +85,10 @@ function ConsoleShell() {
           <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">RATVIC ADMIN CONSOLE</p>
           <h1 className="text-2xl font-semibold text-[#E8EDF2]">Sign in to console.ratvic.in</h1>
           {errMsg && <Toast variant="error" title="Sign in failed" description={errMsg} />}
-          <TextInput id="ad-email" label="Admin Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <TextInput id="ad-pass" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <PrimaryButton
-            type="button"
-            className="w-full"
-            onClick={async () => {
+          <form
+            className="space-y-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
               setErrMsg(null);
               try {
                 await apiClient.login({ email, password });
@@ -100,8 +98,12 @@ function ConsoleShell() {
               }
             }}
           >
-            Sign In
-          </PrimaryButton>
+            <TextInput id="ad-email" label="Admin Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <TextInput id="ad-pass" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PrimaryButton type="submit" className="w-full">
+              Sign In
+            </PrimaryButton>
+          </form>
         </div>
       </div>
     );
@@ -159,7 +161,7 @@ function ConsoleShell() {
             onClick={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
             className="mt-3 flex w-full items-center justify-center gap-1.5 border border-[#26313B] py-1.5 text-xs text-[#EF4444] hover:border-[#EF4444]/60"
           >
-            <LogOut className="h-3.5 w-3.5" /> Sign Out
+            <LogOut className="h-3.5 w-3.5" /> Log Out
           </button>
         </div>
       </aside>
@@ -179,12 +181,42 @@ function ConsoleShell() {
               INTERNAL CONTROL PLANE // <span className="text-[#3DDC97]">ADMIN ENFORCED</span>
             </span>
           </div>
-          <span className="border border-[#26313B] bg-[#141A20] px-2.5 py-1 font-mono text-[11px] text-[#3DDC97]">
-            ROLE: {user.role}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="hidden border border-[#26313B] bg-[#141A20] px-2.5 py-1 text-xs text-[#E8EDF2] sm:inline-flex sm:items-center sm:gap-2">
+              <span className="max-w-[120px] truncate font-medium">{user.fullName}</span>
+              <span className="font-mono text-[11px] text-[#94A3B8] hidden xl:inline">{user.email}</span>
+            </span>
+            <span className="hidden border border-[#26313B] bg-[#141A20] px-2.5 py-1 font-mono text-[11px] text-[#3DDC97] md:inline-block">
+              ROLE: {user.role}
+            </span>
+            <button
+              type="button"
+              onClick={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
+              className="inline-flex items-center gap-1.5 border border-[#26313B] bg-[#141A20] px-2.5 py-1 text-xs font-medium text-[#EF4444] hover:border-[#EF4444]/60"
+            >
+              <LogOut className="h-3.5 w-3.5" /> Log Out
+            </button>
+          </div>
         </header>
 
-        {mobileOpen && <div className="border-b border-[#26313B] bg-[#141A20] lg:hidden">{navItems}</div>}
+        {mobileOpen && (
+          <div className="border-b border-[#26313B] bg-[#141A20] lg:hidden">
+            {navItems}
+            <div className="border-t border-[#26313B] px-4 py-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
+                <p className="truncate font-mono text-[11px] text-[#94A3B8]">{user.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
+                className="shrink-0 inline-flex items-center gap-1.5 border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#EF4444]"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Log Out
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="flex-1 p-5 lg:p-8">
           <Routes>
@@ -199,6 +231,7 @@ function ConsoleShell() {
             <Route path="/cms" element={<CmsView />} />
             <Route path="/audit" element={<AuditSecurityView />} />
             <Route path="/system" element={<SystemConfigView />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
       </div>

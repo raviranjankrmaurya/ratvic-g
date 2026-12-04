@@ -5,6 +5,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Optional;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
@@ -24,13 +25,27 @@ public class CookieUtil {
     }
 
     public void setAuthCookies(HttpServletResponse response, String accessToken, String refreshToken) {
-        addCookie(response, ACCESS_COOKIE, accessToken, properties.getJwt().getAccessTtlSeconds(), "/");
-        addCookie(response, REFRESH_COOKIE, refreshToken, properties.getJwt().getRefreshTtlSeconds(), "/api/v1/auth");
+        setAuthCookies(null, response, accessToken, refreshToken);
+    }
+
+    public void setAuthCookies(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String accessToken,
+            String refreshToken) {
+        String requestHost = resolveRequestHost(request);
+        addCookie(response, requestHost, ACCESS_COOKIE, accessToken, properties.getJwt().getAccessTtlSeconds(), "/");
+        addCookie(response, requestHost, REFRESH_COOKIE, refreshToken, properties.getJwt().getRefreshTtlSeconds(), "/api/v1/auth");
     }
 
     public void clearAuthCookies(HttpServletResponse response) {
-        addCookie(response, ACCESS_COOKIE, "", 0, "/");
-        addCookie(response, REFRESH_COOKIE, "", 0, "/api/v1/auth");
+        clearAuthCookies(null, response);
+    }
+
+    public void clearAuthCookies(HttpServletRequest request, HttpServletResponse response) {
+        String requestHost = resolveRequestHost(request);
+        addCookie(response, requestHost, ACCESS_COOKIE, "", 0, "/");
+        addCookie(response, requestHost, REFRESH_COOKIE, "", 0, "/api/v1/auth");
     }
 
     public Optional<String> extractCookie(HttpServletRequest request, String name) {
@@ -46,7 +61,13 @@ public class CookieUtil {
         return Optional.empty();
     }
 
-    private void addCookie(HttpServletResponse response, String name, String value, long maxAgeSeconds, String path) {
+    private void addCookie(
+            HttpServletResponse response,
+            String requestHost,
+            String name,
+            String value,
+            long maxAgeSeconds,
+            String path) {
         ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(name, value)
                 .httpOnly(true)
                 .secure(properties.getCookies().isSecure())
@@ -54,9 +75,38 @@ public class CookieUtil {
                 .maxAge(Duration.ofSeconds(maxAgeSeconds))
                 .sameSite(properties.getCookies().getSameSite());
 
-        if (StringUtils.hasText(properties.getCookies().getDomain())) {
-            builder.domain(properties.getCookies().getDomain());
+        String configuredDomain = properties.getCookies().getDomain();
+        if (isCookieDomainValidForHost(configuredDomain, requestHost)) {
+            builder.domain(configuredDomain);
         }
         response.addHeader(HttpHeaders.SET_COOKIE, builder.build().toString());
+    }
+
+    private String resolveRequestHost(HttpServletRequest request) {
+        if (request == null) {
+            return null;
+        }
+        String forwardedHost = request.getHeader("X-Forwarded-Host");
+        String host = StringUtils.hasText(forwardedHost) ? forwardedHost : request.getServerName();
+        if (!StringUtils.hasText(host)) {
+            return null;
+        }
+        host = host.split(",")[0].trim().toLowerCase(Locale.ROOT);
+        int colonIdx = host.indexOf(':');
+        return colonIdx > -1 ? host.substring(0, colonIdx) : host;
+    }
+
+    /**
+     * Only apply Domain=.ratvic.in when the request was actually served from a matching host
+     * (e.g. api.ratvic.in). When the API runs on a fallback origin such as *.onrender.com,
+     * emitting Domain=.ratvic.in violates RFC 6265 and causes browsers to discard the cookies.
+     */
+    private boolean isCookieDomainValidForHost(String cookieDomain, String requestHost) {
+        if (!StringUtils.hasText(cookieDomain) || !StringUtils.hasText(requestHost)) {
+            return false;
+        }
+        String normalizedDomain = cookieDomain.trim().toLowerCase(Locale.ROOT);
+        String bareDomain = normalizedDomain.startsWith(".") ? normalizedDomain.substring(1) : normalizedDomain;
+        return requestHost.equals(bareDomain) || requestHost.endsWith("." + bareDomain);
     }
 }

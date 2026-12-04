@@ -37,7 +37,7 @@ export function Navbar() {
   const navRef = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isLoading, isAuthenticated, logout } = useAuth();
 
   useEffect(() => {
     setOpenMenu(null);
@@ -138,21 +138,19 @@ export function Navbar() {
         </nav>
       }
       actionsSlot={
-        <div className="hidden lg:flex items-center gap-3">
+        <div className="hidden lg:flex items-center gap-2.5">
           {isAuthenticated && user ? (
-            <div className="relative flex items-center gap-3">
+            <div className="relative flex items-center gap-2">
               <a
                 href={DASHBOARD_URL}
-                target="_blank"
-                rel="noreferrer"
                 className="inline-flex items-center gap-1.5 border border-[#007A74] bg-[#007A74]/20 px-3 py-1.5 text-xs font-medium text-[#E8EDF2] hover:bg-[#007A74]/35"
               >
-                Go to Dashboard <ExternalLink className="h-3.5 w-3.5 text-[#3DDC97]" />
+                Dashboard <ExternalLink className="h-3.5 w-3.5 text-[#3DDC97]" />
               </a>
               <button
                 type="button"
                 onClick={() => setAccountMenuOpen((v) => !v)}
-                className="flex items-center gap-2 border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-sm text-[#E8EDF2] hover:bg-[#1B232B]"
+                className="flex items-center gap-2 border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-left text-sm text-[#E8EDF2] hover:bg-[#1B232B]"
               >
                 {user.avatarUrl ? (
                   <img src={user.avatarUrl} alt={user.fullName} className="h-6 w-6 object-cover" />
@@ -161,15 +159,28 @@ export function Navbar() {
                     {initials}
                   </span>
                 )}
-                <span className="max-w-[140px] truncate text-xs font-medium">{user.fullName}</span>
+                <span className="flex flex-col leading-tight">
+                  <span className="max-w-[130px] truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</span>
+                  <span className="max-w-[130px] truncate font-mono text-[10px] text-[#3DDC97]">{user.email}</span>
+                </span>
                 <ChevronDown className="h-3.5 w-3.5 text-[#94A3B8]" />
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs font-medium text-[#EF4444] hover:border-[#EF4444]/60 hover:bg-[#1B232B]"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Log Out
               </button>
 
               {accountMenuOpen && (
-                <div className="absolute right-0 top-12 w-60 border border-[#26313B] bg-[#141A20] p-2 shadow-xl">
+                <div className="absolute right-0 top-12 z-50 w-64 border border-[#26313B] bg-[#141A20] p-2 shadow-xl">
                   <div className="border-b border-[#26313B] px-3 py-2">
                     <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
                     <p className="truncate font-mono text-[11px] text-[#94A3B8]">{user.email}</p>
+                    <p className="mt-1 truncate font-mono text-[10px] text-[#3DDC97]">
+                      {user.organizationName || "Workspace"} · {user.role}
+                    </p>
                   </div>
                   <Link
                     to="/onboarding"
@@ -179,8 +190,6 @@ export function Navbar() {
                   </Link>
                   <a
                     href={DASHBOARD_URL}
-                    target="_blank"
-                    rel="noreferrer"
                     className="flex items-center gap-2 px-3 py-2 text-xs text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                   >
                     <ExternalLink className="h-3.5 w-3.5" /> Go to Dashboard
@@ -190,11 +199,15 @@ export function Navbar() {
                     onClick={handleLogout}
                     className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-[#EF4444] hover:bg-[#1B232B]"
                   >
-                    <LogOut className="h-3.5 w-3.5" /> Logout
+                    <LogOut className="h-3.5 w-3.5" /> Log Out
                   </button>
                 </div>
               )}
             </div>
+          ) : isLoading ? (
+            <span className="border border-[#26313B] bg-[#141A20] px-3 py-1.5 font-mono text-xs text-[#94A3B8]">
+              Checking session...
+            </span>
           ) : (
             <>
               <Link to="/login" className="px-3 py-1.5 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
@@ -265,20 +278,22 @@ export function Navbar() {
             <div className="border-t border-[#26313B] pt-4 flex flex-col gap-2">
               {isAuthenticated && user ? (
                 <>
+                  <div className="border border-[#26313B] bg-[#0B0F14] px-3 py-2">
+                    <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
+                    <p className="truncate font-mono text-[11px] text-[#3DDC97]">{user.email}</p>
+                  </div>
                   <a
                     href={DASHBOARD_URL}
-                    target="_blank"
-                    rel="noreferrer"
                     className="border border-[#007A74] bg-[#007A74] px-4 py-2 text-center text-sm font-medium text-[#E8EDF2]"
                   >
-                    Go to Dashboard ({user.fullName})
+                    Go to Dashboard
                   </a>
                   <button
                     type="button"
                     onClick={handleLogout}
                     className="border border-[#26313B] bg-[#141A20] px-4 py-2 text-sm text-[#EF4444]"
                   >
-                    Logout
+                    Log Out
                   </button>
                 </>
               ) : (

@@ -23,7 +23,7 @@ export default function LoginPage() {
   });
 
   const navigate = useNavigate();
-  const { setUser } = useAuth();
+  const { user, isLoading: authLoading, setUser, logout } = useAuth();
   const { pushToast } = useToast();
 
   const {
@@ -58,6 +58,43 @@ export default function LoginPage() {
       pushToast({ variant: "error", title: "Sign in failed", description: msg });
     }
   };
+
+  if (!authLoading && user) {
+    return (
+      <AuthSplitLayout
+        eyebrow="ACTIVE SESSION"
+        title={`Signed in as ${user.fullName}`}
+        subtitle={`${user.email}${user.organizationName ? ` · ${user.organizationName}` : ""} (${user.role})`}
+      >
+        <div className="space-y-4">
+          <div className="border border-[#26313B] bg-[#0B0F14] p-4 space-y-1">
+            <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">Verified Account</p>
+            <p className="text-sm font-medium text-[#E8EDF2]">{user.fullName}</p>
+            <p className="font-mono text-xs text-[#94A3B8]">{user.email}</p>
+          </div>
+          <a
+            href={DASHBOARD_URL}
+            className="block border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-center text-sm font-medium text-[#E8EDF2] hover:bg-[#007A74]/90"
+          >
+            Open Customer Dashboard
+          </a>
+          <Link
+            to="/onboarding"
+            className="block border border-[#26313B] bg-[#0B0F14] px-4 py-2.5 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
+          >
+            Workspace Onboarding Settings
+          </Link>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="w-full border border-[#EF4444]/50 bg-[#0B0F14] px-4 py-2 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/10"
+          >
+            Log Out
+          </button>
+        </div>
+      </AuthSplitLayout>
+    );
+  }
 
   return (
     <AuthSplitLayout

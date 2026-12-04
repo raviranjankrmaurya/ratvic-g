@@ -168,7 +168,7 @@ export function AppShell({
             onClick={() => void handleLogout()}
             className="mt-3 flex w-full items-center justify-center gap-1.5 border border-[#26313B] bg-[#0B0F14] py-1.5 text-xs text-[#EF4444] hover:border-[#EF4444]/60"
           >
-            <LogOut className="h-3.5 w-3.5" /> Sign Out
+            <LogOut className="h-3.5 w-3.5" /> Log Out
           </button>
         </div>
       </aside>
@@ -220,14 +220,40 @@ export function AppShell({
                 ORG ROLE: <span className="text-[#E8EDF2]">{activeOrg.memberRole}</span>
               </span>
             )}
-            <span className="border border-[#26313B] bg-[#141A20] px-2.5 py-1 font-mono text-[11px] text-[#3DDC97]">
+            <span className="hidden border border-[#26313B] bg-[#141A20] px-2.5 py-1 font-mono text-[11px] text-[#3DDC97] md:inline-block">
               ROLE: {user.role}
             </span>
+            <span className="hidden border border-[#26313B] bg-[#141A20] px-2.5 py-1 text-xs text-[#E8EDF2] sm:inline-flex sm:items-center sm:gap-2">
+              <span className="max-w-[120px] truncate font-medium">{user.fullName}</span>
+              <span className="font-mono text-[11px] text-[#94A3B8] hidden xl:inline">{user.email}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="inline-flex items-center gap-1.5 border border-[#26313B] bg-[#141A20] px-2.5 py-1 text-xs font-medium text-[#EF4444] hover:border-[#EF4444]/60"
+            >
+              <LogOut className="h-3.5 w-3.5" /> Log Out
+            </button>
           </div>
         </header>
 
         {mobileOpen && (
-          <div className="border-b border-[#26313B] bg-[#141A20] lg:hidden">{navContent}</div>
+          <div className="border-b border-[#26313B] bg-[#141A20] lg:hidden">
+            {navContent}
+            <div className="border-t border-[#26313B] px-4 py-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
+                <p className="truncate font-mono text-[11px] text-[#94A3B8]">{user.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="shrink-0 inline-flex items-center gap-1.5 border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#EF4444]"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Log Out
+              </button>
+            </div>
+          </div>
         )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8">

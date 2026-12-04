@@ -41,7 +41,7 @@ public class AuthController {
                 request,
                 httpRequest.getHeader("User-Agent"),
                 resolveIp(httpRequest));
-        cookieUtil.setAuthCookies(httpResponse, pair.accessToken(), pair.refreshToken());
+        cookieUtil.setAuthCookies(httpRequest, httpResponse, pair.accessToken(), pair.refreshToken());
         return ResponseEntity.ok(new AuthMessageResponse("AUTHENTICATED", "Signed in successfully.", pair.user()));
     }
 
@@ -54,7 +54,7 @@ public class AuthController {
                 request,
                 httpRequest.getHeader("User-Agent"),
                 resolveIp(httpRequest));
-        cookieUtil.setAuthCookies(httpResponse, pair.accessToken(), pair.refreshToken());
+        cookieUtil.setAuthCookies(httpRequest, httpResponse, pair.accessToken(), pair.refreshToken());
         return ResponseEntity.ok(new AuthMessageResponse("VERIFIED", "Email verified successfully.", pair.user()));
     }
 
@@ -67,7 +67,7 @@ public class AuthController {
                 request,
                 httpRequest.getHeader("User-Agent"),
                 resolveIp(httpRequest));
-        cookieUtil.setAuthCookies(httpResponse, pair.accessToken(), pair.refreshToken());
+        cookieUtil.setAuthCookies(httpRequest, httpResponse, pair.accessToken(), pair.refreshToken());
         return ResponseEntity.ok(new AuthMessageResponse("VERIFIED", "Email verified successfully.", pair.user()));
     }
 
@@ -101,7 +101,7 @@ public class AuthController {
                 rawRefresh,
                 httpRequest.getHeader("User-Agent"),
                 resolveIp(httpRequest));
-        cookieUtil.setAuthCookies(httpResponse, pair.accessToken(), pair.refreshToken());
+        cookieUtil.setAuthCookies(httpRequest, httpResponse, pair.accessToken(), pair.refreshToken());
         return ResponseEntity.ok(new AuthMessageResponse("REFRESHED", "Session refreshed.", pair.user()));
     }
 
@@ -112,7 +112,7 @@ public class AuthController {
             HttpServletResponse httpResponse) {
         String rawRefresh = cookieUtil.extractCookie(httpRequest, CookieUtil.REFRESH_COOKIE).orElse(null);
         authService.logout(rawRefresh, principal != null ? principal.getUserId() : null, resolveIp(httpRequest));
-        cookieUtil.clearAuthCookies(httpResponse);
+        cookieUtil.clearAuthCookies(httpRequest, httpResponse);
         return ResponseEntity.ok(new AuthMessageResponse("LOGGED_OUT", "Signed out.", null));
     }
 
@@ -142,7 +142,7 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
         int revoked = authService.revokeAllSessions(principal.getUserId(), resolveIp(httpRequest));
-        cookieUtil.clearAuthCookies(httpResponse);
+        cookieUtil.clearAuthCookies(httpRequest, httpResponse);
         return ResponseEntity.ok(java.util.Map.of("status", "ALL_SESSIONS_REVOKED", "revokedCount", revoked));
     }
 

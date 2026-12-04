@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
@@ -6,6 +6,11 @@ import { AuthProvider } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import { ToastContainer } from "./components/ui/ToastContainer";
 import { PageDetailSkeleton } from "./components/ui/Skeleton";
+import { DASHBOARD_URL } from "./lib/api";
+
+const CustomerPortalApp = lazy(() => import("../../apps/customer-app/src/App"));
+const AdminConsoleApp = lazy(() => import("../../apps/admin-console/src/App"));
+const CrmPortalApp = lazy(() => import("../../apps/crm/src/App"));
 
 const HomePage = lazy(() => import("./pages/HomePage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
@@ -52,7 +57,51 @@ function RouteFallback() {
   );
 }
 
+function DashboardPortalRedirect() {
+  useEffect(() => {
+    if (typeof window !== "undefined" && !window.location.hostname.toLowerCase().startsWith("app.")) {
+      window.location.replace(DASHBOARD_URL);
+    }
+  }, []);
+  return <RouteFallback />;
+}
+
+function resolvePortalMode(): "customer" | "admin" | "crm" | "website" {
+  if (typeof window === "undefined") {
+    return "website";
+  }
+  const host = window.location.hostname.toLowerCase();
+  if (host.startsWith("app.")) return "customer";
+  if (host.startsWith("console.")) return "admin";
+  if (host.startsWith("crm.")) return "crm";
+  return "website";
+}
+
 export default function App() {
+  const portalMode = resolvePortalMode();
+
+  if (portalMode === "customer") {
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <CustomerPortalApp />
+      </Suspense>
+    );
+  }
+  if (portalMode === "admin") {
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <AdminConsoleApp />
+      </Suspense>
+    );
+  }
+  if (portalMode === "crm") {
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <CrmPortalApp />
+      </Suspense>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
@@ -127,6 +176,8 @@ export default function App() {
                   <Route path="/account-pending" element={<AccountPendingPage />} />
                   <Route path="/auth-error" element={<AuthErrorPage />} />
                   <Route path="/onboarding" element={<OnboardingPage />} />
+                  <Route path="/dashboard/*" element={<DashboardPortalRedirect />} />
+                  <Route path="/dashboard" element={<DashboardPortalRedirect />} />
 
                   {/* Legal Routes (3) */}
                   <Route path="/legal/privacy-policy" element={<LegalPage kind="privacy" />} />

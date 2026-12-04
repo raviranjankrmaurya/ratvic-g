@@ -59,7 +59,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
                 request.getHeader("User-Agent"),
                 request.getRemoteAddr());
 
-        cookieUtil.setAuthCookies(response, pair.accessToken(), pair.refreshToken());
+        cookieUtil.setAuthCookies(request, response, pair.accessToken(), pair.refreshToken());
 
         if (pair.user().onboardingCompleted()) {
             response.sendRedirect(properties.getDashboardUrl());
