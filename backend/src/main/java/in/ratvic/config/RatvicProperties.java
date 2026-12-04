@@ -220,14 +220,6 @@ public class RatvicProperties {
             this.baseUrl = baseUrl;
         }
 
-        public String getWebhookSecret() {
-            return webhookSecret;
-        }
-
-        public void setWebhookSecret(String webhookSecret) {
-            this.webhookSecret = webhookSecret;
-        }
-
         public int getTimeoutMs() {
             return timeoutMs;
         }

@@ -439,7 +439,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "POST",
           body: JSON.stringify({ csv }),
         }),
-      exportLeadsCsvUrl: () => `${base}/api/v1/crm/leads/export`,
+      exportLeadsCsvUrl: () => `${activeBase}/api/v1/crm/leads/export`,
       getCompanies: (params?: { q?: string; industry?: string; relationshipStatus?: string; country?: string }) => {
         const sp = new URLSearchParams();
         if (params?.q) sp.set("q", params.q);
@@ -498,7 +498,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "POST",
           body: JSON.stringify({ csv }),
         }),
-      exportContactsCsvUrl: () => `${base}/api/v1/crm/contacts/export`,
+      exportContactsCsvUrl: () => `${activeBase}/api/v1/crm/contacts/export`,
       getDeals: (params?: { q?: string; stage?: string; owner?: string; includeArchived?: boolean }) => {
         const sp = new URLSearchParams();
         if (params?.q) sp.set("q", params.q);
@@ -583,7 +583,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         const qs = sp.toString();
         return request<CrmReportsSummary>(`/api/v1/crm/reports${qs ? `?${qs}` : ""}`);
       },
-      exportReportsCsvUrl: () => `${base}/api/v1/crm/reports/export`,
+      exportReportsCsvUrl: () => `${activeBase}/api/v1/crm/reports/export`,
       getTemplates: () => request<EmailTemplateItem[]>("/api/v1/crm/email/templates"),
       createTemplate: (body: Record<string, unknown>) =>
         request<EmailTemplateItem>("/api/v1/crm/email/templates", { method: "POST", body: JSON.stringify(body) }),
