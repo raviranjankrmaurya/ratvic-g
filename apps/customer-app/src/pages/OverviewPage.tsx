@@ -320,9 +320,9 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
                   <div className="flex min-w-0 items-start gap-2">
                     <Activity className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#3DDC97]" />
                     <div className="min-w-0">
-                      <p className="truncate font-mono text-[#E8EDF2]">{log.action}</p>
+                      <p className="truncate font-mono text-[#E8EDF2]">{log.eventType}</p>
                       <p className="truncate text-[11px] text-[#94A3B8]">
-                        {log.resourceType} {log.resourceId || ""}
+                        {log.resourceType || "WORKSPACE"} {log.resourceId || ""}
                       </p>
                     </div>
                   </div>

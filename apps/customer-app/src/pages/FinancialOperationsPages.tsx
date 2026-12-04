@@ -101,7 +101,7 @@ export function PurchaseOrdersPage() {
                 downloadCsv(
                   "purchase-orders.csv",
                   ["PO Number", "Supplier", "Currency", "Amount", "Status", "Created At"],
-                  filtered.map((po) => [po.documentNumber, po.vendorName, po.currency, po.totalAmount.toFixed(2), po.status, po.createdAt])
+                  filtered.map((po) => [po.documentNumber, po.vendorName, po.currency, po.totalAmount.toFixed(2), po.extractionStatus, po.createdAt])
                 )
               }
             >
@@ -235,7 +235,7 @@ export function GoodsReceiptsPage() {
         lineItems: [
           {
             sku: linkedPo.trim(),
-            description: `Received ${rec} of ${ord} units`,
+            description: `Received ${rec} of ${ord} units (${receiptStatus})`,
             quantity: rec,
             unitPrice: val,
           },
@@ -297,12 +297,12 @@ export function GoodsReceiptsPage() {
                   <td className="px-4 py-3">
                     <span
                       className={`border px-2 py-0.5 font-mono text-[10px] ${
-                        grn.status === "FULL_RECEIPT"
+                        (grn.lineItems?.[0]?.description || "").includes("FULL_RECEIPT")
                           ? "border-[#22C55E]/40 text-[#22C55E]"
                           : "border-[#F59E0B]/40 text-[#F59E0B]"
                       }`}
                     >
-                      {grn.status}
+                      {grn.extractionStatus}
                     </span>
                   </td>
                 </tr>

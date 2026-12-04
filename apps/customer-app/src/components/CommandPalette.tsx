@@ -80,7 +80,7 @@ export function CommandPalette({
     const docItems: CommandItem[] = documents.slice(0, 20).map((d) => ({
       id: `doc-${d.id}`,
       label: `${d.documentNumber} — ${d.vendorName}`,
-      subtitle: `${d.documentType} · ${d.currency} ${d.totalAmount.toFixed(2)} (${d.status})`,
+      subtitle: `${d.documentType} · ${d.currency} ${d.totalAmount.toFixed(2)} (${d.extractionStatus})`,
       to: d.documentType === "PURCHASE_ORDER" ? "/purchase-orders" : d.documentType === "GOODS_RECEIPT" ? "/goods-receipts" : "/documents",
       category: "Documents & Orders",
       icon: FileText,

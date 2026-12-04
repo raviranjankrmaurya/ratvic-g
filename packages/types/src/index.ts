@@ -205,7 +205,7 @@ export interface IntegrationConnectorItem {
 export interface DocumentRecordItem {
   id: string;
   organizationId: string;
-  documentType: "PURCHASE_ORDER" | "VENDOR_INVOICE" | "PACKING_LIST" | "CONTRACT";
+  documentType: "PURCHASE_ORDER" | "VENDOR_INVOICE" | "GOODS_RECEIPT" | "PACKING_LIST" | "CONTRACT";
   documentNumber: string;
   vendorName: string;
   currency: string;

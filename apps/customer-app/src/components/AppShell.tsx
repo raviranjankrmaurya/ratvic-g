@@ -161,8 +161,8 @@ export function AppShell({
       }));
     const recentAudits = audits.slice(0, 4).map((a) => ({
       id: `audit-${a.id}`,
-      title: a.action.replace(/_/g, " "),
-      detail: `${a.resourceType} ${a.resourceId || ""}`.trim(),
+      title: a.eventType.replace(/_/g, " "),
+      detail: `${a.resourceType || "Workspace"} ${a.resourceId || ""}`.trim(),
       to: "/audit-logs",
     }));
     return [...pendingRuns, ...recentAudits];
