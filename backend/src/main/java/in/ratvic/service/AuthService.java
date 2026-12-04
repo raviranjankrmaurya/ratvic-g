@@ -322,6 +322,39 @@ public class AuthService {
         return toProfile(user);
     }
 
+    @Transactional(readOnly = true)
+    public List<ActiveSessionResponse> listActiveSessions(UUID userId) {
+        return refreshTokenRepository
+                .findByUserIdAndRevokedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(userId, Instant.now())
+                .stream()
+                .map(rt -> new ActiveSessionResponse(
+                        rt.getId(),
+                        rt.getFamilyId(),
+                        rt.getUserAgent(),
+                        rt.getIpAddress(),
+                        rt.getCreatedAt(),
+                        rt.getExpiresAt()))
+                .toList();
+    }
+
+    @Transactional
+    public void revokeSession(UUID userId, UUID sessionId, String ipAddress) {
+        RefreshTokenEntity rt = refreshTokenRepository.findByIdAndUserId(sessionId, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND",
+                        "Session not found for current user."));
+        refreshTokenRepository.revokeFamily(rt.getFamilyId(), Instant.now());
+        auditService.record(userId, "SESSION_REVOKED", "REFRESH_SESSION", sessionId.toString(),
+                "SUCCESS", ipAddress, Map.of("familyId", rt.getFamilyId().toString()));
+    }
+
+    @Transactional
+    public int revokeAllSessions(UUID userId, String ipAddress) {
+        int revoked = refreshTokenRepository.revokeAllForUser(userId, Instant.now());
+        auditService.record(userId, "ALL_SESSIONS_REVOKED", "USER", userId.toString(),
+                "SUCCESS", ipAddress, Map.of("revokedCount", revoked));
+        return revoked;
+    }
+
     @Transactional
     public TokenPair upsertOAuthLogin(
             String provider,
@@ -458,10 +491,9 @@ public class AuthService {
     }
 
     private UserProfileResponse toProfile(UserEntity user) {
-        String orgName = organizationMemberRepository.findByUserId(user.getId()).stream()
+        OrganizationEntity org = organizationMemberRepository.findByUserId(user.getId()).stream()
                 .findFirst()
                 .flatMap(m -> organizationRepository.findById(m.getOrganizationId()))
-                .map(OrganizationEntity::getName)
                 .orElse(null);
 
         return new UserProfileResponse(
@@ -474,7 +506,8 @@ public class AuthService {
                 user.getAccountStatus(),
                 user.isEmailVerified(),
                 user.isOnboardingCompleted(),
-                orgName,
+                org != null ? org.getId() : null,
+                org != null ? org.getName() : null,
                 user.getLastLoginAt());
     }
 

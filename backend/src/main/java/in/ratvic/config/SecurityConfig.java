@@ -3,17 +3,21 @@ package in.ratvic.config;
 import in.ratvic.security.JwtAuthenticationFilter;
 import in.ratvic.security.OAuth2FailureHandler;
 import in.ratvic.security.OAuth2SuccessHandler;
+import in.ratvic.security.TenantHeaderFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -24,6 +28,7 @@ public class SecurityConfig {
 
     private final RatvicProperties properties;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final TenantHeaderFilter tenantHeaderFilter;
     private final RateLimitFilter rateLimitFilter;
     private final OAuth2SuccessHandler oauth2SuccessHandler;
     private final OAuth2FailureHandler oauth2FailureHandler;
@@ -31,11 +36,13 @@ public class SecurityConfig {
     public SecurityConfig(
             RatvicProperties properties,
             JwtAuthenticationFilter jwtAuthenticationFilter,
+            TenantHeaderFilter tenantHeaderFilter,
             RateLimitFilter rateLimitFilter,
             OAuth2SuccessHandler oauth2SuccessHandler,
             OAuth2FailureHandler oauth2FailureHandler) {
         this.properties = properties;
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.tenantHeaderFilter = tenantHeaderFilter;
         this.rateLimitFilter = rateLimitFilter;
         this.oauth2SuccessHandler = oauth2SuccessHandler;
         this.oauth2FailureHandler = oauth2FailureHandler;
@@ -46,7 +53,7 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(properties.getCors().getAllowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-Requested-With"));
+        config.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-Requested-With", "X-Organization-Id"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 
@@ -60,6 +67,11 @@ public class SecurityConfig {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .headers(headers -> headers
+                        .contentTypeOptions(Customizer.withDefaults())
+                        .frameOptions(HeadersConfigurer.FrameOptionsConfig::deny)
+                        .referrerPolicy(referrer -> referrer
+                                .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, authEx) -> {
@@ -90,7 +102,8 @@ public class SecurityConfig {
                         .successHandler(oauth2SuccessHandler)
                         .failureHandler(oauth2FailureHandler))
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(tenantHeaderFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

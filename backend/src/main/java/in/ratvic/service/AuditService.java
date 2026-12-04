@@ -25,7 +25,21 @@ public class AuditService {
             String outcome,
             String ipAddress,
             Map<String, Object> metadata) {
+        record(null, actorUserId, eventType, resourceType, resourceId, outcome, ipAddress, metadata);
+    }
+
+    @Transactional
+    public void record(
+            UUID organizationId,
+            UUID actorUserId,
+            String eventType,
+            String resourceType,
+            String resourceId,
+            String outcome,
+            String ipAddress,
+            Map<String, Object> metadata) {
         AuditLogEntity entry = new AuditLogEntity();
+        entry.setOrganizationId(organizationId);
         entry.setActorUserId(actorUserId);
         entry.setEventType(eventType);
         entry.setResourceType(resourceType);

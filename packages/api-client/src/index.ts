@@ -6,6 +6,7 @@ import type {
   AudienceSegmentItem,
   AuditLogRecord,
   AuthMessageResponse,
+  AuthSessionItem,
   AutomationWorkflowItem,
   CaseStudyItem,
   CrmCompanyItem,
@@ -22,6 +23,7 @@ import type {
   IntegrationConnectorItem,
   OnboardingProfile,
   OrganizationMemberItem,
+  OrganizationSummary,
   ReconcileRequest,
   ReconcileResponse,
   ReconciliationRunRecord,
@@ -47,6 +49,7 @@ export class ApiError extends Error {
 export function createRatvicApiClient(apiBaseUrl = "") {
   const base = apiBaseUrl.replace(/\/$/, "");
   let refreshPromise: Promise<boolean> | null = null;
+  let activeOrganizationId: string | null = null;
 
   async function attemptRefresh(): Promise<boolean> {
     if (!refreshPromise) {
@@ -67,6 +70,9 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     const headers = new Headers(options.headers || {});
     if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
+    }
+    if (activeOrganizationId && path.startsWith("/api/v1/app") && !headers.has("X-Organization-Id")) {
+      headers.set("X-Organization-Id", activeOrganizationId);
     }
 
     const res = await fetch(`${base}${path}`, {
@@ -95,8 +101,16 @@ export function createRatvicApiClient(apiBaseUrl = "") {
   }
 
   return {
+    setOrganizationId: (organizationId: string | null) => {
+      activeOrganizationId = organizationId;
+    },
     getOAuthUrl: (provider: "google" | "linkedin") => `${base}/oauth2/authorization/${provider}`,
     getMe: () => request<UserProfile>("/api/v1/auth/me"),
+    getSessions: () => request<AuthSessionItem[]>("/api/v1/auth/sessions"),
+    revokeSession: (sessionId: string) =>
+      request<AuthMessageResponse>(`/api/v1/auth/sessions/${sessionId}`, { method: "DELETE" }),
+    revokeAllSessions: () =>
+      request<{ status: string; revokedCount: number }>("/api/v1/auth/sessions/revoke-all", { method: "POST" }),
     login: (body: { email: string; password: string }) =>
       request<AuthMessageResponse>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(body) }),
     signup: (body: { fullName: string; email: string; password: string; companyName?: string; jobTitle?: string }) =>
@@ -188,12 +202,22 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           body: JSON.stringify({ decision, notes }),
         }),
       getAuditLogs: () => request<AuditLogRecord[]>("/api/v1/app/audit-logs"),
+      getOrganizations: () => request<OrganizationSummary[]>("/api/v1/app/organizations"),
+      createOrganization: (body: { name: string; industry?: string; companySize?: string; country?: string }) =>
+        request<OrganizationSummary>("/api/v1/app/organizations", { method: "POST", body: JSON.stringify(body) }),
+      getOrganization: () => request<OrganizationSummary>("/api/v1/app/organization"),
+      updateOrganization: (body: { name?: string; industry?: string; companySize?: string; country?: string }) =>
+        request<OrganizationSummary>("/api/v1/app/organization", { method: "PATCH", body: JSON.stringify(body) }),
       getMembers: () => request<OrganizationMemberItem[]>("/api/v1/app/members"),
+      inviteMember: (body: { email: string; role: string }) =>
+        request<OrganizationMemberItem>("/api/v1/app/members/invite", { method: "POST", body: JSON.stringify(body) }),
       updateMemberRole: (userId: string, role: string) =>
         request<OrganizationMemberItem>(`/api/v1/app/members/${userId}/role`, {
           method: "PATCH",
           body: JSON.stringify({ role }),
         }),
+      removeMember: (userId: string) =>
+        request<{ status: string; userId: string }>(`/api/v1/app/members/${userId}`, { method: "DELETE" }),
     },
 
     // Admin Console (/api/v1/admin/**)

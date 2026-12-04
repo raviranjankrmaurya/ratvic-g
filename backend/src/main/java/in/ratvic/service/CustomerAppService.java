@@ -20,6 +20,7 @@ public class CustomerAppService {
     private final IntegrationRepository integrationRepo;
     private final DocumentRepository documentRepo;
     private final ReconciliationRunRepository reconciliationRepo;
+    private final OrganizationRepository orgRepo;
     private final OrganizationMemberRepository memberRepo;
     private final UserRepository userRepo;
     private final AuditLogRepository auditLogRepo;
@@ -33,6 +34,7 @@ public class CustomerAppService {
             IntegrationRepository integrationRepo,
             DocumentRepository documentRepo,
             ReconciliationRunRepository reconciliationRepo,
+            OrganizationRepository orgRepo,
             OrganizationMemberRepository memberRepo,
             UserRepository userRepo,
             AuditLogRepository auditLogRepo,
@@ -44,6 +46,7 @@ public class CustomerAppService {
         this.integrationRepo = integrationRepo;
         this.documentRepo = documentRepo;
         this.reconciliationRepo = reconciliationRepo;
+        this.orgRepo = orgRepo;
         this.memberRepo = memberRepo;
         this.userRepo = userRepo;
         this.auditLogRepo = auditLogRepo;
@@ -62,6 +65,53 @@ public class CustomerAppService {
                 "autoClearedReconciliations", reconciliationRepo.countByOrganizationIdAndApprovalStatus(orgId, "AUTO_CLEARED"),
                 "heldReconciliations", reconciliationRepo.countByOrganizationIdAndApprovalStatus(orgId, "PENDING_APPROVAL")
         );
+    }
+
+    @Transactional
+    public List<Map<String, Object>> listOrganizations(UUID userId) {
+        return tenantContext.listOrganizationsForUser(userId);
+    }
+
+    @Transactional
+    public Map<String, Object> getOrganization(UUID userId) {
+        return tenantContext.getCurrentOrganization(userId);
+    }
+
+    @Transactional
+    public Map<String, Object> createOrganization(UUID userId, Map<String, String> body, String ip) {
+        Map<String, Object> created = tenantContext.createWorkspace(
+                userId,
+                body.get("name"),
+                body.get("industry"),
+                body.get("companySize"),
+                body.get("country"));
+        UUID orgId = (UUID) created.get("id");
+        auditService.record(orgId, userId, "ORGANIZATION_CREATED", "ORGANIZATION", orgId.toString(),
+                "SUCCESS", ip, Map.of("name", created.get("name")));
+        return created;
+    }
+
+    @Transactional
+    public Map<String, Object> updateOrganization(UUID userId, Map<String, String> body, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
+
+        OrganizationEntity org = orgRepo.findById(orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORGANIZATION_NOT_FOUND", "Organization not found."));
+        if (body.containsKey("name") && body.get("name") != null && !body.get("name").isBlank()) {
+            org.setName(body.get("name").trim());
+        }
+        if (body.containsKey("industry")) org.setIndustry(body.get("industry"));
+        if (body.containsKey("companySize")) org.setCompanySize(body.get("companySize"));
+        if (body.containsKey("country")) org.setCountry(body.get("country"));
+        org = orgRepo.save(org);
+
+        String role = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
+                .map(OrganizationMemberEntity::getMemberRole)
+                .orElse("OWNER");
+        auditService.record(orgId, userId, "ORGANIZATION_UPDATED", "ORGANIZATION", orgId.toString(),
+                "SUCCESS", ip, Map.of("name", org.getName()));
+        return tenantContext.toOrgMap(org, role);
     }
 
     @Transactional
@@ -88,8 +138,8 @@ public class CustomerAppService {
             agent.setMaxSpendPerRunUsd(new BigDecimal(String.valueOf(spendObj)));
         }
         agent = agentRepo.save(agent);
-        auditService.record(userId, "AGENT_CREATED", "AI_AGENT", agent.getId().toString(), "SUCCESS", ip,
-                Map.of("orgId", orgId.toString()));
+        auditService.record(orgId, userId, "AGENT_CREATED", "AI_AGENT", agent.getId().toString(), "SUCCESS", ip,
+                Map.of("orgId", orgId.toString(), "name", agent.getName()));
         return agent;
     }
 
@@ -100,7 +150,7 @@ public class CustomerAppService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND", "Agent not found in organization."));
         agent.setStatus(status);
         agent = agentRepo.save(agent);
-        auditService.record(userId, "AGENT_STATUS_CHANGED", "AI_AGENT", agentId.toString(), status, ip, Map.of());
+        auditService.record(orgId, userId, "AGENT_STATUS_CHANGED", "AI_AGENT", agentId.toString(), status, ip, Map.of());
         return agent;
     }
 
@@ -116,7 +166,7 @@ public class CustomerAppService {
                 count++;
             }
         }
-        auditService.record(userId, "EMERGENCY_DISABLE_ALL_AGENTS", "ORGANIZATION", orgId.toString(),
+        auditService.record(orgId, userId, "EMERGENCY_DISABLE_ALL_AGENTS", "ORGANIZATION", orgId.toString(),
                 "SUCCESS", ip, Map.of("disabledCount", count));
         return Map.of("disabledCount", count);
     }
@@ -197,7 +247,8 @@ public class CustomerAppService {
         doc.setStorageKey("org/" + orgId + "/docs/" + UUID.randomUUID() + ".json");
         doc.setCreatedByUserId(userId);
         doc = documentRepo.save(doc);
-        auditService.record(userId, "DOCUMENT_INGESTED", "DOCUMENT", doc.getId().toString(), "SUCCESS", ip, Map.of());
+        auditService.record(orgId, userId, "DOCUMENT_INGESTED", "DOCUMENT", doc.getId().toString(),
+                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber()));
         return doc;
     }
 
@@ -227,7 +278,7 @@ public class CustomerAppService {
         run.setAuditDigestSha256(res.auditDigestSha256());
 
         run = reconciliationRepo.save(run);
-        auditService.record(userId, "RECONCILIATION_RUN_SAVED", "RECONCILIATION", run.getId().toString(),
+        auditService.record(orgId, userId, "RECONCILIATION_RUN_SAVED", "RECONCILIATION", run.getId().toString(),
                 run.getDecision(), ip, Map.of("digest", run.getAuditDigestSha256()));
         return run;
     }
@@ -257,15 +308,15 @@ public class CustomerAppService {
         run.setReviewedAt(Instant.now());
         run = reconciliationRepo.save(run);
 
-        auditService.record(userId, "RECONCILIATION_" + decision, "RECONCILIATION", run.getId().toString(),
+        auditService.record(orgId, userId, "RECONCILIATION_" + decision, "RECONCILIATION", run.getId().toString(),
                 "SUCCESS", ip, Map.of("notes", notes == null ? "" : notes));
         return run;
     }
 
     @Transactional
     public List<AuditLogEntity> listAuditLogs(UUID userId) {
-        tenantContext.resolveAndBindOrganization(userId);
-        return auditLogRepo.findTop100ByActorUserIdOrderByCreatedAtDesc(userId);
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        return auditLogRepo.findTop100ByOrganizationIdOrderByCreatedAtDesc(orgId);
     }
 
     @Transactional
@@ -287,13 +338,99 @@ public class CustomerAppService {
     }
 
     @Transactional
+    public Map<String, Object> inviteMember(UUID actorUserId, String email, String role, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(actorUserId);
+        tenantContext.requireOrgAdminOrOwner(orgId, actorUserId);
+
+        String normalizedRole = normalizeAndValidateRole(role);
+        if (email == null || email.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EMAIL", "Member email is required.");
+        }
+        UserEntity targetUser = userRepo.findByEmailIgnoreCase(email.trim().toLowerCase(Locale.ROOT))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND",
+                        "No registered user exists with that email address."));
+
+        if (memberRepo.findByOrganizationIdAndUserId(orgId, targetUser.getId()).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_ORG_MEMBER",
+                    "User is already a member of this organization.");
+        }
+
+        OrganizationMemberEntity member = new OrganizationMemberEntity();
+        member.setOrganizationId(orgId);
+        member.setUserId(targetUser.getId());
+        member.setMemberRole(normalizedRole);
+        member = memberRepo.save(member);
+
+        auditService.record(orgId, actorUserId, "MEMBER_ADDED", "USER", targetUser.getId().toString(),
+                normalizedRole, ip, Map.of("email", targetUser.getEmail()));
+
+        return Map.of(
+                "userId", targetUser.getId(),
+                "email", targetUser.getEmail(),
+                "fullName", targetUser.getFullName(),
+                "memberRole", member.getMemberRole(),
+                "accountStatus", targetUser.getAccountStatus(),
+                "createdAt", member.getCreatedAt()
+        );
+    }
+
+    @Transactional
     public Map<String, Object> updateMemberRole(UUID actorUserId, UUID targetUserId, String role, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(actorUserId);
+        tenantContext.requireOrgAdminOrOwner(orgId, actorUserId);
+
+        String normalizedRole = normalizeAndValidateRole(role);
         OrganizationMemberEntity member = memberRepo.findByOrganizationIdAndUserId(orgId, targetUserId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND", "Member not found."));
-        member.setMemberRole(role);
+
+        if ("OWNER".equals(member.getMemberRole()) && !"OWNER".equals(normalizedRole)) {
+            long ownerCount = memberRepo.findByOrganizationId(orgId).stream()
+                    .filter(m -> "OWNER".equals(m.getMemberRole()))
+                    .count();
+            if (ownerCount <= 1) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "LAST_OWNER_PROTECTED",
+                        "Cannot demote the sole remaining organization OWNER.");
+            }
+        }
+
+        member.setMemberRole(normalizedRole);
         memberRepo.save(member);
-        auditService.record(actorUserId, "MEMBER_ROLE_UPDATED", "USER", targetUserId.toString(), role, ip, Map.of());
-        return Map.of("userId", targetUserId, "memberRole", role);
+        auditService.record(orgId, actorUserId, "MEMBER_ROLE_UPDATED", "USER", targetUserId.toString(),
+                normalizedRole, ip, Map.of());
+        return Map.of("userId", targetUserId, "memberRole", normalizedRole);
+    }
+
+    @Transactional
+    public void removeMember(UUID actorUserId, UUID targetUserId, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(actorUserId);
+        tenantContext.requireOrgAdminOrOwner(orgId, actorUserId);
+
+        OrganizationMemberEntity member = memberRepo.findByOrganizationIdAndUserId(orgId, targetUserId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND", "Member not found."));
+
+        if ("OWNER".equals(member.getMemberRole())) {
+            long ownerCount = memberRepo.findByOrganizationId(orgId).stream()
+                    .filter(m -> "OWNER".equals(m.getMemberRole()))
+                    .count();
+            if (ownerCount <= 1) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "LAST_OWNER_PROTECTED",
+                        "Cannot remove the sole remaining organization OWNER.");
+            }
+        }
+
+        memberRepo.delete(member);
+        auditService.record(orgId, actorUserId, "MEMBER_REMOVED", "USER", targetUserId.toString(),
+                "SUCCESS", ip, Map.of());
+    }
+
+    private String normalizeAndValidateRole(String role) {
+        String normalized = (role == null || role.isBlank())
+                ? "MEMBER"
+                : role.trim().toUpperCase(Locale.ROOT);
+        if (!TenantContextService.ALLOWED_MEMBER_ROLES.contains(normalized)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_MEMBER_ROLE",
+                    "Role must be one of OWNER, ADMIN, OPERATOR, MEMBER, or VIEWER.");
+        }
+        return normalized;
     }
 }

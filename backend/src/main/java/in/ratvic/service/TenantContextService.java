@@ -2,19 +2,22 @@ package in.ratvic.service;
 
 import in.ratvic.domain.*;
 import in.ratvic.repository.*;
+import in.ratvic.security.TenantHeaderContext;
 import in.ratvic.web.exception.ApiException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TenantContextService {
+
+    public static final Set<String> ORG_ADMIN_ROLES = Set.of("OWNER", "ADMIN");
+    public static final Set<String> ALLOWED_MEMBER_ROLES = Set.of("OWNER", "ADMIN", "OPERATOR", "MEMBER", "VIEWER");
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -43,34 +46,124 @@ public class TenantContextService {
 
     @Transactional
     public UUID resolveAndBindOrganization(UUID userId) {
-        UUID orgId = memberRepository.findByUserId(userId).stream()
-                .findFirst()
-                .map(OrganizationMemberEntity::getOrganizationId)
-                .orElseGet(() -> provisionDefaultOrganization(userId));
-
-        entityManager.createNativeQuery("SELECT set_config('app.current_org_id', :orgId, true)")
-                .setParameter("orgId", orgId.toString())
-                .getSingleResult();
+        UUID requestedOrgId = TenantHeaderContext.get();
+        UUID orgId;
+        if (requestedOrgId != null) {
+            OrganizationMemberEntity membership = memberRepository
+                    .findByOrganizationIdAndUserId(requestedOrgId, userId)
+                    .orElseThrow(() -> new ApiException(
+                            HttpStatus.FORBIDDEN,
+                            "ORGANIZATION_ACCESS_DENIED",
+                            "You do not have membership access to the requested organization."));
+            orgId = membership.getOrganizationId();
+            bindPostgresOrgContext(orgId);
+        } else {
+            orgId = memberRepository.findByUserId(userId).stream()
+                    .findFirst()
+                    .map(OrganizationMemberEntity::getOrganizationId)
+                    .orElseGet(() -> provisionDefaultOrganization(userId));
+            bindPostgresOrgContext(orgId);
+        }
         return orgId;
+    }
+
+    @Transactional(readOnly = true)
+    public void requireOrgAdminOrOwner(UUID orgId, UUID userId) {
+        OrganizationMemberEntity membership = memberRepository
+                .findByOrganizationIdAndUserId(orgId, userId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.FORBIDDEN,
+                        "ORGANIZATION_ACCESS_DENIED",
+                        "You are not a member of this organization."));
+        if (!ORG_ADMIN_ROLES.contains(membership.getMemberRole())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "INSUFFICIENT_ORG_ROLE",
+                    "Only organization OWNER or ADMIN members can perform this action.");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listOrganizationsForUser(UUID userId) {
+        List<OrganizationMemberEntity> memberships = memberRepository.findByUserId(userId);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (OrganizationMemberEntity m : memberships) {
+            organizationRepository.findById(m.getOrganizationId()).ifPresent(org -> result.add(toOrgMap(org, m.getMemberRole())));
+        }
+        return result;
+    }
+
+    @Transactional
+    public Map<String, Object> getCurrentOrganization(UUID userId) {
+        UUID orgId = resolveAndBindOrganization(userId);
+        OrganizationEntity org = organizationRepository.findById(orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORGANIZATION_NOT_FOUND", "Organization not found."));
+        String role = memberRepository.findByOrganizationIdAndUserId(orgId, userId)
+                .map(OrganizationMemberEntity::getMemberRole)
+                .orElse("MEMBER");
+        return toOrgMap(org, role);
+    }
+
+    @Transactional
+    public Map<String, Object> createWorkspace(
+            UUID userId,
+            String name,
+            String industry,
+            String companySize,
+            String country) {
+        String cleanName = (name == null || name.isBlank()) ? "Enterprise Workspace" : name.trim();
+        OrganizationEntity org = saveOrganizationAndOwner(cleanName, userId, industry, companySize, country);
+        bindPostgresOrgContext(org.getId());
+        seedWorkspaceDefaults(org.getId());
+        return toOrgMap(org, "OWNER");
     }
 
     private UUID provisionDefaultOrganization(UUID userId) {
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
 
+        OrganizationEntity org = saveOrganizationAndOwner(
+                user.getFullName() + " Workspace",
+                userId,
+                null,
+                null,
+                null);
+        bindPostgresOrgContext(org.getId());
+        seedWorkspaceDefaults(org.getId());
+        return org.getId();
+    }
+
+    private OrganizationEntity saveOrganizationAndOwner(
+            String name,
+            UUID ownerUserId,
+            String industry,
+            String companySize,
+            String country) {
+        String baseSlug = name.toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("^-|-$", "");
+        if (baseSlug.isEmpty()) {
+            baseSlug = "ws";
+        }
         OrganizationEntity org = new OrganizationEntity();
-        org.setName(user.getFullName() + " Workspace");
-        org.setSlug("ws-" + UUID.randomUUID().toString().substring(0, 8));
+        org.setName(name);
+        org.setSlug(baseSlug + "-" + UUID.randomUUID().toString().substring(0, 8));
+        org.setIndustry(industry);
+        org.setCompanySize(companySize);
+        org.setCountry(country);
         org = organizationRepository.save(org);
 
         OrganizationMemberEntity member = new OrganizationMemberEntity();
         member.setOrganizationId(org.getId());
-        member.setUserId(userId);
+        member.setUserId(ownerUserId);
         member.setMemberRole("OWNER");
         memberRepository.save(member);
+        return org;
+    }
 
+    private void seedWorkspaceDefaults(UUID orgId) {
         AiAgentEntity defaultAgent = new AiAgentEntity();
-        defaultAgent.setOrganizationId(org.getId());
+        defaultAgent.setOrganizationId(orgId);
         defaultAgent.setName("AP Three-Way Reconciliation Agent");
         defaultAgent.setPurpose("Extracts vendor invoice line items and invokes Rust decimal verification.");
         defaultAgent.setStatus("ACTIVE");
@@ -80,7 +173,7 @@ public class TenantContextService {
         agentRepository.save(defaultAgent);
 
         AutomationEntity auto = new AutomationEntity();
-        auto.setOrganizationId(org.getId());
+        auto.setOrganizationId(orgId);
         auto.setName("Vendor Invoice Ingestion -> Rust Verification");
         auto.setTriggerType("DOCUMENT_UPLOAD");
         auto.setTargetSystem("PostgreSQL Ledger");
@@ -90,13 +183,30 @@ public class TenantContextService {
         automationRepository.save(auto);
 
         IntegrationEntity conn = new IntegrationEntity();
-        conn.setOrganizationId(org.getId());
+        conn.setOrganizationId(orgId);
         conn.setProvider("SAP S/4HANA Adapter");
         conn.setCategory("ERP");
         conn.setStatus("CONNECTED");
         conn.setLastSyncedAt(Instant.now());
         integrationRepository.save(conn);
+    }
 
-        return org.getId();
+    private void bindPostgresOrgContext(UUID orgId) {
+        entityManager.createNativeQuery("SELECT set_config('app.current_org_id', :orgId, true)")
+                .setParameter("orgId", orgId.toString())
+                .getSingleResult();
+    }
+
+    public Map<String, Object> toOrgMap(OrganizationEntity org, String memberRole) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", org.getId());
+        map.put("name", org.getName());
+        map.put("slug", org.getSlug());
+        map.put("industry", org.getIndustry());
+        map.put("companySize", org.getCompanySize());
+        map.put("country", org.getCountry());
+        map.put("memberRole", memberRole);
+        map.put("createdAt", org.getCreatedAt());
+        return map;
     }
 }

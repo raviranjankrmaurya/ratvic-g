@@ -1,7 +1,9 @@
 package in.ratvic;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -139,5 +141,103 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
                 .andExpect(jsonPath("$.sentCount").value(1));
 
         assertThat(deliveryRepository.count()).isEqualTo(deliveriesBefore + 1);
+    }
+
+    @Test
+    void multiWorkspaceHeaderIsolationAuditLogsAndOrgRbac() throws Exception {
+        Cookie ownerCookie = authCookieFor("org-owner@phase4-test.example", "MEMBER");
+        Cookie colleagueCookie = authCookieFor("colleague@phase4-test.example", "MEMBER");
+        Cookie outsiderCookie = authCookieFor("outsider@other-tenant.example", "MEMBER");
+
+        // Owner inspects default org and creates a dedicated second workspace
+        MvcResult orgRes = mockMvc.perform(post("/api/v1/app/organizations")
+                        .cookie(ownerCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Phase 4 Dedicated Ops",
+                                "industry", "Logistics",
+                                "country", "India"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.memberRole").value("OWNER"))
+                .andReturn();
+
+        String orgId = objectMapper.readTree(orgRes.getResponse().getContentAsString()).get("id").asText();
+
+        // Malformed X-Organization-Id rejected cleanly with 400
+        mockMvc.perform(get("/api/v1/app/organization")
+                        .cookie(ownerCookie)
+                        .header("X-Organization-Id", "not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ORGANIZATION_HEADER"));
+
+        // Cross-org header spoofing blocked with 403
+        mockMvc.perform(get("/api/v1/app/organization")
+                        .cookie(outsiderCookie)
+                        .header("X-Organization-Id", orgId))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ORGANIZATION_ACCESS_DENIED"));
+
+        // Owner invites colleague as MEMBER and updates org metadata
+        MvcResult inviteRes = mockMvc.perform(post("/api/v1/app/members/invite")
+                        .cookie(ownerCookie)
+                        .header("X-Organization-Id", orgId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "colleague@phase4-test.example",
+                                "role", "MEMBER"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.memberRole").value("MEMBER"))
+                .andReturn();
+
+        String colleagueId = objectMapper.readTree(inviteRes.getResponse().getContentAsString()).get("userId").asText();
+
+        // Invited MEMBER can read org via X-Organization-Id but cannot mutate settings or roles
+        mockMvc.perform(get("/api/v1/app/organization")
+                        .cookie(colleagueCookie)
+                        .header("X-Organization-Id", orgId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Phase 4 Dedicated Ops"));
+
+        mockMvc.perform(patch("/api/v1/app/organization")
+                        .cookie(colleagueCookie)
+                        .header("X-Organization-Id", orgId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Hijacked"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_ORG_ROLE"));
+
+        // Owner promotes colleague to ADMIN and updates organization name
+        mockMvc.perform(patch("/api/v1/app/members/" + colleagueId + "/role")
+                        .cookie(ownerCookie)
+                        .header("X-Organization-Id", orgId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("role", "ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memberRole").value("ADMIN"));
+
+        mockMvc.perform(patch("/api/v1/app/organization")
+                        .cookie(colleagueCookie)
+                        .header("X-Organization-Id", orgId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Phase 4 Hardened Ops"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Phase 4 Hardened Ops"));
+
+        // Audit logs are scoped strictly to the organization
+        mockMvc.perform(get("/api/v1/app/audit-logs")
+                        .cookie(ownerCookie)
+                        .header("X-Organization-Id", orgId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").isNotEmpty())
+                .andExpect(jsonPath("$[0].organizationId").value(orgId));
+
+        // Remove colleague cleanly as owner
+        mockMvc.perform(delete("/api/v1/app/members/" + colleagueId)
+                        .cookie(ownerCookie)
+                        .header("X-Organization-Id", orgId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REMOVED"));
     }
 }

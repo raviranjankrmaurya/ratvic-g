@@ -15,6 +15,9 @@ public class AuditLogEntity {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    @Column(name = "organization_id")
+    private UUID organizationId;
+
     @Column(name = "actor_user_id")
     private UUID actorUserId;
 
@@ -41,6 +44,8 @@ public class AuditLogEntity {
     private Instant createdAt = Instant.now();
 
     public UUID getId() { return id; }
+    public UUID getOrganizationId() { return organizationId; }
+    public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
     public UUID getActorUserId() { return actorUserId; }
     public void setActorUserId(UUID actorUserId) { this.actorUserId = actorUserId; }
     public String getEventType() { return eventType; }

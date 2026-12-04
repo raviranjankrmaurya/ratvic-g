@@ -29,6 +29,35 @@ public class CustomerAppController {
         return ResponseEntity.ok(appService.getOverview(principal.getUserId()));
     }
 
+    @GetMapping("/organizations")
+    public ResponseEntity<List<Map<String, Object>>> organizations(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.listOrganizations(principal.getUserId()));
+    }
+
+    @PostMapping("/organizations")
+    public ResponseEntity<Map<String, Object>> createOrganization(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(appService.createOrganization(principal.getUserId(), body, req.getRemoteAddr()));
+    }
+
+    @GetMapping("/organization")
+    public ResponseEntity<Map<String, Object>> currentOrganization(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.getOrganization(principal.getUserId()));
+    }
+
+    @PatchMapping("/organization")
+    public ResponseEntity<Map<String, Object>> updateOrganization(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(appService.updateOrganization(principal.getUserId(), body, req.getRemoteAddr()));
+    }
+
     @GetMapping("/agents")
     public ResponseEntity<List<AiAgentEntity>> agents(@AuthenticationPrincipal RatvicUserPrincipal principal) {
         return ResponseEntity.ok(appService.listAgents(principal.getUserId()));
@@ -152,6 +181,19 @@ public class CustomerAppController {
         return ResponseEntity.ok(appService.listMembers(principal.getUserId()));
     }
 
+    @PostMapping("/members/invite")
+    public ResponseEntity<Map<String, Object>> inviteMember(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(appService.inviteMember(
+                        principal.getUserId(),
+                        body.getOrDefault("email", ""),
+                        body.getOrDefault("role", "MEMBER"),
+                        req.getRemoteAddr()));
+    }
+
     @PatchMapping("/members/{userId}/role")
     public ResponseEntity<Map<String, Object>> updateMemberRole(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
@@ -160,5 +202,14 @@ public class CustomerAppController {
             HttpServletRequest req) {
         return ResponseEntity.ok(appService.updateMemberRole(
                 principal.getUserId(), userId, body.getOrDefault("role", "MEMBER"), req.getRemoteAddr()));
+    }
+
+    @DeleteMapping("/members/{userId}")
+    public ResponseEntity<Map<String, Object>> removeMember(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID userId,
+            HttpServletRequest req) {
+        appService.removeMember(principal.getUserId(), userId, req.getRemoteAddr());
+        return ResponseEntity.ok(Map.of("status", "REMOVED", "userId", userId));
     }
 }

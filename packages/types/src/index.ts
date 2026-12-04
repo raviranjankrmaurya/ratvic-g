@@ -256,6 +256,7 @@ export interface OrganizationMemberItem {
 
 export interface AuditLogRecord {
   id: string;
+  organizationId?: string | null;
   actorUserId?: string | null;
   eventType: string;
   resourceType?: string | null;
@@ -264,6 +265,26 @@ export interface AuditLogRecord {
   ipAddress?: string | null;
   metadataJson: Record<string, unknown>;
   createdAt: string;
+}
+
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  slug: string;
+  industry?: string | null;
+  companySize?: string | null;
+  country?: string | null;
+  memberRole: string;
+  createdAt: string;
+}
+
+export interface AuthSessionItem {
+  id: string;
+  familyId: string;
+  userAgent?: string | null;
+  ipAddress?: string | null;
+  createdAt: string;
+  expiresAt: string;
 }
 
 // Admin Console Types

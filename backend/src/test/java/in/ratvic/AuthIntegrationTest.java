@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -169,6 +171,37 @@ class AuthIntegrationTest extends AbstractPostgresIntegrationTest {
                                 "password", "RotatedPass#2026"
                         ))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("AUTHENTICATED"));
+                .andExpect(jsonPath("$.status").value("AUTHENTICATED"))
+                .andExpect(jsonPath("$.user.organizationName").value("Apex Precision Mfg"))
+                .andExpect(jsonPath("$.user.organizationId").isNotEmpty());
+
+        // 10. Security headers & active session management
+        MvcResult reloginRes = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email,
+                                "password", "RotatedPass#2026"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andReturn();
+
+        Cookie freshAccess = reloginRes.getResponse().getCookie("ratvic_access");
+        MvcResult sessionsRes = mockMvc.perform(get("/api/v1/auth/sessions").cookie(freshAccess))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").isNotEmpty())
+                .andReturn();
+
+        String sessionId = objectMapper.readTree(sessionsRes.getResponse().getContentAsString())
+                .get(0).get("id").asText();
+
+        mockMvc.perform(delete("/api/v1/auth/sessions/" + sessionId).cookie(freshAccess))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SESSION_REVOKED"));
+
+        mockMvc.perform(post("/api/v1/auth/sessions/revoke-all").cookie(freshAccess))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ALL_SESSIONS_REVOKED"));
     }
 }

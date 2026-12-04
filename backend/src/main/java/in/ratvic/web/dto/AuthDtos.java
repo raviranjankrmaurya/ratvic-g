@@ -67,8 +67,18 @@ public final class AuthDtos {
             String accountStatus,
             boolean emailVerified,
             boolean onboardingCompleted,
+            UUID organizationId,
             String organizationName,
             Instant lastLoginAt
+    ) {}
+
+    public record ActiveSessionResponse(
+            UUID id,
+            UUID familyId,
+            String userAgent,
+            String ipAddress,
+            Instant createdAt,
+            Instant expiresAt
     ) {}
 
     public record AuthMessageResponse(

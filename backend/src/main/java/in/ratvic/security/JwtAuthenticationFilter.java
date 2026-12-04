@@ -1,5 +1,7 @@
 package in.ratvic.security;
 
+import in.ratvic.domain.UserEntity;
+import in.ratvic.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -19,10 +21,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final CookieUtil cookieUtil;
     private final JwtService jwtService;
+    private final UserRepository userRepository;
 
-    public JwtAuthenticationFilter(CookieUtil cookieUtil, JwtService jwtService) {
+    public JwtAuthenticationFilter(
+            CookieUtil cookieUtil,
+            JwtService jwtService,
+            UserRepository userRepository) {
         this.cookieUtil = cookieUtil;
         this.jwtService = jwtService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -36,20 +43,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtService.parseAndValidate(tokenOpt.get());
                 UUID userId = UUID.fromString(claims.getSubject());
-                String email = claims.get("email", String.class);
-                String role = claims.get("role", String.class);
-                Boolean verified = claims.get("verified", Boolean.class);
+                UserEntity user = userRepository.findById(userId).orElse(null);
 
-                RatvicUserPrincipal principal = new RatvicUserPrincipal(
-                        userId,
-                        email,
-                        role != null ? role : "MEMBER",
-                        Boolean.TRUE.equals(verified));
+                if (user != null
+                        && user.isEmailVerified()
+                        && !"SUSPENDED".equalsIgnoreCase(user.getAccountStatus())) {
+                    RatvicUserPrincipal principal = new RatvicUserPrincipal(
+                            user.getId(),
+                            user.getEmail(),
+                            user.getRole() != null ? user.getRole() : "MEMBER",
+                            user.isEmailVerified());
 
-                UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                        principal, null, principal.getAuthorities());
-                auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(auth);
+                    UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                            principal, null, principal.getAuthorities());
+                    auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                } else {
+                    SecurityContextHolder.clearContext();
+                }
             } catch (Exception ignored) {
                 SecurityContextHolder.clearContext();
             }

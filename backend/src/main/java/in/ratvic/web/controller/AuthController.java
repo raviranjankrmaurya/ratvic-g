@@ -121,6 +121,31 @@ public class AuthController {
         return ResponseEntity.ok(authService.getProfile(principal.getUserId()));
     }
 
+    @GetMapping("/sessions")
+    public ResponseEntity<java.util.List<ActiveSessionResponse>> sessions(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(authService.listActiveSessions(principal.getUserId()));
+    }
+
+    @DeleteMapping("/sessions/{id}")
+    public ResponseEntity<AuthMessageResponse> revokeSession(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable java.util.UUID id,
+            HttpServletRequest httpRequest) {
+        authService.revokeSession(principal.getUserId(), id, resolveIp(httpRequest));
+        return ResponseEntity.ok(new AuthMessageResponse("SESSION_REVOKED", "Session revoked.", null));
+    }
+
+    @PostMapping("/sessions/revoke-all")
+    public ResponseEntity<java.util.Map<String, Object>> revokeAllSessions(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        int revoked = authService.revokeAllSessions(principal.getUserId(), resolveIp(httpRequest));
+        cookieUtil.clearAuthCookies(httpResponse);
+        return ResponseEntity.ok(java.util.Map.of("status", "ALL_SESSIONS_REVOKED", "revokedCount", revoked));
+    }
+
     private String resolveIp(HttpServletRequest request) {
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank()) {
