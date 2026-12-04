@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM rust:1.83-alpine AS builder
+FROM rust:1-alpine AS builder
 RUN apk add --no-cache musl-dev
 WORKDIR /build
 COPY Cargo.toml ./
