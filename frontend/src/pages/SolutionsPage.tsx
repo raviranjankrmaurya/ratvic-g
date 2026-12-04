@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Breadcrumb,
   CTASection,
-  SectionHeading,
   SolutionCard,
 } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
@@ -38,12 +37,16 @@ export default function SolutionsPage() {
             )}
           />
 
-          <div className="mt-6">
-            <SectionHeading
-              eyebrow="APPLIED SOLUTIONS"
-              title="Operational workflows built around strict reconciliation rules."
-              description="Each solution pairs structured document extraction with deterministic rule execution and human approval gates."
-            />
+          <div className="mt-6 max-w-3xl">
+            <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
+              APPLIED SOLUTIONS
+            </p>
+            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
+              Operational workflows built around strict reconciliation rules.
+            </h1>
+            <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
+              Each solution pairs structured document extraction with deterministic rule execution and human approval gates.
+            </p>
           </div>
 
           <div className="mt-12 grid gap-6 md:grid-cols-2">

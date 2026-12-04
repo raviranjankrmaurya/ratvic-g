@@ -46,7 +46,7 @@ test.describe("RATVIC Platform E2E", () => {
     test.setTimeout(60_000);
     for (const route of PUBLIC_ROUTES) {
       await page.goto(route);
-      await expect(page.locator("h1").first()).toBeVisible();
+      await expect(page.locator("h1").first(), `Expected visible <h1> on ${route}`).toBeVisible();
     }
   });
 
@@ -97,7 +97,7 @@ test.describe("RATVIC Platform E2E", () => {
     await page.getByRole("tab", { name: "Security" }).click();
     await expect(page.getByText("Implementing Rotating Refresh Token Families")).toBeVisible();
 
-    await page.goto("/insights/why-ai-workflows-need-deterministic-verification");
+    await page.goto("/insights/rotating-refresh-tokens-and-httponly-sessions");
     await expect(page.getByText("NEXT ARTICLE")).toBeVisible();
     await page.getByText("NEXT ARTICLE").click();
     await expect(page.getByText("PREVIOUS ARTICLE")).toBeVisible();
