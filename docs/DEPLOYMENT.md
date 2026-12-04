@@ -23,6 +23,8 @@ Deploy the modular Spring Boot API (`api.ratvic.in`) and private Rust Engine (`r
 - `CORS_ALLOWED_ORIGINS`: `https://ratvic.in,https://www.ratvic.in,https://app.ratvic.in,https://console.ratvic.in,https://crm.ratvic.in`
 - `COOKIE_DOMAIN`: `.ratvic.in` (`COOKIE_SECURE=true`, `COOKIE_SAME_SITE=None`)
 - `RESEND_API_KEY`: Production Resend API key
+- `RESEND_WEBHOOK_SECRET`: Svix webhook signing secret (`whsec_...`) for verifying `/api/v1/webhooks/resend` delivery, bounce, and complaint callbacks
+- `API_PUBLIC_URL`: Public HTTPS origin of the backend API (`https://ratvic-g.onrender.com` or `https://api.ratvic.in`) used in email unsubscribe & `List-Unsubscribe` headers
 - `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET`
 - `LINKEDIN_OAUTH_CLIENT_ID` / `LINKEDIN_OAUTH_CLIENT_SECRET`
 
@@ -31,7 +33,7 @@ Deploy the modular Spring Boot API (`api.ratvic.in`) and private Rust Engine (`r
 docker compose up --build
 ```
 Services started cleanly:
-- PostgreSQL 16 (`localhost:5432`) with Flyway migrations `V1`–`V11`
+- PostgreSQL 16 (`localhost:5432`) with Flyway migrations `V1`–`V14`
 - Redis 7 (`localhost:6379`)
 - Rust Deterministic Engine (`localhost:8081`)
 - Spring Boot API (`localhost:8080`)

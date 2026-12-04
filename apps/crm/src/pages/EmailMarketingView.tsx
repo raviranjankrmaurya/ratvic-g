@@ -1,18 +1,22 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Eye, RefreshCw, Send } from "lucide-react";
+import { CalendarClock, Eye, Pause, RefreshCw, Send, Users } from "lucide-react";
 import {
   Drawer,
   PrimaryButton,
   SecondaryButton,
-  SectionHeading,
   SelectField,
   TextAreaField,
   TextInput,
-  Toast,
 } from "../../../../packages/ui/src";
-import type { EmailCampaignItem } from "../../../../packages/types/src";
-import { apiClient, ApiError } from "../lib/api";
+import type { AudienceSegmentItem, EmailCampaignItem } from "../../../../packages/types/src";
+import { apiClient } from "../lib/api";
+import {
+  CrmPageHeader,
+  CrmToast,
+  StatusPill,
+  extractErrorMessage,
+} from "../components/CrmPrimitives";
 
 export default function EmailMarketingView() {
   const qc = useQueryClient();
@@ -21,16 +25,26 @@ export default function EmailMarketingView() {
   const [htmlBody, setHtmlBody] = useState(
     '<div style="font-family:Inter,sans-serif;background:#0B0F14;color:#E8EDF2;padding:24px;"><h2>RATVIC Engineering Update</h2><p>Read our deterministic verification guide.</p></div>',
   );
+  const [plainTextBody, setPlainTextBody] = useState("RATVIC Engineering Update — Deterministic verification guide.");
+  const [fromName, setFromName] = useState("RATVIC Engineering");
+  const [replyTo, setReplyTo] = useState("operations@ratvic.in");
   const [templateId, setTemplateId] = useState("");
   const [segmentId, setSegmentId] = useState("");
   const [scheduledFor, setScheduledFor] = useState("");
+  const [testEmail, setTestEmail] = useState("");
 
+  // Dynamic Segment Rules
   const [tplName, setTplName] = useState("");
   const [segName, setSegName] = useState("");
-  const [segFilter, setSegFilter] = useState("Contacts with marketing_consent = TRUE and suppressed = FALSE");
+  const [segFilter, setSegFilter] = useState("Consented contacts filtered dynamically");
+  const [segCountry, setSegCountry] = useState("");
+  const [segIndustry, setSegIndustry] = useState("");
+  const [segLifecycle, setSegLifecycle] = useState("");
+
   const [suppressEmail, setSuppressEmail] = useState("");
   const [inspectCampaign, setInspectCampaign] = useState<EmailCampaignItem | null>(null);
-  const [toast, setToast] = useState<{ variant: "success" | "error"; title: string; msg: string } | null>(null);
+  const [previewSegment, setPreviewSegment] = useState<AudienceSegmentItem | null>(null);
+  const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const { data: templates = [] } = useQuery({ queryKey: ["crm", "templates"], queryFn: apiClient.crm.getTemplates });
   const { data: segments = [] } = useQuery({ queryKey: ["crm", "segments"], queryFn: apiClient.crm.getSegments });
@@ -41,73 +55,123 @@ export default function EmailMarketingView() {
     queryFn: () => (inspectCampaign ? apiClient.crm.getCampaignDeliveries(inspectCampaign.id) : Promise.resolve([])),
     enabled: Boolean(inspectCampaign),
   });
+  const { data: segmentRecipients = [] } = useQuery({
+    queryKey: ["crm", "segment-recipients", previewSegment?.id],
+    queryFn: () => (previewSegment ? apiClient.crm.getSegmentRecipients(previewSegment.id) : Promise.resolve([])),
+    enabled: Boolean(previewSegment),
+  });
 
   return (
     <div className="space-y-8">
-      <SectionHeading
-        eyebrow="RESEND DELIVERY ENGINE"
+      <CrmPageHeader
+        eyebrow="CONSENTED OUTREACH // RESEND DELIVERY ENGINE"
         title="Email Campaigns & Consent Governance"
-        description="Backend enforces marketing_consent=true and suppression-list filtering before dispatching or scheduling via Resend."
+        description="Dynamic segment rules strictly intersect marketing_consent=true and non-suppressed contacts; delivery status transitions from Accepted to Delivered only upon verified Resend webhook events."
       />
 
-      {toast && <Toast variant={toast.variant} title={toast.title} description={toast.msg} onDismiss={() => setToast(null)} />}
+      {toast && <CrmToast {...toast} onDismiss={() => setToast(null)} />}
 
-      {/* Audience Segments */}
+      {/* Dynamic Audience Segments */}
       <div className="space-y-4">
-        <div className="grid gap-3 border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
-          <TextInput id="seg-name" label="New Segment Name" value={segName} onChange={(e) => setSegName(e.target.value)} placeholder="Enterprise AP Controllers" />
+        <div className="grid gap-3 border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-6">
           <div className="sm:col-span-2">
-            <TextInput id="seg-flt" label="Consent Filter Rule" value={segFilter} onChange={(e) => setSegFilter(e.target.value)} />
+            <TextInput id="seg-name" label="Segment Name" value={segName} onChange={(e) => setSegName(e.target.value)} placeholder="Enterprise India Controllers" />
           </div>
+          <TextInput id="seg-country" label="Country Rule" value={segCountry} onChange={(e) => setSegCountry(e.target.value)} placeholder="e.g. India" />
+          <TextInput id="seg-ind" label="Industry Rule" value={segIndustry} onChange={(e) => setSegIndustry(e.target.value)} placeholder="e.g. Logistics" />
+          <SelectField
+            id="seg-lc"
+            label="Lifecycle Rule"
+            value={segLifecycle}
+            onChange={(e) => setSegLifecycle(e.target.value)}
+            options={[
+              { label: "Any Stage", value: "" },
+              { label: "Lead", value: "LEAD" },
+              { label: "Opportunity", value: "OPPORTUNITY" },
+              { label: "Customer", value: "CUSTOMER" },
+            ]}
+          />
           <div className="flex items-end">
             <PrimaryButton
               type="button"
               className="w-full"
               onClick={async () => {
-                if (!segName.trim()) return;
-                await apiClient.crm.createSegment({ name: segName.trim(), filterDescription: segFilter });
+                if (!segName.trim()) {
+                  setToast({ variant: "error", title: "Segment name is required" });
+                  return;
+                }
+                const criteriaJson: Record<string, unknown> = {};
+                if (segCountry.trim()) criteriaJson.country = segCountry.trim();
+                if (segIndustry.trim()) criteriaJson.industry = segIndustry.trim();
+                if (segLifecycle) criteriaJson.lifecycleStage = segLifecycle;
+                await apiClient.crm.createSegment({
+                  name: segName.trim(),
+                  filterDescription: segFilter,
+                  criteriaJson,
+                });
                 setSegName("");
-                await qc.invalidateQueries({ queryKey: ["crm", "segments"] });
-                setToast({ variant: "success", title: "Audience segment created", msg: "Consent-tracked audience registered." });
+                setSegCountry("");
+                setSegIndustry("");
+                setSegLifecycle("");
+                await qc.invalidateQueries({ queryKey: ["crm"] });
+                setToast({ variant: "success", title: "Audience segment saved", description: "Evaluates consented & non-suppressed contacts." });
               }}
             >
               Add Segment
             </PrimaryButton>
           </div>
+          <div className="sm:col-span-6">
+            <TextInput id="seg-flt" label="Segment Description" value={segFilter} onChange={(e) => setSegFilter(e.target.value)} />
+          </div>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {segments.map((s) => (
             <div key={s.id} className="border border-[#26313B] bg-[#141A20] p-5">
-              <p className="font-mono text-xs text-[#3DDC97]">AUDIENCE SEGMENT</p>
+              <div className="flex items-center justify-between">
+                <p className="font-mono text-xs text-[#3DDC97]">AUDIENCE SEGMENT</p>
+                <button
+                  type="button"
+                  onClick={() => setPreviewSegment(s)}
+                  className="inline-flex items-center gap-1 border border-[#26313B] px-2 py-0.5 font-mono text-[10px] text-[#E8EDF2] hover:border-[#007A74]"
+                >
+                  <Users className="h-3 w-3 text-[#3DDC97]" /> Preview Recipients
+                </button>
+              </div>
               <h3 className="mt-1 text-base font-medium text-[#E8EDF2]">{s.name}</h3>
               <p className="mt-1 text-xs text-[#94A3B8]">{s.filterDescription}</p>
-              <p className="mt-3 font-mono text-sm text-[#E8EDF2]">Eligible Consented Contacts: {s.consentedCount}</p>
+              <p className="mt-3 font-mono text-sm text-[#3DDC97]">Eligible Consented Contacts: {s.consentedCount}</p>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Visual Email Editor + Live Preview + Templates */}
+      {/* Campaign & Template Composer + Live Sanitized Preview */}
       <div className="grid gap-6 border border-[#26313B] bg-[#141A20] p-6 lg:grid-cols-2">
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="font-mono text-xs uppercase text-[#3DDC97]">Visual Campaign Composer</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-mono text-xs uppercase text-[#3DDC97]">Campaign &amp; Template Composer</p>
             <div className="flex items-center gap-2">
               <input
                 value={tplName}
                 onChange={(e) => setTplName(e.target.value)}
-                placeholder="Save as template name..."
-                className="w-40 border border-[#26313B] bg-[#0B0F14] px-2 py-1 text-[11px] text-[#E8EDF2]"
+                placeholder="Template name..."
+                className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-xs text-[#E8EDF2]"
               />
               <SecondaryButton
                 type="button"
                 onClick={async () => {
                   if (!tplName.trim() || !subject.trim()) return;
-                  await apiClient.crm.createTemplate({ name: tplName.trim(), subject, htmlBody, category: "PRODUCT_UPDATE" });
+                  await apiClient.crm.createTemplate({
+                    name: tplName.trim(),
+                    subject,
+                    htmlBody,
+                    plainTextBody,
+                    category: "PRODUCT_UPDATE",
+                  });
                   setTplName("");
                   await qc.invalidateQueries({ queryKey: ["crm", "templates"] });
-                  setToast({ variant: "success", title: "Template saved", msg: "Reusable template stored in PostgreSQL." });
+                  setToast({ variant: "success", title: "Template saved", description: "Sanitized HTML and plain text stored." });
                 }}
               >
                 Save Template
@@ -117,8 +181,8 @@ export default function EmailMarketingView() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <SelectField
-              id="em-tpl"
-              label="Load Reusable Template"
+              id="tpl-select"
+              label="Load Template"
               value={templateId}
               onChange={(e) => {
                 setTemplateId(e.target.value);
@@ -126,110 +190,132 @@ export default function EmailMarketingView() {
                 if (found) {
                   setSubject(found.subject);
                   setHtmlBody(found.htmlBody);
+                  if (found.plainTextBody) setPlainTextBody(found.plainTextBody);
                 }
               }}
-            >
-              <option value="">-- Custom Composer --</option>
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField id="em-seg" label="Target Segment" value={segmentId} onChange={(e) => setSegmentId(e.target.value)}>
-              <option value="">All Consented Non-Suppressed</option>
-              {segments.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.consentedCount})
-                </option>
-              ))}
-            </SelectField>
+              options={[{ label: "Custom Email", value: "" }, ...templates.map((t) => ({ label: t.name, value: t.id }))]}
+            />
+            <SelectField
+              id="seg-select"
+              label="Target Consented Segment"
+              value={segmentId}
+              onChange={(e) => setSegmentId(e.target.value)}
+              options={[
+                { label: "All Consented Non-Suppressed", value: "" },
+                ...segments.map((s) => ({ label: `${s.name} (${s.consentedCount})`, value: s.id })),
+              ]}
+            />
           </div>
 
-          <TextInput id="em-name" label="Campaign Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Q1 Deterministic Automation Release" />
-          <TextInput id="em-subj" label="Subject Line" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="RATVIC Product Note: Rust Policy Gate" />
-          <TextAreaField id="em-html" label="HTML Body" rows={5} value={htmlBody} onChange={(e) => setHtmlBody(e.target.value)} className="font-mono text-xs" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextInput id="camp-name" label="Campaign Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Q4 Product Release" />
+            <TextInput id="camp-subj" label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Deterministic Audit v2.4" />
+            <TextInput id="camp-from" label="Sender Name" value={fromName} onChange={(e) => setFromName(e.target.value)} />
+            <TextInput id="camp-reply" label="Reply-To Email" value={replyTo} onChange={(e) => setReplyTo(e.target.value)} />
+          </div>
 
-          <TextInput
-            id="em-sched"
-            label="Schedule Send UTC (Optional — leave blank to save Draft)"
-            type="datetime-local"
-            value={scheduledFor}
-            onChange={(e) => setScheduledFor(e.target.value)}
-          />
+          <TextAreaField id="camp-html" label="HTML Body (Server-Sanitized)" rows={5} value={htmlBody} onChange={(e) => setHtmlBody(e.target.value)} />
+          <TextAreaField id="camp-txt" label="Plain-Text Fallback" rows={2} value={plainTextBody} onChange={(e) => setPlainTextBody(e.target.value)} />
 
-          <PrimaryButton
-            type="button"
-            onClick={async () => {
-              if (!name.trim() || !subject.trim()) {
-                setToast({ variant: "error", title: "Validation error", msg: "Campaign name and subject line are required." });
-                return;
-              }
-              try {
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="w-60">
+              <TextInput id="camp-sched" label="Schedule Delivery (UTC/Local)" type="datetime-local" value={scheduledFor} onChange={(e) => setScheduledFor(e.target.value)} />
+            </div>
+            <PrimaryButton
+              type="button"
+              onClick={async () => {
+                if (!name.trim() || !subject.trim()) {
+                  setToast({ variant: "error", title: "Missing fields", description: "Campaign name and subject are required." });
+                  return;
+                }
                 await apiClient.crm.createCampaign({
                   name: name.trim(),
                   subject: subject.trim(),
                   htmlBody,
-                  templateId: templateId || undefined,
-                  segmentId: segmentId || undefined,
-                  scheduledFor: scheduledFor ? new Date(scheduledFor).toISOString() : undefined,
+                  plainTextBody,
+                  fromName,
+                  replyTo,
+                  templateId: templateId || null,
+                  segmentId: segmentId || null,
+                  scheduledFor: scheduledFor ? new Date(scheduledFor).toISOString() : null,
                 });
                 setName("");
-                setSubject("");
                 setScheduledFor("");
                 await qc.invalidateQueries({ queryKey: ["crm"] });
-                setToast({
-                  variant: "success",
-                  title: scheduledFor ? "Campaign scheduled" : "Draft campaign saved",
-                  msg: "Ready for Resend consented delivery.",
-                });
-              } catch (err) {
-                setToast({ variant: "error", title: "Save failed", msg: err instanceof ApiError ? err.message : "Error" });
-              }
-            }}
-          >
-            {scheduledFor ? "Schedule Campaign" : "Save Draft Campaign"}
-          </PrimaryButton>
+                setToast({ variant: "success", title: "Campaign saved", description: "Ready for test send, scheduling, or dispatch." });
+              }}
+            >
+              Create Campaign
+            </PrimaryButton>
+          </div>
         </div>
 
-        <div>
-          <p className="font-mono text-xs uppercase text-[#94A3B8]">Live Email Render Preview</p>
-          <div className="mt-3 border border-[#26313B] bg-[#0B0F14] p-4">
-            <p className="border-b border-[#26313B] pb-2 font-mono text-xs text-[#E8EDF2]">
-              Subject: {subject || "(Preview Subject)"}
-            </p>
-            <div className="mt-3 text-sm" dangerouslySetInnerHTML={{ __html: htmlBody }} />
-          </div>
+        <div className="flex flex-col space-y-2">
+          <p className="font-mono text-xs uppercase text-[#3DDC97]">Live Rendered Preview (With Unsubscribe Footer)</p>
+          <div
+            className="flex-1 overflow-auto border border-[#26313B] bg-[#0B0F14] p-4"
+            dangerouslySetInnerHTML={{
+              __html:
+                htmlBody +
+                "<p style='font-size:11px;color:#94A3B8;margin-top:24px;border-top:1px solid #26313B;padding-top:12px;'>Sent by RATVIC AI Operations • <span style='color:#3DDC97;text-decoration:underline;'>Unsubscribe from marketing updates</span></p>",
+            }}
+          />
         </div>
       </div>
 
       {/* Campaigns List */}
       <div className="space-y-3">
-        <h3 className="text-base font-medium text-[#E8EDF2]">Campaigns, Scheduling &amp; Delivery Analytics</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-medium text-[#E8EDF2]">Campaigns &amp; Delivery Queue</h3>
+          <input
+            value={testEmail}
+            onChange={(e) => setTestEmail(e.target.value)}
+            placeholder="Test email recipient for [TEST] send..."
+            className="w-72 border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
+          />
+        </div>
         <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
           {campaigns.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div>
-                <p className="text-sm font-medium text-[#E8EDF2]">{c.name}</p>
-                <p className="font-mono text-xs text-[#94A3B8]">
-                  <span className="text-[#3DDC97]">{c.status}</span> • Sent: {c.sentCount} • Delivered: {c.deliveredCount} • Bounced: {c.bouncedCount} • Complaints: {c.unsubscribedCount}
-                  {c.scheduledFor ? ` • Scheduled: ${c.scheduledFor}` : ""}
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium text-[#E8EDF2]">{c.name}</p>
+                  <StatusPill status={c.status} />
+                </div>
+                <p className="mt-1 font-mono text-xs text-[#94A3B8]">
+                  Accepted: {c.sentCount} • Delivered: {c.deliveredCount} • Bounced: {c.bouncedCount} • Suppressed Skipped: {c.suppressedSkippedCount ?? 0}
+                  {c.scheduledFor && ` • Scheduled: ${new Date(c.scheduledFor).toLocaleString()}`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <SecondaryButton type="button" onClick={() => setInspectCampaign(c)}>
-                  <Eye className="h-3.5 w-3.5" /> Deliveries
+                  <Eye className="mr-1 h-3.5 w-3.5" /> Deliveries
                 </SecondaryButton>
-                {c.bouncedCount > 0 && (
+                {testEmail.trim() && (
+                  <SecondaryButton
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await apiClient.crm.sendTestCampaign(c.id, testEmail.trim());
+                        setToast({ variant: "success", title: "Test email dispatched", description: `Sent [TEST] to ${testEmail.trim()}.` });
+                      } catch (err) {
+                        setToast({ variant: "error", title: "Test failed", description: extractErrorMessage(err, "Check email address.") });
+                      }
+                    }}
+                  >
+                    Send Test
+                  </SecondaryButton>
+                )}
+                {(c.failedCount ?? c.bouncedCount) > 0 && (
                   <SecondaryButton
                     type="button"
                     onClick={async () => {
                       await apiClient.crm.retryFailedDeliveries(c.id);
                       await qc.invalidateQueries({ queryKey: ["crm"] });
-                      setToast({ variant: "success", title: "Retried failed deliveries", msg: "Delivery records updated." });
+                      setToast({ variant: "success", title: "Retry dispatched" });
                     }}
                   >
-                    <RefreshCw className="h-3.5 w-3.5" /> Retry Failed
+                    <RefreshCw className="mr-1 h-3.5 w-3.5" /> Retry Failed
                   </SecondaryButton>
                 )}
                 {c.status === "DRAFT" && (
@@ -238,11 +324,23 @@ export default function EmailMarketingView() {
                     onClick={async () => {
                       const inOneHour = new Date(Date.now() + 3600_000).toISOString();
                       await apiClient.crm.scheduleCampaign(c.id, inOneHour);
-                      await qc.invalidateQueries({ queryKey: ["crm", "campaigns"] });
-                      setToast({ variant: "success", title: "Campaign scheduled (+1h)", msg: "Backend scheduler owns dispatch timing." });
+                      await qc.invalidateQueries({ queryKey: ["crm"] });
+                      setToast({ variant: "info", title: "Campaign scheduled (+1h)" });
                     }}
                   >
-                    <CalendarClock className="h-3.5 w-3.5" /> Schedule +1h
+                    <CalendarClock className="mr-1 h-3.5 w-3.5" /> Schedule +1h
+                  </SecondaryButton>
+                )}
+                {c.status === "SCHEDULED" && (
+                  <SecondaryButton
+                    type="button"
+                    onClick={async () => {
+                      await apiClient.crm.pauseCampaign(c.id);
+                      await qc.invalidateQueries({ queryKey: ["crm"] });
+                      setToast({ variant: "info", title: "Campaign paused" });
+                    }}
+                  >
+                    <Pause className="mr-1 h-3.5 w-3.5" /> Pause
                   </SecondaryButton>
                 )}
                 <PrimaryButton
@@ -252,12 +350,12 @@ export default function EmailMarketingView() {
                     await qc.invalidateQueries({ queryKey: ["crm"] });
                     setToast({
                       variant: "success",
-                      title: "Campaign dispatched",
-                      msg: `Sent to ${res.sentCount} consented contact(s).`,
+                      title: `Submitted ${res.sentCount} accepted email(s)`,
+                      description: "Delivery confirmations update automatically via Resend webhooks.",
                     });
                   }}
                 >
-                  <Send className="h-3.5 w-3.5" /> Dispatch Consented Batch
+                  <Send className="mr-1.5 h-3.5 w-3.5" /> Send Now
                 </PrimaryButton>
               </div>
             </div>
@@ -265,40 +363,49 @@ export default function EmailMarketingView() {
         </div>
       </div>
 
-      {/* Suppression List */}
-      <div className="space-y-3 border border-[#26313B] bg-[#141A20] p-5">
-        <h3 className="text-sm font-medium text-[#E8EDF2]">Unsubscribe, Bounce &amp; Suppression List ({suppressions.length})</h3>
-        <div className="flex gap-3">
-          <input
-            value={suppressEmail}
-            onChange={(e) => setSuppressEmail(e.target.value)}
-            placeholder="Suppress email address..."
-            className="flex-1 border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#E8EDF2]"
-          />
-          <button
-            type="button"
-            onClick={async () => {
-              if (!suppressEmail.trim()) return;
-              await apiClient.crm.addSuppression(suppressEmail.trim(), "CRM_MANUAL_SUPPRESSION");
-              setSuppressEmail("");
-              await qc.invalidateQueries({ queryKey: ["crm"] });
-              setToast({ variant: "success", title: "Address added to suppression list", msg: "Contact blocked from future campaigns." });
-            }}
-            className="border border-[#EF4444]/60 bg-[#EF4444]/15 px-3 py-1.5 font-mono text-xs text-[#EF4444]"
-          >
-            Suppress Address
-          </button>
+      {/* Suppression Registry */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h3 className="text-base font-medium text-[#E8EDF2]">Suppression &amp; Unsubscribe Registry</h3>
+            <p className="text-xs text-[#94A3B8]">Automatically populated from public unsubscribe links and Resend bounce/complaint webhooks.</p>
+          </div>
+          <div className="flex gap-2">
+            <input
+              value={suppressEmail}
+              onChange={(e) => setSuppressEmail(e.target.value)}
+              placeholder="suppress@company.com"
+              className="border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
+            />
+            <SecondaryButton
+              type="button"
+              onClick={async () => {
+                if (!suppressEmail.trim()) return;
+                await apiClient.crm.addSuppression(suppressEmail.trim(), "CRM_MANUAL_SUPPRESSION");
+                setSuppressEmail("");
+                await qc.invalidateQueries({ queryKey: ["crm"] });
+                setToast({ variant: "success", title: "Added to suppression list" });
+              }}
+            >
+              Suppress Address
+            </SecondaryButton>
+          </div>
         </div>
-        <div className="divide-y divide-[#26313B] font-mono text-xs">
-          {suppressions.map((s) => (
-            <div key={s.id} className="flex justify-between py-2">
-              <span className="text-[#E8EDF2]">{s.email}</span>
-              <span className="text-[#94A3B8]">{s.reason}</span>
-            </div>
-          ))}
+        <div className="border border-[#26313B] bg-[#141A20] divide-y divide-[#26313B]">
+          {suppressions.length === 0 ? (
+            <p className="p-4 text-xs text-[#94A3B8]">No suppressed emails recorded.</p>
+          ) : (
+            suppressions.map((s) => (
+              <div key={s.id} className="flex items-center justify-between px-4 py-2.5 text-xs">
+                <span className="font-mono text-[#E8EDF2]">{s.email}</span>
+                <span className="font-mono text-[#F59E0B]">{s.reason}</span>
+              </div>
+            ))
+          )}
         </div>
       </div>
 
+      {/* Delivery Logs Drawer */}
       <Drawer
         open={inspectCampaign !== null}
         title={inspectCampaign ? `Delivery Logs: ${inspectCampaign.name}` : "Delivery Logs"}
@@ -309,20 +416,20 @@ export default function EmailMarketingView() {
             <p className="text-[#94A3B8]">No delivery attempts logged for this campaign yet.</p>
           ) : (
             deliveries.map((d) => (
-              <div key={d.id} className="border border-[#26313B] bg-[#141A20] p-3 space-y-2">
-                <div className="flex justify-between">
+              <div key={d.id} className="space-y-2 border border-[#26313B] bg-[#141A20] p-3">
+                <div className="flex items-center justify-between">
                   <span className="text-[#E8EDF2]">{d.recipientEmail}</span>
-                  <span className={d.status === "DELIVERED" ? "text-[#22C55E]" : "text-[#EF4444]"}>{d.status}</span>
+                  <StatusPill status={d.status} />
                 </div>
                 {d.providerMessageId && <p className="text-[10px] text-[#94A3B8]">Provider ID: {d.providerMessageId}</p>}
-                {d.status === "DELIVERED" && (
+                {(d.status === "ACCEPTED" || d.status === "DELIVERED") && (
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={async () => {
                         await apiClient.crm.recordBounce(d.id, "HARD_BOUNCE_REPORTED", false);
                         await qc.invalidateQueries({ queryKey: ["crm"] });
-                        setToast({ variant: "success", title: "Recorded hard bounce", msg: `${d.recipientEmail} suppressed.` });
+                        setToast({ variant: "info", title: "Recorded hard bounce", description: `${d.recipientEmail} suppressed.` });
                       }}
                       className="border border-[#F59E0B]/60 px-2 py-0.5 text-[10px] text-[#F59E0B]"
                     >
@@ -333,7 +440,7 @@ export default function EmailMarketingView() {
                       onClick={async () => {
                         await apiClient.crm.recordBounce(d.id, "SPAM_COMPLAINT", true);
                         await qc.invalidateQueries({ queryKey: ["crm"] });
-                        setToast({ variant: "success", title: "Recorded complaint", msg: `${d.recipientEmail} unsubscribed & suppressed.` });
+                        setToast({ variant: "info", title: "Recorded complaint", description: `${d.recipientEmail} unsubscribed & suppressed.` });
                       }}
                       className="border border-[#EF4444]/60 px-2 py-0.5 text-[10px] text-[#EF4444]"
                     >
@@ -341,6 +448,32 @@ export default function EmailMarketingView() {
                     </button>
                   </div>
                 )}
+              </div>
+            ))
+          )}
+        </div>
+      </Drawer>
+
+      {/* Segment Recipients Preview Drawer */}
+      <Drawer
+        open={previewSegment !== null}
+        title={previewSegment ? `Eligible Consented Recipients: ${previewSegment.name}` : "Segment Recipients"}
+        onClose={() => setPreviewSegment(null)}
+      >
+        <div className="space-y-2 text-xs">
+          <p className="text-[#94A3B8]">
+            Verified strictly against <code className="font-mono text-[#3DDC97]">marketing_consent=TRUE</code> and non-suppression at query time.
+          </p>
+          {segmentRecipients.length === 0 ? (
+            <p className="py-4 text-[#94A3B8]">No eligible consented contacts match this segment rule.</p>
+          ) : (
+            segmentRecipients.map((c) => (
+              <div key={c.id} className="flex justify-between border border-[#26313B] bg-[#141A20] p-3">
+                <div>
+                  <p className="font-medium text-[#E8EDF2]">{c.fullName}</p>
+                  <p className="font-mono text-[#94A3B8]">{c.email}</p>
+                </div>
+                <span className="font-mono text-[10px] text-[#3DDC97]">{c.companyName || "Individual"}</span>
               </div>
             ))
           )}

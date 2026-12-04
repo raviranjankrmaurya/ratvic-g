@@ -14,11 +14,18 @@ import type {
   CaseStudyItem,
   CrmActivityItem,
   CrmCompanyItem,
+  CrmContactConsentRecordItem,
   CrmContactItem,
   CrmDealItem,
+  CrmDealStageHistoryItem,
   CrmLeadItem,
+  CrmLeadStatusHistoryItem,
+  CrmOverviewResponse,
+  CrmPipelineBoardResponse,
   CrmProposalItem,
+  CrmProposalVersionItem,
   CrmReportsSummary,
+  CrmSearchHit,
   CrmTaskItem,
   CustomerAnalyticsSummary,
   CustomerOverviewStats,
@@ -385,49 +392,208 @@ export function createRatvicApiClient(apiBaseUrl = "") {
 
     // CRM & Email Marketing (/api/v1/crm/**)
     crm: {
-      getLeads: () => request<CrmLeadItem[]>("/api/v1/crm/leads"),
-      convertLead: (id: string) => request<CrmContactItem>(`/api/v1/crm/leads/${id}/convert`, { method: "POST" }),
-      getCompanies: () => request<CrmCompanyItem[]>("/api/v1/crm/companies"),
+      getOverview: (params?: { rangeDays?: number; ownerEmail?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.rangeDays) sp.set("rangeDays", String(params.rangeDays));
+        if (params?.ownerEmail) sp.set("ownerEmail", params.ownerEmail);
+        const qs = sp.toString();
+        return request<CrmOverviewResponse>(`/api/v1/crm/overview${qs ? `?${qs}` : ""}`);
+      },
+      search: (q: string) =>
+        request<CrmSearchHit[]>(`/api/v1/crm/search?q=${encodeURIComponent(q)}`),
+      getLeads: (params?: { q?: string; stage?: string; source?: string; priority?: string; owner?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.q) sp.set("q", params.q);
+        if (params?.stage) sp.set("stage", params.stage);
+        if (params?.source) sp.set("source", params.source);
+        if (params?.priority) sp.set("priority", params.priority);
+        if (params?.owner) sp.set("owner", params.owner);
+        const qs = sp.toString();
+        return request<CrmLeadItem[]>(`/api/v1/crm/leads${qs ? `?${qs}` : ""}`);
+      },
+      createLead: (body: Record<string, unknown>) =>
+        request<CrmLeadItem>("/api/v1/crm/leads", { method: "POST", body: JSON.stringify(body) }),
+      getLeadDetail: (id: string) =>
+        request<{
+          lead: CrmLeadItem;
+          history: CrmLeadStatusHistoryItem[];
+          activities: CrmActivityItem[];
+          tasks: CrmTaskItem[];
+          duplicateContact?: CrmContactItem | null;
+          matchingCompany?: CrmCompanyItem | null;
+        }>(`/api/v1/crm/leads/${id}`),
+      updateLead: (id: string, body: Record<string, unknown>) =>
+        request<CrmLeadItem>(`/api/v1/crm/leads/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      bulkUpdateLeads: (ids: string[], action: "STAGE" | "OWNER", value: string) =>
+        request<{ updated: number }>("/api/v1/crm/leads/bulk", {
+          method: "POST",
+          body: JSON.stringify({ ids, action, value }),
+        }),
+      convertLead: (id: string, body?: Record<string, unknown>) =>
+        request<CrmContactItem | { lead: CrmLeadItem; contact: CrmContactItem; company?: CrmCompanyItem | null; deal?: CrmDealItem | null }>(
+          `/api/v1/crm/leads/${id}/convert`,
+          body ? { method: "POST", body: JSON.stringify(body) } : { method: "POST" },
+        ),
+      importLeadsCsv: (csv: string) =>
+        request<{ created: number; skippedDuplicates: number }>("/api/v1/crm/leads/import", {
+          method: "POST",
+          body: JSON.stringify({ csv }),
+        }),
+      exportLeadsCsvUrl: () => `${base}/api/v1/crm/leads/export`,
+      getCompanies: (params?: { q?: string; industry?: string; relationshipStatus?: string; country?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.q) sp.set("q", params.q);
+        if (params?.industry) sp.set("industry", params.industry);
+        if (params?.relationshipStatus) sp.set("relationshipStatus", params.relationshipStatus);
+        if (params?.country) sp.set("country", params.country);
+        const qs = sp.toString();
+        return request<CrmCompanyItem[]>(`/api/v1/crm/companies${qs ? `?${qs}` : ""}`);
+      },
+      getCompanyDetail: (id: string) =>
+        request<{
+          company: CrmCompanyItem;
+          contacts: CrmContactItem[];
+          leads: CrmLeadItem[];
+          deals: CrmDealItem[];
+          proposals: CrmProposalItem[];
+          activities: CrmActivityItem[];
+          tasks: CrmTaskItem[];
+          auditLogs: AuditLogRecord[];
+          stats: { contactsCount: number; dealsCount: number; openPipelineUsd: number; closedWonUsd: number };
+        }>(`/api/v1/crm/companies/${id}`),
       createCompany: (body: Record<string, unknown>) =>
         request<CrmCompanyItem>("/api/v1/crm/companies", { method: "POST", body: JSON.stringify(body) }),
-      getContacts: () => request<CrmContactItem[]>("/api/v1/crm/contacts"),
+      updateCompany: (id: string, body: Record<string, unknown>) =>
+        request<CrmCompanyItem>(`/api/v1/crm/companies/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      getContacts: (params?: { q?: string; consentStatus?: string; suppressed?: boolean; lifecycleStage?: string; companyId?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.q) sp.set("q", params.q);
+        if (params?.consentStatus) sp.set("consentStatus", params.consentStatus);
+        if (params?.suppressed !== undefined) sp.set("suppressed", String(params.suppressed));
+        if (params?.lifecycleStage) sp.set("lifecycleStage", params.lifecycleStage);
+        if (params?.companyId) sp.set("companyId", params.companyId);
+        const qs = sp.toString();
+        return request<CrmContactItem[]>(`/api/v1/crm/contacts${qs ? `?${qs}` : ""}`);
+      },
+      getContactDetail: (id: string) =>
+        request<{
+          contact: CrmContactItem;
+          company?: CrmCompanyItem | null;
+          consentHistory: CrmContactConsentRecordItem[];
+          activities: CrmActivityItem[];
+          tasks: CrmTaskItem[];
+          deals: CrmDealItem[];
+        }>(`/api/v1/crm/contacts/${id}`),
       createContact: (body: Record<string, unknown>) =>
         request<CrmContactItem>("/api/v1/crm/contacts", { method: "POST", body: JSON.stringify(body) }),
-      updateContactConsent: (id: string, marketingConsent: boolean) =>
+      updateContact: (id: string, body: Record<string, unknown>) =>
+        request<CrmContactItem>(`/api/v1/crm/contacts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      updateContactConsent: (id: string, marketingConsent: boolean, details?: { consentSource?: string; policyVersion?: string; notes?: string }) =>
         request<CrmContactItem>(`/api/v1/crm/contacts/${id}/consent`, {
           method: "PATCH",
-          body: JSON.stringify({ marketingConsent }),
+          body: JSON.stringify({ marketingConsent, ...(details || {}) }),
         }),
-      getDeals: () => request<CrmDealItem[]>("/api/v1/crm/deals"),
+      importContactsCsv: (csv: string) =>
+        request<{ created: number; skippedDuplicates: number }>("/api/v1/crm/contacts/import", {
+          method: "POST",
+          body: JSON.stringify({ csv }),
+        }),
+      exportContactsCsvUrl: () => `${base}/api/v1/crm/contacts/export`,
+      getDeals: (params?: { q?: string; stage?: string; owner?: string; includeArchived?: boolean }) => {
+        const sp = new URLSearchParams();
+        if (params?.q) sp.set("q", params.q);
+        if (params?.stage) sp.set("stage", params.stage);
+        if (params?.owner) sp.set("owner", params.owner);
+        if (params?.includeArchived) sp.set("includeArchived", "true");
+        const qs = sp.toString();
+        return request<CrmDealItem[]>(`/api/v1/crm/deals${qs ? `?${qs}` : ""}`);
+      },
+      getPipelineBoard: (owner?: string) =>
+        request<CrmPipelineBoardResponse>(`/api/v1/crm/pipeline${owner ? `?owner=${encodeURIComponent(owner)}` : ""}`),
+      getDealDetail: (id: string) =>
+        request<{
+          deal: CrmDealItem;
+          stageHistory: CrmDealStageHistoryItem[];
+          proposals: CrmProposalItem[];
+          tasks: CrmTaskItem[];
+          activities: CrmActivityItem[];
+        }>(`/api/v1/crm/deals/${id}`),
       createDeal: (body: Record<string, unknown>) =>
         request<CrmDealItem>("/api/v1/crm/deals", { method: "POST", body: JSON.stringify(body) }),
-      updateDealStage: (id: string, stage: string) =>
+      updateDeal: (id: string, body: Record<string, unknown>) =>
+        request<CrmDealItem>(`/api/v1/crm/deals/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      updateDealStage: (id: string, stage: string, lostReason?: string) =>
         request<CrmDealItem>(`/api/v1/crm/deals/${id}/stage`, {
           method: "PATCH",
-          body: JSON.stringify({ stage }),
+          body: JSON.stringify(lostReason ? { stage, lostReason } : { stage }),
         }),
-      getTasks: () => request<CrmTaskItem[]>("/api/v1/crm/tasks"),
+      getTasks: (params?: { status?: string; priority?: string; assignee?: string; overdueOnly?: boolean }) => {
+        const sp = new URLSearchParams();
+        if (params?.status) sp.set("status", params.status);
+        if (params?.priority) sp.set("priority", params.priority);
+        if (params?.assignee) sp.set("assignee", params.assignee);
+        if (params?.overdueOnly) sp.set("overdueOnly", "true");
+        const qs = sp.toString();
+        return request<CrmTaskItem[]>(`/api/v1/crm/tasks${qs ? `?${qs}` : ""}`);
+      },
       createTask: (body: Record<string, unknown>) =>
         request<CrmTaskItem>("/api/v1/crm/tasks", { method: "POST", body: JSON.stringify(body) }),
+      updateTask: (id: string, body: Record<string, unknown>) =>
+        request<CrmTaskItem>(`/api/v1/crm/tasks/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       toggleTask: (id: string) => request<CrmTaskItem>(`/api/v1/crm/tasks/${id}/toggle`, { method: "PATCH" }),
-      getActivities: () => request<CrmActivityItem[]>("/api/v1/crm/activities"),
-      createActivity: (body: { activityType: string; summary: string; relatedId?: string }) =>
+      getActivities: (params?: { relatedType?: string; relatedId?: string; activityType?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.relatedType) sp.set("relatedType", params.relatedType);
+        if (params?.relatedId) sp.set("relatedId", params.relatedId);
+        if (params?.activityType) sp.set("activityType", params.activityType);
+        const qs = sp.toString();
+        return request<CrmActivityItem[]>(`/api/v1/crm/activities${qs ? `?${qs}` : ""}`);
+      },
+      createActivity: (body: { activityType: string; summary: string; relatedType?: string; relatedId?: string; relatedLabel?: string; notes?: string; outcome?: string }) =>
         request<CrmActivityItem>("/api/v1/crm/activities", { method: "POST", body: JSON.stringify(body) }),
-      getProposals: () => request<CrmProposalItem[]>("/api/v1/crm/proposals"),
-      createProposal: (body: { dealId?: string; title: string; totalValueUsd: number; status?: string }) =>
+      getProposals: (params?: { status?: string; dealId?: string; companyId?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.status) sp.set("status", params.status);
+        if (params?.dealId) sp.set("dealId", params.dealId);
+        if (params?.companyId) sp.set("companyId", params.companyId);
+        const qs = sp.toString();
+        return request<CrmProposalItem[]>(`/api/v1/crm/proposals${qs ? `?${qs}` : ""}`);
+      },
+      getProposalDetail: (id: string) =>
+        request<{
+          proposal: CrmProposalItem;
+          versions: CrmProposalVersionItem[];
+          deal?: CrmDealItem | null;
+          company?: CrmCompanyItem | null;
+          contact?: CrmContactItem | null;
+        }>(`/api/v1/crm/proposals/${id}`),
+      createProposal: (body: Record<string, unknown>) =>
         request<CrmProposalItem>("/api/v1/crm/proposals", { method: "POST", body: JSON.stringify(body) }),
-      updateProposalStatus: (id: string, status: string) =>
+      createProposalRevision: (id: string, body: Record<string, unknown>) =>
+        request<CrmProposalItem>(`/api/v1/crm/proposals/${id}/revisions`, { method: "POST", body: JSON.stringify(body) }),
+      updateProposalStatus: (id: string, status: string, rejectedReason?: string) =>
         request<CrmProposalItem>(`/api/v1/crm/proposals/${id}/status`, {
           method: "PATCH",
-          body: JSON.stringify({ status }),
+          body: JSON.stringify(rejectedReason ? { status, rejectedReason } : { status }),
         }),
-      getReports: () => request<CrmReportsSummary>("/api/v1/crm/reports"),
+      getReports: (params?: { rangeDays?: number; ownerEmail?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.rangeDays) sp.set("rangeDays", String(params.rangeDays));
+        if (params?.ownerEmail) sp.set("ownerEmail", params.ownerEmail);
+        const qs = sp.toString();
+        return request<CrmReportsSummary>(`/api/v1/crm/reports${qs ? `?${qs}` : ""}`);
+      },
+      exportReportsCsvUrl: () => `${base}/api/v1/crm/reports/export`,
       getTemplates: () => request<EmailTemplateItem[]>("/api/v1/crm/email/templates"),
       createTemplate: (body: Record<string, unknown>) =>
         request<EmailTemplateItem>("/api/v1/crm/email/templates", { method: "POST", body: JSON.stringify(body) }),
+      updateTemplate: (id: string, body: Record<string, unknown>) =>
+        request<EmailTemplateItem>(`/api/v1/crm/email/templates/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       getSegments: () => request<AudienceSegmentItem[]>("/api/v1/crm/email/segments"),
-      createSegment: (body: { name: string; filterDescription: string }) =>
+      createSegment: (body: Record<string, unknown>) =>
         request<AudienceSegmentItem>("/api/v1/crm/email/segments", { method: "POST", body: JSON.stringify(body) }),
+      getSegmentRecipients: (id: string) =>
+        request<CrmContactItem[]>(`/api/v1/crm/email/segments/${id}/recipients`),
       getCampaigns: () => request<EmailCampaignItem[]>("/api/v1/crm/email/campaigns"),
       createCampaign: (body: Record<string, unknown>) =>
         request<EmailCampaignItem>("/api/v1/crm/email/campaigns", { method: "POST", body: JSON.stringify(body) }),
@@ -435,6 +601,13 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         request<EmailCampaignItem>(`/api/v1/crm/email/campaigns/${id}/schedule`, {
           method: "POST",
           body: JSON.stringify({ scheduledFor }),
+        }),
+      pauseCampaign: (id: string) =>
+        request<EmailCampaignItem>(`/api/v1/crm/email/campaigns/${id}/pause`, { method: "POST" }),
+      sendTestCampaign: (id: string, email: string) =>
+        request<{ status: string; providerMessageId: string }>(`/api/v1/crm/email/campaigns/${id}/test`, {
+          method: "POST",
+          body: JSON.stringify({ email }),
         }),
       sendCampaign: (id: string) =>
         request<EmailCampaignItem>(`/api/v1/crm/email/campaigns/${id}/send`, { method: "POST" }),

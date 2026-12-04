@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CrmActivityRepository extends JpaRepository<CrmActivityEntity, UUID> {
     List<CrmActivityEntity> findTop100ByOrderByCreatedAtDesc();
+    List<CrmActivityEntity> findByRelatedIdOrderByCreatedAtDesc(UUID relatedId);
 }

@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CrmProposalRepository extends JpaRepository<CrmProposalEntity, UUID> {
     List<CrmProposalEntity> findAllByOrderByCreatedAtDesc();
+    List<CrmProposalEntity> findByDealIdOrderByCreatedAtDesc(UUID dealId);
+    List<CrmProposalEntity> findByCompanyIdOrderByCreatedAtDesc(UUID companyId);
 }

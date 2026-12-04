@@ -8,6 +8,7 @@ public class RatvicProperties {
 
     private String frontendUrl = "http://localhost:5173";
     private String dashboardUrl = "https://app.ratvic.in";
+    private String publicApiUrl = "https://ratvic-g.onrender.com";
     private Cors cors = new Cors();
     private Cookies cookies = new Cookies();
     private Jwt jwt = new Jwt();
@@ -28,6 +29,14 @@ public class RatvicProperties {
 
     public void setDashboardUrl(String dashboardUrl) {
         this.dashboardUrl = dashboardUrl;
+    }
+
+    public String getPublicApiUrl() {
+        return publicApiUrl;
+    }
+
+    public void setPublicApiUrl(String publicApiUrl) {
+        this.publicApiUrl = publicApiUrl;
     }
 
     public Cors getCors() {
@@ -156,6 +165,7 @@ public class RatvicProperties {
         private String fromEmail = "RATVIC Security <noreply@ratvic.in>";
         private String notifyEmail = "operations@ratvic.in";
         private String baseUrl = "https://api.resend.com";
+        private String webhookSecret = "";
 
         public String getApiKey() {
             return apiKey;
@@ -188,6 +198,14 @@ public class RatvicProperties {
         public void setBaseUrl(String baseUrl) {
             this.baseUrl = baseUrl;
         }
+
+        public String getWebhookSecret() {
+            return webhookSecret;
+        }
+
+        public void setWebhookSecret(String webhookSecret) {
+            this.webhookSecret = webhookSecret;
+        }
     }
 
     public static class RustEngine {
@@ -200,6 +218,14 @@ public class RatvicProperties {
 
         public void setBaseUrl(String baseUrl) {
             this.baseUrl = baseUrl;
+        }
+
+        public String getWebhookSecret() {
+            return webhookSecret;
+        }
+
+        public void setWebhookSecret(String webhookSecret) {
+            this.webhookSecret = webhookSecret;
         }
 
         public int getTimeoutMs() {

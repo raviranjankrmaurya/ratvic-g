@@ -388,13 +388,48 @@ export interface AdminCmsSummary {
 }
 
 // CRM & Email Marketing Types
+export interface CrmSearchHit {
+  category: "LEAD" | "CONTACT" | "COMPANY" | "DEAL" | "PROPOSAL";
+  id: string;
+  title: string;
+  subtitle: string;
+  status: string;
+  route: string;
+}
+
 export interface CrmLeadItem {
   id: string;
   email: string;
   fullName: string;
   companyName: string;
+  phone?: string | null;
+  jobTitle?: string | null;
+  industry?: string | null;
+  country?: string | null;
+  city?: string | null;
   leadSource: string;
   qualificationStage: string;
+  priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT" | string;
+  ownerEmail?: string | null;
+  nextFollowupAt?: string | null;
+  estimatedValueUsd?: number | null;
+  currency?: string | null;
+  notes?: string | null;
+  convertedContactId?: string | null;
+  convertedCompanyId?: string | null;
+  convertedDealId?: string | null;
+  convertedAt?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface CrmLeadStatusHistoryItem {
+  id: string;
+  leadId: string;
+  fromStage?: string | null;
+  toStage: string;
+  changedByEmail: string;
+  note?: string | null;
   createdAt: string;
 }
 
@@ -405,7 +440,16 @@ export interface CrmCompanyItem {
   industry?: string | null;
   country?: string | null;
   employeeBand?: string | null;
+  relationshipStatus?: "PROSPECT" | "QUALIFIED_PROSPECT" | "CUSTOMER" | "PARTNER" | "INACTIVE" | string;
+  website?: string | null;
+  businessEmail?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  taxId?: string | null;
+  ownerEmail?: string | null;
+  description?: string | null;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface CrmContactItem {
@@ -416,32 +460,77 @@ export interface CrmContactItem {
   email: string;
   phone?: string | null;
   jobTitle?: string | null;
+  country?: string | null;
+  city?: string | null;
+  ownerEmail?: string | null;
+  lifecycleStage?: string;
   marketingConsent: boolean;
+  consentStatus?: "NOT_CONSENTED" | "CONSENTED" | "WITHDRAWN" | string;
   consentSource?: string | null;
   consentCapturedAt?: string | null;
+  consentWithdrawnAt?: string | null;
+  consentPolicyVersion?: string | null;
   suppressed: boolean;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface CrmContactConsentRecordItem {
+  id: string;
+  contactId: string;
+  email: string;
+  action: string;
+  consentSource?: string | null;
+  policyVersion?: string | null;
+  actorEmail?: string | null;
+  ipAddress?: string | null;
+  notes?: string | null;
   createdAt: string;
 }
 
 export interface CrmDealItem {
   id: string;
   companyId?: string | null;
+  contactId?: string | null;
   companyName?: string | null;
   title: string;
   stage: "DISCOVERY" | "ARCHITECTURE_REVIEW" | "PROPOSAL" | "NEGOTIATION" | "CLOSED_WON" | "CLOSED_LOST";
   amountUsd: number;
+  currency?: string;
+  probability?: number;
   ownerEmail: string;
   expectedCloseDate?: string | null;
+  lostReason?: string | null;
+  closedAt?: string | null;
+  notes?: string | null;
+  archived?: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface CrmDealStageHistoryItem {
+  id: string;
+  dealId: string;
+  fromStage?: string | null;
+  toStage: string;
+  changedByEmail: string;
+  lostReason?: string | null;
   createdAt: string;
 }
 
 export interface CrmTaskItem {
   id: string;
   title: string;
+  description?: string | null;
+  priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT" | string;
   relatedType?: string | null;
+  relatedId?: string | null;
+  relatedLabel?: string | null;
   assigneeEmail: string;
   dueDate?: string | null;
-  status: "OPEN" | "DONE";
+  status: "OPEN" | "IN_PROGRESS" | "DONE" | "CANCELLED";
+  completedAt?: string | null;
   createdAt: string;
 }
 
@@ -450,6 +539,7 @@ export interface EmailTemplateItem {
   name: string;
   subject: string;
   htmlBody: string;
+  plainTextBody?: string | null;
   category: string;
   createdAt: string;
 }
@@ -458,6 +548,7 @@ export interface AudienceSegmentItem {
   id: string;
   name: string;
   filterDescription: string;
+  criteriaJson?: Record<string, unknown>;
   consentedCount: number;
   createdAt: string;
 }
@@ -466,14 +557,22 @@ export interface EmailCampaignItem {
   id: string;
   name: string;
   subject: string;
+  htmlBody?: string;
+  plainTextBody?: string | null;
+  fromName?: string | null;
+  replyTo?: string | null;
   templateId?: string | null;
   segmentId?: string | null;
   status: "DRAFT" | "SCHEDULED" | "SENT" | "PAUSED";
   scheduledFor?: string | null;
+  sentAt?: string | null;
   sentCount: number;
   deliveredCount: number;
   bouncedCount: number;
   unsubscribedCount: number;
+  complainedCount?: number;
+  failedCount?: number;
+  suppressedSkippedCount?: number;
   createdAt: string;
 }
 
@@ -489,35 +588,126 @@ export interface CrmActivityItem {
   activityType: string;
   summary: string;
   actorEmail: string;
+  relatedType?: string | null;
   relatedId?: string | null;
+  relatedLabel?: string | null;
+  notes?: string | null;
+  outcome?: string | null;
   createdAt: string;
 }
 
 export interface CrmProposalItem {
   id: string;
+  proposalNumber?: string | null;
   dealId?: string | null;
+  companyId?: string | null;
+  contactId?: string | null;
   title: string;
-  status: "DRAFT" | "SENT" | "ACCEPTED" | "DECLINED";
+  status: "DRAFT" | "IN_REVIEW" | "SENT" | "VIEWED" | "ACCEPTED" | "REJECTED" | "DECLINED" | "EXPIRED" | "CANCELLED";
   totalValueUsd: number;
+  currency?: string;
+  version?: number;
+  validUntil?: string | null;
+  scopeSummary?: string | null;
+  deliverables?: string | null;
+  paymentTerms?: string | null;
+  ownerEmail?: string | null;
+  sentAt?: string | null;
+  acceptedAt?: string | null;
+  rejectedReason?: string | null;
+  createdAt: string;
+}
+
+export interface CrmProposalVersionItem {
+  id: string;
+  proposalId: string;
+  version: number;
+  title: string;
+  totalValueUsd: number;
+  scopeSummary?: string | null;
+  deliverables?: string | null;
+  paymentTerms?: string | null;
+  createdByEmail: string;
   createdAt: string;
 }
 
 export interface CrmReportsSummary {
   totalLeads: number;
   convertedLeads: number;
+  leadConversionRatePct?: number;
   totalContacts: number;
   consentedContacts: number;
   suppressedContacts: number;
   totalCompanies: number;
   totalDeals: number;
   openPipelineUsd: number;
+  weightedPipelineUsd?: number;
   closedWonUsd: number;
+  closedLostUsd?: number;
+  winRatePct?: number;
+  averageDealSizeUsd?: number;
+  avgSalesCycleDays?: number;
   totalProposals: number;
   acceptedProposalsUsd: number;
+  proposalAcceptanceRatePct?: number;
   totalCampaigns: number;
   totalEmailsSent: number;
+  totalEmailsAccepted?: number;
   totalEmailsDelivered: number;
   totalEmailsBounced: number;
+  leadsBySource?: Record<string, number>;
+}
+
+export interface CrmOverviewResponse {
+  kpis: {
+    totalLeads: number;
+    qualifiedLeads: number;
+    convertedLeads: number;
+    leadConversionRatePct: number;
+    totalContacts: number;
+    consentedContacts: number;
+    suppressedContacts: number;
+    totalCompanies: number;
+    customerCompanies: number;
+    openDealsCount: number;
+    openPipelineUsd: number;
+    weightedPipelineUsd: number;
+    closedWonContractValueUsd: number;
+    overdueTasksCount: number;
+    openTasksCount: number;
+    pendingProposalsCount: number;
+    acceptedProposalsUsd: number;
+    totalCampaigns: number;
+    totalEmailsAccepted: number;
+    totalEmailsDelivered: number;
+    totalEmailsBounced: number;
+  };
+  pipelineFunnel: Array<{ stage: string; count: number; valueUsd: number }>;
+  ownerPerformance: Array<{
+    ownerEmail: string;
+    dealCount: number;
+    pipelineUsd: number;
+    closedWonUsd: number;
+    wonCount: number;
+  }>;
+  recentLeads: CrmLeadItem[];
+  upcomingTasks: CrmTaskItem[];
+  recentActivities: CrmActivityItem[];
+  recentDeals: CrmDealItem[];
+  recentProposals: CrmProposalItem[];
+  recentCampaigns: EmailCampaignItem[];
+}
+
+export interface CrmPipelineBoardResponse {
+  columns: Array<{
+    stage: CrmDealItem["stage"];
+    count: number;
+    totalUsd: number;
+    weightedUsd: number;
+    deals: CrmDealItem[];
+  }>;
+  winRatePct: number;
+  totalDeals: number;
 }
 
 export interface EmailDeliveryRecord {
@@ -528,5 +718,9 @@ export interface EmailDeliveryRecord {
   status: string;
   providerMessageId?: string | null;
   errorMessage?: string | null;
+  acceptedAt?: string | null;
+  deliveredAt?: string | null;
+  bouncedAt?: string | null;
+  complainedAt?: string | null;
   createdAt: string;
 }

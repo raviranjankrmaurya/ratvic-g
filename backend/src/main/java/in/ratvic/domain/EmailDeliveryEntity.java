@@ -29,8 +29,28 @@ public class EmailDeliveryEntity {
     @Column(name = "error_message", columnDefinition = "text")
     private String errorMessage;
 
+    @Column(name = "accepted_at")
+    private Instant acceptedAt;
+
+    @Column(name = "delivered_at")
+    private Instant deliveredAt;
+
+    @Column(name = "bounced_at")
+    private Instant bouncedAt;
+
+    @Column(name = "complained_at")
+    private Instant complainedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt = Instant.now();
+
+    @PreUpdate
+    void onUpdate() {
+        this.updatedAt = Instant.now();
+    }
 
     public UUID getId() { return id; }
     public UUID getCampaignId() { return campaignId; }
@@ -45,5 +65,14 @@ public class EmailDeliveryEntity {
     public void setProviderMessageId(String providerMessageId) { this.providerMessageId = providerMessageId; }
     public String getErrorMessage() { return errorMessage; }
     public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
+    public Instant getAcceptedAt() { return acceptedAt; }
+    public void setAcceptedAt(Instant acceptedAt) { this.acceptedAt = acceptedAt; }
+    public Instant getDeliveredAt() { return deliveredAt; }
+    public void setDeliveredAt(Instant deliveredAt) { this.deliveredAt = deliveredAt; }
+    public Instant getBouncedAt() { return bouncedAt; }
+    public void setBouncedAt(Instant bouncedAt) { this.bouncedAt = bouncedAt; }
+    public Instant getComplainedAt() { return complainedAt; }
+    public void setComplainedAt(Instant complainedAt) { this.complainedAt = complainedAt; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
 }

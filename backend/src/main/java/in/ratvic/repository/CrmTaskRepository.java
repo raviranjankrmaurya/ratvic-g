@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CrmTaskRepository extends JpaRepository<CrmTaskEntity, UUID> {
     List<CrmTaskEntity> findAllByOrderByCreatedAtDesc();
+    List<CrmTaskEntity> findByRelatedIdOrderByCreatedAtDesc(UUID relatedId);
 }

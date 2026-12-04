@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface CrmContactRepository extends JpaRepository<CrmContactEntity, UUID> {
     List<CrmContactEntity> findAllByOrderByCreatedAtDesc();
     Optional<CrmContactEntity> findByEmailIgnoreCase(String email);
+    List<CrmContactEntity> findByCompanyIdOrderByCreatedAtDesc(UUID companyId);
     List<CrmContactEntity> findByMarketingConsentTrueAndSuppressedFalse();
     long countByMarketingConsentTrueAndSuppressedFalse();
 }

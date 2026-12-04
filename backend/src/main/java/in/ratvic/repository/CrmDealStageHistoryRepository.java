@@ -1,0 +1,10 @@
+package in.ratvic.repository;
+
+import in.ratvic.domain.CrmDealStageHistoryEntity;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface CrmDealStageHistoryRepository extends JpaRepository<CrmDealStageHistoryEntity, UUID> {
+    List<CrmDealStageHistoryEntity> findByDealIdOrderByCreatedAtDesc(UUID dealId);
+}

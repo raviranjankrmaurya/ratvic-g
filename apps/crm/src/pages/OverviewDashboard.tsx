@@ -1,0 +1,328 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, CheckCircle2, RefreshCw } from "lucide-react";
+import {
+  ErrorState,
+  LoadingSkeleton,
+  PrimaryButton,
+  SecondaryButton,
+} from "../../../../packages/ui/src";
+import { apiClient } from "../lib/api";
+import {
+  CrmPageHeader,
+  KpiCard,
+  StatusPill,
+  formatDateShort,
+  formatLabel,
+  formatMoney,
+} from "../components/CrmPrimitives";
+
+export default function OverviewDashboard() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [rangeDays, setRangeDays] = useState<number>(30);
+  const [ownerFilter, setOwnerFilter] = useState<string>("");
+
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
+    queryKey: ["crm", "overview", rangeDays, ownerFilter],
+    queryFn: () =>
+      apiClient.crm.getOverview({
+        rangeDays: rangeDays || undefined,
+        ownerEmail: ownerFilter.trim() || undefined,
+      }),
+  });
+
+  if (isLoading) return <LoadingSkeleton rows={6} />;
+  if (error || !data) {
+    return (
+      <ErrorState
+        description="Unable to load live CRM metrics right now."
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+
+  const { kpis, pipelineFunnel, ownerPerformance, recentLeads, upcomingTasks, recentActivities, recentDeals, recentProposals, recentCampaigns } =
+    data;
+
+  const maxStageVal = Math.max(1, ...pipelineFunnel.map((s) => Number(s.valueUsd || 0)));
+
+  return (
+    <div className="space-y-6">
+      <CrmPageHeader
+        eyebrow="REVENUE OPERATIONS CONTROL"
+        title="CRM Overview"
+        description="Unified pipeline, lead conversion, customer account health, proposals, and consented Resend campaign performance."
+        actions={
+          <>
+            <div className="inline-flex border border-[#26313B] bg-[#141A20]">
+              {[
+                { label: "7D", val: 7 },
+                { label: "30D", val: 30 },
+                { label: "90D", val: 90 },
+                { label: "ALL", val: 0 },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => setRangeDays(opt.val)}
+                  className={`px-3 py-1.5 font-mono text-xs transition-colors ${
+                    rangeDays === opt.val
+                      ? "bg-[#007A74] text-[#E8EDF2]"
+                      : "text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <input
+              value={ownerFilter}
+              onChange={(e) => setOwnerFilter(e.target.value)}
+              placeholder="Filter owner email..."
+              className="border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
+            />
+            <SecondaryButton type="button" onClick={() => void refetch()}>
+              <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+              Refresh
+            </SecondaryButton>
+            <PrimaryButton type="button" onClick={() => navigate("/leads")}>
+              Open Leads <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+            </PrimaryButton>
+          </>
+        }
+      />
+
+      {/* 12 Interactive KPI Cards */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+        <KpiCard label="Total Leads" value={kpis.totalLeads} hint={`${kpis.qualifiedLeads} qualified`} onClick={() => navigate("/leads")} />
+        <KpiCard label="Lead Conversion" value={`${kpis.leadConversionRatePct}%`} hint={`${kpis.convertedLeads} converted`} accent="teal" onClick={() => navigate("/leads?stage=CONVERTED")} />
+        <KpiCard label="Open Pipeline" value={formatMoney(kpis.openPipelineUsd)} hint={`${kpis.openDealsCount} active deals`} onClick={() => navigate("/pipeline")} />
+        <KpiCard label="Weighted Pipeline" value={formatMoney(kpis.weightedPipelineUsd)} hint="Stage-probability adjusted" accent="teal" onClick={() => navigate("/pipeline")} />
+        <KpiCard
+          label="Closed Won Contracts"
+          value={formatMoney(kpis.closedWonContractValueUsd)}
+          hint="Signed contract value (non-ERP)"
+          accent="green"
+          onClick={() => navigate("/deals?stage=CLOSED_WON")}
+        />
+        <KpiCard
+          label="Overdue Tasks"
+          value={kpis.overdueTasksCount}
+          hint={`${kpis.openTasksCount} open tasks`}
+          accent={kpis.overdueTasksCount > 0 ? "amber" : "green"}
+          onClick={() => navigate("/tasks")}
+        />
+        <KpiCard label="Active Companies" value={kpis.totalCompanies} hint={`${kpis.customerCompanies} marked Customer`} onClick={() => navigate("/companies")} />
+        <KpiCard label="Consented Contacts" value={kpis.consentedContacts} hint={`Of ${kpis.totalContacts} total`} accent="green" onClick={() => navigate("/contacts")} />
+        <KpiCard label="Suppressed Emails" value={kpis.suppressedContacts} hint="Opted out or bounced" accent={kpis.suppressedContacts > 0 ? "red" : undefined} onClick={() => navigate("/email-campaigns")} />
+        <KpiCard label="Pending Proposals" value={kpis.pendingProposalsCount} hint={`${formatMoney(kpis.acceptedProposalsUsd)} accepted`} onClick={() => navigate("/proposals")} />
+        <KpiCard label="Emails Accepted" value={kpis.totalEmailsAccepted} hint={`${kpis.totalCampaigns} campaigns`} onClick={() => navigate("/email-campaigns")} />
+        <KpiCard label="Confirmed Delivered" value={kpis.totalEmailsDelivered} hint={`${kpis.totalEmailsBounced} bounced via webhook`} accent="teal" onClick={() => navigate("/email-campaigns")} />
+      </div>
+
+      {/* Pipeline Funnel + Owner Performance */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="border border-[#26313B] bg-[#141A20] p-5 lg:col-span-2">
+          <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
+            <div>
+              <p className="font-mono text-[11px] text-[#3DDC97]">REVENUE PIPELINE FUNNEL</p>
+              <h2 className="text-sm font-semibold text-[#E8EDF2]">Stage Value Distribution</h2>
+            </div>
+            <button type="button" onClick={() => navigate("/pipeline")} className="font-mono text-xs text-[#3DDC97] hover:underline">
+              Open Kanban →
+            </button>
+          </div>
+          <div className="mt-4 space-y-3">
+            {pipelineFunnel.map((s) => {
+              const pct = Math.max(4, Math.round((Number(s.valueUsd || 0) / maxStageVal) * 100));
+              return (
+                <button
+                  key={s.stage}
+                  type="button"
+                  onClick={() => navigate(`/deals?stage=${s.stage}`)}
+                  className="block w-full text-left group"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">{formatLabel(s.stage)}</span>
+                    <span className="font-mono text-[#94A3B8]">
+                      {s.count} deal(s) • {formatMoney(s.valueUsd)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full bg-[#0B0F14]">
+                    <div
+                      className={`h-2 ${
+                        s.stage === "CLOSED_WON"
+                          ? "bg-[#22C55E]"
+                          : s.stage === "CLOSED_LOST"
+                          ? "bg-[#EF4444]/70"
+                          : "bg-[#007A74]"
+                      }`}
+                      style={{ width: `${s.count === 0 ? 0 : pct}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="border border-[#26313B] bg-[#141A20] p-5">
+          <div className="border-b border-[#26313B] pb-3">
+            <p className="font-mono text-[11px] text-[#3DDC97]">TEAM PERFORMANCE</p>
+            <h2 className="text-sm font-semibold text-[#E8EDF2]">Owner Pipeline &amp; Closed Won</h2>
+          </div>
+          <div className="mt-3 divide-y divide-[#26313B]">
+            {ownerPerformance.length === 0 ? (
+              <p className="py-6 text-xs text-[#94A3B8]">No deal ownership data recorded in this range.</p>
+            ) : (
+              ownerPerformance.map((op) => (
+                <div key={op.ownerEmail} className="py-2.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="truncate font-mono text-[#E8EDF2]">{op.ownerEmail}</span>
+                    <span className="font-mono text-[#3DDC97]">{formatMoney(op.closedWonUsd)}</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                    {op.dealCount} deals ({op.wonCount} won) • {formatMoney(op.pipelineUsd)} active
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Recent Leads & Upcoming Tasks */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="border border-[#26313B] bg-[#141A20] p-5">
+          <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
+            <h2 className="text-sm font-semibold text-[#E8EDF2]">Recent Inbound &amp; Sales Leads</h2>
+            <button type="button" onClick={() => navigate("/leads")} className="font-mono text-xs text-[#3DDC97] hover:underline">
+              View All →
+            </button>
+          </div>
+          <div className="mt-3 divide-y divide-[#26313B]">
+            {recentLeads.length === 0 ? (
+              <p className="py-6 text-xs text-[#94A3B8]">No leads match the selected filter.</p>
+            ) : (
+              recentLeads.map((l) => (
+                <div key={l.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-[#E8EDF2]">{l.fullName}</p>
+                    <p className="truncate text-[11px] text-[#94A3B8]">
+                      {l.companyName} • {l.email}
+                    </p>
+                  </div>
+                  <StatusPill status={l.qualificationStage} />
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="border border-[#26313B] bg-[#141A20] p-5">
+          <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
+            <h2 className="text-sm font-semibold text-[#E8EDF2]">Upcoming Follow-up Tasks</h2>
+            <button type="button" onClick={() => navigate("/tasks")} className="font-mono text-xs text-[#3DDC97] hover:underline">
+              Manage Tasks →
+            </button>
+          </div>
+          <div className="mt-3 divide-y divide-[#26313B]">
+            {upcomingTasks.length === 0 ? (
+              <p className="py-6 text-xs text-[#94A3B8]">All open tasks are complete.</p>
+            ) : (
+              upcomingTasks.map((t) => (
+                <div key={t.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-[#E8EDF2]">{t.title}</p>
+                    <p className="font-mono text-[11px] text-[#94A3B8]">
+                      {t.assigneeEmail} • Due {t.dueDate || "Unscheduled"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiClient.crm.toggleTask(t.id);
+                      await qc.invalidateQueries({ queryKey: ["crm"] });
+                    }}
+                    className="inline-flex items-center gap-1 border border-[#26313B] px-2 py-1 font-mono text-[10px] text-[#3DDC97] hover:border-[#007A74]"
+                  >
+                    <CheckCircle2 className="h-3 w-3" /> Complete
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Recent Deals, Proposals, Campaigns, Activities */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="border border-[#26313B] bg-[#141A20] p-5">
+          <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
+            <h2 className="text-sm font-semibold text-[#E8EDF2]">Recent Deals &amp; Proposals</h2>
+            <button type="button" onClick={() => navigate("/proposals")} className="font-mono text-xs text-[#3DDC97] hover:underline">
+              Proposals →
+            </button>
+          </div>
+          <div className="mt-3 space-y-2">
+            {recentDeals.slice(0, 4).map((d) => (
+              <div key={d.id} className="flex items-center justify-between border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs">
+                <div>
+                  <p className="font-medium text-[#E8EDF2]">{d.title}</p>
+                  <p className="font-mono text-[11px] text-[#94A3B8]">
+                    {d.companyName} • {formatMoney(d.amountUsd, d.currency || "USD")} ({d.probability ?? 20}%)
+                  </p>
+                </div>
+                <StatusPill status={d.stage} />
+              </div>
+            ))}
+            {recentProposals.slice(0, 2).map((p) => (
+              <div key={p.id} className="flex items-center justify-between border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs">
+                <div>
+                  <p className="font-medium text-[#E8EDF2]">{p.title}</p>
+                  <p className="font-mono text-[11px] text-[#94A3B8]">
+                    {p.proposalNumber || "SOW"} v{p.version ?? 1} • {formatMoney(p.totalValueUsd, p.currency || "USD")}
+                  </p>
+                </div>
+                <StatusPill status={p.status} />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="border border-[#26313B] bg-[#141A20] p-5">
+          <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
+            <h2 className="text-sm font-semibold text-[#E8EDF2]">Recent Activities &amp; Campaigns</h2>
+            <button type="button" onClick={() => navigate("/activities")} className="font-mono text-xs text-[#3DDC97] hover:underline">
+              Full Timeline →
+            </button>
+          </div>
+          <div className="mt-3 divide-y divide-[#26313B]">
+            {recentActivities.slice(0, 5).map((a) => (
+              <div key={a.id} className="py-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] text-[#3DDC97]">{formatLabel(a.activityType)}</span>
+                  <span className="font-mono text-[10px] text-[#94A3B8]">{formatDateShort(a.createdAt)}</span>
+                </div>
+                <p className="mt-0.5 text-[#E8EDF2]">{a.summary}</p>
+              </div>
+            ))}
+            {recentCampaigns.slice(0, 2).map((c) => (
+              <div key={c.id} className="flex items-center justify-between py-2 text-xs">
+                <div>
+                  <p className="font-medium text-[#E8EDF2]">{c.name}</p>
+                  <p className="font-mono text-[10px] text-[#94A3B8]">
+                    Accepted: {c.sentCount} • Delivered: {c.deliveredCount} • Bounced: {c.bouncedCount}
+                  </p>
+                </div>
+                <StatusPill status={c.status} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

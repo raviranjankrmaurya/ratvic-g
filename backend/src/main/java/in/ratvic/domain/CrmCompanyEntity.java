@@ -26,8 +26,40 @@ public class CrmCompanyEntity {
     @Column(name = "employee_band", length = 60)
     private String employeeBand;
 
+    @Column(name = "relationship_status", nullable = false, length = 40)
+    private String relationshipStatus = "PROSPECT";
+
+    @Column(length = 255)
+    private String website;
+
+    @Column(name = "business_email", length = 255)
+    private String businessEmail;
+
+    @Column(length = 40)
+    private String phone;
+
+    @Column(columnDefinition = "text")
+    private String address;
+
+    @Column(name = "tax_id", length = 80)
+    private String taxId;
+
+    @Column(name = "owner_email", length = 255)
+    private String ownerEmail;
+
+    @Column(columnDefinition = "text")
+    private String description;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt = Instant.now();
+
+    @PreUpdate
+    void onUpdate() {
+        this.updatedAt = Instant.now();
+    }
 
     public UUID getId() { return id; }
     public String getName() { return name; }
@@ -40,5 +72,22 @@ public class CrmCompanyEntity {
     public void setCountry(String country) { this.country = country; }
     public String getEmployeeBand() { return employeeBand; }
     public void setEmployeeBand(String employeeBand) { this.employeeBand = employeeBand; }
+    public String getRelationshipStatus() { return relationshipStatus; }
+    public void setRelationshipStatus(String relationshipStatus) { this.relationshipStatus = relationshipStatus; }
+    public String getWebsite() { return website; }
+    public void setWebsite(String website) { this.website = website; }
+    public String getBusinessEmail() { return businessEmail; }
+    public void setBusinessEmail(String businessEmail) { this.businessEmail = businessEmail; }
+    public String getPhone() { return phone; }
+    public void setPhone(String phone) { this.phone = phone; }
+    public String getAddress() { return address; }
+    public void setAddress(String address) { this.address = address; }
+    public String getTaxId() { return taxId; }
+    public void setTaxId(String taxId) { this.taxId = taxId; }
+    public String getOwnerEmail() { return ownerEmail; }
+    public void setOwnerEmail(String ownerEmail) { this.ownerEmail = ownerEmail; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
 }

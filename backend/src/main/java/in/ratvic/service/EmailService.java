@@ -85,23 +85,51 @@ public class EmailService {
     }
 
     public String sendMarketingEmail(String toEmail, String subject, String htmlBody) {
+        return sendMarketingEmail(toEmail, subject, htmlBody, null, null, null, null);
+    }
+
+    public String sendMarketingEmail(
+            String toEmail,
+            String subject,
+            String htmlBody,
+            String plainTextBody,
+            String replyTo,
+            String fromName,
+            String unsubscribeUrl) {
         String apiKey = properties.getResend().getApiKey();
         if (!StringUtils.hasText(apiKey) || apiKey.startsWith("re_test_placeholder")) {
             log.info("[CAMPAIGN_EMAIL] Local/test mode simulated delivery to={} subject='{}'", toEmail, subject);
             return "local-" + java.util.UUID.randomUUID();
         }
         try {
+            String fromAddress = properties.getResend().getFromEmail();
+            if (StringUtils.hasText(fromName) && fromAddress.contains("<") && fromAddress.contains(">")) {
+                String addr = fromAddress.substring(fromAddress.indexOf('<'));
+                fromAddress = fromName.replace("<", "").replace(">", "").trim() + " " + addr;
+            }
+            java.util.LinkedHashMap<String, Object> payload = new java.util.LinkedHashMap<>();
+            payload.put("from", fromAddress);
+            payload.put("to", List.of(toEmail));
+            payload.put("subject", subject);
+            payload.put("html", htmlBody);
+            if (StringUtils.hasText(plainTextBody)) {
+                payload.put("text", plainTextBody);
+            }
+            if (StringUtils.hasText(replyTo)) {
+                payload.put("reply_to", replyTo);
+            }
+            if (StringUtils.hasText(unsubscribeUrl)) {
+                payload.put("headers", Map.of(
+                        "List-Unsubscribe", "<" + unsubscribeUrl + ">",
+                        "List-Unsubscribe-Post", "List-Unsubscribe=One-Click"
+                ));
+            }
             @SuppressWarnings("unchecked")
             Map<String, Object> res = restClient.post()
                     .uri("/emails")
                     .header("Authorization", "Bearer " + apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of(
-                            "from", properties.getResend().getFromEmail(),
-                            "to", List.of(toEmail),
-                            "subject", subject,
-                            "html", htmlBody
-                    ))
+                    .body(payload)
                     .retrieve()
                     .body(Map.class);
             return res != null && res.get("id") != null ? String.valueOf(res.get("id")) : "resend-accepted";
