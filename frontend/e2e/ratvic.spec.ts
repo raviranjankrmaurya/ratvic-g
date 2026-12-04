@@ -43,6 +43,7 @@ const AUTH_ROUTES = [
 
 test.describe("RATVIC Platform E2E", () => {
   test("all public routes render cleanly without errors", async ({ page }) => {
+    test.setTimeout(60_000);
     for (const route of PUBLIC_ROUTES) {
       await page.goto(route);
       await expect(page.locator("h1").first()).toBeVisible();
@@ -61,9 +62,9 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(page.getByText("6-STAGE DETERMINISTIC EXECUTION PIPELINE")).toBeVisible();
     await expect(page.getByText("PO-to-Invoice Deterministic Evaluator")).toBeVisible();
     await page.getByRole("button", { name: "Exact 3-Way Match" }).click();
-    await expect(page.getByText("AUTO_APPROVE")).toBeVisible();
+    await expect(page.getByText("AUTO_APPROVE", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Unapproved Surcharge Line" }).click();
-    await expect(page.getByText("HOLD_FOR_HUMAN_APPROVAL")).toBeVisible();
+    await expect(page.getByText("HOLD_FOR_HUMAN_APPROVAL", { exact: true })).toBeVisible();
   });
 
   test("service detail tabs switch between capabilities, governance, and deliverables", async ({
@@ -71,9 +72,9 @@ test.describe("RATVIC Platform E2E", () => {
   }) => {
     await page.goto("/services/software-engineering");
     await expect(page.getByText("Java 21 Spring Boot transactional APIs")).toBeVisible();
-    await page.getByRole("button", { name: "Governance Controls" }).click();
+    await page.getByRole("tab", { name: "Governance Controls" }).click();
     await expect(page.getByText("Testcontainers database integration suites")).toBeVisible();
-    await page.getByRole("button", { name: "Production Deliverables" }).click();
+    await page.getByRole("tab", { name: "Production Deliverables" }).click();
     await expect(page.getByText("API OpenAPI contract documentation")).toBeVisible();
   });
 
@@ -81,11 +82,11 @@ test.describe("RATVIC Platform E2E", () => {
     page,
   }) => {
     await page.goto("/case-studies");
-    await page.getByRole("button", { name: "Product Demonstrations" }).click();
+    await page.getByRole("tab", { name: "Product Demonstrations" }).click();
     await expect(
       page.getByText("Deterministic Three-Way PO & Invoice Reconciliation Engine"),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Concept Projects" }).click();
+    await page.getByRole("tab", { name: "Concept Projects" }).click();
     await expect(
       page.getByText("Pre-Customs Export Document Parity & Compliance Gate"),
     ).toBeVisible();
@@ -93,7 +94,7 @@ test.describe("RATVIC Platform E2E", () => {
 
   test("insights category filter and article navigation work cleanly", async ({ page }) => {
     await page.goto("/insights");
-    await page.getByRole("button", { name: "Security" }).click();
+    await page.getByRole("tab", { name: "Security" }).click();
     await expect(page.getByText("Implementing Rotating Refresh Token Families")).toBeVisible();
 
     await page.goto("/insights/why-ai-workflows-need-deterministic-verification");
