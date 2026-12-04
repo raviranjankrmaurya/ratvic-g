@@ -1,0 +1,262 @@
+import type {
+  AdminOrganizationSummary,
+  AdminProjectItem,
+  AgentConfigItem,
+  ArticleItem,
+  AudienceSegmentItem,
+  AuditLogRecord,
+  AuthMessageResponse,
+  AutomationWorkflowItem,
+  CaseStudyItem,
+  CrmCompanyItem,
+  CrmContactItem,
+  CrmDealItem,
+  CrmLeadItem,
+  CrmTaskItem,
+  CustomerOverviewStats,
+  DocumentRecordItem,
+  EmailCampaignItem,
+  EmailSuppressionItem,
+  EmailTemplateItem,
+  IndustryItem,
+  IntegrationConnectorItem,
+  OnboardingProfile,
+  OrganizationMemberItem,
+  ReconcileRequest,
+  ReconcileResponse,
+  ReconciliationRunRecord,
+  ServiceItem,
+  SolutionItem,
+  SupportTicketItem,
+  UserProfile,
+} from "../../types/src";
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  fieldErrors?: Record<string, string>;
+
+  constructor(status: number, code: string, message: string, fieldErrors?: Record<string, string>) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+export function createRatvicApiClient(apiBaseUrl = "") {
+  const base = apiBaseUrl.replace(/\/$/, "");
+  let refreshPromise: Promise<boolean> | null = null;
+
+  async function attemptRefresh(): Promise<boolean> {
+    if (!refreshPromise) {
+      refreshPromise = fetch(`${base}/api/v1/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+      })
+        .then((r) => r.ok)
+        .catch(() => false)
+        .finally(() => {
+          refreshPromise = null;
+        });
+    }
+    return refreshPromise;
+  }
+
+  async function request<T>(path: string, options: RequestInit = {}, retryOn401 = true): Promise<T> {
+    const headers = new Headers(options.headers || {});
+    if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+
+    const res = await fetch(`${base}${path}`, {
+      ...options,
+      headers,
+      credentials: "include",
+    });
+
+    if (res.status === 401 && retryOn401 && !path.startsWith("/api/v1/auth/")) {
+      const ok = await attemptRefresh();
+      if (ok) return request<T>(path, options, false);
+    }
+
+    const text = await res.text();
+    const payload = text ? JSON.parse(text) : null;
+
+    if (!res.ok) {
+      throw new ApiError(
+        res.status,
+        payload?.code || "REQUEST_FAILED",
+        payload?.message || "Request failed.",
+        payload?.fieldErrors
+      );
+    }
+    return payload as T;
+  }
+
+  return {
+    getOAuthUrl: (provider: "google" | "linkedin") => `${base}/oauth2/authorization/${provider}`,
+    getMe: () => request<UserProfile>("/api/v1/auth/me"),
+    login: (body: { email: string; password: string }) =>
+      request<AuthMessageResponse>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(body) }),
+    signup: (body: { fullName: string; email: string; password: string; companyName?: string; jobTitle?: string }) =>
+      request<AuthMessageResponse>("/api/v1/auth/signup", { method: "POST", body: JSON.stringify(body) }),
+    verifyOtp: (body: { email: string; otpCode: string }) =>
+      request<AuthMessageResponse>("/api/v1/auth/verify-otp", { method: "POST", body: JSON.stringify(body) }),
+    verifyEmailToken: (token: string) =>
+      request<AuthMessageResponse>("/api/v1/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) }),
+    resendOtp: (email: string) =>
+      request<AuthMessageResponse>("/api/v1/auth/resend-otp", { method: "POST", body: JSON.stringify({ email }) }),
+    forgotPassword: (email: string) =>
+      request<AuthMessageResponse>("/api/v1/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }),
+    resetPassword: (body: { token: string; newPassword: string }) =>
+      request<AuthMessageResponse>("/api/v1/auth/reset-password", { method: "POST", body: JSON.stringify(body) }),
+    logout: () => request<AuthMessageResponse>("/api/v1/auth/logout", { method: "POST" }),
+
+    // Onboarding
+    getOnboarding: () => request<OnboardingProfile>("/api/v1/onboarding"),
+    saveOnboarding: (body: Record<string, unknown>) =>
+      request<OnboardingProfile>("/api/v1/onboarding", { method: "POST", body: JSON.stringify(body) }),
+
+    // Public Website CMS & Leads
+    getServices: () => request<ServiceItem[]>("/api/v1/public/services"),
+    getService: (slug: string) => request<ServiceItem>(`/api/v1/public/services/${slug}`),
+    getSolutions: () => request<SolutionItem[]>("/api/v1/public/solutions"),
+    getSolution: (slug: string) => request<SolutionItem>(`/api/v1/public/solutions/${slug}`),
+    getIndustries: () => request<IndustryItem[]>("/api/v1/public/industries"),
+    getIndustry: (slug: string) => request<IndustryItem>(`/api/v1/public/industries/${slug}`),
+    getCaseStudies: () => request<CaseStudyItem[]>("/api/v1/public/case-studies"),
+    getCaseStudy: (slug: string) => request<CaseStudyItem>(`/api/v1/public/case-studies/${slug}`),
+    getArticles: (category?: string) =>
+      request<ArticleItem[]>(
+        category && category !== "All"
+          ? `/api/v1/public/articles?category=${encodeURIComponent(category)}`
+          : "/api/v1/public/articles"
+      ),
+    getArticle: (slug: string) => request<ArticleItem>(`/api/v1/public/articles/${slug}`),
+    submitContact: (body: Record<string, unknown>) =>
+      request<{ id: string; status: string; message: string; submittedAt: string }>("/api/v1/public/contact", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    submitConsultation: (body: Record<string, unknown>) =>
+      request<{ id: string; status: string; message: string; submittedAt: string }>("/api/v1/public/consultations", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    reconcilePreview: (body: ReconcileRequest) =>
+      request<ReconcileResponse>("/api/v1/public/reconcile-preview", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+
+    // Customer App (/api/v1/app/**)
+    app: {
+      getOverview: () => request<CustomerOverviewStats>("/api/v1/app/overview"),
+      getAgents: () => request<AgentConfigItem[]>("/api/v1/app/agents"),
+      createAgent: (body: Record<string, unknown>) =>
+        request<AgentConfigItem>("/api/v1/app/agents", { method: "POST", body: JSON.stringify(body) }),
+      toggleAgentStatus: (id: string, status: string) =>
+        request<AgentConfigItem>(`/api/v1/app/agents/${id}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        }),
+      emergencyDisableAllAgents: () =>
+        request<{ disabledCount: number }>("/api/v1/app/agents/emergency-disable-all", { method: "POST" }),
+      getAutomations: () => request<AutomationWorkflowItem[]>("/api/v1/app/automations"),
+      createAutomation: (body: Record<string, unknown>) =>
+        request<AutomationWorkflowItem>("/api/v1/app/automations", { method: "POST", body: JSON.stringify(body) }),
+      toggleAutomation: (id: string) =>
+        request<AutomationWorkflowItem>(`/api/v1/app/automations/${id}/toggle`, { method: "PATCH" }),
+      getIntegrations: () => request<IntegrationConnectorItem[]>("/api/v1/app/integrations"),
+      createIntegration: (body: Record<string, unknown>) =>
+        request<IntegrationConnectorItem>("/api/v1/app/integrations", { method: "POST", body: JSON.stringify(body) }),
+      syncIntegration: (id: string) =>
+        request<IntegrationConnectorItem>(`/api/v1/app/integrations/${id}/sync`, { method: "POST" }),
+      getDocuments: () => request<DocumentRecordItem[]>("/api/v1/app/documents"),
+      createDocument: (body: Record<string, unknown>) =>
+        request<DocumentRecordItem>("/api/v1/app/documents", { method: "POST", body: JSON.stringify(body) }),
+      getReconciliations: () => request<ReconciliationRunRecord[]>("/api/v1/app/reconciliations"),
+      runReconciliation: (body: ReconcileRequest) =>
+        request<ReconciliationRunRecord>("/api/v1/app/reconciliations", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      decideApproval: (id: string, decision: "APPROVED" | "REJECTED", notes: string) =>
+        request<ReconciliationRunRecord>(`/api/v1/app/approvals/${id}/decision`, {
+          method: "POST",
+          body: JSON.stringify({ decision, notes }),
+        }),
+      getAuditLogs: () => request<AuditLogRecord[]>("/api/v1/app/audit-logs"),
+      getMembers: () => request<OrganizationMemberItem[]>("/api/v1/app/members"),
+      updateMemberRole: (userId: string, role: string) =>
+        request<OrganizationMemberItem>(`/api/v1/app/members/${userId}/role`, {
+          method: "PATCH",
+          body: JSON.stringify({ role }),
+        }),
+    },
+
+    // Admin Console (/api/v1/admin/**)
+    admin: {
+      getOrganizations: () => request<AdminOrganizationSummary[]>("/api/v1/admin/organizations"),
+      getUsers: () => request<UserProfile[]>("/api/v1/admin/users"),
+      updateUserRoleAndStatus: (id: string, body: { role?: string; accountStatus?: string }) =>
+        request<UserProfile>(`/api/v1/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      getTickets: () => request<SupportTicketItem[]>("/api/v1/admin/tickets"),
+      updateTicketStatus: (id: string, status: string) =>
+        request<SupportTicketItem>(`/api/v1/admin/tickets/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        }),
+      getProjects: () => request<AdminProjectItem[]>("/api/v1/admin/projects"),
+      getGlobalAuditLogs: () => request<AuditLogRecord[]>("/api/v1/admin/audit-logs"),
+      getGlobalAgents: () => request<AgentConfigItem[]>("/api/v1/admin/agents"),
+      disableAgentGlobally: (id: string) =>
+        request<AgentConfigItem>(`/api/v1/admin/agents/${id}/emergency-disable`, { method: "POST" }),
+    },
+
+    // CRM & Email Marketing (/api/v1/crm/**)
+    crm: {
+      getLeads: () => request<CrmLeadItem[]>("/api/v1/crm/leads"),
+      convertLead: (id: string) => request<CrmContactItem>(`/api/v1/crm/leads/${id}/convert`, { method: "POST" }),
+      getCompanies: () => request<CrmCompanyItem[]>("/api/v1/crm/companies"),
+      createCompany: (body: Record<string, unknown>) =>
+        request<CrmCompanyItem>("/api/v1/crm/companies", { method: "POST", body: JSON.stringify(body) }),
+      getContacts: () => request<CrmContactItem[]>("/api/v1/crm/contacts"),
+      createContact: (body: Record<string, unknown>) =>
+        request<CrmContactItem>("/api/v1/crm/contacts", { method: "POST", body: JSON.stringify(body) }),
+      updateContactConsent: (id: string, marketingConsent: boolean) =>
+        request<CrmContactItem>(`/api/v1/crm/contacts/${id}/consent`, {
+          method: "PATCH",
+          body: JSON.stringify({ marketingConsent }),
+        }),
+      getDeals: () => request<CrmDealItem[]>("/api/v1/crm/deals"),
+      createDeal: (body: Record<string, unknown>) =>
+        request<CrmDealItem>("/api/v1/crm/deals", { method: "POST", body: JSON.stringify(body) }),
+      updateDealStage: (id: string, stage: string) =>
+        request<CrmDealItem>(`/api/v1/crm/deals/${id}/stage`, {
+          method: "PATCH",
+          body: JSON.stringify({ stage }),
+        }),
+      getTasks: () => request<CrmTaskItem[]>("/api/v1/crm/tasks"),
+      createTask: (body: Record<string, unknown>) =>
+        request<CrmTaskItem>("/api/v1/crm/tasks", { method: "POST", body: JSON.stringify(body) }),
+      toggleTask: (id: string) => request<CrmTaskItem>(`/api/v1/crm/tasks/${id}/toggle`, { method: "PATCH" }),
+      getTemplates: () => request<EmailTemplateItem[]>("/api/v1/crm/email/templates"),
+      createTemplate: (body: Record<string, unknown>) =>
+        request<EmailTemplateItem>("/api/v1/crm/email/templates", { method: "POST", body: JSON.stringify(body) }),
+      getSegments: () => request<AudienceSegmentItem[]>("/api/v1/crm/email/segments"),
+      getCampaigns: () => request<EmailCampaignItem[]>("/api/v1/crm/email/campaigns"),
+      createCampaign: (body: Record<string, unknown>) =>
+        request<EmailCampaignItem>("/api/v1/crm/email/campaigns", { method: "POST", body: JSON.stringify(body) }),
+      sendCampaign: (id: string) =>
+        request<EmailCampaignItem>(`/api/v1/crm/email/campaigns/${id}/send`, { method: "POST" }),
+      getSuppressions: () => request<EmailSuppressionItem[]>("/api/v1/crm/email/suppressions"),
+      addSuppression: (email: string, reason: string) =>
+        request<EmailSuppressionItem>("/api/v1/crm/email/suppressions", {
+          method: "POST",
+          body: JSON.stringify({ email, reason }),
+        }),
+    },
+  };
+}

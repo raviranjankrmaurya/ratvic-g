@@ -61,4 +61,15 @@ public class RustEngineClient {
                 response.engineVersion(),
                 "RUST_ENGINE");
     }
+
+    public java.util.Map<String, Object> evaluatePolicy(java.util.Map<String, Object> policyRequest) {
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> response = restClient.post()
+                .uri("/api/v1/policy-evaluate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(policyRequest)
+                .retrieve()
+                .body(java.util.Map.class);
+        return response != null ? response : java.util.Map.of("verdict", "REQUIRE_HUMAN_APPROVAL");
+    }
 }

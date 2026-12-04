@@ -291,6 +291,81 @@ export const FALLBACK_INDUSTRIES: IndustryItem[] = [
     imagePath: "/assets/images/industry-supply-chain.webp",
     displayOrder: 2,
   },
+  {
+    id: "ind-3",
+    slug: "financial-operations",
+    title: "Financial Operations",
+    summary: "Accounts payable verification, tax tolerance gates, and audit-ready approval ledgers.",
+    operationalContext:
+      "Controller teams require deterministic line-item matching and dual-control exception approvals before any ERP payment batch is released.",
+    painPoints: [
+      "Silent rounding discrepancies across multi-currency invoices",
+      "Unapproved vendor surcharges slipping past manual checks",
+      "Fragmented approval evidence across email threads",
+    ],
+    automations: [
+      "Rust fixed-point decimal PO-to-Invoice verification",
+      "Automated GST and withholding tax delta flagging",
+      "Signed human approval workflows with SHA-256 digests",
+    ],
+    compliance: [
+      "SOX and internal control evidence exports",
+      "Role-based approval segregation of duties",
+      "Immutable PostgreSQL audit trails",
+    ],
+    imagePath: "/assets/images/industry-financial-operations.webp",
+    displayOrder: 3,
+  },
+  {
+    id: "ind-4",
+    slug: "logistics",
+    title: "Logistics",
+    summary: "Freight invoice auditing, lane rate-card reconciliation, and carrier exception routing.",
+    operationalContext:
+      "Logistics operators reconcile thousands of waybills and carrier surcharges against contracted lane rate tables every billing cycle.",
+    painPoints: [
+      "Detention and fuel surcharge billing errors",
+      "Disconnected TMS and accounting systems",
+      "Delayed dispute resolution with carriers",
+    ],
+    automations: [
+      "Automated freight bill vs contracted rate-card audit",
+      "Duplicate waybill and accessorial detection",
+      "Carrier dispute packet generation",
+    ],
+    compliance: [
+      "Contract rate governance logs",
+      "Tax and e-Way bill cross-checks",
+      "SLA exception escalation trails",
+    ],
+    imagePath: "/assets/images/industry-logistics.webp",
+    displayOrder: 4,
+  },
+  {
+    id: "ind-5",
+    slug: "professional-services",
+    title: "Professional Services",
+    summary: "Contract milestone verification, vendor SOW tracking, and automated operational reporting.",
+    operationalContext:
+      "Advisory and engineering firms coordinate subcontractor invoices, milestone sign-offs, and client compliance documentation across engagements.",
+    painPoints: [
+      "Manual verification of contractor timesheets against SOW caps",
+      "Delayed milestone invoicing cycles",
+      "Inconsistent compliance documentation per client",
+    ],
+    automations: [
+      "SOW rate-card and cap verification against contractor bills",
+      "Milestone sign-off workflows with audit evidence",
+      "Automated engagement telemetry reporting",
+    ],
+    compliance: [
+      "Engagement-scoped access isolation",
+      "Signed client deliverable approvals",
+      "Retention and audit export controls",
+    ],
+    imagePath: "/assets/images/industry-professional-services.webp",
+    displayOrder: 5,
+  },
 ];
 
 export const FALLBACK_CASE_STUDIES: CaseStudyItem[] = [

@@ -65,6 +65,33 @@ public class EmailService {
         dispatch(notifyTo, subject, html, "LEAD_NOTIFICATION");
     }
 
+    public String sendMarketingEmail(String toEmail, String subject, String htmlBody) {
+        String apiKey = properties.getResend().getApiKey();
+        if (!StringUtils.hasText(apiKey) || apiKey.startsWith("re_test_placeholder")) {
+            log.info("[CAMPAIGN_EMAIL] Local/test mode simulated delivery to={} subject='{}'", toEmail, subject);
+            return "local-" + java.util.UUID.randomUUID();
+        }
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> res = restClient.post()
+                    .uri("/emails")
+                    .header("Authorization", "Bearer " + apiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of(
+                            "from", properties.getResend().getFromEmail(),
+                            "to", List.of(toEmail),
+                            "subject", subject,
+                            "html", htmlBody
+                    ))
+                    .retrieve()
+                    .body(Map.class);
+            return res != null && res.get("id") != null ? String.valueOf(res.get("id")) : "resend-accepted";
+        } catch (Exception ex) {
+            log.warn("[CAMPAIGN_EMAIL] Failed to deliver campaign email to {}: {}", toEmail, ex.getMessage());
+            return null;
+        }
+    }
+
     private void dispatch(String to, String subject, String html, String tag) {
         String apiKey = properties.getResend().getApiKey();
         if (!StringUtils.hasText(apiKey) || apiKey.startsWith("re_test_placeholder")) {

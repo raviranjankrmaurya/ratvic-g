@@ -7,20 +7,24 @@ on:
     branches: [main]
 
 jobs:
-  frontend:
+  frontend-and-apps:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
+    strategy:
+      matrix:
+        dir:
+          - frontend
+          - apps/customer-app
+          - apps/admin-console
+          - apps/crm
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
       - run: npm install
+        working-directory: ${{ matrix.dir }}
       - run: npm run build
+        working-directory: ${{ matrix.dir }}
 
   rust-engine:
     runs-on: ubuntu-latest
@@ -49,7 +53,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    needs: [frontend, rust-engine, backend]
+    needs: [frontend-and-apps, rust-engine, backend]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

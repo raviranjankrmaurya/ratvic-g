@@ -1,0 +1,164 @@
+package in.ratvic.web.controller;
+
+import in.ratvic.domain.*;
+import in.ratvic.security.RatvicUserPrincipal;
+import in.ratvic.service.CustomerAppService;
+import in.ratvic.web.dto.ReconcileDtos.ReconcileRequestDto;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/app")
+public class CustomerAppController {
+
+    private final CustomerAppService appService;
+
+    public CustomerAppController(CustomerAppService appService) {
+        this.appService = appService;
+    }
+
+    @GetMapping("/overview")
+    public ResponseEntity<Map<String, Object>> overview(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.getOverview(principal.getUserId()));
+    }
+
+    @GetMapping("/agents")
+    public ResponseEntity<List<AiAgentEntity>> agents(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.listAgents(principal.getUserId()));
+    }
+
+    @PostMapping("/agents")
+    public ResponseEntity<AiAgentEntity> createAgent(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(appService.createAgent(principal.getUserId(), body, req.getRemoteAddr()));
+    }
+
+    @PatchMapping("/agents/{id}/status")
+    public ResponseEntity<AiAgentEntity> updateAgentStatus(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(appService.updateAgentStatus(
+                principal.getUserId(), id, body.getOrDefault("status", "PAUSED"), req.getRemoteAddr()));
+    }
+
+    @PostMapping("/agents/emergency-disable-all")
+    public ResponseEntity<Map<String, Object>> emergencyDisableAll(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(appService.emergencyDisableAllAgents(principal.getUserId(), req.getRemoteAddr()));
+    }
+
+    @GetMapping("/automations")
+    public ResponseEntity<List<AutomationEntity>> automations(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.listAutomations(principal.getUserId()));
+    }
+
+    @PostMapping("/automations")
+    public ResponseEntity<AutomationEntity> createAutomation(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(appService.createAutomation(principal.getUserId(), body));
+    }
+
+    @PatchMapping("/automations/{id}/toggle")
+    public ResponseEntity<AutomationEntity> toggleAutomation(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(appService.toggleAutomation(principal.getUserId(), id));
+    }
+
+    @GetMapping("/integrations")
+    public ResponseEntity<List<IntegrationEntity>> integrations(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.listIntegrations(principal.getUserId()));
+    }
+
+    @PostMapping("/integrations")
+    public ResponseEntity<IntegrationEntity> createIntegration(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(appService.createIntegration(principal.getUserId(), body));
+    }
+
+    @PostMapping("/integrations/{id}/sync")
+    public ResponseEntity<IntegrationEntity> syncIntegration(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(appService.syncIntegration(principal.getUserId(), id));
+    }
+
+    @GetMapping("/documents")
+    public ResponseEntity<List<DocumentEntity>> documents(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.listDocuments(principal.getUserId()));
+    }
+
+    @PostMapping("/documents")
+    public ResponseEntity<DocumentEntity> createDocument(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(appService.createDocument(principal.getUserId(), body, req.getRemoteAddr()));
+    }
+
+    @GetMapping("/reconciliations")
+    public ResponseEntity<List<ReconciliationRunEntity>> reconciliations(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.listReconciliations(principal.getUserId()));
+    }
+
+    @PostMapping("/reconciliations")
+    public ResponseEntity<ReconciliationRunEntity> runReconciliation(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody ReconcileRequestDto body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(appService.runAndPersistReconciliation(principal.getUserId(), body, req.getRemoteAddr()));
+    }
+
+    @PostMapping("/approvals/{id}/decision")
+    public ResponseEntity<ReconciliationRunEntity> decideApproval(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(appService.decideApproval(
+                principal.getUserId(),
+                principal.getEmail(),
+                id,
+                body.getOrDefault("decision", ""),
+                body.getOrDefault("notes", ""),
+                req.getRemoteAddr()));
+    }
+
+    @GetMapping("/audit-logs")
+    public ResponseEntity<List<AuditLogEntity>> auditLogs(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.listAuditLogs(principal.getUserId()));
+    }
+
+    @GetMapping("/members")
+    public ResponseEntity<List<Map<String, Object>>> members(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.listMembers(principal.getUserId()));
+    }
+
+    @PatchMapping("/members/{userId}/role")
+    public ResponseEntity<Map<String, Object>> updateMemberRole(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID userId,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(appService.updateMemberRole(
+                principal.getUserId(), userId, body.getOrDefault("role", "MEMBER"), req.getRemoteAddr()));
+    }
+}

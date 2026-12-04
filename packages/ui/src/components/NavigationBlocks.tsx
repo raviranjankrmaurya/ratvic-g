@@ -1,0 +1,101 @@
+import React from "react";
+
+export interface MegaMenuLink {
+  to: string;
+  title: string;
+  desc: string;
+}
+
+export function MegaMenu({
+  links,
+  columns = 3,
+  renderLink,
+}: {
+  links: MegaMenuLink[];
+  columns?: 2 | 3;
+  renderLink: (item: MegaMenuLink) => React.ReactNode;
+}) {
+  return (
+    <div className="hidden border-t border-[#26313B] bg-[#141A20] lg:block">
+      <div className="mx-auto max-w-7xl px-6 py-6">
+        <div className={`grid gap-4 ${columns === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+          {links.map((item) => renderLink(item))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function MobileNavigation({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: React.ReactNode;
+}) {
+  if (!open) return null;
+  return <div className="border-t border-[#26313B] bg-[#0B0F14] px-4 py-6 lg:hidden">{children}</div>;
+}
+
+export function Navbar({
+  brandSlot,
+  navSlot,
+  actionsSlot,
+  mobileToggleSlot,
+  megaMenuSlot,
+  mobileNavSlot,
+  containerRef,
+}: {
+  brandSlot: React.ReactNode;
+  navSlot: React.ReactNode;
+  actionsSlot: React.ReactNode;
+  mobileToggleSlot: React.ReactNode;
+  megaMenuSlot?: React.ReactNode;
+  mobileNavSlot?: React.ReactNode;
+  containerRef?: React.RefObject<HTMLElement>;
+}) {
+  return (
+    <header
+      ref={containerRef}
+      className="sticky top-0 z-40 border-b border-[#26313B] bg-[#0B0F14]/90 backdrop-blur-md"
+    >
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+        <div className="flex items-center gap-8">
+          {brandSlot}
+          {navSlot}
+        </div>
+        {actionsSlot}
+        {mobileToggleSlot}
+      </div>
+      {megaMenuSlot}
+      {mobileNavSlot}
+    </header>
+  );
+}
+
+export function Footer({
+  brandColumn,
+  columns,
+  bottomLeft,
+  bottomRight,
+}: {
+  brandColumn: React.ReactNode;
+  columns: React.ReactNode;
+  bottomLeft: React.ReactNode;
+  bottomRight: React.ReactNode;
+}) {
+  return (
+    <footer className="border-t border-[#26313B] bg-[#0B0F14]">
+      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
+        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-5">
+          <div className="lg:col-span-2">{brandColumn}</div>
+          {columns}
+        </div>
+        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-[#26313B] pt-6 text-xs text-[#94A3B8] sm:flex-row sm:items-center">
+          {bottomLeft}
+          {bottomRight}
+        </div>
+      </div>
+    </footer>
+  );
+}

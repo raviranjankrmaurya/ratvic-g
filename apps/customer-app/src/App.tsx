@@ -1,0 +1,112 @@
+import { useState } from "react";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MotionConfig } from "framer-motion";
+import { LoadingSkeleton, PrimaryButton, TextInput, Toast } from "../../../packages/ui/src";
+import { AppShell } from "./components/AppShell";
+import OverviewPage from "./pages/OverviewPage";
+import ReconciliationWorkbenchPage from "./pages/ReconciliationWorkbenchPage";
+import { AgentsPage, AutomationsPage, DocumentsPage, IntegrationsPage } from "./pages/OperationsPages";
+import {
+  AnalyticsPage,
+  ApprovalsPage,
+  AuditLogsPage,
+  OrganizationSettingsPage,
+  UserManagementPage,
+} from "./pages/GovernancePages";
+import { apiClient, ApiError, WEBSITE_URL } from "./lib/api";
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, retry: false } },
+});
+
+function AuthenticatedWorkspace() {
+  const qc = useQueryClient();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const { data: user, isLoading } = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: async () => {
+      try {
+        return await apiClient.getMe();
+      } catch {
+        return null;
+      }
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-4xl p-12">
+        <LoadingSkeleton rows={4} />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] p-4">
+        <div className="w-full max-w-md border border-[#26313B] bg-[#141A20] p-8 space-y-5">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">RATVIC CUSTOMER APP</p>
+            <h1 className="mt-2 text-2xl font-semibold text-[#E8EDF2]">Sign in to app.ratvic.in</h1>
+            <p className="mt-1 text-xs text-[#94A3B8]">Uses HttpOnly session cookies shared across ratvic.in.</p>
+          </div>
+          {authError && <Toast variant="error" title="Authentication failed" description={authError} />}
+          <TextInput id="ca-email" label="Work Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <TextInput id="ca-pass" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PrimaryButton
+            type="button"
+            className="w-full"
+            onClick={async () => {
+              setAuthError(null);
+              try {
+                await apiClient.login({ email, password });
+                await qc.invalidateQueries({ queryKey: ["auth", "me"] });
+              } catch (err) {
+                setAuthError(err instanceof ApiError ? err.message : "Invalid credentials");
+              }
+            }}
+          >
+            Sign In
+          </PrimaryButton>
+          <a href={`${WEBSITE_URL}/signup`} className="block text-center text-xs text-[#3DDC97] hover:underline">
+            Create an account on ratvic.in
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <AppShell user={user} onLoggedOut={() => qc.setQueryData(["auth", "me"], null)}>
+      <Routes>
+        <Route path="/" element={<OverviewPage />} />
+        <Route path="/reconciliation" element={<ReconciliationWorkbenchPage />} />
+        <Route path="/approvals" element={<ApprovalsPage />} />
+        <Route path="/documents" element={<DocumentsPage />} />
+        <Route path="/agents" element={<AgentsPage />} />
+        <Route path="/automations" element={<AutomationsPage />} />
+        <Route path="/integrations" element={<IntegrationsPage />} />
+        <Route path="/analytics" element={<AnalyticsPage />} />
+        <Route path="/audit-logs" element={<AuditLogsPage />} />
+        <Route path="/settings" element={<OrganizationSettingsPage />} />
+        <Route path="/members" element={<UserManagementPage />} />
+      </Routes>
+    </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <AuthenticatedWorkspace />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </MotionConfig>
+  );
+}

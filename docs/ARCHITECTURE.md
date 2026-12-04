@@ -1,0 +1,18 @@
+# RATVIC Architecture Documentation
+
+## Independent Applications
+1. **Public Corporate Website (`frontend/` -> `ratvic.in` / `ratvic.com`)**: 22+ public pages, interactive PO & Invoice Reconciliation sandbox, split-screen Auth + 6-digit OTP verification, and customer onboarding.
+2. **Customer Application (`apps/customer-app/` -> `app.ratvic.in`)**: Overview, AI Agents (tool allowlists, spend caps, emergency kill-switch), Automations, Integrations, Documents, Invoice Reconciliation workbench, Approvals gate, Analytics, Audit Logs, Organization Settings, and User Management.
+3. **Admin Console (`apps/admin-console/` -> `console.ratvic.in`)**: Cross-tenant Organization Management, User RBAC, Global Agent emergency override, Projects, Support Tickets, CMS overview, and Global Audit Ledger (`ADMIN` role enforced).
+4. **CRM & Email Marketing (`apps/crm/` -> `crm.ratvic.in`)**: Leads, Consent-Tracked Contacts, Companies, Deals Pipeline, Tasks, Audience Segments, Visual Email Composer + Live Preview, Resend Campaign Dispatch, and Suppression Lists (`ADMIN` / `CRM_MANAGER` enforced).
+
+## Shared Packages (`packages/`)
+- `packages/design-tokens`: Color palette (`#0B0F14` bg, `#007A74` primary, `#3DDC97` accent), typography, reduced-motion tokens.
+- `packages/types`: Shared TypeScript contracts across Website, Customer App, Admin Console, and CRM.
+- `packages/validation`: Shared Zod schemas.
+- `packages/api-client`: Shared cookie-authenticated (`credentials: 'include'`) HTTP client with single-flight refresh retry.
+- `packages/ui`: 32 reusable enterprise UI primitives and blocks.
+
+## Backend & Rust Engine (`backend/`)
+- **Java 21 Spring Boot Modular Monolith**: Flyway `V1`–`V8` migrations, PostgreSQL Row-Level Security (`app.current_org_id`) on tenant tables, BCrypt(12), HttpOnly JWT + rotating refresh token families, Bucket4j rate limiting, Google & LinkedIn OAuth2, and Resend email delivery.
+- **Rust Deterministic Engine (`backend/rust-engine/`)**: Standalone Axum + Tokio + `rust_decimal` + SHA-256 microservice exposing `GET /health`, `POST /api/v1/reconcile`, and `POST /api/v1/policy-evaluate`.

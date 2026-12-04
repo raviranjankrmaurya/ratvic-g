@@ -1,3 +1,4 @@
+mod policy;
 mod reconciler;
 
 use axum::{
@@ -11,6 +12,7 @@ use std::net::SocketAddr;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
+use crate::policy::{evaluate_policy, PolicyEvaluateRequest};
 use crate::reconciler::{reconcile, ReconcileRequest};
 
 #[derive(Serialize)]
@@ -25,6 +27,7 @@ pub fn app() -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/api/v1/reconcile", post(handle_reconcile))
+        .route("/api/v1/policy-evaluate", post(handle_policy))
         .layer(TraceLayer::new_for_http())
 }
 
@@ -41,6 +44,11 @@ async fn health() -> impl IntoResponse {
 
 async fn handle_reconcile(Json(payload): Json<ReconcileRequest>) -> impl IntoResponse {
     let result = reconcile(&payload);
+    (StatusCode::OK, Json(result))
+}
+
+async fn handle_policy(Json(payload): Json<PolicyEvaluateRequest>) -> impl IntoResponse {
+    let result = evaluate_policy(&payload);
     (StatusCode::OK, Json(result))
 }
 

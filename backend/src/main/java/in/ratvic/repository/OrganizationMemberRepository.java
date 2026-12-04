@@ -2,9 +2,13 @@ package in.ratvic.repository;
 
 import in.ratvic.domain.OrganizationMemberEntity;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface OrganizationMemberRepository extends JpaRepository<OrganizationMemberEntity, UUID> {
     List<OrganizationMemberEntity> findByUserId(UUID userId);
+    List<OrganizationMemberEntity> findByOrganizationId(UUID organizationId);
+    Optional<OrganizationMemberEntity> findByOrganizationIdAndUserId(UUID organizationId, UUID userId);
+    long countByOrganizationId(UUID organizationId);
 }

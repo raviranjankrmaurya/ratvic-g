@@ -1,0 +1,16 @@
+@import "../../../packages/design-tokens/src/tokens.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #0B0F14;
+    color: #E8EDF2;
+    font-family: "Inter", system-ui, sans-serif;
+  }
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}

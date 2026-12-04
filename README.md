@@ -2,17 +2,24 @@
 
 **RATVIC — Governed AI Operations Infrastructure** | *Build. Integrate. Automate. Govern.*
 
-## Architecture
+## Monorepo Layout
 
-- **`frontend/`** — React 18, TypeScript, Vite, Tailwind CSS, Framer Motion, TanStack Query, React Hook Form + Zod, Playwright E2E (Vercel target).
-- **`backend/`** — Java 21 Spring Boot 3.4, Spring Security (BCrypt(12), HttpOnly/Secure/SameSite JWT + rotating refresh token families, Google & LinkedIn OAuth2, 6-digit OTP via Resend HTTP API, Bucket4j rate limiting), Flyway `V1`–`V5` PostgreSQL migrations, JUnit 5 + Testcontainers.
-- **`backend/rust-engine/`** — Rust + Axum + Tokio + `rust_decimal` + SHA-256 deterministic PO-to-Invoice reconciliation microservice.
+- **`frontend/`** — Public corporate website (`ratvic.in` / `ratvic.com`) + Auth/OTP/Onboarding (Vercel root: `frontend`).
+- **`apps/customer-app/`** — Customer operations workspace (`app.ratvic.in`, port `5174`).
+- **`apps/admin-console/`** — Internal governance & administration console (`console.ratvic.in`, port `5175`).
+- **`apps/crm/`** — Internal CRM & Resend email marketing (`crm.ratvic.in`, port `5176`).
+- **`packages/`** — Shared `design-tokens`, `types`, `validation`, `api-client`, and 32-component `ui` library.
+- **`backend/`** — Java 21 Spring Boot modular monolith, Flyway `V1`–`V8` + PostgreSQL RLS, JUnit 5 + Testcontainers.
+- **`backend/rust-engine/`** — Rust + Axum + `rust_decimal` + SHA-256 deterministic reconciliation & AI policy engine.
+- **`assets/IMAGE_MANIFEST.md`** — Visual asset registry for all `.webp` images in `frontend/public/assets/images/`.
 
-## Local Verification Commands
+## Verification Commands
 
 ```bash
-# 1. Frontend build
-cd frontend && npm install && npm run build
+# 1. Build all frontend apps
+for app in frontend apps/customer-app apps/admin-console apps/crm; do
+  (cd "$app" && npm install && npm run build)
+done
 
 # 2. Rust deterministic engine
 cd backend/rust-engine && cargo test && cargo build --release

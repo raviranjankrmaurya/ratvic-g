@@ -1,0 +1,299 @@
+package in.ratvic.service;
+
+import in.ratvic.domain.*;
+import in.ratvic.repository.*;
+import in.ratvic.web.dto.ReconcileDtos.*;
+import in.ratvic.web.exception.ApiException;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class CustomerAppService {
+
+    private final TenantContextService tenantContext;
+    private final AiAgentRepository agentRepo;
+    private final AutomationRepository automationRepo;
+    private final IntegrationRepository integrationRepo;
+    private final DocumentRepository documentRepo;
+    private final ReconciliationRunRepository reconciliationRepo;
+    private final OrganizationMemberRepository memberRepo;
+    private final UserRepository userRepo;
+    private final AuditLogRepository auditLogRepo;
+    private final ReconciliationService reconciliationService;
+    private final AuditService auditService;
+
+    public CustomerAppService(
+            TenantContextService tenantContext,
+            AiAgentRepository agentRepo,
+            AutomationRepository automationRepo,
+            IntegrationRepository integrationRepo,
+            DocumentRepository documentRepo,
+            ReconciliationRunRepository reconciliationRepo,
+            OrganizationMemberRepository memberRepo,
+            UserRepository userRepo,
+            AuditLogRepository auditLogRepo,
+            ReconciliationService reconciliationService,
+            AuditService auditService) {
+        this.tenantContext = tenantContext;
+        this.agentRepo = agentRepo;
+        this.automationRepo = automationRepo;
+        this.integrationRepo = integrationRepo;
+        this.documentRepo = documentRepo;
+        this.reconciliationRepo = reconciliationRepo;
+        this.memberRepo = memberRepo;
+        this.userRepo = userRepo;
+        this.auditLogRepo = auditLogRepo;
+        this.reconciliationService = reconciliationService;
+        this.auditService = auditService;
+    }
+
+    @Transactional
+    public Map<String, Object> getOverview(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        return Map.of(
+                "activeAgents", agentRepo.countByOrganizationIdAndStatus(orgId, "ACTIVE"),
+                "connectedIntegrations", integrationRepo.countByOrganizationIdAndStatus(orgId, "CONNECTED"),
+                "documentsProcessed", documentRepo.countByOrganizationId(orgId),
+                "pendingApprovals", reconciliationRepo.countByOrganizationIdAndApprovalStatus(orgId, "PENDING_APPROVAL"),
+                "autoClearedReconciliations", reconciliationRepo.countByOrganizationIdAndApprovalStatus(orgId, "AUTO_CLEARED"),
+                "heldReconciliations", reconciliationRepo.countByOrganizationIdAndApprovalStatus(orgId, "PENDING_APPROVAL")
+        );
+    }
+
+    @Transactional
+    public List<AiAgentEntity> listAgents(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        return agentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+    }
+
+    @Transactional
+    public AiAgentEntity createAgent(UUID userId, Map<String, Object> body, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        AiAgentEntity agent = new AiAgentEntity();
+        agent.setOrganizationId(orgId);
+        agent.setName(String.valueOf(body.getOrDefault("name", "Enterprise Agent")));
+        agent.setPurpose(String.valueOf(body.getOrDefault("purpose", "Operational automation")));
+        agent.setModelProvider(String.valueOf(body.getOrDefault("modelProvider", "Spring AI Gateway")));
+        agent.setRequireHumanApproval(Boolean.parseBoolean(String.valueOf(body.getOrDefault("requireHumanApproval", "true"))));
+        Object toolsObj = body.get("allowedTools");
+        if (toolsObj instanceof List<?> list) {
+            agent.setAllowedTools(list.stream().map(String::valueOf).toList());
+        }
+        Object spendObj = body.get("maxSpendPerRunUsd");
+        if (spendObj != null) {
+            agent.setMaxSpendPerRunUsd(new BigDecimal(String.valueOf(spendObj)));
+        }
+        agent = agentRepo.save(agent);
+        auditService.record(userId, "AGENT_CREATED", "AI_AGENT", agent.getId().toString(), "SUCCESS", ip,
+                Map.of("orgId", orgId.toString()));
+        return agent;
+    }
+
+    @Transactional
+    public AiAgentEntity updateAgentStatus(UUID userId, UUID agentId, String status, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        AiAgentEntity agent = agentRepo.findByIdAndOrganizationId(agentId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND", "Agent not found in organization."));
+        agent.setStatus(status);
+        agent = agentRepo.save(agent);
+        auditService.record(userId, "AGENT_STATUS_CHANGED", "AI_AGENT", agentId.toString(), status, ip, Map.of());
+        return agent;
+    }
+
+    @Transactional
+    public Map<String, Object> emergencyDisableAllAgents(UUID userId, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        List<AiAgentEntity> agents = agentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+        int count = 0;
+        for (AiAgentEntity a : agents) {
+            if (!"DISABLED_EMERGENCY".equals(a.getStatus())) {
+                a.setStatus("DISABLED_EMERGENCY");
+                agentRepo.save(a);
+                count++;
+            }
+        }
+        auditService.record(userId, "EMERGENCY_DISABLE_ALL_AGENTS", "ORGANIZATION", orgId.toString(),
+                "SUCCESS", ip, Map.of("disabledCount", count));
+        return Map.of("disabledCount", count);
+    }
+
+    @Transactional
+    public List<AutomationEntity> listAutomations(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        return automationRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+    }
+
+    @Transactional
+    public AutomationEntity createAutomation(UUID userId, Map<String, Object> body) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        AutomationEntity a = new AutomationEntity();
+        a.setOrganizationId(orgId);
+        a.setName(String.valueOf(body.getOrDefault("name", "Automated Workflow")));
+        a.setTriggerType(String.valueOf(body.getOrDefault("triggerType", "WEBHOOK")));
+        a.setTargetSystem(String.valueOf(body.getOrDefault("targetSystem", "ERP")));
+        a.setEnabled(true);
+        return automationRepo.save(a);
+    }
+
+    @Transactional
+    public AutomationEntity toggleAutomation(UUID userId, UUID id) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        AutomationEntity a = automationRepo.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AUTOMATION_NOT_FOUND", "Automation not found."));
+        a.setEnabled(!a.isEnabled());
+        return automationRepo.save(a);
+    }
+
+    @Transactional
+    public List<IntegrationEntity> listIntegrations(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        return integrationRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+    }
+
+    @Transactional
+    public IntegrationEntity createIntegration(UUID userId, Map<String, Object> body) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        IntegrationEntity conn = new IntegrationEntity();
+        conn.setOrganizationId(orgId);
+        conn.setProvider(String.valueOf(body.getOrDefault("provider", "Custom ERP")));
+        conn.setCategory(String.valueOf(body.getOrDefault("category", "ERP")));
+        conn.setEndpointUrl(body.get("endpointUrl") != null ? String.valueOf(body.get("endpointUrl")) : null);
+        conn.setStatus("CONNECTED");
+        conn.setLastSyncedAt(Instant.now());
+        return integrationRepo.save(conn);
+    }
+
+    @Transactional
+    public IntegrationEntity syncIntegration(UUID userId, UUID id) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
+        conn.setLastSyncedAt(Instant.now());
+        conn.setStatus("CONNECTED");
+        return integrationRepo.save(conn);
+    }
+
+    @Transactional
+    public List<DocumentEntity> listDocuments(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        return documentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+    }
+
+    @Transactional
+    public DocumentEntity createDocument(UUID userId, Map<String, Object> body, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        DocumentEntity doc = new DocumentEntity();
+        doc.setOrganizationId(orgId);
+        doc.setDocumentType(String.valueOf(body.getOrDefault("documentType", "VENDOR_INVOICE")));
+        doc.setDocumentNumber(String.valueOf(body.getOrDefault("documentNumber", "DOC-" + System.currentTimeMillis())));
+        doc.setVendorName(String.valueOf(body.getOrDefault("vendorName", "Vendor Corp")));
+        doc.setCurrency(String.valueOf(body.getOrDefault("currency", "INR")));
+        doc.setTotalAmount(new BigDecimal(String.valueOf(body.getOrDefault("totalAmount", "0.00"))));
+        doc.setExtractionStatus("EXTRACTED");
+        doc.setStorageKey("org/" + orgId + "/docs/" + UUID.randomUUID() + ".json");
+        doc.setCreatedByUserId(userId);
+        doc = documentRepo.save(doc);
+        auditService.record(userId, "DOCUMENT_INGESTED", "DOCUMENT", doc.getId().toString(), "SUCCESS", ip, Map.of());
+        return doc;
+    }
+
+    @Transactional
+    public List<ReconciliationRunEntity> listReconciliations(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        return reconciliationRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+    }
+
+    @Transactional
+    public ReconciliationRunEntity runAndPersistReconciliation(UUID userId, ReconcileRequestDto req, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        ReconcileResponseDto res = reconciliationService.reconcilePreview(req);
+
+        ReconciliationRunEntity run = new ReconciliationRunEntity();
+        run.setOrganizationId(orgId);
+        run.setPurchaseOrderNumber(res.purchaseOrderNumber());
+        run.setInvoiceNumber(res.invoiceNumber());
+        run.setCurrency(res.currency());
+        run.setDecision(res.decision());
+        run.setApprovalStatus("AUTO_APPROVE".equals(res.decision()) ? "AUTO_CLEARED" : "PENDING_APPROVAL");
+        run.setPoGrandTotal(res.poGrandTotal());
+        run.setInvoiceGrandTotal(res.invoiceGrandTotal());
+        run.setTotalVariance(res.totalVariance());
+        run.setExceptions(res.exceptions() == null ? List.of() : res.exceptions());
+        run.setLineComparisons(res.lineComparisons() == null ? List.of() : res.lineComparisons());
+        run.setAuditDigestSha256(res.auditDigestSha256());
+
+        run = reconciliationRepo.save(run);
+        auditService.record(userId, "RECONCILIATION_RUN_SAVED", "RECONCILIATION", run.getId().toString(),
+                run.getDecision(), ip, Map.of("digest", run.getAuditDigestSha256()));
+        return run;
+    }
+
+    @Transactional
+    public ReconciliationRunEntity decideApproval(
+            UUID userId,
+            String reviewerEmail,
+            UUID runId,
+            String decision,
+            String notes,
+            String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        ReconciliationRunEntity run = reconciliationRepo.findByIdAndOrganizationId(runId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "RECONCILIATION_NOT_FOUND",
+                        "Reconciliation run not found in your organization."));
+
+        if (!"APPROVED".equals(decision) && !"REJECTED".equals(decision)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_APPROVAL_DECISION",
+                    "Approval decision must be APPROVED or REJECTED.");
+        }
+
+        run.setApprovalStatus(decision);
+        run.setReviewedByUserId(userId);
+        run.setReviewedByEmail(reviewerEmail);
+        run.setReviewNotes(notes);
+        run.setReviewedAt(Instant.now());
+        run = reconciliationRepo.save(run);
+
+        auditService.record(userId, "RECONCILIATION_" + decision, "RECONCILIATION", run.getId().toString(),
+                "SUCCESS", ip, Map.of("notes", notes == null ? "" : notes));
+        return run;
+    }
+
+    @Transactional
+    public List<AuditLogEntity> listAuditLogs(UUID userId) {
+        tenantContext.resolveAndBindOrganization(userId);
+        return auditLogRepo.findTop100ByActorUserIdOrderByCreatedAtDesc(userId);
+    }
+
+    @Transactional
+    public List<Map<String, Object>> listMembers(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        List<OrganizationMemberEntity> members = memberRepo.findByOrganizationId(orgId);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (OrganizationMemberEntity m : members) {
+            userRepo.findById(m.getUserId()).ifPresent(u -> out.add(Map.of(
+                    "userId", u.getId(),
+                    "email", u.getEmail(),
+                    "fullName", u.getFullName(),
+                    "memberRole", m.getMemberRole(),
+                    "accountStatus", u.getAccountStatus(),
+                    "createdAt", m.getCreatedAt()
+            )));
+        }
+        return out;
+    }
+
+    @Transactional
+    public Map<String, Object> updateMemberRole(UUID actorUserId, UUID targetUserId, String role, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(actorUserId);
+        OrganizationMemberEntity member = memberRepo.findByOrganizationIdAndUserId(orgId, targetUserId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND", "Member not found."));
+        member.setMemberRole(role);
+        memberRepo.save(member);
+        auditService.record(actorUserId, "MEMBER_ROLE_UPDATED", "USER", targetUserId.toString(), role, ip, Map.of());
+        return Map.of("userId", targetUserId, "memberRole", role);
+    }
+}
