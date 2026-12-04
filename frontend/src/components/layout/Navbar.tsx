@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, Menu, X, ExternalLink, LogOut, User as UserIcon } from "lucide-react";
-import { MegaMenu, MobileNavigation, Navbar as SharedNavbar } from "../../../../packages/ui/src";
+import { MegaMenu, MobileNavigation, Navbar as SharedNavbar, ThemeToggle } from "../../../../packages/ui/src";
 import { useAuth } from "../../context/AuthContext";
 import { DASHBOARD_URL } from "../../lib/api";
 
@@ -94,9 +94,11 @@ export function Navbar() {
       containerRef={navRef}
       brandSlot={
         <Link to="/" className="flex items-center gap-2.5 text-[#E8EDF2]">
-          <span className="flex h-7 w-7 items-center justify-center border border-[#26313B] bg-[#141A20] font-mono text-xs font-semibold text-[#3DDC97]">
-            R
-          </span>
+          <img
+            src="/ratvic-logo.png"
+            alt="RATVIC"
+            className="h-7 w-7 rounded-md object-contain"
+          />
           <span className="text-sm font-semibold tracking-[0.14em]">RATVIC</span>
         </Link>
       }
@@ -139,6 +141,7 @@ export function Navbar() {
       }
       actionsSlot={
         <div className="hidden lg:flex items-center gap-2.5">
+          <ThemeToggle />
           {isAuthenticated && user ? (
             <div className="relative flex items-center gap-2">
               <a
@@ -276,6 +279,10 @@ export function Navbar() {
               <Link to="/contact" className="block py-1.5 text-sm text-[#E8EDF2]">Contact</Link>
             </div>
             <div className="border-t border-[#26313B] pt-4 flex flex-col gap-2">
+              <div className="flex items-center justify-between pb-1">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">Appearance</span>
+                <ThemeToggle variant="segmented" />
+              </div>
               {isAuthenticated && user ? (
                 <>
                   <div className="border border-[#26313B] bg-[#0B0F14] px-3 py-2">

@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -23,8 +23,24 @@ export default function LoginPage() {
   });
 
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, isLoading: authLoading, setUser, logout } = useAuth();
   const { pushToast } = useToast();
+
+  const resolveSafeRedirect = () => {
+    const target = searchParams.get("redirect");
+    if (!target) return null;
+    if (target.startsWith("/") && !target.startsWith("//")) return target;
+    try {
+      const u = new URL(target);
+      if (u.protocol === "https:" && (u.hostname === "ratvic.in" || u.hostname.endsWith(".ratvic.in"))) {
+        return u.toString();
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  };
 
   const {
     register,
@@ -42,7 +58,12 @@ export default function LoginPage() {
       if (res.user && !res.user.onboardingCompleted) {
         navigate("/onboarding");
       } else {
-        window.location.href = DASHBOARD_URL;
+        const redirectTarget = resolveSafeRedirect();
+        if (redirectTarget?.startsWith("/")) {
+          navigate(redirectTarget);
+        } else {
+          window.location.href = redirectTarget || DASHBOARD_URL;
+        }
       }
     } catch (err) {
       if (err instanceof ApiError && err.code === "EMAIL_NOT_VERIFIED") {

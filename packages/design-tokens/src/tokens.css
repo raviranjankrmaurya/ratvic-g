@@ -1,4 +1,6 @@
-:root {
+:root,
+html.dark {
+  color-scheme: dark;
   --ratvic-bg: #0B0F14;
   --ratvic-surface: #141A20;
   --ratvic-elevated: #1B232B;
@@ -10,6 +12,85 @@
   --ratvic-success: #22C55E;
   --ratvic-warning: #F59E0B;
   --ratvic-error: #EF4444;
+}
+
+html.light {
+  color-scheme: light;
+  --ratvic-bg: #F6F8FA;
+  --ratvic-surface: #FFFFFF;
+  --ratvic-elevated: #EDF2F7;
+  --ratvic-primary: #007A74;
+  --ratvic-accent: #047857;
+  --ratvic-text: #0F172A;
+  --ratvic-secondary: #475569;
+  --ratvic-border: #D5DEE6;
+  --ratvic-success: #16A34A;
+  --ratvic-warning: #D97706;
+  --ratvic-error: #DC2626;
+}
+
+html.light body {
+  background-color: var(--ratvic-bg) !important;
+  color: var(--ratvic-text) !important;
+}
+
+/* Light mode palette mapping across shared architectural utility tokens */
+html.light .bg-\[\#0B0F14\] {
+  background-color: #F6F8FA !important;
+}
+html.light .bg-\[\#0B0F14\]\/90 {
+  background-color: rgba(246, 248, 250, 0.92) !important;
+}
+html.light .bg-\[\#141A20\] {
+  background-color: #FFFFFF !important;
+}
+html.light .bg-\[\#141A20\]\/40 {
+  background-color: rgba(255, 255, 255, 0.78) !important;
+}
+html.light .bg-\[\#1B232B\],
+html.light .hover\:bg-\[\#1B232B\]:hover {
+  background-color: #EDF2F7 !important;
+}
+html.light .bg-\[\#26313B\] {
+  background-color: #D5DEE6 !important;
+}
+html.light .border-\[\#26313B\] {
+  border-color: #D5DEE6 !important;
+}
+html.light .divide-\[\#26313B\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #D5DEE6 !important;
+}
+html.light .text-\[\#E8EDF2\],
+html.light .hover\:text-\[\#E8EDF2\]:hover {
+  color: #0F172A !important;
+}
+html.light .text-\[\#94A3B8\] {
+  color: #475569 !important;
+}
+html.light .text-\[\#3DDC97\] {
+  color: #007A74 !important;
+}
+html.light .text-\[\#0B0F14\] {
+  color: #FFFFFF !important;
+}
+html.light .border-\[\#3DDC97\] {
+  border-color: #007A74 !important;
+}
+
+/* Preserve white text on solid primary teal buttons/badges in light mode */
+html.light .bg-\[\#007A74\],
+html.light .bg-\[\#007A74\]\/85,
+html.light .bg-\[\#007A74\]\/90,
+html.light .bg-\[\#007A74\].text-\[\#E8EDF2\],
+html.light .bg-\[\#007A74\] .text-\[\#E8EDF2\],
+html.light .bg-\[\#007A74\]\/85.text-\[\#E8EDF2\],
+html.light .bg-\[\#007A74\]\/90.text-\[\#E8EDF2\] {
+  color: #FFFFFF !important;
+}
+
+html.light .hairline-grid {
+  background-image: linear-gradient(to right, rgba(15, 23, 42, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.06) 1px, transparent 1px) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

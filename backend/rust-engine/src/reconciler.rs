@@ -210,7 +210,7 @@ pub fn reconcile(req: &ReconcileRequest) -> ReconcileResponse {
                     po_unit_price: po_unit.round_dp(2),
                     invoice_unit_price: inv_unit.round_dp(2),
                     po_line_total,
-                    invoice_line_total,
+                    invoice_line_total: inv_line_total,
                     variance_amount,
                     status,
                     exception_reason: reason,

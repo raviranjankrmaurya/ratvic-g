@@ -8,9 +8,11 @@ export function Footer() {
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-7 w-7 items-center justify-center border border-[#26313B] bg-[#141A20] font-mono text-xs font-semibold text-[#3DDC97]">
-                R
-              </span>
+              <img
+                src="/ratvic-logo.png"
+                alt="RATVIC"
+                className="h-7 w-7 rounded-md object-contain"
+              />
               <span className="text-sm font-semibold tracking-[0.14em] text-[#E8EDF2]">RATVIC</span>
             </div>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#94A3B8]">

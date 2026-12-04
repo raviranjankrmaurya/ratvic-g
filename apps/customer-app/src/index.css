@@ -5,8 +5,8 @@
 
 @layer base {
   html {
-    background-color: #0B0F14;
-    color: #E8EDF2;
+    background-color: var(--ratvic-bg);
+    color: var(--ratvic-text);
     font-family: "Inter", system-ui, sans-serif;
   }
   .font-mono {

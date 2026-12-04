@@ -19,7 +19,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { Modal, PrimaryButton, SecondaryButton, TextInput, Toast } from "../../../../packages/ui/src";
+import { Modal, PrimaryButton, SecondaryButton, TextInput, ThemeToggle, Toast } from "../../../../packages/ui/src";
 import type { UserProfile } from "../../../../packages/types/src";
 import { apiClient, ApiError, WEBSITE_URL } from "../lib/api";
 
@@ -151,8 +151,9 @@ export function AppShell({
       <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-[#26313B] bg-[#141A20] lg:flex">
         <div>
           <div className="flex h-16 items-center justify-between border-b border-[#26313B] px-4">
-            <span className="font-mono text-xs font-semibold tracking-[0.16em] text-[#E8EDF2]">
-              RATVIC <span className="text-[#3DDC97]">APP</span>
+            <span className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.16em] text-[#E8EDF2]">
+              <img src="/ratvic-logo.png" alt="RATVIC" className="h-6 w-6 rounded object-contain" />
+              <span>RATVIC <span className="text-[#3DDC97]">APP</span></span>
             </span>
             <a href={WEBSITE_URL} className="font-mono text-[10px] text-[#94A3B8] hover:text-[#E8EDF2]">
               ratvic.in
@@ -215,6 +216,7 @@ export function AppShell({
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             {activeOrg && (
               <span className="hidden border border-[#26313B] bg-[#141A20] px-2.5 py-1 font-mono text-[11px] text-[#94A3B8] sm:inline-block">
                 ORG ROLE: <span className="text-[#E8EDF2]">{activeOrg.memberRole}</span>

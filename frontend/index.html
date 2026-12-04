@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -17,7 +17,24 @@
     />
     <meta property="og:url" content="https://ratvic.in/" />
     <meta name="theme-color" content="#0B0F14" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/ratvic-logo.png" />
+    <link rel="apple-touch-icon" href="/ratvic-logo.png" />
+    <script>
+      (function () {
+        var m = document.cookie.match(/(?:^|;\s*)ratvic_theme=([^;]+)/);
+        var mode = m ? decodeURIComponent(m[1]) : "system";
+        var eff = mode === "light" || mode === "dark"
+          ? mode
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        var root = document.documentElement;
+        root.classList.remove("light", "dark");
+        root.classList.add(eff);
+        root.dataset.themeMode = mode;
+        root.style.colorScheme = eff;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", eff === "dark" ? "#0B0F14" : "#F6F8FA");
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

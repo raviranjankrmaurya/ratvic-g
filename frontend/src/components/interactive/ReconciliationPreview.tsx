@@ -201,16 +201,17 @@ export function ReconciliationPreview() {
   const activePreset = PRESETS.find((p) => p.id === selectedId) || PRESETS[0];
 
   const runCheck = async (preset: ScenarioPreset, tol: number) => {
-    setLoading(true);
     const payload: ReconcileRequest = {
       ...preset.payload,
       unitPriceTolerancePct: tol,
     };
+    setResult(computeLocalFallback(payload));
+    setLoading(true);
     try {
       const live = await api.reconcilePreview(payload);
       setResult(live);
     } catch {
-      setResult(computeLocalFallback(payload));
+      // Deterministic local preview result is already displayed
     } finally {
       setLoading(false);
     }
