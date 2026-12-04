@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Eye, Plus, RefreshCw, ShieldAlert, Upload } from "lucide-react";
+import { ArrowRight, Download, Eye, FileText, Plus, RefreshCw, ShieldAlert, Upload, ZoomIn, ZoomOut } from "lucide-react";
 import {
-  Drawer,
   EmptyState,
   ErrorState,
   LoadingSkeleton,
@@ -397,7 +396,9 @@ export function DocumentsPage() {
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [inspectDoc, setInspectDoc] = useState<DocumentRecordItem | null>(null);
-  const [selectedFile, setSelectedFile] = useState<{ name: string; sizeKb: number } | null>(null);
+  const [selectedFile, setSelectedFile] = useState<{ name: string; sizeKb: number; url: string; mime: string } | null>(null);
+  const [sessionFiles, setSessionFiles] = useState<Record<string, { url: string; mime: string; name: string }>>({});
+  const [viewerZoom, setViewerZoom] = useState(100);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   const handleFileSelect = (file: File | undefined) => {
@@ -412,8 +413,13 @@ export function DocumentsPage() {
       return;
     }
     const baseName = file.name.replace(/\.[^.]+$/, "").toUpperCase().slice(0, 32);
-    setSelectedFile({ name: file.name, sizeKb: Math.max(1, Math.round(file.size / 1024)) });
-    if (baseName) setDocNumber(baseName);
+    const url = URL.createObjectURL(file);
+    const mime = file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/png");
+    setSelectedFile({ name: file.name, sizeKb: Math.max(1, Math.round(file.size / 1024)), url, mime });
+    if (baseName) {
+      setDocNumber(baseName);
+      setSessionFiles((prev) => ({ ...prev, [baseName]: { url, mime, name: file.name } }));
+    }
     setToast({ variant: "success", title: `Attached ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB) ready to ingest.` });
   };
 
@@ -452,6 +458,10 @@ export function DocumentsPage() {
         lineItems,
       });
       await qc.invalidateQueries({ queryKey: ["app"] });
+      if (selectedFile) {
+        const key = docNumber.trim().toUpperCase();
+        setSessionFiles((prev) => ({ ...prev, [key]: { url: selectedFile.url, mime: selectedFile.mime, name: selectedFile.name } }));
+      }
       setToast({ variant: "success", title: `Ingested ${docType} ${docNumber.trim()} with line items` });
     } catch (err) {
       setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Document ingestion failed" });
@@ -565,10 +575,13 @@ export function DocumentsPage() {
                   <td className="p-3 text-right space-x-2">
                     <button
                       type="button"
-                      onClick={() => setInspectDoc(d)}
+                      onClick={() => {
+                        setViewerZoom(100);
+                        setInspectDoc(d);
+                      }}
                       className="inline-flex items-center gap-1 border border-[#26313B] bg-[#0B0F14] px-2 py-1 text-[11px] text-[#94A3B8] hover:text-[#E8EDF2]"
                     >
-                      <Eye className="h-3 w-3" /> Lines
+                      <Eye className="h-3 w-3" /> PDF / Fields
                     </button>
                     <button
                       type="button"
@@ -585,38 +598,211 @@ export function DocumentsPage() {
         </div>
       )}
 
-      <Drawer
-        open={inspectDoc !== null}
-        title={inspectDoc ? `${inspectDoc.documentNumber} (${inspectDoc.documentType})` : "Document Details"}
-        onClose={() => setInspectDoc(null)}
-      >
-        {inspectDoc && (
-          <div className="space-y-4 font-mono text-xs">
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-1.5">
-              <p className="text-[#E8EDF2]">Vendor: {inspectDoc.vendorName}</p>
-              <p className="text-[#3DDC97]">
-                Total: {inspectDoc.currency} {inspectDoc.totalAmount.toFixed(2)}
-              </p>
-              <p className="break-all text-[10px] text-[#94A3B8]">Storage Key: {inspectDoc.storageKey}</p>
+      {inspectDoc && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Document Viewer ${inspectDoc.documentNumber}`}
+          onClick={() => setInspectDoc(null)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden border border-[#26313B] bg-[#141A20] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#26313B] px-5 py-3.5">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[#3DDC97]">
+                  TWO-COLUMN DOCUMENT WORKSPACE
+                </p>
+                <h3 className="text-sm font-semibold text-[#E8EDF2]">
+                  {inspectDoc.documentNumber} · {inspectDoc.vendorName} ({inspectDoc.documentType})
+                </h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setViewerZoom((z) => Math.max(75, z - 25))}
+                  aria-label="Zoom out"
+                  className="border border-[#26313B] bg-[#0B0F14] p-1.5 text-[#94A3B8] hover:text-[#E8EDF2]"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" />
+                </button>
+                <span className="font-mono text-xs text-[#E8EDF2]">{viewerZoom}%</span>
+                <button
+                  type="button"
+                  onClick={() => setViewerZoom((z) => Math.min(175, z + 25))}
+                  aria-label="Zoom in"
+                  className="border border-[#26313B] bg-[#0B0F14] p-1.5 text-[#94A3B8] hover:text-[#E8EDF2]"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectDoc(null)}
+                  className="border border-[#26313B] bg-[#0B0F14] px-3 py-1 font-mono text-xs text-[#94A3B8] hover:text-[#E8EDF2]"
+                >
+                  Close
+                </button>
+              </div>
             </div>
-            <div>
-              <p className="mb-2 text-[11px] uppercase text-[#94A3B8]">Extracted Line Items</p>
-              {inspectDoc.lineItems && inspectDoc.lineItems.length > 0 ? (
-                <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
-                  {inspectDoc.lineItems.map((li, i) => (
-                    <div key={i} className="p-3">
-                      <p className="text-[#E8EDF2]">{li.sku} — {li.description}</p>
-                      <p className="text-[#94A3B8]">Qty: {li.quantity} × Unit Price: {li.unitPrice}</p>
+
+            <div className="grid flex-1 overflow-y-auto divide-y divide-[#26313B] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+              {/* Left: Interactive PDF / Image Document Viewer */}
+              <div className="bg-[#0B0F14] p-4 lg:col-span-7">
+                {(() => {
+                  const fileEntry = sessionFiles[inspectDoc.documentNumber.toUpperCase()];
+                  if (fileEntry?.mime.includes("pdf")) {
+                    return (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between font-mono text-[11px] text-[#94A3B8]">
+                          <span>{fileEntry.name} (PDF)</span>
+                          <a
+                            href={fileEntry.url}
+                            download={fileEntry.name}
+                            className="inline-flex items-center gap-1 text-[#3DDC97] hover:underline"
+                          >
+                            <Download className="h-3 w-3" /> Download PDF
+                          </a>
+                        </div>
+                        <iframe
+                          src={fileEntry.url}
+                          title={inspectDoc.documentNumber}
+                          className="w-full border border-[#26313B] bg-white"
+                          style={{ height: `${Math.round((460 * viewerZoom) / 100)}px` }}
+                        />
+                      </div>
+                    );
+                  }
+                  if (fileEntry) {
+                    return (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between font-mono text-[11px] text-[#94A3B8]">
+                          <span>{fileEntry.name}</span>
+                          <a
+                            href={fileEntry.url}
+                            download={fileEntry.name}
+                            className="inline-flex items-center gap-1 text-[#3DDC97] hover:underline"
+                          >
+                            <Download className="h-3 w-3" /> Download Image
+                          </a>
+                        </div>
+                        <div className="max-h-[460px] overflow-auto border border-[#26313B] bg-[#141A20] p-3">
+                          <img
+                            src={fileEntry.url}
+                            alt={inspectDoc.documentNumber}
+                            style={{ width: `${viewerZoom}%` }}
+                            className="mx-auto max-w-none object-contain"
+                          />
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="flex h-full min-h-[380px] flex-col justify-between border border-[#26313B] bg-[#141A20] p-6">
+                      <div>
+                        <div className="flex items-center justify-between border-b border-[#26313B] pb-4">
+                          <div className="flex items-center gap-2">
+                            <FileText className="h-5 w-5 text-[#3DDC97]" />
+                            <span className="font-mono text-xs font-semibold text-[#E8EDF2]">
+                              {inspectDoc.documentType} RENDER
+                            </span>
+                          </div>
+                          <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 font-mono text-[10px] text-[#3DDC97]">
+                            {inspectDoc.extractionStatus}
+                          </span>
+                        </div>
+                        <div
+                          className="mt-4 space-y-3 origin-top-left transition-transform"
+                          style={{ fontSize: `${Math.max(11, Math.round((12 * viewerZoom) / 100))}px` }}
+                        >
+                          <p className="font-mono text-[#94A3B8]">
+                            DOCUMENT #: <strong className="text-[#E8EDF2]">{inspectDoc.documentNumber}</strong>
+                          </p>
+                          <p className="font-mono text-[#94A3B8]">
+                            SUPPLIER: <strong className="text-[#E8EDF2]">{inspectDoc.vendorName}</strong>
+                          </p>
+                          <p className="font-mono text-[#94A3B8]">
+                            STORAGE KEY: <span className="break-all text-[#3DDC97]">{inspectDoc.storageKey}</span>
+                          </p>
+                          <div className="border-t border-[#26313B] pt-3">
+                            {(inspectDoc.lineItems || []).map((li, idx) => (
+                              <div key={idx} className="flex justify-between py-1 font-mono text-xs">
+                                <span className="text-[#E8EDF2]">{li.sku} ({li.quantity} × {li.unitPrice})</span>
+                                <span className="text-[#3DDC97]">
+                                  {inspectDoc.currency} {(li.quantity * li.unitPrice).toFixed(2)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                      <label className="mt-4 flex cursor-pointer items-center justify-center gap-2 border border-dashed border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#94A3B8] hover:border-[#007A74] hover:text-[#E8EDF2]">
+                        <Upload className="h-3.5 w-3.5 text-[#3DDC97]" />
+                        <span>Attach PDF / PNG / JPG source scan to preview inline</span>
+                        <input
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            const u = URL.createObjectURL(f);
+                            const m = f.type || (f.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/png");
+                            setSessionFiles((prev) => ({
+                              ...prev,
+                              [inspectDoc.documentNumber.toUpperCase()]: { url: u, mime: m, name: f.name },
+                            }));
+                          }}
+                        />
+                      </label>
                     </div>
-                  ))}
+                  );
+                })()}
+              </div>
+
+              {/* Right: Extracted Structured Invoice / PO Fields */}
+              <div className="space-y-4 p-5 lg:col-span-5 font-mono text-xs">
+                <div className="border border-[#26313B] bg-[#0B0F14] p-4 space-y-2">
+                  <p className="text-[10px] uppercase tracking-wider text-[#3DDC97]">EXTRACTED FIELDS</p>
+                  <p className="text-[#94A3B8]">Supplier: <span className="text-[#E8EDF2]">{inspectDoc.vendorName}</span></p>
+                  <p className="text-[#94A3B8]">Number: <span className="text-[#E8EDF2]">{inspectDoc.documentNumber}</span></p>
+                  <p className="text-[#94A3B8]">Grand Total: <span className="text-[#3DDC97]">{inspectDoc.currency} {inspectDoc.totalAmount.toFixed(2)}</span></p>
+                  <p className="text-[#94A3B8]">Status: <span className="text-[#22C55E]">{inspectDoc.extractionStatus}</span></p>
                 </div>
-              ) : (
-                <p className="text-[#94A3B8]">Summary document without itemized lines.</p>
-              )}
+
+                <div>
+                  <p className="mb-2 text-[11px] uppercase text-[#94A3B8]">Extracted Line Items</p>
+                  {inspectDoc.lineItems && inspectDoc.lineItems.length > 0 ? (
+                    <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#0B0F14]">
+                      {inspectDoc.lineItems.map((li, i) => (
+                        <div key={i} className="p-3">
+                          <p className="text-[#E8EDF2]">{li.sku} — {li.description}</p>
+                          <p className="mt-0.5 text-[#94A3B8]">Qty: {li.quantity} × Unit Price: {li.unitPrice}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[#94A3B8]">Summary document without itemized lines.</p>
+                  )}
+                </div>
+
+                <PrimaryButton
+                  type="button"
+                  className="w-full"
+                  onClick={() => {
+                    const target = inspectDoc;
+                    setInspectDoc(null);
+                    navigate("/reconciliation", { state: { doc: target } });
+                  }}
+                >
+                  Run PO Matching &amp; Discrepancy Check <ArrowRight className="h-3.5 w-3.5" />
+                </PrimaryButton>
+              </div>
             </div>
           </div>
-        )}
-      </Drawer>
+        </div>
+      )}
     </div>
   );
 }

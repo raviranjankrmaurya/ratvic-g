@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import { ShieldCheck, Lock, FileCode2 } from "lucide-react";
-import { ThemeToggle } from "../../../../packages/ui/src";
 
 const ARCH_SPECS = [
   {
@@ -36,17 +35,14 @@ export function AuthSplitLayout({
       {/* Left: Architecture & Security Specifications */}
       <aside className="hidden border-r border-[#26313B] bg-[#141A20] p-10 lg:col-span-5 lg:flex lg:flex-col lg:justify-between">
         <div>
-          <div className="flex items-center justify-between gap-4">
-            <Link to="/" className="inline-flex items-center gap-2.5 text-[#E8EDF2]">
-              <img
-                src="/ratvic-logo.png"
-                alt="RATVIC"
-                className="h-7 w-7 rounded-md object-contain"
-              />
-              <span className="text-sm font-semibold tracking-[0.14em]">RATVIC</span>
-            </Link>
-            <ThemeToggle />
-          </div>
+          <Link to="/" className="inline-flex items-center gap-2.5 text-[#E8EDF2]">
+            <img
+              src="/ratvic-logo.png"
+              alt="RATVIC"
+              className="h-7 w-7 rounded-md object-contain"
+            />
+            <span className="text-sm font-semibold tracking-[0.14em]">RATVIC</span>
+          </Link>
 
           <p className="mt-12 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
             CONTROL PLANE SECURITY
@@ -83,7 +79,7 @@ export function AuthSplitLayout({
       {/* Right: Focused Form */}
       <main className="flex min-h-screen flex-col justify-center px-4 py-12 sm:px-8 lg:col-span-7">
         <div className="mx-auto w-full max-w-md">
-          <div className="mb-8 flex items-center justify-between gap-3 lg:hidden">
+          <div className="mb-8 lg:hidden">
             <Link to="/" className="inline-flex items-center gap-2 text-[#E8EDF2]">
               <img
                 src="/ratvic-logo.png"
@@ -92,7 +88,6 @@ export function AuthSplitLayout({
               />
               <span className="text-sm font-semibold tracking-[0.14em]">RATVIC</span>
             </Link>
-            <ThemeToggle />
           </div>
 
           <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">{eyebrow}</p>

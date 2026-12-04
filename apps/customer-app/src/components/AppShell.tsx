@@ -28,7 +28,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { Modal, PrimaryButton, SecondaryButton, TextInput, ThemeToggle, Toast } from "../../../../packages/ui/src";
+import { Modal, PrimaryButton, SecondaryButton, TextInput, Toast } from "../../../../packages/ui/src";
 import type { UserProfile } from "../../../../packages/types/src";
 import { apiClient, ApiError, WEBSITE_URL } from "../lib/api";
 import { CommandPalette } from "./CommandPalette";
@@ -434,8 +434,6 @@ export function AppShell({
                 </div>
               )}
             </div>
-
-            <ThemeToggle />
 
             <span className="hidden border border-[#26313B] bg-[#141A20] px-2.5 py-1 text-xs text-[#E8EDF2] sm:inline-flex sm:items-center sm:gap-2">
               <span className="max-w-[110px] truncate font-medium">{user.fullName}</span>

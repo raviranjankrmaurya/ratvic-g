@@ -11,7 +11,6 @@ import {
   PrimaryButton,
   SectionHeading,
   Tabs,
-  ThemeToggle,
   WorkflowVisualization,
 } from "../../../packages/ui/src";
 import {
@@ -134,17 +133,5 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
         amountUsd: 48000,
       }).success
     ).toBe(true);
-  });
-
-  it("defaults ThemeToggle to system mode and cycles system -> light -> dark", () => {
-    render(<ThemeToggle />);
-    const btn = screen.getByRole("button", { name: /Theme: System/i });
-    expect(btn).toBeInTheDocument();
-    fireEvent.click(btn);
-    expect(screen.getByRole("button", { name: /Theme: Light/i })).toBeInTheDocument();
-    expect(document.documentElement.classList.contains("light")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /Theme: Light/i }));
-    expect(screen.getByRole("button", { name: /Theme: Dark/i })).toBeInTheDocument();
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 });

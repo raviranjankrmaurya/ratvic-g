@@ -2,7 +2,7 @@ import { useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
-import { LoadingSkeleton, PrimaryButton, TextInput, ThemeToggle, Toast } from "../../../packages/ui/src";
+import { LoadingSkeleton, PrimaryButton, TextInput, Toast } from "../../../packages/ui/src";
 import { AppShell } from "./components/AppShell";
 import OverviewPage from "./pages/OverviewPage";
 import ReconciliationWorkbenchPage from "./pages/ReconciliationWorkbenchPage";
@@ -50,15 +50,12 @@ function AuthenticatedWorkspace() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] p-4">
         <div className="w-full max-w-md border border-[#26313B] bg-[#141A20] p-8 space-y-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <img src="/ratvic-logo.png" alt="RATVIC" className="h-8 w-8 rounded-md object-contain" />
-              <div>
-                <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">RATVIC CUSTOMER APP</p>
-                <h1 className="mt-1 text-2xl font-semibold text-[#E8EDF2]">Sign in to app.ratvic.in</h1>
-              </div>
+          <div className="flex items-center gap-2.5">
+            <img src="/ratvic-logo.png" alt="RATVIC" className="h-8 w-8 rounded-md object-contain" />
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">RATVIC CUSTOMER APP</p>
+              <h1 className="mt-1 text-2xl font-semibold text-[#E8EDF2]">Sign in to app.ratvic.in</h1>
             </div>
-            <ThemeToggle />
           </div>
           <p className="text-xs text-[#94A3B8]">Uses HttpOnly session cookies shared across ratvic.in.</p>
           {authError && <Toast variant="error" title="Authentication failed" description={authError} />}

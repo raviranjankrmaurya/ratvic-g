@@ -4,4 +4,3 @@ export * from "./components/MotionPrimitives";
 export * from "./components/FormFields";
 export * from "./components/MarketingBlocks";
 export * from "./components/NavigationBlocks";
-export * from "./components/ThemeToggle";

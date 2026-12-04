@@ -17,7 +17,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { ErrorState, LoadingSkeleton, PrimaryButton, TextInput, ThemeToggle, Toast } from "../../../packages/ui/src";
+import { ErrorState, LoadingSkeleton, PrimaryButton, TextInput, Toast } from "../../../packages/ui/src";
 import { apiClient, ApiError } from "./lib/api";
 import {
   CompaniesView,
@@ -75,15 +75,12 @@ function CrmShell() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] p-4">
         <div className="w-full max-w-md border border-[#26313B] bg-[#141A20] p-8 space-y-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <img src="/ratvic-logo.png" alt="RATVIC" className="h-8 w-8 rounded-md object-contain" />
-              <div>
-                <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">RATVIC CRM</p>
-                <h1 className="mt-1 text-2xl font-semibold text-[#E8EDF2]">Sign in to crm.ratvic.in</h1>
-              </div>
+          <div className="flex items-center gap-2.5">
+            <img src="/ratvic-logo.png" alt="RATVIC" className="h-8 w-8 rounded-md object-contain" />
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">RATVIC CRM</p>
+              <h1 className="mt-1 text-2xl font-semibold text-[#E8EDF2]">Sign in to crm.ratvic.in</h1>
             </div>
-            <ThemeToggle />
           </div>
           {errMsg && <Toast variant="error" title="Sign in failed" description={errMsg} />}
           <form
@@ -184,7 +181,6 @@ function CrmShell() {
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <ThemeToggle />
             <span className="hidden border border-[#26313B] bg-[#141A20] px-2.5 py-1 text-xs text-[#E8EDF2] sm:inline-flex sm:items-center sm:gap-2">
               <span className="max-w-[120px] truncate font-medium">{user.fullName}</span>
               <span className="font-mono text-[11px] text-[#94A3B8] hidden xl:inline">{user.email}</span>

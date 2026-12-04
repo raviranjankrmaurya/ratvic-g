@@ -8,16 +8,20 @@
     <link rel="icon" type="image/png" href="/ratvic-logo.png" />
     <script>
       (function () {
-        var m = document.cookie.match(/(?:^|;\s*)ratvic_theme=([^;]+)/);
-        var mode = m ? decodeURIComponent(m[1]) : "system";
-        var eff = mode === "light" || mode === "dark"
-          ? mode
-          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-        var root = document.documentElement;
-        root.classList.remove("light", "dark");
-        root.classList.add(eff);
-        root.dataset.themeMode = mode;
-        root.style.colorScheme = eff;
+        var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+        function applySystemTheme() {
+          var eff = !mq || mq.matches ? "dark" : "light";
+          var root = document.documentElement;
+          root.classList.remove("light", "dark");
+          root.classList.add(eff);
+          root.style.colorScheme = eff;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", eff === "dark" ? "#0B0F14" : "#F6F8FA");
+        }
+        applySystemTheme();
+        if (mq && typeof mq.addEventListener === "function") {
+          mq.addEventListener("change", applySystemTheme);
+        }
       })();
     </script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
