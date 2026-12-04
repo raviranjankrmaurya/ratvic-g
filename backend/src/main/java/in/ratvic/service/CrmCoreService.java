@@ -472,6 +472,8 @@ public class CrmCoreService {
                     "Spam or unqualified leads must be re-qualified before conversion.");
         }
 
+        final CrmLeadEntity sourceLead = lead;
+
         // 1. Resolve or create Company
         CrmCompanyEntity company = null;
         UUID requestedCompanyId = uuid(body.get("companyId"));
@@ -480,15 +482,15 @@ public class CrmCoreService {
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "COMPANY_NOT_FOUND", "Selected company not found."));
         } else {
             boolean linkOrCreateCompany = !Boolean.FALSE.equals(body.get("createOrLinkCompany"));
-            if (linkOrCreateCompany && !str(lead.getCompanyName()).isEmpty()) {
-                company = companyRepo.findFirstByNameIgnoreCase(lead.getCompanyName()).orElseGet(() -> {
+            if (linkOrCreateCompany && !str(sourceLead.getCompanyName()).isEmpty()) {
+                company = companyRepo.findFirstByNameIgnoreCase(sourceLead.getCompanyName()).orElseGet(() -> {
                     CrmCompanyEntity c = new CrmCompanyEntity();
-                    c.setName(lead.getCompanyName());
-                    c.setIndustry(lead.getIndustry());
-                    c.setCountry(lead.getCountry());
+                    c.setName(sourceLead.getCompanyName());
+                    c.setIndustry(sourceLead.getIndustry());
+                    c.setCountry(sourceLead.getCountry());
                     c.setRelationshipStatus("QUALIFIED_PROSPECT");
-                    c.setOwnerEmail(lead.getOwnerEmail() != null ? lead.getOwnerEmail() : actorEmail);
-                    String emailDomain = lead.getEmail().contains("@") ? lead.getEmail().substring(lead.getEmail().indexOf('@') + 1) : null;
+                    c.setOwnerEmail(sourceLead.getOwnerEmail() != null ? sourceLead.getOwnerEmail() : actorEmail);
+                    String emailDomain = sourceLead.getEmail().contains("@") ? sourceLead.getEmail().substring(sourceLead.getEmail().indexOf('@') + 1) : null;
                     if (emailDomain != null && !Set.of("gmail.com", "outlook.com", "yahoo.com", "icloud.com").contains(emailDomain)) {
                         c.setDomain(emailDomain);
                     }
@@ -498,22 +500,22 @@ public class CrmCoreService {
         }
 
         // 2. Resolve or create Contact (NEVER implicitly grants marketingConsent!)
-        CrmCompanyEntity finalCompany = company;
+        final CrmCompanyEntity finalCompany = company;
         boolean explicitMarketingConsent = Boolean.TRUE.equals(body.get("marketingConsent"))
-                && !suppressionRepo.existsByEmailIgnoreCase(lead.getEmail());
-        CrmContactEntity contact = contactRepo.findByEmailIgnoreCase(lead.getEmail()).orElseGet(() -> {
+                && !suppressionRepo.existsByEmailIgnoreCase(sourceLead.getEmail());
+        CrmContactEntity contact = contactRepo.findByEmailIgnoreCase(sourceLead.getEmail()).orElseGet(() -> {
             CrmContactEntity c = new CrmContactEntity();
-            c.setEmail(lead.getEmail());
-            c.setFullName(lead.getFullName());
-            c.setPhone(lead.getPhone());
-            c.setJobTitle(lead.getJobTitle());
-            c.setCountry(lead.getCountry());
-            c.setCity(lead.getCity());
-            c.setOwnerEmail(lead.getOwnerEmail() != null ? lead.getOwnerEmail() : actorEmail);
+            c.setEmail(sourceLead.getEmail());
+            c.setFullName(sourceLead.getFullName());
+            c.setPhone(sourceLead.getPhone());
+            c.setJobTitle(sourceLead.getJobTitle());
+            c.setCountry(sourceLead.getCountry());
+            c.setCity(sourceLead.getCity());
+            c.setOwnerEmail(sourceLead.getOwnerEmail() != null ? sourceLead.getOwnerEmail() : actorEmail);
             c.setCompanyId(finalCompany != null ? finalCompany.getId() : null);
-            c.setCompanyName(finalCompany != null ? finalCompany.getName() : lead.getCompanyName());
+            c.setCompanyName(finalCompany != null ? finalCompany.getName() : sourceLead.getCompanyName());
             c.setLifecycleStage("OPPORTUNITY");
-            c.setSuppressed(suppressionRepo.existsByEmailIgnoreCase(lead.getEmail()));
+            c.setSuppressed(suppressionRepo.existsByEmailIgnoreCase(sourceLead.getEmail()));
             if (explicitMarketingConsent) {
                 c.setMarketingConsent(true);
                 c.setConsentStatus("CONSENTED");

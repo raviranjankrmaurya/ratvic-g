@@ -32,10 +32,11 @@ export function SelectField({
   id,
   label,
   error,
+  options,
   children,
   className = "",
   ...rest
-}: BaseFieldProps & React.SelectHTMLAttributes<HTMLSelectElement>) {
+}: BaseFieldProps & React.SelectHTMLAttributes<HTMLSelectElement> & { options?: Array<{ label: string; value: string }> }) {
   return (
     <div>
       <label htmlFor={id} className="block text-xs font-medium text-[#E8EDF2]">
@@ -46,7 +47,12 @@ export function SelectField({
         {...rest}
         className={`mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none ${className}`}
       >
-        {children}
+        {children ??
+          options?.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
       </select>
       {error && <p className="mt-1 text-xs text-[#EF4444]">{error}</p>}
     </div>
