@@ -4,6 +4,7 @@ import in.ratvic.domain.*;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.CrmAndEmailService;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,6 +27,12 @@ public class CrmController {
     public ResponseEntity<Map<String, String>> publicUnsubscribe(@RequestParam String email) {
         crmService.suppressEmail(email, "USER_UNSUBSCRIBED");
         return ResponseEntity.ok(Map.of("status", "UNSUBSCRIBED", "email", email));
+    }
+
+    @PostMapping("/api/v1/public/resend-webhook")
+    public ResponseEntity<Map<String, String>> resendWebhook(@RequestBody Map<String, Object> payload) {
+        crmService.handleResendWebhook(payload);
+        return ResponseEntity.ok(Map.of("status", "PROCESSED"));
     }
 
     @GetMapping("/api/v1/crm/leads")
@@ -89,9 +96,10 @@ public class CrmController {
     @PatchMapping("/api/v1/crm/deals/{id}/stage")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
     public ResponseEntity<CrmDealEntity> updateDealStage(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
             @RequestBody Map<String, String> body) {
-        return ResponseEntity.ok(crmService.updateDealStage(id, body.getOrDefault("stage", "DISCOVERY")));
+        return ResponseEntity.ok(crmService.updateDealStage(id, body.getOrDefault("stage", "DISCOVERY"), principal.getEmail()));
     }
 
     @GetMapping("/api/v1/crm/tasks")
@@ -114,6 +122,50 @@ public class CrmController {
         return ResponseEntity.ok(crmService.toggleTask(id));
     }
 
+    @GetMapping("/api/v1/crm/activities")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<List<CrmActivityEntity>> activities() {
+        return ResponseEntity.ok(crmService.listActivities());
+    }
+
+    @PostMapping("/api/v1/crm/activities")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<CrmActivityEntity> createActivity(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(crmService.createActivity(body, principal.getEmail()));
+    }
+
+    @GetMapping("/api/v1/crm/proposals")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<List<CrmProposalEntity>> proposals() {
+        return ResponseEntity.ok(crmService.listProposals());
+    }
+
+    @PostMapping("/api/v1/crm/proposals")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<CrmProposalEntity> createProposal(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(crmService.createProposal(body, principal.getEmail()));
+    }
+
+    @PatchMapping("/api/v1/crm/proposals/{id}/status")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<CrmProposalEntity> updateProposalStatus(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, String> body) {
+        return ResponseEntity.ok(crmService.updateProposalStatus(
+                id, body.getOrDefault("status", "SENT"), principal.getEmail()));
+    }
+
+    @GetMapping("/api/v1/crm/reports")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<Map<String, Object>> reports() {
+        return ResponseEntity.ok(crmService.getCrmReports());
+    }
+
     @GetMapping("/api/v1/crm/email/templates")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
     public ResponseEntity<List<EmailTemplateEntity>> templates() {
@@ -132,6 +184,12 @@ public class CrmController {
         return ResponseEntity.ok(crmService.listSegments());
     }
 
+    @PostMapping("/api/v1/crm/email/segments")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<Map<String, Object>> createSegment(@RequestBody Map<String, String> body) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(crmService.createSegment(body));
+    }
+
     @GetMapping("/api/v1/crm/email/campaigns")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
     public ResponseEntity<List<EmailCampaignEntity>> campaigns() {
@@ -144,6 +202,16 @@ public class CrmController {
         return ResponseEntity.status(HttpStatus.CREATED).body(crmService.createCampaign(body));
     }
 
+    @PostMapping("/api/v1/crm/email/campaigns/{id}/schedule")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<EmailCampaignEntity> scheduleCampaign(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, String> body) {
+        Instant when = Instant.parse(body.getOrDefault("scheduledFor", Instant.now().plusSeconds(3600).toString()));
+        return ResponseEntity.ok(crmService.scheduleCampaign(id, when, principal.getEmail()));
+    }
+
     @PostMapping("/api/v1/crm/email/campaigns/{id}/send")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
     public ResponseEntity<EmailCampaignEntity> sendCampaign(
@@ -151,6 +219,31 @@ public class CrmController {
             @PathVariable UUID id,
             HttpServletRequest req) {
         return ResponseEntity.ok(crmService.dispatchCampaign(principal.getUserId(), id, req.getRemoteAddr()));
+    }
+
+    @GetMapping("/api/v1/crm/email/campaigns/{id}/deliveries")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<List<EmailDeliveryEntity>> campaignDeliveries(@PathVariable UUID id) {
+        return ResponseEntity.ok(crmService.listCampaignDeliveries(id));
+    }
+
+    @PostMapping("/api/v1/crm/email/campaigns/{id}/retry-failed")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<EmailCampaignEntity> retryFailed(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(crmService.retryFailedDeliveries(principal.getUserId(), id, req.getRemoteAddr()));
+    }
+
+    @PostMapping("/api/v1/crm/email/deliveries/{deliveryId}/bounce")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<EmailDeliveryEntity> recordBounce(
+            @PathVariable UUID deliveryId,
+            @RequestBody Map<String, Object> body) {
+        String reason = String.valueOf(body.getOrDefault("reason", "HARD_BOUNCE"));
+        boolean complaint = Boolean.parseBoolean(String.valueOf(body.getOrDefault("complaint", "false")));
+        return ResponseEntity.ok(crmService.recordBounceOrComplaint(deliveryId, reason, complaint));
     }
 
     @GetMapping("/api/v1/crm/email/suppressions")

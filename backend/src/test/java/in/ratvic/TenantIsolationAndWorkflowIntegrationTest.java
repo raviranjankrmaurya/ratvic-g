@@ -215,6 +215,62 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
                 .andExpect(jsonPath("$.sentCount").value(1));
 
         assertThat(deliveryRepository.count()).isEqualTo(deliveriesBefore + 1);
+
+        // Verify Phase 7 CRM Activities, Proposals, Reports, Delivery inspection & Bounce Suppression
+        Cookie crmMgr = authCookieFor("crm-mgr@ratvic.example", "CRM_MANAGER");
+        mockMvc.perform(post("/api/v1/crm/activities")
+                        .cookie(crmMgr)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "activityType", "ARCHITECTURE_DEMO",
+                                "summary", "Walked prospect through 3-way reconciliation engine"
+                        ))))
+                .andExpect(status().isCreated());
+
+        MvcResult propRes = mockMvc.perform(post("/api/v1/crm/proposals")
+                        .cookie(crmMgr)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "SAP Integration Phase 1 SOW",
+                                "totalValueUsd", 54000.00
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String proposalId = objectMapper.readTree(propRes.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(patch("/api/v1/crm/proposals/" + proposalId + "/status")
+                        .cookie(crmMgr)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "ACCEPTED"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"));
+
+        mockMvc.perform(get("/api/v1/crm/reports").cookie(crmMgr))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.acceptedProposalsUsd").value(54000.00))
+                .andExpect(jsonPath("$.totalEmailsDelivered").isNumber());
+
+        MvcResult delivRes = mockMvc.perform(get("/api/v1/crm/email/campaigns/" + campaignId + "/deliveries")
+                        .cookie(crmMgr))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andReturn();
+        String providerMsgId = objectMapper.readTree(delivRes.getResponse().getContentAsString())
+                .get(0).get("providerMessageId").asText();
+
+        // Resend bounce webhook suppresses the bounced recipient automatically
+        mockMvc.perform(post("/api/v1/public/resend-webhook")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "type", "email.bounced",
+                                "data", Map.of("email_id", providerMsgId)
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PROCESSED"));
+
+        mockMvc.perform(get("/api/v1/crm/email/suppressions").cookie(crmMgr))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
     }
 
     @Test

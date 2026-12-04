@@ -22,6 +22,8 @@ public class AudienceSegmentEntity {
 
     public UUID getId() { return id; }
     public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
     public String getFilterDescription() { return filterDescription; }
+    public void setFilterDescription(String filterDescription) { this.filterDescription = filterDescription; }
     public Instant getCreatedAt() { return createdAt; }
 }

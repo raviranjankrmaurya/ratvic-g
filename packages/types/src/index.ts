@@ -475,3 +475,50 @@ export interface EmailSuppressionItem {
   reason: string;
   createdAt: string;
 }
+
+export interface CrmActivityItem {
+  id: string;
+  activityType: string;
+  summary: string;
+  actorEmail: string;
+  relatedId?: string | null;
+  createdAt: string;
+}
+
+export interface CrmProposalItem {
+  id: string;
+  dealId?: string | null;
+  title: string;
+  status: "DRAFT" | "SENT" | "ACCEPTED" | "DECLINED";
+  totalValueUsd: number;
+  createdAt: string;
+}
+
+export interface CrmReportsSummary {
+  totalLeads: number;
+  convertedLeads: number;
+  totalContacts: number;
+  consentedContacts: number;
+  suppressedContacts: number;
+  totalCompanies: number;
+  totalDeals: number;
+  openPipelineUsd: number;
+  closedWonUsd: number;
+  totalProposals: number;
+  acceptedProposalsUsd: number;
+  totalCampaigns: number;
+  totalEmailsSent: number;
+  totalEmailsDelivered: number;
+  totalEmailsBounced: number;
+}
+
+export interface EmailDeliveryRecord {
+  id: string;
+  campaignId: string;
+  contactId?: string | null;
+  recipientEmail: string;
+  status: string;
+  providerMessageId?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+}

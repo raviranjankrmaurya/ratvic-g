@@ -2,20 +2,46 @@ import { useState } from "react";
 import { BrowserRouter, NavLink, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
-import { Briefcase, Building2, CheckSquare, Inbox, LogOut, Mail, Users } from "lucide-react";
+import {
+  Activity,
+  BarChart3,
+  Briefcase,
+  Building2,
+  CheckSquare,
+  FileSignature,
+  Inbox,
+  Kanban,
+  LogOut,
+  Mail,
+  Menu,
+  Users,
+  X,
+} from "lucide-react";
 import { ErrorState, LoadingSkeleton, PrimaryButton, TextInput, Toast } from "../../../packages/ui/src";
 import { apiClient, ApiError } from "./lib/api";
-import { CompaniesView, ContactsView, DealsAndPipelineView, LeadsView, TasksView } from "./pages/CrmViews";
+import {
+  CompaniesView,
+  ContactsView,
+  DealsView,
+  LeadsView,
+  PipelineView,
+  TasksView,
+} from "./pages/CrmViews";
+import { ActivitiesView, ProposalsView, ReportsView } from "./pages/CrmRevenueViews";
 import EmailMarketingView from "./pages/EmailMarketingView";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } });
 
 const LINKS = [
   { to: "/", label: "Leads", icon: Inbox },
-  { to: "/contacts", label: "Contacts & Consent", icon: Users },
+  { to: "/contacts", label: "Contacts", icon: Users },
   { to: "/companies", label: "Companies", icon: Building2 },
-  { to: "/deals", label: "Deals & Pipeline", icon: Briefcase },
-  { to: "/tasks", label: "Tasks & Activities", icon: CheckSquare },
+  { to: "/deals", label: "Deals", icon: Briefcase },
+  { to: "/pipeline", label: "Sales Pipeline", icon: Kanban },
+  { to: "/tasks", label: "Tasks", icon: CheckSquare },
+  { to: "/activities", label: "Activities", icon: Activity },
+  { to: "/proposals", label: "Proposals", icon: FileSignature },
+  { to: "/reports", label: "Reports", icon: BarChart3 },
   { to: "/email-campaigns", label: "Email Campaigns", icon: Mail },
 ];
 
@@ -24,15 +50,26 @@ function CrmShell() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const { data: user, isLoading } = useQuery({
     queryKey: ["auth", "me"],
     queryFn: async () => {
-      try { return await apiClient.getMe(); } catch { return null; }
+      try {
+        return await apiClient.getMe();
+      } catch {
+        return null;
+      }
     },
   });
 
-  if (isLoading) return <div className="mx-auto max-w-4xl p-12"><LoadingSkeleton rows={4} /></div>;
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-4xl p-12">
+        <LoadingSkeleton rows={4} />
+      </div>
+    );
+  }
 
   if (!user) {
     return (
@@ -75,54 +112,88 @@ function CrmShell() {
     );
   }
 
+  const navItems = (
+    <nav className="space-y-1 p-3" aria-label="CRM Navigation">
+      {LINKS.map((l) => {
+        const Icon = l.icon;
+        return (
+          <NavLink
+            key={l.to}
+            to={l.to}
+            end={l.to === "/"}
+            onClick={() => setMobileOpen(false)}
+            className={({ isActive }) =>
+              `flex items-center gap-2.5 px-3 py-2 text-xs transition-colors ${
+                isActive ? "border border-[#007A74] bg-[#007A74]/20 text-[#E8EDF2]" : "border border-transparent text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+              }`
+            }
+          >
+            <Icon className="h-4 w-4 shrink-0 text-[#3DDC97]" /> {l.label}
+          </NavLink>
+        );
+      })}
+    </nav>
+  );
+
   return (
     <div className="flex min-h-screen bg-[#0B0F14] text-[#E8EDF2]">
-      <aside className="w-60 shrink-0 border-r border-[#26313B] bg-[#141A20] flex flex-col justify-between">
+      <aside className="hidden w-60 shrink-0 border-r border-[#26313B] bg-[#141A20] lg:flex lg:flex-col lg:justify-between">
         <div>
           <div className="flex h-16 items-center border-b border-[#26313B] px-4 font-mono text-xs font-semibold tracking-[0.16em]">
             RATVIC <span className="ml-1.5 text-[#3DDC97]">CRM</span>
           </div>
-          <nav className="space-y-1 p-3">
-            {LINKS.map((l) => {
-              const Icon = l.icon;
-              return (
-                <NavLink
-                  key={l.to}
-                  to={l.to}
-                  end={l.to === "/"}
-                  className={({ isActive }) =>
-                    `flex items-center gap-2.5 px-3 py-2 text-xs ${
-                      isActive ? "border border-[#007A74] bg-[#007A74]/20 text-[#E8EDF2]" : "text-[#94A3B8] hover:bg-[#1B232B]"
-                    }`
-                  }
-                >
-                  <Icon className="h-4 w-4 text-[#3DDC97]" /> {l.label}
-                </NavLink>
-              );
-            })}
-          </nav>
+          {navItems}
         </div>
         <div className="border-t border-[#26313B] p-4">
+          <p className="truncate font-mono text-[11px] text-[#E8EDF2]">{user.fullName}</p>
           <p className="truncate font-mono text-[11px] text-[#94A3B8]">{user.email}</p>
           <button
             type="button"
             onClick={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
-            className="mt-2 flex w-full items-center justify-center gap-1.5 border border-[#26313B] py-1.5 text-xs text-[#EF4444]"
+            className="mt-3 flex w-full items-center justify-center gap-1.5 border border-[#26313B] py-1.5 text-xs text-[#EF4444] hover:border-[#EF4444]/60"
           >
             <LogOut className="h-3.5 w-3.5" /> Sign Out
           </button>
         </div>
       </aside>
-      <main className="flex-1 p-6 lg:p-8">
-        <Routes>
-          <Route path="/" element={<LeadsView />} />
-          <Route path="/contacts" element={<ContactsView />} />
-          <Route path="/companies" element={<CompaniesView />} />
-          <Route path="/deals" element={<DealsAndPipelineView />} />
-          <Route path="/tasks" element={<TasksView />} />
-          <Route path="/email-campaigns" element={<EmailMarketingView />} />
-        </Routes>
-      </main>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 items-center justify-between border-b border-[#26313B] bg-[#0B0F14] px-4 lg:px-8">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Toggle CRM navigation"
+              onClick={() => setMobileOpen((v) => !v)}
+              className="border border-[#26313B] bg-[#141A20] p-1.5 lg:hidden"
+            >
+              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+            <span className="font-mono text-xs text-[#94A3B8]">
+              GROWTH &amp; CONSENTED OUTREACH // <span className="text-[#3DDC97]">RESEND VERIFIED</span>
+            </span>
+          </div>
+          <span className="border border-[#26313B] bg-[#141A20] px-2.5 py-1 font-mono text-[11px] text-[#3DDC97]">
+            ROLE: {user.role}
+          </span>
+        </header>
+
+        {mobileOpen && <div className="border-b border-[#26313B] bg-[#141A20] lg:hidden">{navItems}</div>}
+
+        <main className="flex-1 p-5 lg:p-8">
+          <Routes>
+            <Route path="/" element={<LeadsView />} />
+            <Route path="/contacts" element={<ContactsView />} />
+            <Route path="/companies" element={<CompaniesView />} />
+            <Route path="/deals" element={<DealsView />} />
+            <Route path="/pipeline" element={<PipelineView />} />
+            <Route path="/tasks" element={<TasksView />} />
+            <Route path="/activities" element={<ActivitiesView />} />
+            <Route path="/proposals" element={<ProposalsView />} />
+            <Route path="/reports" element={<ReportsView />} />
+            <Route path="/email-campaigns" element={<EmailMarketingView />} />
+          </Routes>
+        </main>
+      </div>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +20,8 @@ public class CrmAndEmailService {
     private final CrmContactRepository contactRepo;
     private final CrmDealRepository dealRepo;
     private final CrmTaskRepository taskRepo;
+    private final CrmActivityRepository activityRepo;
+    private final CrmProposalRepository proposalRepo;
     private final EmailTemplateRepository templateRepo;
     private final AudienceSegmentRepository segmentRepo;
     private final EmailCampaignRepository campaignRepo;
@@ -33,6 +36,8 @@ public class CrmAndEmailService {
             CrmContactRepository contactRepo,
             CrmDealRepository dealRepo,
             CrmTaskRepository taskRepo,
+            CrmActivityRepository activityRepo,
+            CrmProposalRepository proposalRepo,
             EmailTemplateRepository templateRepo,
             AudienceSegmentRepository segmentRepo,
             EmailCampaignRepository campaignRepo,
@@ -45,6 +50,8 @@ public class CrmAndEmailService {
         this.contactRepo = contactRepo;
         this.dealRepo = dealRepo;
         this.taskRepo = taskRepo;
+        this.activityRepo = activityRepo;
+        this.proposalRepo = proposalRepo;
         this.templateRepo = templateRepo;
         this.segmentRepo = segmentRepo;
         this.campaignRepo = campaignRepo;
@@ -61,7 +68,7 @@ public class CrmAndEmailService {
         lead.setQualificationStage("CONVERTED");
         leadRepo.save(lead);
 
-        return contactRepo.findByEmailIgnoreCase(lead.getEmail()).orElseGet(() -> {
+        CrmContactEntity contact = contactRepo.findByEmailIgnoreCase(lead.getEmail()).orElseGet(() -> {
             CrmContactEntity c = new CrmContactEntity();
             c.setFullName(lead.getFullName());
             c.setEmail(lead.getEmail());
@@ -70,6 +77,9 @@ public class CrmAndEmailService {
             c.setConsentSource(lead.getLeadSource());
             return contactRepo.save(c);
         });
+        recordActivity("LEAD_CONVERTED", "Converted lead " + lead.getFullName() + " (" + lead.getCompanyName() + ") to contact",
+                lead.getEmail(), contact.getId());
+        return contact;
     }
 
     @Transactional
@@ -117,7 +127,146 @@ public class CrmAndEmailService {
         if (body.get("expectedCloseDate") != null && !String.valueOf(body.get("expectedCloseDate")).isBlank()) {
             d.setExpectedCloseDate(LocalDate.parse(String.valueOf(body.get("expectedCloseDate"))));
         }
-        return dealRepo.save(d);
+        d = dealRepo.save(d);
+        recordActivity("DEAL_CREATED", "Created deal " + d.getTitle() + " (" + d.getCompanyName() + ")", ownerEmail, d.getId());
+        return d;
+    }
+
+    @Transactional
+    public CrmDealEntity updateDealStage(UUID id, String stage, String actorEmail) {
+        CrmDealEntity d = dealRepo.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DEAL_NOT_FOUND", "Deal not found."));
+        d.setStage(stage);
+        d = dealRepo.save(d);
+        recordActivity("DEAL_STAGE_CHANGED", "Moved " + d.getTitle() + " to " + stage, actorEmail, d.getId());
+        return d;
+    }
+
+    public List<CrmActivityEntity> listActivities() {
+        return activityRepo.findTop100ByOrderByCreatedAtDesc();
+    }
+
+    @Transactional
+    public CrmActivityEntity createActivity(Map<String, Object> body, String actorEmail) {
+        String type = String.valueOf(body.getOrDefault("activityType", "NOTE"));
+        String summary = String.valueOf(body.getOrDefault("summary", "")).trim();
+        if (summary.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "ACTIVITY_SUMMARY_REQUIRED", "Activity summary is required.");
+        }
+        UUID relatedId = body.get("relatedId") != null && !String.valueOf(body.get("relatedId")).isBlank()
+                ? UUID.fromString(String.valueOf(body.get("relatedId")))
+                : null;
+        return recordActivity(type, summary, actorEmail, relatedId);
+    }
+
+    private CrmActivityEntity recordActivity(String type, String summary, String actorEmail, UUID relatedId) {
+        CrmActivityEntity a = new CrmActivityEntity();
+        a.setActivityType(type);
+        a.setSummary(summary);
+        a.setActorEmail(actorEmail);
+        a.setRelatedId(relatedId);
+        return activityRepo.save(a);
+    }
+
+    public List<CrmProposalEntity> listProposals() {
+        return proposalRepo.findAllByOrderByCreatedAtDesc();
+    }
+
+    @Transactional
+    public CrmProposalEntity createProposal(Map<String, Object> body, String actorEmail) {
+        String title = String.valueOf(body.getOrDefault("title", "")).trim();
+        if (title.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PROPOSAL_TITLE_REQUIRED", "Proposal title is required.");
+        }
+        CrmProposalEntity p = new CrmProposalEntity();
+        if (body.get("dealId") != null && !String.valueOf(body.get("dealId")).isBlank()) {
+            p.setDealId(UUID.fromString(String.valueOf(body.get("dealId"))));
+        }
+        p.setTitle(title);
+        p.setStatus(String.valueOf(body.getOrDefault("status", "DRAFT")));
+        p.setTotalValueUsd(new BigDecimal(String.valueOf(body.getOrDefault("totalValueUsd", "0.00"))));
+        p = proposalRepo.save(p);
+        recordActivity("PROPOSAL_CREATED", "Drafted proposal: " + p.getTitle(), actorEmail, p.getId());
+        return p;
+    }
+
+    @Transactional
+    public CrmProposalEntity updateProposalStatus(UUID id, String status, String actorEmail) {
+        CrmProposalEntity p = proposalRepo.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PROPOSAL_NOT_FOUND", "Proposal not found."));
+        p.setStatus(status);
+        p = proposalRepo.save(p);
+        recordActivity("PROPOSAL_STATUS_UPDATED", "Proposal " + p.getTitle() + " marked " + status, actorEmail, p.getId());
+        return p;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getCrmReports() {
+        List<CrmLeadEntity> leads = leadRepo.findAllByOrderByCreatedAtDesc();
+        List<CrmContactEntity> contacts = contactRepo.findAllByOrderByCreatedAtDesc();
+        List<CrmDealEntity> deals = dealRepo.findAllByOrderByCreatedAtDesc();
+        List<CrmProposalEntity> proposals = proposalRepo.findAllByOrderByCreatedAtDesc();
+        List<EmailCampaignEntity> campaigns = campaignRepo.findAllByOrderByCreatedAtDesc();
+
+        long convertedLeads = leads.stream().filter(l -> "CONVERTED".equals(l.getQualificationStage())).count();
+        long consentedContacts = contacts.stream().filter(c -> c.isMarketingConsent() && !c.isSuppressed()).count();
+        long suppressedContacts = contacts.stream().filter(CrmContactEntity::isSuppressed).count();
+
+        BigDecimal openPipelineUsd = deals.stream()
+                .filter(d -> !"CLOSED_LOST".equals(d.getStage()) && !"CLOSED_WON".equals(d.getStage()))
+                .map(CrmDealEntity::getAmountUsd)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal closedWonUsd = deals.stream()
+                .filter(d -> "CLOSED_WON".equals(d.getStage()))
+                .map(CrmDealEntity::getAmountUsd)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal acceptedProposalsUsd = proposals.stream()
+                .filter(p -> "ACCEPTED".equals(p.getStatus()))
+                .map(CrmProposalEntity::getTotalValueUsd)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        int totalEmailsSent = campaigns.stream().mapToInt(EmailCampaignEntity::getSentCount).sum();
+        int totalDelivered = campaigns.stream().mapToInt(EmailCampaignEntity::getDeliveredCount).sum();
+        int totalBounced = campaigns.stream().mapToInt(EmailCampaignEntity::getBouncedCount).sum();
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("totalLeads", leads.size());
+        report.put("convertedLeads", convertedLeads);
+        report.put("totalContacts", contacts.size());
+        report.put("consentedContacts", consentedContacts);
+        report.put("suppressedContacts", suppressedContacts);
+        report.put("totalCompanies", companyRepo.count());
+        report.put("totalDeals", deals.size());
+        report.put("openPipelineUsd", openPipelineUsd);
+        report.put("closedWonUsd", closedWonUsd);
+        report.put("totalProposals", proposals.size());
+        report.put("acceptedProposalsUsd", acceptedProposalsUsd);
+        report.put("totalCampaigns", campaigns.size());
+        report.put("totalEmailsSent", totalEmailsSent);
+        report.put("totalEmailsDelivered", totalDelivered);
+        report.put("totalEmailsBounced", totalBounced);
+        return report;
+    }
+
+    @Scheduled(fixedDelay = 60_000)
+    @Transactional
+    public void processDueScheduledCampaigns() {
+        List<EmailCampaignEntity> due = campaignRepo.findByStatusAndScheduledForBefore("SCHEDULED", Instant.now());
+        for (EmailCampaignEntity c : due) {
+            dispatchCampaign(null, c.getId(), "scheduler");
+        }
+    }
+
+    @Transactional
+    public EmailCampaignEntity scheduleCampaign(UUID id, Instant scheduledFor, String actorEmail) {
+        EmailCampaignEntity c = campaignRepo.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CAMPAIGN_NOT_FOUND", "Campaign not found."));
+        c.setScheduledFor(scheduledFor);
+        c.setStatus("SCHEDULED");
+        c = campaignRepo.save(c);
+        recordActivity("CAMPAIGN_SCHEDULED", "Scheduled campaign " + c.getName() + " for " + scheduledFor, actorEmail, c.getId());
+        return c;
     }
 
     @Transactional
@@ -173,6 +322,83 @@ public class CrmAndEmailService {
         return campaign;
     }
 
+    public List<EmailDeliveryEntity> listCampaignDeliveries(UUID campaignId) {
+        return deliveryRepo.findByCampaignIdOrderByCreatedAtDesc(campaignId);
+    }
+
+    @Transactional
+    public EmailCampaignEntity retryFailedDeliveries(UUID actorUserId, UUID campaignId, String ip) {
+        EmailCampaignEntity campaign = campaignRepo.findById(campaignId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CAMPAIGN_NOT_FOUND", "Campaign not found."));
+
+        List<EmailDeliveryEntity> failed = deliveryRepo.findByCampaignIdOrderByCreatedAtDesc(campaignId).stream()
+                .filter(d -> "FAILED".equals(d.getStatus()))
+                .toList();
+
+        int retriedSuccess = 0;
+        for (EmailDeliveryEntity d : failed) {
+            Optional<CrmContactEntity> contactOpt = contactRepo.findByEmailIgnoreCase(d.getRecipientEmail());
+            if (contactOpt.isEmpty() || !contactOpt.get().isMarketingConsent()
+                    || contactOpt.get().isSuppressed()
+                    || suppressionRepo.existsByEmailIgnoreCase(d.getRecipientEmail())) {
+                continue;
+            }
+            String providerId = emailService.sendMarketingEmail(d.getRecipientEmail(), campaign.getSubject(), campaign.getHtmlBody());
+            if (providerId != null) {
+                retriedSuccess++;
+                d.setStatus("DELIVERED");
+                d.setProviderMessageId(providerId);
+                d.setErrorMessage(null);
+                deliveryRepo.save(d);
+            }
+        }
+
+        campaign.setDeliveredCount(campaign.getDeliveredCount() + retriedSuccess);
+        campaign.setBouncedCount(Math.max(0, campaign.getBouncedCount() - retriedSuccess));
+        campaign = campaignRepo.save(campaign);
+
+        auditService.record(actorUserId, "EMAIL_CAMPAIGN_RETRY", "EMAIL_CAMPAIGN",
+                campaignId.toString(), "SUCCESS", ip, Map.of("retriedDelivered", retriedSuccess));
+        return campaign;
+    }
+
+    @Transactional
+    public EmailDeliveryEntity recordBounceOrComplaint(UUID deliveryId, String reason, boolean isComplaint) {
+        EmailDeliveryEntity d = deliveryRepo.findById(deliveryId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DELIVERY_NOT_FOUND", "Delivery record not found."));
+        d.setStatus(isComplaint ? "COMPLAINT" : "BOUNCED");
+        d.setErrorMessage(reason);
+        d = deliveryRepo.save(d);
+
+        suppressEmail(d.getRecipientEmail(), isComplaint ? "COMPLAINT" : "HARD_BOUNCE");
+
+        campaignRepo.findById(d.getCampaignId()).ifPresent(c -> {
+            if (isComplaint) {
+                c.setUnsubscribedCount(c.getUnsubscribedCount() + 1);
+            } else {
+                c.setBouncedCount(c.getBouncedCount() + 1);
+            }
+            campaignRepo.save(c);
+        });
+        return d;
+    }
+
+    @Transactional
+    public void handleResendWebhook(Map<String, Object> payload) {
+        String type = String.valueOf(payload.getOrDefault("type", ""));
+        Object dataObj = payload.get("data");
+        if (!(dataObj instanceof Map<?, ?> data)) {
+            return;
+        }
+        String emailId = data.get("email_id") != null ? String.valueOf(data.get("email_id")) : null;
+        if ("email.bounced".equals(type) || "email.complained".equals(type)) {
+            if (emailId != null) {
+                deliveryRepo.findByProviderMessageId(emailId).ifPresent(d ->
+                        recordBounceOrComplaint(d.getId(), type, "email.complained".equals(type)));
+            }
+        }
+    }
+
     @Transactional
     public EmailSuppressionEntity suppressEmail(String email, String reason) {
         String norm = email.trim().toLowerCase(Locale.ROOT);
@@ -206,12 +432,6 @@ public class CrmAndEmailService {
     }
     public List<CrmContactEntity> listContacts() { return contactRepo.findAllByOrderByCreatedAtDesc(); }
     public List<CrmDealEntity> listDeals() { return dealRepo.findAllByOrderByCreatedAtDesc(); }
-    public CrmDealEntity updateDealStage(UUID id, String stage) {
-        CrmDealEntity d = dealRepo.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DEAL_NOT_FOUND", "Deal not found."));
-        d.setStage(stage);
-        return dealRepo.save(d);
-    }
     public List<CrmTaskEntity> listTasks() { return taskRepo.findAllByOrderByCreatedAtDesc(); }
     public CrmTaskEntity createTask(Map<String, Object> body, String assignee) {
         CrmTaskEntity t = new CrmTaskEntity();
@@ -248,13 +468,42 @@ public class CrmAndEmailService {
                 ))
                 .toList();
     }
+    @Transactional
+    public Map<String, Object> createSegment(Map<String, String> body) {
+        String name = body.getOrDefault("name", "").trim();
+        if (name.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "SEGMENT_NAME_REQUIRED", "Segment name is required.");
+        }
+        AudienceSegmentEntity seg = new AudienceSegmentEntity();
+        seg.setName(name);
+        seg.setFilterDescription(body.getOrDefault("filterDescription", "Consented non-suppressed contacts"));
+        seg = segmentRepo.save(seg);
+        return Map.of(
+                "id", seg.getId(),
+                "name", seg.getName(),
+                "filterDescription", seg.getFilterDescription(),
+                "consentedCount", contactRepo.countByMarketingConsentTrueAndSuppressedFalse(),
+                "createdAt", seg.getCreatedAt()
+        );
+    }
     public List<EmailCampaignEntity> listCampaigns() { return campaignRepo.findAllByOrderByCreatedAtDesc(); }
     public EmailCampaignEntity createCampaign(Map<String, Object> body) {
         EmailCampaignEntity c = new EmailCampaignEntity();
         c.setName(String.valueOf(body.getOrDefault("name", "Campaign")));
         c.setSubject(String.valueOf(body.getOrDefault("subject", "RATVIC Update")));
         c.setHtmlBody(String.valueOf(body.getOrDefault("htmlBody", "<p>Update</p>")));
-        c.setStatus("DRAFT");
+        if (body.get("templateId") != null && !String.valueOf(body.get("templateId")).isBlank()) {
+            c.setTemplateId(UUID.fromString(String.valueOf(body.get("templateId"))));
+        }
+        if (body.get("segmentId") != null && !String.valueOf(body.get("segmentId")).isBlank()) {
+            c.setSegmentId(UUID.fromString(String.valueOf(body.get("segmentId"))));
+        }
+        if (body.get("scheduledFor") != null && !String.valueOf(body.get("scheduledFor")).isBlank()) {
+            c.setScheduledFor(Instant.parse(String.valueOf(body.get("scheduledFor"))));
+            c.setStatus("SCHEDULED");
+        } else {
+            c.setStatus("DRAFT");
+        }
         return campaignRepo.save(c);
     }
     public List<EmailSuppressionEntity> listSuppressions() { return suppressionRepo.findAllByOrderByCreatedAtDesc(); }

@@ -12,15 +12,19 @@ import type {
   AutomationWorkflowItem,
   BillingSubscriptionItem,
   CaseStudyItem,
+  CrmActivityItem,
   CrmCompanyItem,
   CrmContactItem,
   CrmDealItem,
   CrmLeadItem,
+  CrmProposalItem,
+  CrmReportsSummary,
   CrmTaskItem,
   CustomerAnalyticsSummary,
   CustomerOverviewStats,
   DocumentRecordItem,
   EmailCampaignItem,
+  EmailDeliveryRecord,
   EmailSuppressionItem,
   EmailTemplateItem,
   IndustryItem,
@@ -314,15 +318,43 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       createTask: (body: Record<string, unknown>) =>
         request<CrmTaskItem>("/api/v1/crm/tasks", { method: "POST", body: JSON.stringify(body) }),
       toggleTask: (id: string) => request<CrmTaskItem>(`/api/v1/crm/tasks/${id}/toggle`, { method: "PATCH" }),
+      getActivities: () => request<CrmActivityItem[]>("/api/v1/crm/activities"),
+      createActivity: (body: { activityType: string; summary: string; relatedId?: string }) =>
+        request<CrmActivityItem>("/api/v1/crm/activities", { method: "POST", body: JSON.stringify(body) }),
+      getProposals: () => request<CrmProposalItem[]>("/api/v1/crm/proposals"),
+      createProposal: (body: { dealId?: string; title: string; totalValueUsd: number; status?: string }) =>
+        request<CrmProposalItem>("/api/v1/crm/proposals", { method: "POST", body: JSON.stringify(body) }),
+      updateProposalStatus: (id: string, status: string) =>
+        request<CrmProposalItem>(`/api/v1/crm/proposals/${id}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        }),
+      getReports: () => request<CrmReportsSummary>("/api/v1/crm/reports"),
       getTemplates: () => request<EmailTemplateItem[]>("/api/v1/crm/email/templates"),
       createTemplate: (body: Record<string, unknown>) =>
         request<EmailTemplateItem>("/api/v1/crm/email/templates", { method: "POST", body: JSON.stringify(body) }),
       getSegments: () => request<AudienceSegmentItem[]>("/api/v1/crm/email/segments"),
+      createSegment: (body: { name: string; filterDescription: string }) =>
+        request<AudienceSegmentItem>("/api/v1/crm/email/segments", { method: "POST", body: JSON.stringify(body) }),
       getCampaigns: () => request<EmailCampaignItem[]>("/api/v1/crm/email/campaigns"),
       createCampaign: (body: Record<string, unknown>) =>
         request<EmailCampaignItem>("/api/v1/crm/email/campaigns", { method: "POST", body: JSON.stringify(body) }),
+      scheduleCampaign: (id: string, scheduledFor: string) =>
+        request<EmailCampaignItem>(`/api/v1/crm/email/campaigns/${id}/schedule`, {
+          method: "POST",
+          body: JSON.stringify({ scheduledFor }),
+        }),
       sendCampaign: (id: string) =>
         request<EmailCampaignItem>(`/api/v1/crm/email/campaigns/${id}/send`, { method: "POST" }),
+      getCampaignDeliveries: (id: string) =>
+        request<EmailDeliveryRecord[]>(`/api/v1/crm/email/campaigns/${id}/deliveries`),
+      retryFailedDeliveries: (id: string) =>
+        request<EmailCampaignItem>(`/api/v1/crm/email/campaigns/${id}/retry-failed`, { method: "POST" }),
+      recordBounce: (deliveryId: string, reason: string, complaint = false) =>
+        request<EmailDeliveryRecord>(`/api/v1/crm/email/deliveries/${deliveryId}/bounce`, {
+          method: "POST",
+          body: JSON.stringify({ reason, complaint }),
+        }),
       getSuppressions: () => request<EmailSuppressionItem[]>("/api/v1/crm/email/suppressions"),
       addSuppression: (email: string, reason: string) =>
         request<EmailSuppressionItem>("/api/v1/crm/email/suppressions", {
