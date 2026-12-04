@@ -39,6 +39,24 @@ public class EmailService {
         dispatch(toEmail, subject, html, "OTP_DISPATCH");
     }
 
+    public void sendPasswordResetOtpAndLink(String toEmail, String fullName, String otpCode, String rawToken) {
+        String resetUrl = properties.getFrontendUrl() + "/reset-password?token=" + rawToken;
+        String subject = "Reset your RATVIC password";
+        String html = """
+                <div style="font-family:Inter,system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:32px;border:1px solid #26313B;">
+                  <p style="font-size:12px;letter-spacing:0.12em;color:#3DDC97;margin:0 0 12px;">RATVIC ACCOUNT RECOVERY</p>
+                  <h2 style="margin:0 0 16px;font-weight:600;">Reset your password</h2>
+                  <p style="color:#94A3B8;line-height:1.6;">Hello %s, enter this 6-digit password recovery code on the Forgot Password screen (expires in 30 minutes):</p>
+                  <div style="font-family:monospace;font-size:28px;letter-spacing:0.25em;background:#141A20;border:1px solid #26313B;padding:16px 24px;display:inline-block;margin:16px 0;color:#E8EDF2;">%s</div>
+                  <p style="color:#94A3B8;line-height:1.6;">Or open the password reset link directly within 30 minutes:</p>
+                  <p style="margin:16px 0;"><a href="%s" style="background:#007A74;color:#E8EDF2;padding:12px 20px;text-decoration:none;font-weight:600;display:inline-block;">Reset Password</a></p>
+                  <p style="color:#94A3B8;font-size:12px;word-break:break-all;">Direct link: <a href="%s" style="color:#3DDC97;">%s</a></p>
+                </div>
+                """.formatted(escapeHtml(fullName), otpCode, resetUrl, resetUrl, resetUrl);
+
+        dispatch(toEmail, subject, html, "PASSWORD_RESET_DISPATCH");
+    }
+
     public void sendPasswordResetEmail(String toEmail, String fullName, String rawToken) {
         String resetUrl = properties.getFrontendUrl() + "/reset-password?token=" + rawToken;
         String subject = "Reset your RATVIC password";
@@ -47,9 +65,10 @@ public class EmailService {
                   <p style="font-size:12px;letter-spacing:0.12em;color:#3DDC97;margin:0 0 12px;">RATVIC ACCOUNT RECOVERY</p>
                   <h2 style="margin:0 0 16px;font-weight:600;">Password reset requested</h2>
                   <p style="color:#94A3B8;line-height:1.6;">Hello %s, use the link below within 30 minutes to set a new password:</p>
-                  <p style="margin:20px 0;"><a href="%s" style="background:#007A74;color:#E8EDF2;padding:12px 20px;text-decoration:none;font-weight:600;">Reset Password</a></p>
+                  <p style="margin:20px 0;"><a href="%s" style="background:#007A74;color:#E8EDF2;padding:12px 20px;text-decoration:none;font-weight:600;display:inline-block;">Reset Password</a></p>
+                  <p style="color:#94A3B8;font-size:12px;word-break:break-all;">Direct link: <a href="%s" style="color:#3DDC97;">%s</a></p>
                 </div>
-                """.formatted(escapeHtml(fullName), resetUrl);
+                """.formatted(escapeHtml(fullName), resetUrl, resetUrl, resetUrl);
 
         dispatch(toEmail, subject, html, "PASSWORD_RESET_DISPATCH");
     }

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -12,75 +12,250 @@ const forgotSchema = z.object({
   email: z.string().email("Enter a valid email address"),
 });
 
+const otpResetSchema = z
+  .object({
+    otpCode: z.string().regex(/^[0-9]{6}$/, "Enter the 6-digit recovery OTP sent to your email"),
+    newPassword: z.string().min(10, "Password must be at least 10 characters"),
+    confirmPassword: z.string(),
+  })
+  .refine((d) => d.newPassword === d.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
+type ForgotValues = z.infer<typeof forgotSchema>;
+type OtpResetValues = z.infer<typeof otpResetSchema>;
+
 export default function ForgotPasswordPage() {
   useSeo({
     title: "Forgot Password",
-    description: "Request a secure password reset link for your RATVIC account.",
+    description: "Recover your registered RATVIC account using a 6-digit email OTP or password reset link.",
     path: "/forgot-password",
   });
 
+  const navigate = useNavigate();
   const { pushToast } = useToast();
-  const [sent, setSent] = useState(false);
+  const [sentEmail, setSentEmail] = useState<string | null>(null);
+  const [notRegisteredEmail, setNotRegisteredEmail] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
+  const [resending, setResending] = useState(false);
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<{ email: string }>({ resolver: zodResolver(forgotSchema) });
+  const emailForm = useForm<ForgotValues>({ resolver: zodResolver(forgotSchema) });
+  const resetForm = useForm<OtpResetValues>({ resolver: zodResolver(otpResetSchema) });
 
-  const onSubmit = async (values: { email: string }) => {
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
+
+  const onRequestRecovery = async (values: ForgotValues) => {
+    setNotRegisteredEmail(null);
     try {
       const res = await api.forgotPassword(values.email);
-      setSent(true);
-      pushToast({ variant: "info", title: "Reset requested", description: res.message });
+      setSentEmail(values.email);
+      setCooldown(30);
+      pushToast({ variant: "success", title: "OTP & reset link sent", description: res.message });
     } catch (err) {
+      if (err instanceof ApiError && (err.code === "USER_NOT_REGISTERED" || err.status === 404)) {
+        setNotRegisteredEmail(values.email);
+        pushToast({
+          variant: "warning",
+          title: "Account not registered",
+          description: "No account is registered with this email. Please register first.",
+        });
+        return;
+      }
       const msg = err instanceof ApiError ? err.message : "Could not process request.";
       pushToast({ variant: "error", title: "Error", description: msg });
+    }
+  };
+
+  const onResetWithOtp = async (values: OtpResetValues) => {
+    if (!sentEmail) return;
+    try {
+      const res = await api.resetPassword({
+        email: sentEmail,
+        otpCode: values.otpCode,
+        newPassword: values.newPassword,
+      });
+      pushToast({ variant: "success", title: "Password updated", description: res.message });
+      navigate("/login");
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Could not update password.";
+      pushToast({ variant: "error", title: "Verification failed", description: msg });
+    }
+  };
+
+  const handleResend = async () => {
+    if (!sentEmail) return;
+    setResending(true);
+    try {
+      const res = await api.forgotPassword(sentEmail);
+      setCooldown(30);
+      pushToast({ variant: "success", title: "Recovery email resent", description: res.message });
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Could not resend OTP.";
+      pushToast({ variant: "error", title: "Resend failed", description: msg });
+    } finally {
+      setResending(false);
     }
   };
 
   return (
     <AuthSplitLayout
       eyebrow="ACCOUNT RECOVERY"
-      title="Reset your password"
-      subtitle="Enter your account email. If registered, a 30-minute recovery link will be dispatched."
+      title={sentEmail ? "Verify OTP & set new password" : "Reset your password"}
+      subtitle={
+        sentEmail
+          ? "Enter the 6-digit recovery OTP sent to your email, or click the Reset Password link inside that email."
+          : "Enter your registered email to receive a 6-digit recovery OTP and 30-minute reset link."
+      }
     >
-      {sent ? (
+      {sentEmail ? (
         <div className="space-y-4">
-          <p className="text-sm leading-relaxed text-[#E8EDF2]">
-            If an account exists for that email address, a password reset link has been sent.
-          </p>
-          <Link
-            to="/login"
-            className="block border border-[#26313B] bg-[#0B0F14] px-4 py-2.5 text-center text-sm text-[#E8EDF2]"
-          >
-            Back to Sign In
-          </Link>
+          <div className="border border-[#007A74]/60 bg-[#0B0F14] p-3 text-xs leading-relaxed text-[#E8EDF2]">
+            A 6-digit recovery OTP and password reset link have been sent to{" "}
+            <span className="font-mono text-[#3DDC97]">{sentEmail}</span>.
+          </div>
+
+          <form onSubmit={resetForm.handleSubmit(onResetWithOtp)} className="space-y-4" noValidate>
+            <div>
+              <label htmlFor="fp-otp" className="block text-xs font-medium text-[#E8EDF2]">
+                6-Digit Recovery OTP
+              </label>
+              <input
+                id="fp-otp"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="000000"
+                {...resetForm.register("otpCode")}
+                className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2.5 text-center font-mono text-xl tracking-[0.35em] text-[#E8EDF2]"
+              />
+              {resetForm.formState.errors.otpCode && (
+                <p className="mt-1 text-xs text-[#EF4444]">
+                  {resetForm.formState.errors.otpCode.message}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="fp-new-pass" className="block text-xs font-medium text-[#E8EDF2]">
+                New Password
+              </label>
+              <input
+                id="fp-new-pass"
+                type="password"
+                {...resetForm.register("newPassword")}
+                className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2]"
+              />
+              {resetForm.formState.errors.newPassword && (
+                <p className="mt-1 text-xs text-[#EF4444]">
+                  {resetForm.formState.errors.newPassword.message}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="fp-confirm-pass" className="block text-xs font-medium text-[#E8EDF2]">
+                Confirm New Password
+              </label>
+              <input
+                id="fp-confirm-pass"
+                type="password"
+                {...resetForm.register("confirmPassword")}
+                className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2]"
+              />
+              {resetForm.formState.errors.confirmPassword && (
+                <p className="mt-1 text-xs text-[#EF4444]">
+                  {resetForm.formState.errors.confirmPassword.message}
+                </p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={resetForm.formState.isSubmitting}
+              className="w-full border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#007A74]/90 disabled:opacity-50"
+            >
+              {resetForm.formState.isSubmitting ? "Updating Password..." : "Verify OTP & Reset Password"}
+            </button>
+          </form>
+
+          <div className="flex items-center justify-between border-t border-[#26313B] pt-4 text-xs text-[#94A3B8]">
+            <button
+              type="button"
+              onClick={() => {
+                setSentEmail(null);
+                resetForm.reset();
+              }}
+              className="hover:text-[#E8EDF2]"
+            >
+              Change Email
+            </button>
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={cooldown > 0 || resending}
+              className="font-mono text-[#3DDC97] hover:underline disabled:text-[#94A3B8] disabled:no-underline"
+            >
+              {cooldown > 0 ? `Resend in ${cooldown}s` : resending ? "Sending..." : "Resend OTP & Link"}
+            </button>
+          </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        <form onSubmit={emailForm.handleSubmit(onRequestRecovery)} className="space-y-4" noValidate>
+          {notRegisteredEmail && (
+            <div className="space-y-3 border border-[#EF4444]/60 bg-[#0B0F14] p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#EF4444]">
+                Email Not Registered
+              </p>
+              <p className="text-xs leading-relaxed text-[#E8EDF2]">
+                No RATVIC account is registered for{" "}
+                <span className="font-mono">{notRegisteredEmail}</span>. Only registered users can
+                receive a password reset OTP and link.
+              </p>
+              <Link
+                to={`/signup?email=${encodeURIComponent(notRegisteredEmail)}`}
+                className="block border border-[#007A74] bg-[#007A74] px-4 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:bg-[#007A74]/90"
+              >
+                Register This Email
+              </Link>
+            </div>
+          )}
+
           <div>
             <label htmlFor="fp-email" className="block text-xs font-medium text-[#E8EDF2]">
-              Work Email
+              Registered Work Email
             </label>
             <input
               id="fp-email"
               type="email"
-              {...register("email")}
+              {...emailForm.register("email")}
               className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2]"
             />
-            {errors.email && <p className="mt-1 text-xs text-[#EF4444]">{errors.email.message}</p>}
+            {emailForm.formState.errors.email && (
+              <p className="mt-1 text-xs text-[#EF4444]">
+                {emailForm.formState.errors.email.message}
+              </p>
+            )}
           </div>
 
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="w-full border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-sm font-medium text-[#E8EDF2]"
+            disabled={emailForm.formState.isSubmitting}
+            className="w-full border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#007A74]/90 disabled:opacity-50"
           >
-            {isSubmitting ? "Sending..." : "Send Reset Link"}
+            {emailForm.formState.isSubmitting ? "Checking & Sending..." : "Send OTP & Reset Link"}
           </button>
 
           <p className="text-center text-xs text-[#94A3B8]">
+            New to RATVIC?{" "}
+            <Link to="/signup" className="text-[#3DDC97] hover:underline">
+              Create an account
+            </Link>{" "}
+            ·{" "}
             <Link to="/login" className="text-[#3DDC97] hover:underline">
               Return to Sign In
             </Link>

@@ -216,47 +216,108 @@ public class AuthService {
     @Transactional
     public AuthMessageResponse forgotPassword(ForgotPasswordRequest req, String ipAddress) {
         String email = req.email().trim().toLowerCase(Locale.ROOT);
-        userRepository.findByEmailIgnoreCase(email).ifPresent(user -> {
-            String rawToken = generateOpaqueToken();
-            PasswordResetTokenEntity reset = new PasswordResetTokenEntity();
-            reset.setUserId(user.getId());
-            reset.setTokenHash(JwtService.sha256Hex(rawToken));
-            reset.setExpiresAt(Instant.now().plus(RESET_EXPIRY));
-            passwordResetTokenRepository.save(reset);
+        UserEntity user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND,
+                        "USER_NOT_REGISTERED",
+                        "This email is not registered yet. Please register an account first."));
 
-            emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), rawToken);
-            auditService.record(user.getId(), "PASSWORD_RESET_REQUEST", "USER", user.getId().toString(),
-                    "SUCCESS", ipAddress, Map.of());
-        });
+        Instant now = Instant.now();
+        passwordResetTokenRepository.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(user.getId())
+                .ifPresent(existing -> {
+                    existing.setUsedAt(now);
+                    passwordResetTokenRepository.save(existing);
+                });
+
+        String otpCode = String.format("%06d", RANDOM.nextInt(1_000_000));
+        String rawToken = generateOpaqueToken();
+
+        PasswordResetTokenEntity reset = new PasswordResetTokenEntity();
+        reset.setUserId(user.getId());
+        reset.setTokenHash(JwtService.sha256Hex(rawToken));
+        reset.setOtpCodeHash(JwtService.sha256Hex(otpCode));
+        reset.setAttempts(0);
+        reset.setMaxAttempts(5);
+        reset.setExpiresAt(now.plus(RESET_EXPIRY));
+        passwordResetTokenRepository.save(reset);
+
+        emailService.sendPasswordResetOtpAndLink(user.getEmail(), user.getFullName(), otpCode, rawToken);
+        auditService.record(user.getId(), "PASSWORD_RESET_REQUEST", "USER", user.getId().toString(),
+                "SUCCESS", ipAddress, Map.of());
 
         return new AuthMessageResponse(
-                "RESET_DISPATCHED",
-                "If an account exists for that email, a password reset link has been sent.",
+                "RESET_OTP_SENT",
+                "A 6-digit recovery OTP and password reset link have been sent to your registered email.",
                 null);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ApiException.class)
     public AuthMessageResponse resetPassword(ResetPasswordRequest req, String ipAddress) {
-        String tokenHash = JwtService.sha256Hex(req.token().trim());
-        PasswordResetTokenEntity token = passwordResetTokenRepository.findByTokenHash(tokenHash)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_TOKEN",
-                        "Reset token is invalid."));
+        Instant now = Instant.now();
+        PasswordResetTokenEntity token;
+        UserEntity user;
 
-        if (token.getUsedAt() != null || token.getExpiresAt().isBefore(Instant.now())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "EXPIRED_RESET_TOKEN",
-                    "Reset token has expired. Request a new password reset.");
+        if (StringUtils.hasText(req.token())) {
+            String tokenHash = JwtService.sha256Hex(req.token().trim());
+            token = passwordResetTokenRepository.findByTokenHash(tokenHash)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_TOKEN",
+                            "Reset token is invalid."));
+
+            if (token.getUsedAt() != null || token.getExpiresAt().isBefore(now)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "EXPIRED_RESET_TOKEN",
+                        "Reset token has expired. Request a new password reset.");
+            }
+
+            user = userRepository.findById(token.getUserId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+        } else if (StringUtils.hasText(req.email()) && StringUtils.hasText(req.otpCode())) {
+            String email = req.email().trim().toLowerCase(Locale.ROOT);
+            user = userRepository.findByEmailIgnoreCase(email)
+                    .orElseThrow(() -> new ApiException(
+                            HttpStatus.NOT_FOUND,
+                            "USER_NOT_REGISTERED",
+                            "This email is not registered yet. Please register an account first."));
+
+            token = passwordResetTokenRepository.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(user.getId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "RESET_OTP_NOT_FOUND",
+                            "No active password recovery OTP found. Request a new reset code."));
+
+            if (token.getExpiresAt().isBefore(now)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "EXPIRED_RESET_OTP",
+                        "Recovery OTP has expired. Request a new password reset.");
+            }
+
+            if (token.getAttempts() >= token.getMaxAttempts()) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RESET_OTP_MAX_ATTEMPTS",
+                        "Maximum recovery attempts reached. Request a new password reset.");
+            }
+
+            String submittedOtp = req.otpCode().trim();
+            if (!submittedOtp.matches("^[0-9]{6}$")) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_OTP",
+                        "Enter the 6-digit recovery code sent to your email.");
+            }
+
+            String submittedHash = JwtService.sha256Hex(submittedOtp);
+            if (!StringUtils.hasText(token.getOtpCodeHash()) || !submittedHash.equals(token.getOtpCodeHash())) {
+                token.setAttempts(token.getAttempts() + 1);
+                passwordResetTokenRepository.save(token);
+                int remaining = Math.max(0, token.getMaxAttempts() - token.getAttempts());
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_OTP",
+                        "Invalid recovery OTP. " + remaining + " attempt(s) remaining.");
+            }
+        } else {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_REQUEST",
+                    "Provide either your email and 6-digit recovery OTP, or a valid password reset token link.");
         }
-
-        UserEntity user = userRepository.findById(token.getUserId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
 
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         userRepository.save(user);
 
-        token.setUsedAt(Instant.now());
+        token.setUsedAt(now);
         passwordResetTokenRepository.save(token);
 
-        refreshTokenRepository.revokeAllForUser(user.getId(), Instant.now());
+        refreshTokenRepository.revokeAllForUser(user.getId(), now);
         auditService.record(user.getId(), "PASSWORD_RESET_COMPLETE", "USER", user.getId().toString(),
                 "SUCCESS", ipAddress, Map.of());
 

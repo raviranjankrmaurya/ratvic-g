@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PasswordResetTokenRepository extends JpaRepository<PasswordResetTokenEntity, UUID> {
     Optional<PasswordResetTokenEntity> findByTokenHash(String tokenHash);
+
+    Optional<PasswordResetTokenEntity> findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(UUID userId);
 }

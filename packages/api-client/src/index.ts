@@ -162,7 +162,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       request<AuthMessageResponse>("/api/v1/auth/resend-otp", { method: "POST", body: JSON.stringify({ email }) }),
     forgotPassword: (email: string) =>
       request<AuthMessageResponse>("/api/v1/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }),
-    resetPassword: (body: { token: string; newPassword: string }) =>
+    resetPassword: (body: { token?: string; email?: string; otpCode?: string; newPassword: string }) =>
       request<AuthMessageResponse>("/api/v1/auth/reset-password", { method: "POST", body: JSON.stringify(body) }),
     logout: () => request<AuthMessageResponse>("/api/v1/auth/logout", { method: "POST" }),
 

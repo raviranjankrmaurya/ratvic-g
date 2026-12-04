@@ -18,6 +18,15 @@ public class PasswordResetTokenEntity {
     @Column(name = "token_hash", nullable = false, unique = true, length = 128)
     private String tokenHash;
 
+    @Column(name = "otp_code_hash", length = 128)
+    private String otpCodeHash;
+
+    @Column(name = "attempts", nullable = false)
+    private int attempts = 0;
+
+    @Column(name = "max_attempts", nullable = false)
+    private int maxAttempts = 5;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
@@ -32,6 +41,12 @@ public class PasswordResetTokenEntity {
     public void setUserId(UUID userId) { this.userId = userId; }
     public String getTokenHash() { return tokenHash; }
     public void setTokenHash(String tokenHash) { this.tokenHash = tokenHash; }
+    public String getOtpCodeHash() { return otpCodeHash; }
+    public void setOtpCodeHash(String otpCodeHash) { this.otpCodeHash = otpCodeHash; }
+    public int getAttempts() { return attempts; }
+    public void setAttempts(int attempts) { this.attempts = attempts; }
+    public int getMaxAttempts() { return maxAttempts; }
+    public void setMaxAttempts(int maxAttempts) { this.maxAttempts = maxAttempts; }
     public Instant getExpiresAt() { return expiresAt; }
     public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
     public Instant getUsedAt() { return usedAt; }

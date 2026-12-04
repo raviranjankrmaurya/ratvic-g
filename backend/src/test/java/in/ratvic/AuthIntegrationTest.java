@@ -146,15 +146,42 @@ class AuthIntegrationTest extends AbstractPostgresIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/refresh").cookie(rotatedRefresh))
                 .andExpect(status().isUnauthorized());
 
-        // 9. Password reset flow
+        // 9. Password reset flow (unregistered rejected; registered sends OTP + link; both OTP and token reset work)
+        mockMvc.perform(post("/api/v1/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", "not-registered@acme.example"))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("USER_NOT_REGISTERED"));
+
+        mockMvc.perform(post("/api/v1/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", email))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESET_OTP_SENT"));
+
+        ArgumentCaptor<String> resetOtpCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> resetTokenCaptor = ArgumentCaptor.forClass(String.class);
+        verify(emailService, atLeastOnce()).sendPasswordResetOtpAndLink(
+                anyString(), anyString(), resetOtpCaptor.capture(), resetTokenCaptor.capture());
+
+        // Verify password reset via 6-digit OTP
+        mockMvc.perform(post("/api/v1/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email,
+                                "otpCode", resetOtpCaptor.getValue(),
+                                "newPassword", "TempPass#2026"
+                        ))))
+                .andExpect(status().isOk());
+
+        // Issue a second recovery challenge and verify reset via token link
         mockMvc.perform(post("/api/v1/auth/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("email", email))))
                 .andExpect(status().isOk());
 
-        ArgumentCaptor<String> resetTokenCaptor = ArgumentCaptor.forClass(String.class);
-        verify(emailService, atLeastOnce()).sendPasswordResetEmail(
-                anyString(), anyString(), resetTokenCaptor.capture());
+        verify(emailService, atLeastOnce()).sendPasswordResetOtpAndLink(
+                anyString(), anyString(), resetOtpCaptor.capture(), resetTokenCaptor.capture());
 
         mockMvc.perform(post("/api/v1/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)

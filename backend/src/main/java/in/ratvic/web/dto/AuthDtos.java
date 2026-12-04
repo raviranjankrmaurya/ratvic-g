@@ -53,8 +53,12 @@ public final class AuthDtos {
     ) {}
 
     public record ResetPasswordRequest(
-            @NotBlank String token,
-            @NotBlank @Size(min = 10, max = 128) String newPassword
+            String token,
+            @Email(message = "Valid email address is required") String email,
+            @Pattern(regexp = "^([0-9]{6})?$", message = "Enter the 6-digit recovery code") String otpCode,
+            @NotBlank(message = "New password is required")
+            @Size(min = 10, max = 128, message = "Password must be at least 10 characters")
+            String newPassword
     ) {}
 
     public record UserProfileResponse(
