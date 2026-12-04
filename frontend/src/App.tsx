@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from "react";
+import { Component, Suspense, lazy, useEffect, type ComponentType, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
@@ -8,36 +8,103 @@ import { ToastContainer } from "./components/ui/ToastContainer";
 import { PageDetailSkeleton } from "./components/ui/Skeleton";
 import { DASHBOARD_URL } from "./lib/api";
 
-const CustomerPortalApp = lazy(() => import("../../apps/customer-app/src/App"));
-const AdminConsoleApp = lazy(() => import("../../apps/admin-console/src/App"));
-const CrmPortalApp = lazy(() => import("../../apps/crm/src/App"));
+import LoginPage from "./pages/auth/LoginPage";
+import SignUpPage from "./pages/auth/SignUpPage";
+import VerifyEmailPage from "./pages/auth/VerifyEmailPage";
+import VerificationSuccessPage from "./pages/auth/VerificationSuccessPage";
+import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
+import AccountPendingPage from "./pages/auth/AccountPendingPage";
+import AuthErrorPage from "./pages/auth/AuthErrorPage";
+import OnboardingPage from "./pages/auth/OnboardingPage";
 
-const HomePage = lazy(() => import("./pages/HomePage"));
-const AboutPage = lazy(() => import("./pages/AboutPage"));
-const ServicesPage = lazy(() => import("./pages/ServicesPage"));
-const ServiceDetailPage = lazy(() => import("./pages/ServiceDetailPage"));
-const SolutionsPage = lazy(() => import("./pages/SolutionsPage"));
-const ReconciliationSolutionPage = lazy(() => import("./pages/ReconciliationSolutionPage"));
-const IndustriesPage = lazy(() => import("./pages/IndustriesPage"));
-const IndustryDetailPage = lazy(() => import("./pages/IndustryDetailPage"));
-const CaseStudiesPage = lazy(() => import("./pages/CaseStudiesPage"));
-const CaseStudyDetailPage = lazy(() => import("./pages/CaseStudyDetailPage"));
-const InsightsPage = lazy(() => import("./pages/InsightsPage"));
-const ArticleDetailPage = lazy(() => import("./pages/ArticleDetailPage"));
-const ContactPage = lazy(() => import("./pages/ContactPage"));
-const BookConsultationPage = lazy(() => import("./pages/BookConsultationPage"));
-const LegalPage = lazy(() => import("./pages/LegalPage"));
-const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
+const CHUNK_RELOAD_KEY = "ratvic_chunk_reloaded";
 
-const LoginPage = lazy(() => import("./pages/auth/LoginPage"));
-const SignUpPage = lazy(() => import("./pages/auth/SignUpPage"));
-const VerifyEmailPage = lazy(() => import("./pages/auth/VerifyEmailPage"));
-const VerificationSuccessPage = lazy(() => import("./pages/auth/VerificationSuccessPage"));
-const ForgotPasswordPage = lazy(() => import("./pages/auth/ForgotPasswordPage"));
-const ResetPasswordPage = lazy(() => import("./pages/auth/ResetPasswordPage"));
-const AccountPendingPage = lazy(() => import("./pages/auth/AccountPendingPage"));
-const AuthErrorPage = lazy(() => import("./pages/auth/AuthErrorPage"));
-const OnboardingPage = lazy(() => import("./pages/auth/OnboardingPage"));
+function lazyWithRetry<P extends object>(importer: () => Promise<{ default: ComponentType<P> }>) {
+  return lazy(async () => {
+    try {
+      const mod = await importer();
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+      }
+      return mod;
+    } catch (err) {
+      if (typeof window !== "undefined") {
+        const alreadyReloaded = window.sessionStorage.getItem(CHUNK_RELOAD_KEY);
+        if (!alreadyReloaded) {
+          window.sessionStorage.setItem(CHUNK_RELOAD_KEY, "1");
+          window.location.reload();
+          return new Promise<{ default: ComponentType<P> }>(() => {});
+        }
+      }
+      throw err;
+    }
+  });
+}
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] px-4 text-[#E8EDF2]">
+          <div className="w-full max-w-md space-y-4 border border-[#26313B] bg-[#141A20] p-6">
+            <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
+              RATVIC RECOVERY
+            </p>
+            <h1 className="text-lg font-semibold text-[#E8EDF2]">Page update required</h1>
+            <p className="text-xs leading-relaxed text-[#94A3B8]">
+              A newer version of the application was deployed or a view failed to load. Reload to
+              continue cleanly.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="flex-1 border border-[#007A74] bg-[#007A74] px-4 py-2 text-xs font-medium text-[#E8EDF2]"
+              >
+                Reload Page
+              </button>
+              <a
+                href="/"
+                className="border border-[#26313B] bg-[#0B0F14] px-4 py-2 text-xs font-medium text-[#E8EDF2]"
+              >
+                Home
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const CustomerPortalApp = lazyWithRetry(() => import("../../apps/customer-app/src/App"));
+const AdminConsoleApp = lazyWithRetry(() => import("../../apps/admin-console/src/App"));
+const CrmPortalApp = lazyWithRetry(() => import("../../apps/crm/src/App"));
+
+const HomePage = lazyWithRetry(() => import("./pages/HomePage"));
+const AboutPage = lazyWithRetry(() => import("./pages/AboutPage"));
+const ServicesPage = lazyWithRetry(() => import("./pages/ServicesPage"));
+const ServiceDetailPage = lazyWithRetry(() => import("./pages/ServiceDetailPage"));
+const SolutionsPage = lazyWithRetry(() => import("./pages/SolutionsPage"));
+const ReconciliationSolutionPage = lazyWithRetry(() => import("./pages/ReconciliationSolutionPage"));
+const IndustriesPage = lazyWithRetry(() => import("./pages/IndustriesPage"));
+const IndustryDetailPage = lazyWithRetry(() => import("./pages/IndustryDetailPage"));
+const CaseStudiesPage = lazyWithRetry(() => import("./pages/CaseStudiesPage"));
+const CaseStudyDetailPage = lazyWithRetry(() => import("./pages/CaseStudyDetailPage"));
+const InsightsPage = lazyWithRetry(() => import("./pages/InsightsPage"));
+const ArticleDetailPage = lazyWithRetry(() => import("./pages/ArticleDetailPage"));
+const ContactPage = lazyWithRetry(() => import("./pages/ContactPage"));
+const BookConsultationPage = lazyWithRetry(() => import("./pages/BookConsultationPage"));
+const LegalPage = lazyWithRetry(() => import("./pages/LegalPage"));
+const NotFoundPage = lazyWithRetry(() => import("./pages/NotFoundPage"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -82,34 +149,41 @@ export default function App() {
 
   if (portalMode === "customer") {
     return (
-      <Suspense fallback={<RouteFallback />}>
-        <CustomerPortalApp />
-      </Suspense>
+      <AppErrorBoundary>
+        <Suspense fallback={<RouteFallback />}>
+          <CustomerPortalApp />
+        </Suspense>
+      </AppErrorBoundary>
     );
   }
   if (portalMode === "admin") {
     return (
-      <Suspense fallback={<RouteFallback />}>
-        <AdminConsoleApp />
-      </Suspense>
+      <AppErrorBoundary>
+        <Suspense fallback={<RouteFallback />}>
+          <AdminConsoleApp />
+        </Suspense>
+      </AppErrorBoundary>
     );
   }
   if (portalMode === "crm") {
     return (
-      <Suspense fallback={<RouteFallback />}>
-        <CrmPortalApp />
-      </Suspense>
+      <AppErrorBoundary>
+        <Suspense fallback={<RouteFallback />}>
+          <CrmPortalApp />
+        </Suspense>
+      </AppErrorBoundary>
     );
   }
 
   return (
-    <MotionConfig reducedMotion="user">
-      <QueryClientProvider client={queryClient}>
-        <ToastProvider>
-          <AuthProvider>
-            <BrowserRouter>
-              <Suspense fallback={<RouteFallback />}>
-                <Routes>
+    <AppErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <QueryClientProvider client={queryClient}>
+          <ToastProvider>
+            <AuthProvider>
+              <BrowserRouter>
+                <Suspense fallback={<RouteFallback />}>
+                  <Routes>
                   {/* Public Routes (20) */}
                   <Route path="/" element={<HomePage />} />
                   <Route path="/about" element={<AboutPage />} />
@@ -193,5 +267,6 @@ export default function App() {
         </ToastProvider>
       </QueryClientProvider>
     </MotionConfig>
+    </AppErrorBoundary>
   );
 }
