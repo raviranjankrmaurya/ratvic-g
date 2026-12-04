@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { CONSOLE_URL, CRM_URL, DASHBOARD_URL } from "../../lib/api";
 
 export function Footer() {
   return (
@@ -16,6 +17,11 @@ export function Footer() {
               Governed AI Operations Infrastructure. Build. Integrate. Automate. Govern.
             </p>
             <p className="mt-4 font-mono text-xs text-[#94A3B8]">operations@ratvic.in</p>
+            <div className="mt-4 flex flex-wrap gap-3 font-mono text-[11px] text-[#3DDC97]">
+              <a href={DASHBOARD_URL} target="_blank" rel="noreferrer" className="hover:underline">app.ratvic.in</a>
+              <a href={CONSOLE_URL} target="_blank" rel="noreferrer" className="hover:underline">console.ratvic.in</a>
+              <a href={CRM_URL} target="_blank" rel="noreferrer" className="hover:underline">crm.ratvic.in</a>
+            </div>
           </div>
 
           <div>

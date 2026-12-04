@@ -1,8 +1,19 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+const nm = (pkg: string) => new URL(`./node_modules/${pkg}`, import.meta.url).pathname;
+
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: {
+      react: nm("react"),
+      "react-dom": nm("react-dom"),
+      "lucide-react": nm("lucide-react"),
+      "framer-motion": nm("framer-motion"),
+      zod: nm("zod"),
+    },
+  },
   server: {
     port: 5173,
     proxy: {
