@@ -1,13 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
   AlertTriangle,
   Bell,
   Bot,
-  Building2,
   CheckSquare,
+  ChevronDown,
   ChevronRight,
   FileText,
   GitBranch,
@@ -20,22 +21,36 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
-  Plus,
   Receipt,
   Scale,
   Search,
   Settings,
+  Shield,
   Users,
   X,
 } from "lucide-react";
-import { Modal, PrimaryButton, SecondaryButton, TextInput, Toast } from "../../../../packages/ui/src";
+import {
+  Modal,
+  PrimaryButton,
+  SecondaryButton,
+  TextInput,
+  Toast,
+} from "../../../../packages/ui/src";
 import type { UserProfile } from "../../../../packages/types/src";
 import { apiClient, ApiError, WEBSITE_URL } from "../lib/api";
 import { CommandPalette } from "./CommandPalette";
+import { OrganizationSwitcher } from "./OrganizationSwitcher";
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  requiresAdmin?: boolean;
+}
 
 interface NavGroup {
   group: string;
-  items: { to: string; label: string; icon: typeof LayoutDashboard }[];
+  items: NavItem[];
 }
 
 const NAV_GROUPS: NavGroup[] = [
@@ -69,11 +84,18 @@ const NAV_GROUPS: NavGroup[] = [
   {
     group: "Administration",
     items: [
-      { to: "/members", label: "Team Members", icon: Users },
+      { to: "/members", label: "Team Members", icon: Users, requiresAdmin: true },
       { to: "/settings", label: "Organization Settings", icon: Settings },
     ],
   },
 ];
+
+function userInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
 
 export function AppShell({
   user,
@@ -92,6 +114,7 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
   const [selectedOrgId, setSelectedOrgId] = useState<string>(user.organizationId || "");
   const [createOpen, setCreateOpen] = useState(false);
@@ -100,6 +123,9 @@ export function AppShell({
   const [newOrgCountry, setNewOrgCountry] = useState("India");
   const [orgToast, setOrgToast] = useState<string | null>(null);
   const [orgError, setOrgError] = useState<string | null>(null);
+
+  const notifRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
 
   const { data: organizations = [] } = useQuery({
     queryKey: ["app", "organizations"],
@@ -133,13 +159,30 @@ export function AppShell({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setProfileOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onMouseDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onMouseDown);
+    };
   }, []);
 
   const activeOrg = organizations.find((o) => o.id === selectedOrgId) || organizations[0];
+  const effectiveOrgRole = (activeOrg?.memberRole || user.role || "MEMBER").toUpperCase();
+  const isViewerOnly = effectiveOrgRole === "VIEWER";
 
   const currentNav = useMemo(() => {
     for (const g of NAV_GROUPS) {
@@ -156,13 +199,19 @@ export function AppShell({
       .map((r) => ({
         id: `pending-${r.id}`,
         title: `Approval needed: ${r.invoiceNumber}`,
-        detail: `${r.purchaseOrderNumber} · Variance ${r.currency} ${r.totalVariance.toFixed(2)}`,
+        detail: `${r.purchaseOrderNumber} · Variance ${r.currency} ${Math.abs(r.totalVariance).toFixed(2)}`,
         to: "/approvals",
       }));
     const recentAudits = audits.slice(0, 4).map((a) => ({
       id: `audit-${a.id}`,
-      title: a.eventType.replace(/_/g, " "),
-      detail: `${a.resourceType || "Workspace"} ${a.resourceId || ""}`.trim(),
+      title: a.eventType
+        .toLowerCase()
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase()),
+      detail: `${a.resourceType || "Workspace"} · ${new Date(a.createdAt).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      })}`,
       to: "/audit-logs",
     }));
     return [...pendingRuns, ...recentAudits];
@@ -192,7 +241,7 @@ export function AppShell({
       setCreateOpen(false);
       await qc.invalidateQueries({ queryKey: ["app"] });
       await switchOrganization(created.id);
-      setOrgToast(`Switched to workspace ${created.name}`);
+      setOrgToast(`Switched to organization ${created.name}`);
     } catch (err) {
       setOrgError(err instanceof ApiError ? err.message : "Could not create workspace.");
     }
@@ -205,109 +254,159 @@ export function AppShell({
   };
 
   const renderNavContent = (isCollapsed: boolean) => (
-    <nav className="space-y-4 p-3" aria-label="Customer App Navigation">
-      {NAV_GROUPS.map((section) => (
-        <div key={section.group}>
-          {!isCollapsed && (
-            <p className="px-3 pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#94A3B8]">
-              {section.group}
-            </p>
-          )}
-          <div className="space-y-0.5">
-            {section.items.map((item) => {
-              const Icon = item.icon;
-              const badge =
-                item.to === "/approvals" && overview && overview.pendingApprovals > 0
-                  ? overview.pendingApprovals
-                  : null;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.to === "/"}
-                  title={isCollapsed ? item.label : undefined}
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) =>
-                    `flex items-center ${isCollapsed ? "justify-center px-2" : "justify-between px-3"} py-2 text-xs font-medium transition-colors ${
-                      isActive
-                        ? "border border-[#007A74] bg-[#007A74]/20 text-[#E8EDF2]"
-                        : "border border-transparent text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
-                    }`
-                  }
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Icon className="h-4 w-4 shrink-0 text-[#3DDC97]" />
-                    {!isCollapsed && <span>{item.label}</span>}
-                  </span>
-                  {!isCollapsed && badge !== null && (
-                    <span className="border border-[#F59E0B]/60 bg-[#F59E0B]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#F59E0B]">
-                      {badge}
-                    </span>
-                  )}
-                </NavLink>
-              );
-            })}
+    <nav className="space-y-5 p-3" aria-label="Customer App Navigation">
+      {NAV_GROUPS.map((section) => {
+        const visibleItems = section.items.filter(
+          (item) => !(item.requiresAdmin && isViewerOnly)
+        );
+        if (visibleItems.length === 0) return null;
+
+        return (
+          <div key={section.group}>
+            {!isCollapsed && (
+              <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#94A3B8]">
+                {section.group}
+              </p>
+            )}
+            <div className="space-y-0.5">
+              {visibleItems.map((item) => {
+                const Icon = item.icon;
+                const badge =
+                  item.to === "/approvals" && overview && overview.pendingApprovals > 0
+                    ? overview.pendingApprovals
+                    : item.to === "/exceptions" &&
+                        runs.filter((r) => r.approvalStatus === "PENDING_APPROVAL").length > 0
+                      ? runs.filter((r) => r.approvalStatus === "PENDING_APPROVAL").length
+                      : null;
+
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === "/"}
+                    title={isCollapsed ? item.label : undefined}
+                    onClick={() => setMobileOpen(false)}
+                    className={({ isActive }) =>
+                      `group relative flex items-center rounded-md ${
+                        isCollapsed ? "justify-center px-2" : "justify-between px-3"
+                      } py-2 text-xs font-medium transition-colors ${
+                        isActive
+                          ? "bg-[#1B232B] text-[#E8EDF2]"
+                          : "text-[#94A3B8] hover:bg-[#1B232B]/70 hover:text-[#E8EDF2]"
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {isActive && !isCollapsed && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[#3DDC97]"
+                          />
+                        )}
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`h-4 w-4 shrink-0 transition-colors ${
+                              isActive
+                                ? "text-[#3DDC97]"
+                                : "text-[#94A3B8] group-hover:text-[#3DDC97]"
+                            }`}
+                          />
+                          {!isCollapsed && <span className="truncate">{item.label}</span>}
+                        </span>
+                        {!isCollapsed && badge !== null && (
+                          <span className="rounded border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#F59E0B]">
+                            {badge}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </nav>
   );
 
   return (
     <div className="flex min-h-screen bg-[#0B0F14] text-[#E8EDF2]">
+      {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`hidden shrink-0 flex-col justify-between border-r border-[#26313B] bg-[#141A20] transition-[width] duration-200 lg:flex ${
+        className={`hidden shrink-0 flex-col justify-between border-r border-[#26313B] bg-[#10161D] transition-[width] duration-200 lg:flex ${
           collapsed ? "w-[72px]" : "w-[248px]"
         }`}
       >
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex h-16 items-center justify-between border-b border-[#26313B] px-3">
+          <div className="flex h-16 items-center justify-between border-b border-[#26313B] px-3.5">
             <a
               href={WEBSITE_URL}
-              title="Back to ratvic.in"
-              className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.16em] text-[#E8EDF2]"
+              title="RATVIC Corporate Website"
+              className="flex items-center gap-2.5 text-sm font-semibold tracking-[0.14em] text-[#E8EDF2]"
             >
-              <img src="/ratvic-logo.png" alt="RATVIC" className="h-7 w-7 shrink-0 rounded object-contain" />
-              {!collapsed && (
-                <span>
-                  RATVIC <span className="text-[#3DDC97]">APP</span>
-                </span>
-              )}
+              <img
+                src="/ratvic-logo.png"
+                alt="RATVIC"
+                className="h-7 w-7 shrink-0 rounded-md object-contain"
+              />
+              {!collapsed && <span>RATVIC</span>}
             </a>
             <button
               type="button"
               onClick={() => setCollapsed((c) => !c)}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="border border-[#26313B] bg-[#0B0F14] p-1 text-[#94A3B8] hover:text-[#E8EDF2]"
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="rounded border border-[#26313B] bg-[#141A20] p-1 text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
             >
-              {collapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
+              {collapsed ? (
+                <PanelLeftOpen className="h-3.5 w-3.5" />
+              ) : (
+                <PanelLeftClose className="h-3.5 w-3.5" />
+              )}
             </button>
           </div>
           <div className="flex-1 overflow-y-auto">{renderNavContent(collapsed)}</div>
         </div>
 
-        <div className="border-t border-[#26313B] p-3">
+        <div className="border-t border-[#26313B] p-3 space-y-2">
           {!collapsed && (
-            <div className="mb-2.5">
-              <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
-              <p className="truncate font-mono text-[11px] text-[#94A3B8]">{user.email}</p>
+            <div className="flex items-center gap-2.5 rounded-md border border-[#26313B] bg-[#141A20] px-2.5 py-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#007A74]/25 font-mono text-[11px] font-semibold text-[#3DDC97]">
+                {userInitials(user.fullName)}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
+                <p className="truncate text-[11px] text-[#94A3B8]">{user.email}</p>
+              </div>
             </div>
           )}
-          <div className={`flex ${collapsed ? "flex-col items-center gap-2" : "items-center gap-2"}`}>
+
+          <div
+            className={`flex ${collapsed ? "flex-col items-center gap-2" : "items-center gap-1.5"}`}
+          >
             <a
               href={`${WEBSITE_URL}/solutions/invoice-po-reconciliation`}
               target="_blank"
               rel="noreferrer"
-              title="Documentation & Architecture"
-              className="flex items-center justify-center gap-1 border border-[#26313B] bg-[#0B0F14] p-1.5 text-xs text-[#94A3B8] hover:text-[#E8EDF2]"
+              title="Help & Documentation"
+              className="inline-flex items-center justify-center rounded border border-[#26313B] bg-[#141A20] p-1.5 text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
             >
               <HelpCircle className="h-3.5 w-3.5" />
             </a>
+            <Link
+              to="/settings"
+              title="Organization Settings"
+              className="inline-flex items-center justify-center rounded border border-[#26313B] bg-[#141A20] p-1.5 text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+            >
+              <Settings className="h-3.5 w-3.5" />
+            </Link>
             <button
               type="button"
               onClick={() => void handleLogout()}
               title="Log Out"
-              className={`flex flex-1 items-center justify-center gap-1.5 border border-[#26313B] bg-[#0B0F14] py-1.5 px-2 text-xs text-[#EF4444] hover:border-[#EF4444]/60`}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded border border-[#26313B] bg-[#141A20] px-2 py-1.5 text-xs font-medium text-[#EF4444] transition-colors hover:border-[#EF4444]/60"
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" />
               {!collapsed && <span>Log Out</span>}
@@ -316,98 +415,83 @@ export function AppShell({
         </div>
       </aside>
 
+      {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-[#26313B] bg-[#0B0F14]/90 px-4 py-2 backdrop-blur-md lg:px-8">
-          <div className="flex flex-wrap items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#26313B] bg-[#0B0F14]/90 px-4 backdrop-blur-md lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
               aria-label="Toggle workspace navigation"
-              className="border border-[#26313B] bg-[#141A20] p-2 lg:hidden"
+              className="rounded border border-[#26313B] bg-[#141A20] p-2 text-[#E8EDF2] lg:hidden"
             >
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
 
-            <div className="hidden items-center gap-1.5 font-mono text-[11px] text-[#94A3B8] xl:flex">
-              <span>{currentNav.group}</span>
-              <ChevronRight className="h-3 w-3" />
-              <span className="text-[#E8EDF2]">{currentNav.label}</span>
-            </div>
+            <OrganizationSwitcher
+              organizations={organizations}
+              selectedOrgId={selectedOrgId || activeOrg?.id || ""}
+              fallbackName={user.organizationName}
+              onSelect={(id) => void switchOrganization(id)}
+              onCreateNew={() => setCreateOpen(true)}
+            />
 
-            <div className="flex items-center gap-2">
-              <Building2 className="hidden h-4 w-4 text-[#3DDC97] sm:block" />
-              {organizations.length > 0 ? (
-                <select
-                  aria-label="Active Organization Workspace"
-                  value={selectedOrgId || activeOrg?.id || ""}
-                  onChange={(e) => void switchOrganization(e.target.value)}
-                  className="border border-[#26313B] bg-[#141A20] px-2.5 py-1 font-mono text-xs text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
-                >
-                  {organizations.map((org) => (
-                    <option key={org.id} value={org.id}>
-                      {org.name} ({org.memberRole})
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="font-mono text-xs text-[#94A3B8]">
-                  WORKSPACE // <strong className="text-[#E8EDF2]">{user.organizationName || "Active Organization"}</strong>
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => setCreateOpen(true)}
-                title="Create new workspace"
-                className="inline-flex items-center gap-1 border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-[11px] text-[#3DDC97] hover:border-[#007A74]"
-              >
-                <Plus className="h-3 w-3" /> New
-              </button>
-            </div>
+            <nav
+              aria-label="Breadcrumb"
+              className="hidden items-center gap-1.5 text-xs text-[#94A3B8] xl:flex"
+            >
+              <span>{currentNav.group}</span>
+              <ChevronRight className="h-3.5 w-3.5 text-[#26313B]" />
+              <span className="font-medium text-[#E8EDF2]">{currentNav.label}</span>
+            </nav>
           </div>
 
-          <div className="relative flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-2 border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#94A3B8] hover:border-[#007A74] hover:text-[#E8EDF2]"
+              className="inline-flex items-center gap-2 rounded-md border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
             >
               <Search className="h-3.5 w-3.5 text-[#3DDC97]" />
-              <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden border border-[#26313B] bg-[#0B0F14] px-1 py-0.5 text-[10px] md:inline">
+              <span className="hidden sm:inline">Search workspace...</span>
+              <kbd className="hidden rounded border border-[#26313B] bg-[#0B0F14] px-1.5 py-0.5 font-mono text-[10px] md:inline">
                 ⌘K
               </kbd>
             </button>
 
-            <div className="relative">
+            {/* Notifications */}
+            <div ref={notifRef} className="relative">
               <button
                 type="button"
                 onClick={() => setNotifOpen((v) => !v)}
                 aria-label="Notification center"
-                className="relative border border-[#26313B] bg-[#141A20] p-1.5 text-[#E8EDF2] hover:border-[#007A74]"
+                className="relative rounded-md border border-[#26313B] bg-[#141A20] p-2 text-[#E8EDF2] transition-colors hover:border-[#007A74]"
               >
                 <Bell className="h-4 w-4 text-[#94A3B8]" />
                 {unreadCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center bg-[#F59E0B] px-1 font-mono text-[9px] font-bold text-[#0B0F14]">
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F59E0B] px-1 font-mono text-[9px] font-bold text-[#0B0F14]">
                     {unreadCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 top-10 z-50 w-80 border border-[#26313B] bg-[#141A20] shadow-2xl">
-                  <div className="flex items-center justify-between border-b border-[#26313B] px-3 py-2.5">
-                    <span className="font-mono text-xs font-medium text-[#E8EDF2]">Notifications</span>
+                <div className="absolute right-0 top-11 z-50 w-80 overflow-hidden rounded-md border border-[#26313B] bg-[#141A20] shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-[#26313B] px-3.5 py-2.5">
+                    <span className="text-xs font-semibold text-[#E8EDF2]">Notifications</span>
                     <button
                       type="button"
                       onClick={() => setReadNotifIds(notifications.map((n) => n.id))}
-                      className="font-mono text-[10px] text-[#3DDC97] hover:underline"
+                      className="text-[11px] font-medium text-[#3DDC97] hover:underline"
                     >
                       Mark all read
                     </button>
                   </div>
                   <div className="max-h-72 divide-y divide-[#26313B] overflow-y-auto">
                     {notifications.length === 0 ? (
-                      <p className="p-4 text-xs text-[#94A3B8]">No pending operational alerts.</p>
+                      <p className="p-4 text-xs text-[#94A3B8]">
+                        You&apos;re all caught up. No pending alerts.
+                      </p>
                     ) : (
                       notifications.map((n) => {
                         const unread = !readNotifIds.includes(n.id);
@@ -416,16 +500,18 @@ export function AppShell({
                             key={n.id}
                             type="button"
                             onClick={() => {
-                              setReadNotifIds((prev) => (prev.includes(n.id) ? prev : [...prev, n.id]));
+                              setReadNotifIds((prev) =>
+                                prev.includes(n.id) ? prev : [...prev, n.id]
+                              );
                               setNotifOpen(false);
                               navigate(n.to);
                             }}
-                            className={`block w-full px-3 py-2.5 text-left hover:bg-[#1B232B] ${
+                            className={`block w-full px-3.5 py-2.5 text-left transition-colors hover:bg-[#1B232B] ${
                               unread ? "border-l-2 border-l-[#3DDC97]" : ""
                             }`}
                           >
                             <p className="text-xs font-medium text-[#E8EDF2]">{n.title}</p>
-                            <p className="mt-0.5 truncate font-mono text-[11px] text-[#94A3B8]">{n.detail}</p>
+                            <p className="mt-0.5 truncate text-[11px] text-[#94A3B8]">{n.detail}</p>
                           </button>
                         );
                       })
@@ -435,40 +521,98 @@ export function AppShell({
               )}
             </div>
 
-            <span className="hidden border border-[#26313B] bg-[#141A20] px-2.5 py-1 text-xs text-[#E8EDF2] sm:inline-flex sm:items-center sm:gap-2">
-              <span className="max-w-[110px] truncate font-medium">{user.fullName}</span>
-              <span className="hidden font-mono text-[11px] text-[#3DDC97] xl:inline">{user.role}</span>
-            </span>
+            {/* Compact User Profile & Logout Menu */}
+            <div ref={profileRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileOpen((v) => !v)}
+                aria-expanded={profileOpen}
+                aria-label="User account menu"
+                className="inline-flex items-center gap-2 rounded-md border border-[#26313B] bg-[#141A20] px-2 py-1.5 text-xs text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#007A74]/25 font-mono text-[10px] font-semibold text-[#3DDC97]">
+                  {userInitials(user.fullName)}
+                </span>
+                <span className="hidden max-w-[110px] truncate font-medium sm:inline">
+                  {user.fullName}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 text-[#94A3B8]" />
+              </button>
 
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="inline-flex items-center gap-1.5 border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs font-medium text-[#EF4444] hover:border-[#EF4444]/60"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Log Out</span>
-            </button>
+              {profileOpen && (
+                <div className="absolute right-0 top-11 z-50 w-64 overflow-hidden rounded-md border border-[#26313B] bg-[#141A20] shadow-2xl">
+                  <div className="border-b border-[#26313B] px-3.5 py-3">
+                    <p className="truncate text-xs font-semibold text-[#E8EDF2]">{user.fullName}</p>
+                    <p className="truncate text-[11px] text-[#94A3B8]">{user.email}</p>
+                    <span className="mt-1.5 inline-flex items-center gap-1 rounded border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 font-mono text-[10px] text-[#3DDC97]">
+                      <Shield className="h-2.5 w-2.5" /> {effectiveOrgRole}
+                    </span>
+                  </div>
+                  <div className="p-1.5 space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        navigate("/settings");
+                      }}
+                      className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-xs text-[#E8EDF2] hover:bg-[#1B232B]"
+                    >
+                      <Settings className="h-3.5 w-3.5 text-[#94A3B8]" /> Organization Settings
+                    </button>
+                    <a
+                      href={`${WEBSITE_URL}/solutions/invoice-po-reconciliation`}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-xs text-[#E8EDF2] hover:bg-[#1B232B]"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5 text-[#94A3B8]" /> Help & Documentation
+                    </a>
+                    <div className="my-1 border-t border-[#26313B]" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        void handleLogout();
+                      }}
+                      className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-xs font-medium text-[#EF4444] hover:bg-[#1B232B]"
+                    >
+                      <LogOut className="h-3.5 w-3.5" /> Log Out
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
-        {mobileOpen && (
-          <div className="border-b border-[#26313B] bg-[#141A20] lg:hidden">
-            {renderNavContent(false)}
-            <div className="flex items-center justify-between gap-2 border-t border-[#26313B] px-4 py-3">
-              <div className="min-w-0">
-                <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
-                <p className="truncate font-mono text-[11px] text-[#94A3B8]">{user.email}</p>
+        {/* Responsive Mobile Drawer */}
+        <AnimatePresence>
+          {mobileOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.16 }}
+              className="border-b border-[#26313B] bg-[#10161D] lg:hidden"
+            >
+              {renderNavContent(false)}
+              <div className="flex items-center justify-between gap-2 border-t border-[#26313B] px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
+                  <p className="truncate text-[11px] text-[#94A3B8]">{user.email}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs font-medium text-[#EF4444]"
+                >
+                  <LogOut className="h-3.5 w-3.5" /> Log Out
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleLogout()}
-                className="inline-flex shrink-0 items-center gap-1.5 border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#EF4444]"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Log Out
-              </button>
-            </div>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
           {orgToast && (
@@ -485,12 +629,13 @@ export function AppShell({
       <Modal open={createOpen} title="Create Organization Workspace" onClose={() => setCreateOpen(false)}>
         <div className="space-y-4">
           <p className="text-xs leading-relaxed text-[#94A3B8]">
-            Each workspace provisions isolated PostgreSQL Row-Level Security policies, a default reconciliation agent, and dedicated audit logs.
+            Create a separate operational workspace with isolated documents, approvals, AI policies,
+            and audit history.
           </p>
           {orgError && <Toast variant="error" title={orgError} onDismiss={() => setOrgError(null)} />}
           <TextInput
             id="ws-name"
-            label="Workspace Name"
+            label="Organization Name"
             value={newOrgName}
             onChange={(e) => setNewOrgName(e.target.value)}
             placeholder="e.g. Precision Export Division"
@@ -514,7 +659,7 @@ export function AppShell({
               Cancel
             </SecondaryButton>
             <PrimaryButton type="button" onClick={() => void handleCreateWorkspace()}>
-              Provision Workspace
+              Create Workspace
             </PrimaryButton>
           </div>
         </div>

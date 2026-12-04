@@ -31,20 +31,20 @@ interface CommandItem {
 }
 
 const STATIC_ROUTES: CommandItem[] = [
-  { id: "nav-overview", label: "Overview Dashboard", subtitle: "Workspace KPIs, charts, pending actions", to: "/", category: "Navigation", icon: LayoutDashboard },
-  { id: "nav-reconciliation", label: "Invoice Reconciliation", subtitle: "Run Rust deterministic 2-way/3-way match", to: "/reconciliation", category: "Financial Ops", icon: Scale },
-  { id: "nav-po", label: "Purchase Orders", subtitle: "Manage POs & supplier line items", to: "/purchase-orders", category: "Financial Ops", icon: Receipt },
-  { id: "nav-grn", label: "Goods Receipts (GRN)", subtitle: "Track deliveries & 3-way matching readiness", to: "/goods-receipts", category: "Financial Ops", icon: PackageCheck },
-  { id: "nav-exceptions", label: "Exceptions Queue", subtitle: "Price, quantity, missing PO & tax discrepancies", to: "/exceptions", category: "Financial Ops", icon: AlertTriangle },
+  { id: "nav-overview", label: "Overview Dashboard", subtitle: "Workspace metrics, analytics, and pending actions", to: "/", category: "Navigation", icon: LayoutDashboard },
+  { id: "nav-reconciliation", label: "Invoice Reconciliation", subtitle: "Match invoices against purchase orders", to: "/reconciliation", category: "Financial Ops", icon: Scale },
+  { id: "nav-po", label: "Purchase Orders", subtitle: "Manage purchase orders and line items", to: "/purchase-orders", category: "Financial Ops", icon: Receipt },
+  { id: "nav-grn", label: "Goods Receipts (GRN)", subtitle: "Track warehouse deliveries and 3-way matching readiness", to: "/goods-receipts", category: "Financial Ops", icon: PackageCheck },
+  { id: "nav-exceptions", label: "Exceptions Queue", subtitle: "Review price, quantity, missing PO, and tax discrepancies", to: "/exceptions", category: "Financial Ops", icon: AlertTriangle },
   { id: "nav-approvals", label: "Approvals Gate", subtitle: "Sign off pending variance approvals", to: "/approvals", category: "Financial Ops", icon: CheckSquare },
-  { id: "nav-documents", label: "Documents Library", subtitle: "Tenant-isolated invoices, POs & GRNs", to: "/documents", category: "Workspace", icon: FileText },
-  { id: "nav-agents", label: "AI Agents", subtitle: "Allowlisted tools, spend caps & emergency stop", to: "/agents", category: "Workspace", icon: Bot },
-  { id: "nav-automations", label: "Automations", subtitle: "Event-driven operational workflows", to: "/automations", category: "Workspace", icon: GitBranch },
-  { id: "nav-integrations", label: "Integrations", subtitle: "SAP, NetSuite, Zoho & ledger connectors", to: "/integrations", category: "Workspace", icon: Plug },
-  { id: "nav-analytics", label: "Analytics", subtitle: "Processing metrics & financial variances", to: "/analytics", category: "Insights", icon: Activity },
-  { id: "nav-audit", label: "Audit Logs", subtitle: "Cryptographic action & sign-off history", to: "/audit-logs", category: "Insights", icon: KeyRound },
-  { id: "nav-members", label: "Team Members", subtitle: "Invitations, RBAC roles & permissions", to: "/members", category: "Administration", icon: Users },
-  { id: "nav-settings", label: "Organization Settings", subtitle: "Workspace profile & retention configuration", to: "/settings", category: "Administration", icon: Settings },
+  { id: "nav-documents", label: "Documents Library", subtitle: "Upload and inspect invoices, POs, and goods receipts", to: "/documents", category: "Workspace", icon: FileText },
+  { id: "nav-agents", label: "AI Agents", subtitle: "Configure agent governance, permissions, and spend limits", to: "/agents", category: "Workspace", icon: Bot },
+  { id: "nav-automations", label: "Automations", subtitle: "Manage automated operational workflows", to: "/automations", category: "Workspace", icon: GitBranch },
+  { id: "nav-integrations", label: "Integrations", subtitle: "Connect ERP, EDI, and ledger systems", to: "/integrations", category: "Workspace", icon: Plug },
+  { id: "nav-analytics", label: "Analytics", subtitle: "Financial totals and clearance analytics", to: "/analytics", category: "Insights", icon: Activity },
+  { id: "nav-audit", label: "Audit Logs", subtitle: "Complete workspace activity and approval audit history", to: "/audit-logs", category: "Insights", icon: KeyRound },
+  { id: "nav-members", label: "Team Members", subtitle: "Invite team members and manage workspace roles", to: "/members", category: "Administration", icon: Users },
+  { id: "nav-settings", label: "Organization Settings", subtitle: "Manage workspace profile and active security sessions", to: "/settings", category: "Administration", icon: Settings },
 ];
 
 export function CommandPalette({

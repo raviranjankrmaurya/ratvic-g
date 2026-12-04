@@ -105,8 +105,8 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.approvalStatus").value("APPROVED"));
 
-        // Tenant A ingests structured document line items and reads analytics aggregates
-        mockMvc.perform(post("/api/v1/app/documents")
+        // Tenant A ingests structured document line items, updates metadata, and reads analytics aggregates
+        MvcResult docRes = mockMvc.perform(post("/api/v1/app/documents")
                         .cookie(tenantA)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -118,7 +118,29 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
                         ))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.totalAmount").value(1000.00))
-                .andExpect(jsonPath("$.lineItems.length()").value(1));
+                .andExpect(jsonPath("$.lineItems.length()").value(1))
+                .andReturn();
+
+        String docId = objectMapper.readTree(docRes.getResponse().getContentAsString()).get("id").asText();
+
+        // Tenant B cannot modify Tenant A's document
+        mockMvc.perform(patch("/api/v1/app/documents/" + docId)
+                        .cookie(tenantB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("vendorName", "Tampered"))))
+                .andExpect(status().isNotFound());
+
+        // Tenant A corrects vendor name and quantity on its own document
+        mockMvc.perform(patch("/api/v1/app/documents/" + docId)
+                        .cookie(tenantA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "vendorName", "Valve Systems Industrial Ltd",
+                                "lineItems", List.of(Map.of("sku", "VALVE-2", "description", "Gate Valve", "quantity", 6, "unitPrice", 200.00))
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vendorName").value("Valve Systems Industrial Ltd"))
+                .andExpect(jsonPath("$.totalAmount").value(1200.00));
 
         mockMvc.perform(get("/api/v1/app/analytics").cookie(tenantA))
                 .andExpect(status().isOk())

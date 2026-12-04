@@ -1,47 +1,75 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Eye, Trash2, XCircle } from "lucide-react";
+import {
+  Activity,
+  CheckCircle2,
+  Eye,
+  FileText,
+  Scale,
+  Trash2,
+  XCircle,
+} from "lucide-react";
 import {
   Drawer,
   EmptyState,
   ErrorState,
   LoadingSkeleton,
-  Modal,
   PrimaryButton,
   SecondaryButton,
-  SectionHeading,
   SelectField,
-  StatsSection,
   Tabs,
   TextInput,
   Toast,
 } from "../../../../packages/ui/src";
-import type { AuditLogRecord, OrganizationMemberItem, ReconciliationRunRecord } from "../../../../packages/types/src";
+import type {
+  AuditLogRecord,
+  OrganizationMemberItem,
+  ReconciliationRunRecord,
+} from "../../../../packages/types/src";
 import { apiClient, ApiError } from "../lib/api";
+import {
+  ConfirmationDialog,
+  DataTable,
+  DiscrepancyCard,
+  FilterBar,
+  PageHeader,
+  ReconciliationSummary,
+  SearchInput,
+  StatCard,
+  StatusBadge,
+  type DataColumn,
+} from "../components/ui/DashboardPrimitives";
 
 export function ApprovalsPage() {
   const qc = useQueryClient();
   const [filter, setFilter] = useState("PENDING_APPROVAL");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [inspectRun, setInspectRun] = useState<ReconciliationRunRecord | null>(null);
-  const [toast, setToast] = useState<{ variant: "success" | "error"; title: string; msg?: string } | null>(null);
+  const [toast, setToast] = useState<{
+    variant: "success" | "error";
+    title: string;
+    msg?: string;
+  } | null>(null);
 
   const { data: runs = [], isLoading, error, refetch } = useQuery({
     queryKey: ["app", "reconciliations"],
     queryFn: apiClient.app.getReconciliations,
   });
 
-  const filtered =
-    filter === "ALL" ? runs : runs.filter((r) => r.approvalStatus === filter);
+  const filtered = filter === "ALL" ? runs : runs.filter((r) => r.approvalStatus === filter);
 
   const decide = async (run: ReconciliationRunRecord, decision: "APPROVED" | "REJECTED") => {
     try {
-      await apiClient.app.decideApproval(run.id, decision, notes[run.id] || `Marked ${decision} via Approvals Gate`);
+      await apiClient.app.decideApproval(
+        run.id,
+        decision,
+        notes[run.id] || `Marked ${decision.toLowerCase()} by authorized reviewer`
+      );
       await qc.invalidateQueries({ queryKey: ["app"] });
       setToast({
         variant: "success",
-        title: `${run.invoiceNumber} ${decision}`,
-        msg: "Signed approval decision persisted with audit log.",
+        title: `${run.invoiceNumber} ${decision === "APPROVED" ? "approved" : "rejected"}`,
+        msg: "Decision saved and recorded in the workspace audit log.",
       });
     } catch (err) {
       setToast({
@@ -54,18 +82,34 @@ export function ApprovalsPage() {
 
   return (
     <div className="space-y-6">
-      <SectionHeading
-        eyebrow="HUMAN AUTHORITY GATE"
-        title="Reconciliation Approvals"
-        description="Automated payments are never released without signed human review on variance exceptions."
+      <PageHeader
+        eyebrow="FINANCIAL APPROVALS"
+        title="Approvals"
+        description="Authorize or reject invoices flagged for price, quantity, or tax review before payment release."
       />
-      {toast && <Toast variant={toast.variant} title={toast.title} description={toast.msg} onDismiss={() => setToast(null)} />}
+      {toast && (
+        <Toast
+          variant={toast.variant}
+          title={toast.title}
+          description={toast.msg}
+          onDismiss={() => setToast(null)}
+        />
+      )}
 
       <Tabs
         items={[
-          { id: "PENDING_APPROVAL", label: `Pending Review (${runs.filter((r) => r.approvalStatus === "PENDING_APPROVAL").length})` },
-          { id: "APPROVED", label: `Approved (${runs.filter((r) => r.approvalStatus === "APPROVED").length})` },
-          { id: "REJECTED", label: `Rejected (${runs.filter((r) => r.approvalStatus === "REJECTED").length})` },
+          {
+            id: "PENDING_APPROVAL",
+            label: `Needs Review (${runs.filter((r) => r.approvalStatus === "PENDING_APPROVAL").length})`,
+          },
+          {
+            id: "APPROVED",
+            label: `Approved (${runs.filter((r) => r.approvalStatus === "APPROVED").length})`,
+          },
+          {
+            id: "REJECTED",
+            label: `Rejected (${runs.filter((r) => r.approvalStatus === "REJECTED").length})`,
+          },
           { id: "ALL", label: "All Decisions" },
         ]}
         activeId={filter}
@@ -78,36 +122,39 @@ export function ApprovalsPage() {
         <ErrorState description="Could not load approvals queue." onRetry={() => void refetch()} />
       ) : filtered.length === 0 ? (
         <EmptyState
-          title="No runs in this approval state"
-          description="Select another tab or submit a reconciliation run to generate new approval items."
+          title="You're all caught up."
+          description="No approvals currently require your attention."
         />
       ) : (
         <div className="space-y-4">
           {filtered.map((run) => (
-            <div key={run.id} className="border border-[#26313B] bg-[#141A20] p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
-                <span className="font-semibold text-[#E8EDF2]">
-                  {run.purchaseOrderNumber} / {run.invoiceNumber}
-                </span>
+            <div
+              key={run.id}
+              className="rounded-md border border-[#26313B] bg-[#141A20] p-5 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="font-mono text-sm font-semibold text-[#E8EDF2]">
+                    {run.purchaseOrderNumber} / {run.invoiceNumber}
+                  </span>
+                  <StatusBadge status={run.approvalStatus} />
+                </div>
                 <div className="flex items-center gap-3">
-                  <span className="text-[#F59E0B]">
-                    Variance: {run.currency} {run.totalVariance.toFixed(2)}
+                  <span className="font-mono text-xs text-[#F59E0B]">
+                    Difference: {run.currency} {Math.abs(run.totalVariance).toFixed(2)}
                   </span>
-                  <span className="border border-[#007A74] bg-[#007A74]/20 px-2 py-0.5 text-[#3DDC97]">
-                    {run.approvalStatus}
-                  </span>
-                  <button
+                  <SecondaryButton
                     type="button"
+                    className="py-1.5 text-xs"
                     onClick={() => setInspectRun(run)}
-                    className="inline-flex items-center gap-1 border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 text-[#94A3B8] hover:text-[#E8EDF2]"
                   >
-                    <Eye className="h-3 w-3" /> Line Diffs
-                  </button>
+                    <Eye className="h-3.5 w-3.5" /> Inspect Line Diffs
+                  </SecondaryButton>
                 </div>
               </div>
 
               {run.exceptions.length > 0 && (
-                <div className="border border-[#EF4444]/40 bg-[#0B0F14] p-3 text-xs text-[#E8EDF2]">
+                <div className="rounded border border-[#F59E0B]/40 bg-[#0B0F14] p-3 text-xs text-[#E8EDF2]">
                   {run.exceptions.map((ex, idx) => (
                     <p key={idx}>• {ex}</p>
                   ))}
@@ -119,28 +166,28 @@ export function ApprovalsPage() {
                   <input
                     value={notes[run.id] || ""}
                     onChange={(e) => setNotes((p) => ({ ...p, [run.id]: e.target.value }))}
-                    placeholder="Approval audit note..."
-                    className="flex-1 min-w-[220px] border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#E8EDF2]"
+                    placeholder="Add reviewer approval or rejection note..."
+                    className="min-w-[220px] flex-1 rounded border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#E8EDF2]"
                   />
                   <button
                     type="button"
                     onClick={() => void decide(run, "APPROVED")}
-                    className="inline-flex items-center gap-1 border border-[#22C55E] bg-[#22C55E]/15 px-3 py-1.5 font-mono text-xs text-[#22C55E]"
+                    className="inline-flex items-center gap-1.5 rounded border border-[#22C55E] bg-[#22C55E]/15 px-3 py-1.5 text-xs font-medium text-[#22C55E] hover:bg-[#22C55E]/25"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" /> Approve
                   </button>
                   <button
                     type="button"
                     onClick={() => void decide(run, "REJECTED")}
-                    className="inline-flex items-center gap-1 border border-[#EF4444] bg-[#EF4444]/15 px-3 py-1.5 font-mono text-xs text-[#EF4444]"
+                    className="inline-flex items-center gap-1.5 rounded border border-[#EF4444] bg-[#EF4444]/15 px-3 py-1.5 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/25"
                   >
                     <XCircle className="h-3.5 w-3.5" /> Reject
                   </button>
                 </div>
               ) : (
                 run.reviewedByEmail && (
-                  <p className="font-mono text-[11px] text-[#94A3B8]">
-                    Signed by <span className="text-[#E8EDF2]">{run.reviewedByEmail}</span>
+                  <p className="text-xs text-[#94A3B8]">
+                    Reviewed by <span className="font-medium text-[#E8EDF2]">{run.reviewedByEmail}</span>
                     {run.reviewNotes ? ` — ${run.reviewNotes}` : ""}
                   </p>
                 )
@@ -152,21 +199,37 @@ export function ApprovalsPage() {
 
       <Drawer
         open={inspectRun !== null}
-        title={inspectRun ? `Variance Audit: ${inspectRun.invoiceNumber}` : "Variance Audit"}
+        title={inspectRun ? `Line Comparison: ${inspectRun.invoiceNumber}` : "Line Comparison"}
         onClose={() => setInspectRun(null)}
       >
         {inspectRun && (
-          <div className="space-y-4 font-mono text-xs">
+          <div className="space-y-4">
+            <ReconciliationSummary
+              purchaseOrderNumber={inspectRun.purchaseOrderNumber}
+              invoiceNumber={inspectRun.invoiceNumber}
+              currency={inspectRun.currency}
+              poGrandTotal={inspectRun.poGrandTotal}
+              invoiceGrandTotal={inspectRun.invoiceGrandTotal}
+              totalVariance={inspectRun.totalVariance}
+              decision={inspectRun.decision}
+              exceptions={inspectRun.exceptions}
+            />
             {inspectRun.lineComparisons.map((lc, i) => (
-              <div key={i} className="border border-[#26313B] bg-[#141A20] p-3 space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-[#E8EDF2]">{lc.sku}</span>
-                  <span className="text-[#F59E0B]">{lc.status}</span>
-                </div>
-                <p className="text-[#94A3B8]">
-                  PO: {lc.poLineTotal.toFixed(2)} vs INV: {lc.invoiceLineTotal.toFixed(2)} (Δ {lc.varianceAmount.toFixed(2)})
-                </p>
-              </div>
+              <DiscrepancyCard
+                key={i}
+                sku={lc.sku}
+                description={lc.description}
+                currency={inspectRun.currency}
+                poQty={lc.poQuantity}
+                invQty={lc.invoiceQuantity}
+                poPrice={lc.poUnitPrice}
+                invPrice={lc.invoiceUnitPrice}
+                poLineTotal={lc.poLineTotal}
+                invLineTotal={lc.invoiceLineTotal}
+                varianceAmount={lc.varianceAmount}
+                status={lc.status}
+                exceptionReason={lc.exceptionReason}
+              />
             ))}
           </div>
         )}
@@ -183,42 +246,94 @@ export function AnalyticsPage() {
 
   if (isLoading) return <LoadingSkeleton rows={3} />;
   if (error || !analytics) {
-    return <ErrorState description="Could not compute organization analytics." onRetry={() => void refetch()} />;
+    return (
+      <ErrorState
+        description="Could not load workspace analytics."
+        onRetry={() => void refetch()}
+      />
+    );
   }
 
   return (
     <div className="space-y-6">
-      <SectionHeading
-        eyebrow="OPERATIONAL TELEMETRY"
+      <PageHeader
+        eyebrow="INSIGHTS"
         title="Analytics"
-        description="Live financial totals and reconciliation clearance metrics aggregated directly from PostgreSQL."
-      />
-      <StatsSection
-        items={[
-          { label: "TOTAL EVALUATIONS", value: String(analytics.totalRuns), note: "Executed via Rust Engine" },
-          { label: "AUTO-CLEARANCE RATE", value: `${analytics.autoClearanceRatePct}%`, note: `${analytics.autoClearedRuns} straight-through matches` },
-          { label: "TOTAL PO VOLUME", value: analytics.totalReconciledPoValue.toFixed(2), note: "Cumulative matched PO value" },
-          { label: "ABS VARIANCE FLAGGED", value: analytics.totalAbsoluteVariance.toFixed(2), note: `${analytics.pendingApprovals} pending human sign-off` },
-        ]}
+        description="Live reconciliation match rates, financial volume, and operational throughput for your organization."
       />
 
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          title="Invoices Reconciled"
+          value={String(analytics.totalRuns)}
+          description="Total purchase order and invoice comparisons completed."
+          icon={Scale}
+        />
+        <StatCard
+          title="Straight-Through Match Rate"
+          value={`${analytics.autoClearanceRatePct}%`}
+          description={`${analytics.autoClearedRuns} invoices matched without exceptions.`}
+          icon={CheckCircle2}
+          progressPct={analytics.autoClearanceRatePct}
+        />
+        <StatCard
+          title="Purchase Order Volume"
+          value={analytics.totalReconciledPoValue.toFixed(2)}
+          description="Cumulative PO value evaluated in workspace."
+          icon={FileText}
+        />
+        <StatCard
+          title="Flagged Discrepancy Value"
+          value={analytics.totalAbsoluteVariance.toFixed(2)}
+          description={`${analytics.pendingApprovals} items awaiting reviewer decision.`}
+          icon={Activity}
+          accentClass="text-[#F59E0B]"
+        />
+      </div>
+
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="border border-[#26313B] bg-[#141A20] p-5 space-y-3 font-mono text-xs">
-          <h3 className="text-[#3DDC97]">DECISION DISTRIBUTION</h3>
-          <div className="space-y-2 text-[#E8EDF2]">
-            <div className="flex justify-between"><span>Auto-Cleared</span><span>{analytics.autoClearedRuns}</span></div>
-            <div className="flex justify-between"><span>Human Approved</span><span>{analytics.approvedRuns}</span></div>
-            <div className="flex justify-between"><span>Pending Approval</span><span className="text-[#F59E0B]">{analytics.pendingApprovals}</span></div>
-            <div className="flex justify-between"><span>Rejected / Blocked</span><span className="text-[#EF4444]">{analytics.rejectedRuns}</span></div>
+        <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4 text-xs">
+          <h2 className="text-sm font-semibold text-[#E8EDF2]">Reconciliation Outcome Breakdown</h2>
+          <div className="space-y-3">
+            <div className="flex justify-between border-b border-[#26313B] pb-2">
+              <span className="text-[#94A3B8]">Matched Automatically</span>
+              <span className="font-mono font-medium text-[#22C55E]">{analytics.autoClearedRuns}</span>
+            </div>
+            <div className="flex justify-between border-b border-[#26313B] pb-2">
+              <span className="text-[#94A3B8]">Reviewer Approved</span>
+              <span className="font-mono font-medium text-[#E8EDF2]">{analytics.approvedRuns}</span>
+            </div>
+            <div className="flex justify-between border-b border-[#26313B] pb-2">
+              <span className="text-[#94A3B8]">Pending Review</span>
+              <span className="font-mono font-medium text-[#F59E0B]">{analytics.pendingApprovals}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#94A3B8]">Rejected / Mismatched</span>
+              <span className="font-mono font-medium text-[#EF4444]">{analytics.rejectedRuns}</span>
+            </div>
           </div>
         </div>
-        <div className="border border-[#26313B] bg-[#141A20] p-5 space-y-3 font-mono text-xs">
-          <h3 className="text-[#3DDC97]">WORKSPACE CAPACITY</h3>
-          <div className="space-y-2 text-[#E8EDF2]">
-            <div className="flex justify-between"><span>Stored Documents</span><span>{analytics.documentsCount}</span></div>
-            <div className="flex justify-between"><span>Active AI Agents</span><span>{analytics.activeAgentsCount}</span></div>
-            <div className="flex justify-between"><span>Enabled Automations</span><span>{analytics.enabledAutomationsCount}</span></div>
-            <div className="flex justify-between"><span>Total Invoiced Audited</span><span>{analytics.totalReconciledInvoiceValue.toFixed(2)}</span></div>
+        <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4 text-xs">
+          <h2 className="text-sm font-semibold text-[#E8EDF2]">Workspace Utilization</h2>
+          <div className="space-y-3">
+            <div className="flex justify-between border-b border-[#26313B] pb-2">
+              <span className="text-[#94A3B8]">Documents Stored</span>
+              <span className="font-mono font-medium text-[#E8EDF2]">{analytics.documentsCount}</span>
+            </div>
+            <div className="flex justify-between border-b border-[#26313B] pb-2">
+              <span className="text-[#94A3B8]">Active AI Agents</span>
+              <span className="font-mono font-medium text-[#3DDC97]">{analytics.activeAgentsCount}</span>
+            </div>
+            <div className="flex justify-between border-b border-[#26313B] pb-2">
+              <span className="text-[#94A3B8]">Enabled Automations</span>
+              <span className="font-mono font-medium text-[#E8EDF2]">{analytics.enabledAutomationsCount}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#94A3B8]">Total Invoice Volume Audited</span>
+              <span className="font-mono font-medium text-[#E8EDF2]">
+                {analytics.totalReconciledInvoiceValue.toFixed(2)}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -247,78 +362,123 @@ export function AuditLogsPage() {
     return matchesOutcome && matchesSearch;
   });
 
+  const columns: DataColumn<AuditLogRecord>[] = [
+    {
+      key: "event",
+      header: "Activity Event",
+      sortValue: (l) => l.eventType,
+      render: (l) => (
+        <span className="font-medium text-[#E8EDF2]">
+          {l.eventType
+            .toLowerCase()
+            .replace(/_/g, " ")
+            .replace(/\b\w/g, (c) => c.toUpperCase())}
+        </span>
+      ),
+    },
+    {
+      key: "resource",
+      header: "Record Type",
+      sortValue: (l) => l.resourceType || "",
+      render: (l) => <span className="font-mono text-[#94A3B8]">{l.resourceType || "Workspace"}</span>,
+    },
+    {
+      key: "outcome",
+      header: "Status",
+      sortValue: (l) => l.outcome,
+      render: (l) => <StatusBadge status={l.outcome} />,
+    },
+    {
+      key: "timestamp",
+      header: "Date & Time",
+      sortValue: (l) => Date.parse(l.createdAt) || 0,
+      render: (l) => (
+        <span className="font-mono text-[#94A3B8]">{new Date(l.createdAt).toLocaleString()}</span>
+      ),
+    },
+    {
+      key: "action",
+      header: "Details",
+      align: "right",
+      render: (l) => (
+        <button
+          type="button"
+          onClick={() => setSelectedLog(l)}
+          className="rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[11px] text-[#94A3B8] hover:text-[#E8EDF2]"
+        >
+          Inspect
+        </button>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      <SectionHeading eyebrow="SECURITY LEDGER" title="Audit Logs" description="Immutable PostgreSQL Row-Level Security audit trail for your active workspace." />
-      <div className="flex flex-wrap gap-3">
-        <input
+      <PageHeader
+        eyebrow="INSIGHTS"
+        title="Audit Logs"
+        description="Complete chronological log of document updates, approvals, agent actions, and access changes."
+      />
+
+      <FilterBar
+        rightSlot={
+          <select
+            aria-label="Filter by outcome"
+            value={outcomeFilter}
+            onChange={(e) => setOutcomeFilter(e.target.value)}
+            className="rounded-md border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="SUCCESS">Completed</option>
+            <option value="HOLD_FOR_HUMAN_APPROVAL">Needs Review</option>
+            <option value="AUTO_APPROVE">Matched</option>
+          </select>
+        }
+      >
+        <SearchInput
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Filter by event, resource, or outcome..."
-          className="w-full max-w-sm border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs text-[#E8EDF2]"
+          onChange={setSearch}
+          placeholder="Search events, records, or status..."
+          className="w-full sm:w-72"
         />
-        <select
-          value={outcomeFilter}
-          onChange={(e) => setOutcomeFilter(e.target.value)}
-          className="border border-[#26313B] bg-[#141A20] px-3 py-2 font-mono text-xs text-[#E8EDF2]"
-        >
-          <option value="ALL">All Outcomes</option>
-          <option value="SUCCESS">SUCCESS</option>
-          <option value="HOLD_FOR_HUMAN_APPROVAL">HOLD_FOR_HUMAN_APPROVAL</option>
-          <option value="AUTO_APPROVE">AUTO_APPROVE</option>
-        </select>
-      </div>
+      </FilterBar>
 
       {isLoading ? (
         <LoadingSkeleton />
       ) : error ? (
-        <ErrorState description="Could not load workspace audit ledger." onRetry={() => void refetch()} />
+        <ErrorState description="Could not load workspace audit logs." onRetry={() => void refetch()} />
       ) : filtered.length === 0 ? (
         <EmptyState title="No audit events found" description="Try clearing the search filter." />
       ) : (
-        <div className="overflow-x-auto border border-[#26313B] bg-[#141A20]">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#26313B] font-mono text-[11px] text-[#94A3B8]">
-                <th className="p-3">EVENT</th>
-                <th className="p-3">RESOURCE</th>
-                <th className="p-3">OUTCOME</th>
-                <th className="p-3">TIMESTAMP</th>
-                <th className="p-3 text-right">METADATA</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#26313B] font-mono">
-              {filtered.map((l) => (
-                <tr key={l.id}>
-                  <td className="p-3 text-[#E8EDF2]">{l.eventType}</td>
-                  <td className="p-3 text-[#94A3B8]">{l.resourceType || "-"}</td>
-                  <td className="p-3 text-[#3DDC97]">{l.outcome}</td>
-                  <td className="p-3 text-[#94A3B8]">{l.createdAt}</td>
-                  <td className="p-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedLog(l)}
-                      className="border border-[#26313B] bg-[#0B0F14] px-2 py-1 text-[11px] text-[#94A3B8] hover:text-[#E8EDF2]"
-                    >
-                      Inspect
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable data={filtered} columns={columns} rowKey={(l) => l.id} pageSize={10} />
       )}
 
       <Drawer
         open={selectedLog !== null}
-        title={selectedLog ? selectedLog.eventType : "Audit Entry"}
+        title={selectedLog ? selectedLog.eventType.replace(/_/g, " ") : "Audit Entry"}
         onClose={() => setSelectedLog(null)}
       >
         {selectedLog && (
-          <pre className="overflow-x-auto border border-[#26313B] bg-[#141A20] p-4 font-mono text-xs text-[#3DDC97]">
-            {JSON.stringify(selectedLog, null, 2)}
-          </pre>
+          <div className="space-y-3 text-xs">
+            <div className="rounded border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+              <p className="text-[#94A3B8]">
+                Record: <span className="text-[#E8EDF2]">{selectedLog.resourceType || "Workspace"}</span>
+              </p>
+              <p className="text-[#94A3B8]">
+                Timestamp:{" "}
+                <span className="text-[#E8EDF2]">
+                  {new Date(selectedLog.createdAt).toLocaleString()}
+                </span>
+              </p>
+              <div className="flex items-center gap-2">
+                <span className="text-[#94A3B8]">Status:</span>
+                <StatusBadge status={selectedLog.outcome} />
+              </div>
+            </div>
+            <pre className="overflow-x-auto rounded border border-[#26313B] bg-[#141A20] p-4 font-mono text-xs text-[#3DDC97]">
+              {JSON.stringify(selectedLog, null, 2)}
+            </pre>
+          </div>
         )}
       </Drawer>
     </div>
@@ -352,63 +512,94 @@ export function OrganizationSettingsPage() {
   }, [org]);
 
   if (isLoading) return <LoadingSkeleton rows={3} />;
-  if (error || !org) return <ErrorState description="Failed to load organization settings." onRetry={() => void refetch()} />;
+  if (error || !org) {
+    return (
+      <ErrorState description="Failed to load organization settings." onRetry={() => void refetch()} />
+    );
+  }
+
+  const canManageOrg = ["OWNER", "ADMIN"].includes((org.memberRole || "").toUpperCase());
 
   return (
     <div className="space-y-8">
-      <SectionHeading
-        eyebrow="CONFIGURATION & SECURITY"
-        title="Organization Settings & Active Sessions"
-        description={`Manage workspace metadata (requires OWNER or ADMIN org role; current role: ${org.memberRole}) and active refresh sessions.`}
+      <PageHeader
+        eyebrow="ADMINISTRATION"
+        title="Organization Settings"
+        description="Manage workspace profile details and monitor your active sign-in sessions."
       />
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
-      <div className="max-w-2xl space-y-4 border border-[#26313B] bg-[#141A20] p-6">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextInput id="org-name" label="Workspace Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <TextInput id="org-ind" label="Industry" value={industry} onChange={(e) => setIndustry(e.target.value)} />
-          <TextInput id="org-size" label="Company Size" value={companySize} onChange={(e) => setCompanySize(e.target.value)} placeholder="51-200" />
-          <TextInput id="org-country" label="Country" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="India" />
+      <div className="max-w-2xl space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-6">
+        <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
+          <h2 className="text-sm font-semibold text-[#E8EDF2]">Workspace Profile</h2>
+          <span className="font-mono text-[11px] text-[#3DDC97]">Role: {org.memberRole}</span>
         </div>
-        <PrimaryButton
-          type="button"
-          onClick={async () => {
-            try {
-              await apiClient.app.updateOrganization({ name, industry, companySize, country });
-              await qc.invalidateQueries({ queryKey: ["app"] });
-              setToast({ variant: "success", title: "Organization settings updated in PostgreSQL." });
-            } catch (err) {
-              setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Permission denied or save failed." });
-            }
-          }}
-        >
-          Save Workspace Settings
-        </PrimaryButton>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextInput id="org-name" label="Workspace Name" value={name} onChange={(e) => setName(e.target.value)} disabled={!canManageOrg} />
+          <TextInput id="org-ind" label="Industry" value={industry} onChange={(e) => setIndustry(e.target.value)} disabled={!canManageOrg} />
+          <TextInput id="org-size" label="Company Size" value={companySize} onChange={(e) => setCompanySize(e.target.value)} placeholder="51-200" disabled={!canManageOrg} />
+          <TextInput id="org-country" label="Country" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="India" disabled={!canManageOrg} />
+        </div>
+        {canManageOrg ? (
+          <PrimaryButton
+            type="button"
+            className="py-2 text-xs"
+            onClick={async () => {
+              try {
+                await apiClient.app.updateOrganization({ name, industry, companySize, country });
+                await qc.invalidateQueries({ queryKey: ["app"] });
+                setToast({ variant: "success", title: "Organization settings updated." });
+              } catch (err) {
+                setToast({
+                  variant: "error",
+                  title: err instanceof ApiError ? err.message : "Permission denied or save failed.",
+                });
+              }
+            }}
+          >
+            Save Workspace Settings
+          </PrimaryButton>
+        ) : (
+          <p className="text-xs text-[#94A3B8]">
+            Only workspace owners or admins can modify organization profile settings.
+          </p>
+        )}
       </div>
 
-      <div className="border border-[#26313B] bg-[#141A20] p-6 space-y-4">
+      <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-medium text-[#E8EDF2]">Active Refresh Token Sessions ({sessions.length})</h3>
-            <p className="text-xs text-[#94A3B8]">Revoke individual token families or terminate all active sessions.</p>
+            <h3 className="text-base font-semibold text-[#E8EDF2]">
+              Active Sessions ({sessions.length})
+            </h3>
+            <p className="text-xs text-[#94A3B8]">
+              Review devices signed in to your account and sign out inactive sessions.
+            </p>
           </div>
           <SecondaryButton
             type="button"
+            className="py-2 text-xs"
             onClick={async () => {
               await apiClient.revokeAllSessions();
               await qc.invalidateQueries({ queryKey: ["auth"] });
-              setToast({ variant: "success", title: "All active sessions revoked." });
+              setToast({ variant: "success", title: "All other active sessions revoked." });
             }}
           >
             Revoke All Sessions
           </SecondaryButton>
         </div>
-        <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#0B0F14]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded border border-[#26313B] bg-[#0B0F14]">
           {sessions.map((s) => (
-            <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 p-3 font-mono text-xs">
+            <div
+              key={s.id}
+              className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-xs"
+            >
               <div>
-                <p className="text-[#E8EDF2]">{s.userAgent || "Browser Session"}</p>
-                <p className="text-[#94A3B8]">IP: {s.ipAddress || "unknown"} • Expires: {s.expiresAt}</p>
+                <p className="font-medium text-[#E8EDF2]">{s.userAgent || "Browser Session"}</p>
+                <p className="mt-0.5 font-mono text-[11px] text-[#94A3B8]">
+                  IP: {s.ipAddress || "Unknown"} · Expires:{" "}
+                  {new Date(s.expiresAt).toLocaleDateString()}
+                </p>
               </div>
               <button
                 type="button"
@@ -417,7 +608,7 @@ export function OrganizationSettingsPage() {
                   await qc.invalidateQueries({ queryKey: ["auth", "sessions"] });
                   setToast({ variant: "success", title: "Session revoked." });
                 }}
-                className="border border-[#EF4444]/60 px-2.5 py-1 text-[#EF4444] hover:bg-[#EF4444]/10"
+                className="rounded border border-[#EF4444]/60 px-2.5 py-1 text-xs text-[#EF4444] hover:bg-[#EF4444]/10"
               >
                 Revoke
               </button>
@@ -443,28 +634,37 @@ export function UserManagementPage() {
 
   return (
     <div className="space-y-6">
-      <SectionHeading eyebrow="ACCESS CONTROL" title="User Management" description="Manage organization member roles, invite verified users, and enforce RBAC permissions." />
+      <PageHeader
+        eyebrow="ADMINISTRATION"
+        title="Team Members"
+        description="Invite verified users and manage workspace roles across your organization."
+      />
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
-      <div className="grid gap-3 border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-3">
+      <div className="grid gap-3 rounded-md border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-3">
         <TextInput
           id="inv-email"
-          label="Registered User Email"
+          label="Team Member Email"
           type="email"
           value={inviteEmail}
           onChange={(e) => setInviteEmail(e.target.value)}
           placeholder="controller@company.in"
         />
-        <SelectField id="inv-role" label="Workspace Role" value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
-          <option value="ADMIN">ADMIN</option>
-          <option value="OPERATOR">OPERATOR</option>
-          <option value="MEMBER">MEMBER</option>
-          <option value="VIEWER">VIEWER</option>
+        <SelectField
+          id="inv-role"
+          label="Workspace Role"
+          value={inviteRole}
+          onChange={(e) => setInviteRole(e.target.value)}
+        >
+          <option value="ADMIN">Admin</option>
+          <option value="OPERATOR">Operator</option>
+          <option value="MEMBER">Member</option>
+          <option value="VIEWER">Viewer</option>
         </SelectField>
         <div className="flex items-end">
           <PrimaryButton
             type="button"
-            className="w-full"
+            className="w-full py-2 text-xs"
             onClick={async () => {
               if (!inviteEmail.trim()) {
                 setToast({ variant: "error", title: "Email address is required." });
@@ -474,13 +674,16 @@ export function UserManagementPage() {
                 await apiClient.app.inviteMember({ email: inviteEmail.trim(), role: inviteRole });
                 setInviteEmail("");
                 await qc.invalidateQueries({ queryKey: ["app", "members"] });
-                setToast({ variant: "success", title: "Member added to organization" });
+                setToast({ variant: "success", title: "Team member added to workspace" });
               } catch (err) {
-                setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Invite failed" });
+                setToast({
+                  variant: "error",
+                  title: err instanceof ApiError ? err.message : "Invite failed",
+                });
               }
             }}
           >
-            Add Member
+            Add Team Member
           </PrimaryButton>
         </div>
       </div>
@@ -488,14 +691,22 @@ export function UserManagementPage() {
       {isLoading ? (
         <LoadingSkeleton />
       ) : error ? (
-        <ErrorState description="Failed to load organization members." onRetry={() => void refetch()} />
+        <ErrorState
+          description="Failed to load organization members."
+          onRetry={() => void refetch()}
+        />
+      ) : members.length === 0 ? (
+        <EmptyState
+          title="No team members yet"
+          description="Invite finance controllers or operations reviewers above."
+        />
       ) : (
-        <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-md border border-[#26313B] bg-[#141A20]">
           {members.map((m) => (
             <div key={m.userId} className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div>
                 <p className="text-sm font-medium text-[#E8EDF2]">{m.fullName}</p>
-                <p className="font-mono text-xs text-[#94A3B8]">{m.email}</p>
+                <p className="text-xs text-[#94A3B8]">{m.email}</p>
               </div>
               <div className="flex items-center gap-2">
                 <select
@@ -507,10 +718,13 @@ export function UserManagementPage() {
                       await qc.invalidateQueries({ queryKey: ["app", "members"] });
                       setToast({ variant: "success", title: `Updated role for ${m.email}` });
                     } catch (err) {
-                      setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Role change rejected" });
+                      setToast({
+                        variant: "error",
+                        title: err instanceof ApiError ? err.message : "Role update rejected",
+                      });
                     }
                   }}
-                  className="border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 font-mono text-xs text-[#E8EDF2]"
                 >
                   <option value="OWNER">OWNER</option>
                   <option value="ADMIN">ADMIN</option>
@@ -522,7 +736,7 @@ export function UserManagementPage() {
                   type="button"
                   onClick={() => setConfirmRemove(m)}
                   aria-label={`Remove ${m.email}`}
-                  className="border border-[#26313B] bg-[#0B0F14] p-2 text-[#94A3B8] hover:text-[#EF4444]"
+                  className="rounded border border-[#26313B] bg-[#0B0F14] p-2 text-[#94A3B8] hover:text-[#EF4444]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -532,39 +746,33 @@ export function UserManagementPage() {
         </div>
       )}
 
-      <Modal
+      <ConfirmationDialog
         open={confirmRemove !== null}
-        title="Remove Organization Member"
-        onClose={() => setConfirmRemove(null)}
-      >
-        {confirmRemove && (
-          <div className="space-y-4">
-            <p className="text-sm text-[#94A3B8]">
-              Revoke workspace access for <span className="text-[#E8EDF2]">{confirmRemove.email}</span>?
-            </p>
-            <div className="flex justify-end gap-3">
-              <SecondaryButton type="button" onClick={() => setConfirmRemove(null)}>Cancel</SecondaryButton>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await apiClient.app.removeMember(confirmRemove.userId);
-                    setConfirmRemove(null);
-                    await qc.invalidateQueries({ queryKey: ["app", "members"] });
-                    setToast({ variant: "success", title: "Member removed from workspace" });
-                  } catch (err) {
-                    setConfirmRemove(null);
-                    setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Removal blocked" });
-                  }
-                }}
-                className="border border-[#EF4444] bg-[#EF4444] px-4 py-2 text-sm font-medium text-[#0B0F14]"
-              >
-                Remove Member
-              </button>
-            </div>
-          </div>
-        )}
-      </Modal>
+        title="Remove Team Member"
+        description={
+          confirmRemove
+            ? `Revoke workspace access for ${confirmRemove.email}? This action takes effect immediately.`
+            : ""
+        }
+        confirmLabel="Remove Member"
+        danger
+        onConfirm={async () => {
+          if (!confirmRemove) return;
+          try {
+            await apiClient.app.removeMember(confirmRemove.userId);
+            setConfirmRemove(null);
+            await qc.invalidateQueries({ queryKey: ["app", "members"] });
+            setToast({ variant: "success", title: "Member removed from workspace" });
+          } catch (err) {
+            setConfirmRemove(null);
+            setToast({
+              variant: "error",
+              title: err instanceof ApiError ? err.message : "Removal blocked",
+            });
+          }
+        }}
+        onCancel={() => setConfirmRemove(null)}
+      />
     </div>
   );
 }

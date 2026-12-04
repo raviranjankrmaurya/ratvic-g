@@ -1,22 +1,40 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { motion } from "framer-motion";
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
   Bot,
+  CheckCircle2,
   CheckSquare,
   Download,
   FileText,
   GitBranch,
-  Info,
+  Plug,
   RefreshCw,
   Scale,
 } from "lucide-react";
-import { ErrorState, LoadingSkeleton, PrimaryButton, SecondaryButton } from "../../../../packages/ui/src";
-import type { UserProfile } from "../../../../packages/types/src";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingSkeleton,
+  PrimaryButton,
+  SecondaryButton,
+} from "../../../../packages/ui/src";
+import type { AuditLogRecord, ReconciliationRunRecord, UserProfile } from "../../../../packages/types/src";
 import { apiClient } from "../lib/api";
+import {
+  ActivityTimeline,
+  DataTable,
+  DateRangePicker,
+  PageHeader,
+  StatCard,
+  StatusBadge,
+  type ActivityEventItem,
+  type DataColumn,
+  type DateRangeValue,
+} from "../components/ui/DashboardPrimitives";
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -25,8 +43,50 @@ function getGreeting(): string {
   return "Good evening";
 }
 
+function formatAuditActivity(log: AuditLogRecord): ActivityEventItem {
+  const eventMap: Record<string, { label: string; to: string }> = {
+    DOCUMENT_INGESTED: { label: "Document uploaded", to: "/documents" },
+    DOCUMENT_UPDATED: { label: "Document details updated", to: "/documents" },
+    RECONCILIATION_RUN_SAVED: { label: "Invoice reconciled", to: "/reconciliation" },
+    RECONCILIATION_APPROVED: { label: "Approval completed", to: "/approvals" },
+    RECONCILIATION_REJECTED: { label: "Exception rejected", to: "/exceptions" },
+    AGENT_CREATED: { label: "AI agent enabled", to: "/agents" },
+    AGENT_STATUS_CHANGED: { label: "AI agent status updated", to: "/agents" },
+    EMERGENCY_DISABLE_ALL_AGENTS: { label: "AI agents paused safely", to: "/agents" },
+    ORGANIZATION_CREATED: { label: "Workspace created", to: "/settings" },
+    ORGANIZATION_UPDATED: { label: "Organization settings updated", to: "/settings" },
+    MEMBER_INVITED: { label: "Team member invited", to: "/members" },
+    MEMBER_ROLE_UPDATED: { label: "Team role updated", to: "/members" },
+  };
+  const mapped = eventMap[log.eventType] || {
+    label: log.eventType
+      .toLowerCase()
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase()),
+    to: "/audit-logs",
+  };
+  const resource = (log.resourceType || "Workspace")
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return {
+    id: log.id,
+    description: mapped.label,
+    actor: `${resource}${log.resourceId ? ` · #${log.resourceId.slice(0, 8)}` : ""}`,
+    timestamp: new Date(log.createdAt).toLocaleString([], {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+    status: log.outcome,
+    to: mapped.to,
+  };
+}
+
 export default function OverviewPage({ user }: { user?: UserProfile | null }) {
-  const [range, setRange] = useState<"7d" | "30d" | "90d" | "all">("30d");
+  const navigate = useNavigate();
+  const [range, setRange] = useState<DateRangeValue>("30d");
 
   const { data: stats, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["app", "overview"],
@@ -38,9 +98,19 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
     queryFn: apiClient.app.getReconciliations,
   });
 
+  const { data: documents = [] } = useQuery({
+    queryKey: ["app", "documents"],
+    queryFn: apiClient.app.getDocuments,
+  });
+
   const { data: automations = [] } = useQuery({
     queryKey: ["app", "automations"],
     queryFn: apiClient.app.getAutomations,
+  });
+
+  const { data: integrations = [] } = useQuery({
+    queryKey: ["app", "integrations"],
+    queryFn: apiClient.app.getIntegrations,
   });
 
   const { data: audits = [] } = useQuery({
@@ -48,45 +118,104 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
     queryFn: apiClient.app.getAuditLogs,
   });
 
-  const filteredRuns = useMemo(() => {
-    if (range === "all") return runs;
-    const days = range === "7d" ? 7 : range === "30d" ? 30 : 90;
-    const cutoff = Date.now() - days * 86_400_000;
-    return runs.filter((r) => {
-      const t = Date.parse(r.createdAt);
-      return Number.isNaN(t) || t >= cutoff;
-    });
-  }, [runs, range]);
+  const windowStats = useMemo(() => {
+    const days = range === "7d" ? 7 : range === "30d" ? 30 : range === "90d" ? 90 : null;
+    const now = Date.now();
+    const cutoff = days ? now - days * 86_400_000 : null;
+    const prevCutoff = days ? now - days * 2 * 86_400_000 : null;
+
+    const currentRuns = cutoff
+      ? runs.filter((r) => {
+          const t = Date.parse(r.createdAt);
+          return Number.isNaN(t) || t >= cutoff;
+        })
+      : runs;
+
+    const prevRunsCount =
+      cutoff && prevCutoff
+        ? runs.filter((r) => {
+            const t = Date.parse(r.createdAt);
+            return !Number.isNaN(t) && t >= prevCutoff && t < cutoff;
+          }).length
+        : 0;
+
+    const currentDocs = cutoff
+      ? documents.filter((d) => {
+          const t = Date.parse(d.createdAt);
+          return Number.isNaN(t) || t >= cutoff;
+        })
+      : documents;
+
+    const prevDocsCount =
+      cutoff && prevCutoff
+        ? documents.filter((d) => {
+            const t = Date.parse(d.createdAt);
+            return !Number.isNaN(t) && t >= prevCutoff && t < cutoff;
+          }).length
+        : 0;
+
+    return { currentRuns, prevRunsCount, currentDocs, prevDocsCount };
+  }, [runs, documents, range]);
 
   const metrics = useMemo(() => {
-    const total = filteredRuns.length;
-    const autoApproved = filteredRuns.filter((r) => r.decision === "AUTO_APPROVE").length;
-    const withinTol = filteredRuns.filter((r) => r.decision === "APPROVE_WITHIN_TOLERANCE").length;
-    const held = filteredRuns.filter((r) => r.decision === "HOLD_FOR_HUMAN_APPROVAL").length;
-    const openExceptions = filteredRuns.filter(
-      (r) => (r.exceptions.length > 0 || Math.abs(r.totalVariance) > 0) && r.approvalStatus === "PENDING_APPROVAL"
+    const currentRuns = windowStats.currentRuns;
+    const matched = currentRuns.filter(
+      (r) => r.decision === "AUTO_APPROVE" || r.approvalStatus === "APPROVED"
+    ).length;
+    const needsReview = currentRuns.filter(
+      (r) =>
+        r.approvalStatus === "PENDING_APPROVAL" ||
+        r.decision === "APPROVE_WITHIN_TOLERANCE" ||
+        r.decision === "HOLD_FOR_HUMAN_APPROVAL"
+    ).length;
+    const mismatched = currentRuns.filter((r) => r.approvalStatus === "REJECTED").length;
+    const processingDocs = windowStats.currentDocs.filter((d) =>
+      ["PENDING", "PROCESSING", "UPLOADING", "VALIDATING"].includes(d.extractionStatus.toUpperCase())
+    ).length;
+    const failedDocs = windowStats.currentDocs.filter((d) =>
+      ["FAILED", "ERROR"].includes(d.extractionStatus.toUpperCase())
+    ).length;
+    const openExceptions = currentRuns.filter(
+      (r) =>
+        (r.exceptions.length > 0 || Math.abs(r.totalVariance) > 0) &&
+        r.approvalStatus === "PENDING_APPROVAL"
     ).length;
     const enabledAutomations = automations.filter((a) => a.enabled).length;
-    const totalPoValue = filteredRuns.reduce((sum, r) => sum + r.poGrandTotal, 0);
-    const totalInvValue = filteredRuns.reduce((sum, r) => sum + r.invoiceGrandTotal, 0);
-    const totalVariance = filteredRuns.reduce((sum, r) => sum + Math.abs(r.totalVariance), 0);
+    const totalPoValue = currentRuns.reduce((sum, r) => sum + r.poGrandTotal, 0);
+    const totalInvValue = currentRuns.reduce((sum, r) => sum + r.invoiceGrandTotal, 0);
+    const totalVariance = currentRuns.reduce((sum, r) => sum + Math.abs(r.totalVariance), 0);
+
     return {
-      total,
-      autoApproved,
-      withinTol,
-      held,
+      totalRuns: currentRuns.length,
+      matched,
+      needsReview,
+      mismatched,
+      processingDocs,
+      failedDocs,
       openExceptions,
       enabledAutomations,
       totalPoValue,
       totalInvValue,
       totalVariance,
     };
-  }, [filteredRuns, automations]);
+  }, [windowStats, automations]);
 
   const exportOverviewCsv = () => {
     const rows = [
-      ["PO Number", "Invoice Number", "Currency", "PO Grand Total", "Invoice Grand Total", "Variance", "Decision", "Approval Status", "Created At"],
-      ...filteredRuns.map((r) => [
+      [
+        "Run ID",
+        "Purchase Order",
+        "Invoice",
+        "Currency",
+        "PO Total",
+        "Invoice Total",
+        "Variance",
+        "Outcome",
+        "Approval Status",
+        "Date",
+      ],
+      ...windowStats.currentRuns.map((r) => [
+        r.id,
         r.purchaseOrderNumber,
         r.invoiceNumber,
         r.currency,
@@ -98,7 +227,9 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
         r.createdAt,
       ]),
     ];
-    const csv = rows.map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const csv = rows
+      .map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -108,275 +239,469 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
     URL.revokeObjectURL(url);
   };
 
-  const firstName = user?.fullName?.trim().split(/\s+/)[0] || "Operator";
+  const firstName = user?.fullName?.trim().split(/\s+/)[0] || "Team";
 
-  const kpiCards = [
+  const formatPeriodDelta = (currentCount: number, prevCount: number): string | undefined => {
+    if (range === "all" || prevCount === 0) return undefined;
+    const diff = currentCount - prevCount;
+    return `${diff >= 0 ? "+" : ""}${diff} vs prior ${range}`;
+  };
+
+  const statusBreakdown = [
+    { label: "Matched", count: metrics.matched, color: "bg-[#22C55E]" },
+    { label: "Needs Review", count: metrics.needsReview, color: "bg-[#F59E0B]" },
+    { label: "Mismatched", count: metrics.mismatched, color: "bg-[#EF4444]" },
+    { label: "Processing", count: metrics.processingDocs, color: "bg-[#3B82F6]" },
+    { label: "Failed", count: metrics.failedDocs, color: "bg-[#EF4444]/70" },
+  ];
+  const distTotal = Math.max(
+    statusBreakdown.reduce((acc, s) => acc + s.count, 0),
+    1
+  );
+
+  const pendingActions = useMemo(() => {
+    const items: {
+      id: string;
+      title: string;
+      subtitle: string;
+      countLabel: string;
+      to: string;
+      tone: "warning" | "error" | "info";
+      icon: typeof AlertTriangle;
+    }[] = [];
+
+    if (metrics.openExceptions > 0) {
+      items.push({
+        id: "act-exceptions",
+        title: "Invoices needing review",
+        subtitle: "Price, quantity, or tax variances require verification.",
+        countLabel: `${metrics.openExceptions} open`,
+        to: "/exceptions",
+        tone: "warning",
+        icon: AlertTriangle,
+      });
+    }
+    if (stats && stats.pendingApprovals > 0) {
+      items.push({
+        id: "act-approvals",
+        title: "Pending reviewer approvals",
+        subtitle: "Transactions waiting for authorized team sign-off.",
+        countLabel: `${stats.pendingApprovals} pending`,
+        to: "/approvals",
+        tone: "warning",
+        icon: CheckSquare,
+      });
+    }
+    if (metrics.failedDocs > 0) {
+      items.push({
+        id: "act-failed-docs",
+        title: "Failed document processing jobs",
+        subtitle: "Documents requiring manual review or re-upload.",
+        countLabel: `${metrics.failedDocs} failed`,
+        to: "/documents",
+        tone: "error",
+        icon: FileText,
+      });
+    }
+    const integrationIssues = integrations.filter((i) => i.status !== "CONNECTED").length;
+    if (integrationIssues > 0) {
+      items.push({
+        id: "act-integrations",
+        title: "Integration connection issues",
+        subtitle: "Reconnect paused or failing business system connectors.",
+        countLabel: `${integrationIssues} issue${integrationIssues === 1 ? "" : "s"}`,
+        to: "/integrations",
+        tone: "error",
+        icon: Plug,
+      });
+    }
+    return items;
+  }, [metrics.openExceptions, metrics.failedDocs, stats, integrations]);
+
+  const activityItems = useMemo(() => audits.slice(0, 6).map(formatAuditActivity), [audits]);
+
+  const runColumns: DataColumn<ReconciliationRunRecord>[] = [
     {
-      label: "Documents Processed",
-      value: stats ? String(stats.documentsProcessed) : "0",
-      hint: "Count of POs, invoices, and GRNs ingested in this tenant.",
-      icon: FileText,
-      to: "/documents",
-      tone: "text-[#3DDC97]",
+      key: "id",
+      header: "Run ID",
+      sortValue: (r) => r.id,
+      render: (r) => (
+        <span className="font-mono text-[11px] text-[#94A3B8]">#{r.id.slice(0, 8)}</span>
+      ),
     },
     {
-      label: "Invoices Reconciled",
-      value: String(metrics.total),
-      hint: `Deterministic Rust & fallback runs in selected window (${range}).`,
-      icon: Scale,
-      to: "/reconciliation",
-      tone: "text-[#3DDC97]",
+      key: "invoice",
+      header: "Document",
+      sortValue: (r) => r.invoiceNumber,
+      render: (r) => <span className="font-mono font-medium text-[#E8EDF2]">{r.invoiceNumber}</span>,
     },
     {
-      label: "Pending Exceptions",
-      value: String(metrics.openExceptions),
-      hint: "Open runs with flagged SKU, price, quantity, or tax discrepancies.",
-      icon: AlertTriangle,
-      to: "/exceptions",
-      tone: metrics.openExceptions > 0 ? "text-[#F59E0B]" : "text-[#22C55E]",
+      key: "po",
+      header: "Purchase Order",
+      sortValue: (r) => r.purchaseOrderNumber,
+      render: (r) => <span className="font-mono text-[#E8EDF2]">{r.purchaseOrderNumber}</span>,
     },
     {
-      label: "Pending Approvals",
-      value: stats ? String(stats.pendingApprovals) : "0",
-      hint: "Runs awaiting explicit reviewer sign-off in Approvals Gate.",
-      icon: CheckSquare,
-      to: "/approvals",
-      tone: stats && stats.pendingApprovals > 0 ? "text-[#F59E0B]" : "text-[#22C55E]",
+      key: "variance",
+      header: "Difference",
+      sortValue: (r) => Math.abs(r.totalVariance),
+      render: (r) => (
+        <span className={`font-mono ${r.totalVariance === 0 ? "text-[#22C55E]" : "text-[#F59E0B]"}`}>
+          {r.currency} {Math.abs(r.totalVariance).toFixed(2)}
+        </span>
+      ),
     },
     {
-      label: "Active Automations",
-      value: `${metrics.enabledAutomations} / ${automations.length}`,
-      hint: "Enabled event-driven pipelines configured for this workspace.",
-      icon: GitBranch,
-      to: "/automations",
-      tone: "text-[#3DDC97]",
+      key: "decision",
+      header: "Result",
+      sortValue: (r) => r.decision,
+      render: (r) => <StatusBadge status={r.decision} />,
     },
     {
-      label: "Active AI Agents",
-      value: stats ? String(stats.activeAgents) : "0",
-      hint: "Allowlisted & spend-capped agents currently in ACTIVE state.",
-      icon: Bot,
-      to: "/agents",
-      tone: "text-[#3DDC97]",
+      key: "status",
+      header: "Status",
+      sortValue: (r) => r.approvalStatus,
+      render: (r) => <StatusBadge status={r.approvalStatus} />,
+    },
+    {
+      key: "date",
+      header: "Date",
+      sortValue: (r) => Date.parse(r.createdAt) || 0,
+      render: (r) => (
+        <span className="text-[#94A3B8]">
+          {new Date(r.createdAt).toLocaleDateString([], { month: "short", day: "numeric" })}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (r) => (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            navigate(r.approvalStatus === "PENDING_APPROVAL" ? "/approvals" : "/reconciliation");
+          }}
+          className="inline-flex items-center gap-1 rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[11px] text-[#3DDC97] hover:border-[#007A74]"
+        >
+          Review <ArrowRight className="h-3 w-3" />
+        </button>
+      ),
     },
   ];
 
-  const distTotal = Math.max(metrics.total, 1);
-
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-4 border-b border-[#26313B] pb-6 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-            OPERATIONS CONTROL PLANE
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#E8EDF2] sm:text-3xl">
-            {getGreeting()}, {firstName}
-          </h1>
-          <p className="mt-1 text-sm text-[#94A3B8]">
-            Here&apos;s what&apos;s happening across your operations.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex border border-[#26313B] bg-[#141A20] p-0.5 font-mono text-xs">
-            {(["7d", "30d", "90d", "all"] as const).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setRange(r)}
-                className={`px-2.5 py-1 uppercase transition-colors ${
-                  range === r ? "bg-[#007A74] text-[#E8EDF2]" : "text-[#94A3B8] hover:text-[#E8EDF2]"
-                }`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-          <SecondaryButton type="button" onClick={() => void refetch()}>
-            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} /> Refresh
-          </SecondaryButton>
-          <SecondaryButton type="button" onClick={exportOverviewCsv}>
-            <Download className="h-3.5 w-3.5" /> Export Report
-          </SecondaryButton>
-          <Link to="/reconciliation">
-            <PrimaryButton type="button">
-              Run Reconciliation <ArrowRight className="h-3.5 w-3.5" />
-            </PrimaryButton>
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="OPERATIONS OVERVIEW"
+        title={`${getGreeting()}, ${firstName}`}
+        description="Here's what's happening across your operations."
+        actions={
+          <>
+            <DateRangePicker value={range} onChange={setRange} />
+            <SecondaryButton type="button" onClick={() => void refetch()} className="py-2 text-xs">
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} /> Refresh
+            </SecondaryButton>
+            <SecondaryButton type="button" onClick={exportOverviewCsv} className="py-2 text-xs">
+              <Download className="h-3.5 w-3.5" /> Export Report
+            </SecondaryButton>
+            <Link to="/reconciliation">
+              <PrimaryButton type="button" className="py-2 text-xs">
+                Run Reconciliation <ArrowRight className="h-3.5 w-3.5" />
+              </PrimaryButton>
+            </Link>
+          </>
+        }
+      />
 
       {isLoading ? (
         <LoadingSkeleton rows={3} />
       ) : error || !stats ? (
-        <ErrorState description="Could not load workspace overview metrics." onRetry={() => void refetch()} />
+        <ErrorState
+          description="Could not load workspace overview metrics."
+          onRetry={() => void refetch()}
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {kpiCards.map((card) => {
-            const Icon = card.icon;
-            return (
-              <Link
-                key={card.label}
-                to={card.to}
-                className="group border border-[#26313B] bg-[#141A20] p-5 transition-colors hover:border-[#007A74]"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">
-                    {card.label}
-                  </span>
-                  <span title={card.hint} className="inline-flex items-center gap-1 text-[#94A3B8]">
-                    <Info className="h-3 w-3" />
-                    <Icon className={`h-4 w-4 ${card.tone}`} />
-                  </span>
-                </div>
-                <p className="mt-3 font-mono text-2xl font-semibold text-[#E8EDF2]">{card.value}</p>
-                <p className="mt-1.5 text-xs text-[#94A3B8]">{card.hint}</p>
-              </Link>
-            );
-          })}
+          <StatCard
+            title="Documents Processed"
+            value={String(stats.documentsProcessed)}
+            description="Documents successfully received and processed."
+            icon={FileText}
+            to="/documents"
+            deltaLabel={formatPeriodDelta(windowStats.currentDocs.length, windowStats.prevDocsCount)}
+            deltaTone="success"
+          />
+          <StatCard
+            title="Invoices Reconciled"
+            value={String(metrics.totalRuns)}
+            description="Invoices successfully matched against purchase orders."
+            icon={Scale}
+            to="/reconciliation"
+            deltaLabel={formatPeriodDelta(windowStats.currentRuns.length, windowStats.prevRunsCount)}
+            deltaTone="info"
+            progressPct={
+              metrics.totalRuns > 0 ? Math.round((metrics.matched / metrics.totalRuns) * 100) : undefined
+            }
+          />
+          <StatCard
+            title="Pending Exceptions"
+            value={String(metrics.openExceptions)}
+            description="Transactions requiring additional review."
+            icon={AlertTriangle}
+            to="/exceptions"
+            accentClass={metrics.openExceptions > 0 ? "text-[#F59E0B]" : "text-[#22C55E]"}
+            deltaLabel={metrics.openExceptions === 0 ? "Clear" : "Action needed"}
+            deltaTone={metrics.openExceptions === 0 ? "success" : "warning"}
+          />
+          <StatCard
+            title="Pending Approvals"
+            value={String(stats.pendingApprovals)}
+            description="Items awaiting authorized reviewer approval."
+            icon={CheckSquare}
+            to="/approvals"
+            accentClass={stats.pendingApprovals > 0 ? "text-[#F59E0B]" : "text-[#22C55E]"}
+            deltaLabel={stats.pendingApprovals === 0 ? "Up to date" : "Review queue"}
+            deltaTone={stats.pendingApprovals === 0 ? "success" : "warning"}
+          />
+          <StatCard
+            title="Active Automations"
+            value={`${metrics.enabledAutomations} / ${automations.length}`}
+            description="Automated workflows currently enabled."
+            icon={GitBranch}
+            to="/automations"
+            progressPct={
+              automations.length > 0
+                ? Math.round((metrics.enabledAutomations / automations.length) * 100)
+                : 0
+            }
+          />
+          <StatCard
+            title="Active AI Agents"
+            value={String(stats.activeAgents)}
+            description="AI agents enabled for your organization."
+            icon={Bot}
+            to="/agents"
+          />
         </div>
       )}
 
+      {/* Analytics + Pending Actions */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Reconciliation Status Distribution */}
-        <div className="border border-[#26313B] bg-[#141A20] p-6 lg:col-span-7 space-y-5">
-          <div className="flex items-center justify-between">
+        <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 lg:col-span-7 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">
-                DETERMINISTIC OUTCOMES ({range.toUpperCase()})
+                Reconciliation Overview
               </p>
-              <h2 className="mt-1 text-base font-medium text-[#E8EDF2]">
-                Reconciliation Status Distribution
+              <h2 className="mt-1 text-base font-semibold text-[#E8EDF2]">
+                Transaction Status Distribution
               </h2>
             </div>
-            <Link to="/analytics" className="font-mono text-xs text-[#3DDC97] hover:underline">
-              Full Analytics &rarr;
+            <Link to="/analytics" className="text-xs font-medium text-[#3DDC97] hover:underline">
+              View Analytics &rarr;
             </Link>
           </div>
 
-          {metrics.total === 0 ? (
-            <p className="text-xs text-[#94A3B8]">
-              No reconciliation runs in the selected period. Run the Invoice Reconciliation workbench to generate live deterministic distributions.
-            </p>
+          {metrics.totalRuns === 0 && metrics.processingDocs === 0 && metrics.failedDocs === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-[#26313B] bg-[#0B0F14] px-6 py-10 text-center">
+              <div className="rounded-full border border-[#26313B] bg-[#141A20] p-3">
+                <Scale className="h-5 w-5 text-[#3DDC97]" />
+              </div>
+              <h3 className="mt-3 text-sm font-semibold text-[#E8EDF2]">
+                Your reconciliation history will appear here
+              </h3>
+              <p className="mt-1 max-w-md text-xs leading-relaxed text-[#94A3B8]">
+                Upload purchase orders and supplier invoices, then run a comparison to track match
+                rates and variances across your workspace.
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                <Link to="/reconciliation">
+                  <PrimaryButton type="button" className="py-2 text-xs">
+                    Run Reconciliation
+                  </PrimaryButton>
+                </Link>
+                <Link to="/documents">
+                  <SecondaryButton type="button" className="py-2 text-xs">
+                    Go to Documents
+                  </SecondaryButton>
+                </Link>
+              </div>
+            </div>
           ) : (
-            <div className="space-y-4">
-              {[
-                { label: "AUTO_APPROVE", count: metrics.autoApproved, color: "bg-[#22C55E]" },
-                { label: "APPROVE_WITHIN_TOLERANCE", count: metrics.withinTol, color: "bg-[#3DDC97]" },
-                { label: "HOLD_FOR_HUMAN_APPROVAL", count: metrics.held, color: "bg-[#F59E0B]" },
-              ].map((bar) => {
-                const pct = Math.round((bar.count / distTotal) * 100);
-                return (
-                  <div key={bar.label} className="space-y-1.5">
-                    <div className="flex items-center justify-between font-mono text-xs">
-                      <span className="text-[#E8EDF2]">{bar.label}</span>
-                      <span className="text-[#94A3B8]">
-                        {bar.count} runs ({pct}%)
-                      </span>
-                    </div>
-                    <div className="h-2.5 w-full bg-[#0B0F14]">
-                      <div className={`h-full ${bar.color}`} style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="space-y-5">
+              {/* Segmented summary bar */}
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#0B0F14]">
+                {statusBreakdown.map((item) => {
+                  const widthPct = (item.count / distTotal) * 100;
+                  if (widthPct <= 0) return null;
+                  return (
+                    <motion.div
+                      key={item.label}
+                      initial={{ width: 0 }}
+                      animate={{ width: `${widthPct}%` }}
+                      transition={{ duration: 0.4 }}
+                      className={`h-full ${item.color}`}
+                      title={`${item.label}: ${item.count}`}
+                    />
+                  );
+                })}
+              </div>
 
-              <div className="grid gap-3 border-t border-[#26313B] pt-4 sm:grid-cols-3 font-mono text-xs">
-                <div>
-                  <p className="text-[10px] uppercase text-[#94A3B8]">PO Totals Evaluated</p>
-                  <p className="mt-1 text-[#E8EDF2]">{metrics.totalPoValue.toFixed(2)}</p>
+              <div className="space-y-3">
+                {statusBreakdown.map((item) => {
+                  const pct = Math.round((item.count / distTotal) * 100);
+                  return (
+                    <div key={item.label} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-[#E8EDF2]">{item.label}</span>
+                        <span className="font-mono text-[#94A3B8]">
+                          {item.count} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-[#0B0F14]">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${pct}%` }}
+                          transition={{ duration: 0.35 }}
+                          className={`h-full rounded-full ${item.color}`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="grid gap-3 border-t border-[#26313B] pt-4 sm:grid-cols-3 text-xs">
+                <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3">
+                  <p className="text-[#94A3B8]">Purchase Orders Evaluated</p>
+                  <p className="mt-1 font-mono text-sm font-semibold text-[#E8EDF2]">
+                    {metrics.totalPoValue.toFixed(2)}
+                  </p>
                 </div>
-                <div>
-                  <p className="text-[10px] uppercase text-[#94A3B8]">Invoice Totals</p>
-                  <p className="mt-1 text-[#E8EDF2]">{metrics.totalInvValue.toFixed(2)}</p>
+                <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3">
+                  <p className="text-[#94A3B8]">Invoices Evaluated</p>
+                  <p className="mt-1 font-mono text-sm font-semibold text-[#E8EDF2]">
+                    {metrics.totalInvValue.toFixed(2)}
+                  </p>
                 </div>
-                <div>
-                  <p className="text-[10px] uppercase text-[#94A3B8]">Absolute Variance</p>
-                  <p className="mt-1 text-[#F59E0B]">{metrics.totalVariance.toFixed(2)}</p>
+                <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3">
+                  <p className="text-[#94A3B8]">Total Variance</p>
+                  <p className="mt-1 font-mono text-sm font-semibold text-[#F59E0B]">
+                    {metrics.totalVariance.toFixed(2)}
+                  </p>
                 </div>
               </div>
             </div>
           )}
         </div>
 
-        {/* Pending Actions & Audit Activity */}
-        <div className="border border-[#26313B] bg-[#141A20] p-6 lg:col-span-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-medium text-[#E8EDF2]">Recent Activity &amp; Pending Actions</h2>
-            <Link to="/audit-logs" className="font-mono text-xs text-[#3DDC97] hover:underline">
-              Audit Logs &rarr;
-            </Link>
+        {/* Dedicated Pending Actions & Recent Activity */}
+        <div className="space-y-6 lg:col-span-5">
+          <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-[#E8EDF2]">Pending Actions</h2>
+              <span className="font-mono text-[11px] text-[#94A3B8]">
+                {pendingActions.length} item{pendingActions.length === 1 ? "" : "s"}
+              </span>
+            </div>
+
+            {pendingActions.length === 0 ? (
+              <div className="flex items-center gap-3 rounded border border-[#26313B] bg-[#0B0F14] p-4 text-xs">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#22C55E]" />
+                <div>
+                  <p className="font-medium text-[#E8EDF2]">You&apos;re all caught up.</p>
+                  <p className="text-[#94A3B8]">No approvals or discrepancies require attention.</p>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {pendingActions.map((act) => {
+                  const Icon = act.icon;
+                  return (
+                    <Link
+                      key={act.id}
+                      to={act.to}
+                      className="flex items-center justify-between gap-3 rounded-md border border-[#26313B] bg-[#0B0F14] p-3.5 transition-colors hover:border-[#007A74]"
+                    >
+                      <div className="flex min-w-0 items-start gap-3">
+                        <Icon
+                          className={`mt-0.5 h-4 w-4 shrink-0 ${
+                            act.tone === "error" ? "text-[#EF4444]" : "text-[#F59E0B]"
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-[#E8EDF2]">{act.title}</p>
+                          <p className="mt-0.5 text-[11px] text-[#94A3B8]">{act.subtitle}</p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 font-mono text-[11px] text-[#3DDC97]">
+                        {act.countLabel}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {audits.length === 0 ? (
-            <p className="text-xs text-[#94A3B8]">
-              Organization actions (uploads, exceptions, approvals, agent status changes) will appear here in chronological order.
-            </p>
-          ) : (
-            <div className="divide-y divide-[#26313B]">
-              {audits.slice(0, 6).map((log) => (
-                <div key={log.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
-                  <div className="flex min-w-0 items-start gap-2">
-                    <Activity className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#3DDC97]" />
-                    <div className="min-w-0">
-                      <p className="truncate font-mono text-[#E8EDF2]">{log.eventType}</p>
-                      <p className="truncate text-[11px] text-[#94A3B8]">
-                        {log.resourceType || "WORKSPACE"} {log.resourceId || ""}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="shrink-0 font-mono text-[10px] text-[#94A3B8]">
-                    {new Date(log.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                  </span>
-                </div>
-              ))}
+          <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-[#E8EDF2]">Recent Activity</h2>
+              <Link to="/audit-logs" className="text-xs font-medium text-[#3DDC97] hover:underline">
+                View All &rarr;
+              </Link>
             </div>
-          )}
+
+            {activityItems.length === 0 ? (
+              <p className="text-xs text-[#94A3B8]">
+                Document uploads, reconciliation checks, and team approvals will appear here.
+              </p>
+            ) : (
+              <ActivityTimeline items={activityItems} />
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Recent Runs Table */}
-      <div className="border border-[#26313B] bg-[#141A20] p-6">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-medium text-[#E8EDF2]">Recent Reconciliation Runs</h3>
-          <Link to="/approvals" className="font-mono text-xs text-[#3DDC97] hover:underline">
-            Review Approvals &rarr;
+      {/* Recent Reconciliation Runs */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-[#E8EDF2]">Recent Reconciliation Runs</h2>
+            <p className="text-xs text-[#94A3B8]">
+              Latest purchase order and invoice comparisons across your selected date range.
+            </p>
+          </div>
+          <Link to="/reconciliation" className="text-xs font-medium text-[#3DDC97] hover:underline">
+            Open Reconciliation Workspace &rarr;
           </Link>
         </div>
-        {filteredRuns.length === 0 ? (
-          <p className="mt-4 text-sm text-[#94A3B8]">
-            No reconciliation runs recorded yet. Launch Invoice Reconciliation to run your first Rust-verified comparison.
-          </p>
+
+        {windowStats.currentRuns.length === 0 ? (
+          <EmptyState
+            title="Your reconciliation history will appear here"
+            description="Upload documents to start your first reconciliation and track automated match outcomes."
+            action={
+              <Link to="/reconciliation">
+                <PrimaryButton type="button" className="py-2 text-xs">
+                  Run Reconciliation
+                </PrimaryButton>
+              </Link>
+            }
+          />
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#26313B] font-mono text-[11px] text-[#94A3B8]">
-                  <th className="py-2 pr-4">PO / INVOICE</th>
-                  <th className="py-2 pr-4">TOTALS</th>
-                  <th className="py-2 pr-4">VARIANCE</th>
-                  <th className="py-2 pr-4">DECISION</th>
-                  <th className="py-2">APPROVAL</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#26313B] font-mono">
-                {filteredRuns.slice(0, 8).map((r) => (
-                  <tr key={r.id}>
-                    <td className="py-3 pr-4 text-[#E8EDF2]">
-                      {r.purchaseOrderNumber} / {r.invoiceNumber}
-                    </td>
-                    <td className="py-3 pr-4 text-[#94A3B8]">
-                      {r.currency} {r.invoiceGrandTotal.toFixed(2)}
-                    </td>
-                    <td className="py-3 pr-4 text-[#F59E0B]">{r.totalVariance.toFixed(2)}</td>
-                    <td className="py-3 pr-4 text-[#E8EDF2]">{r.decision}</td>
-                    <td className="py-3 text-[#3DDC97]">{r.approvalStatus}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            data={windowStats.currentRuns}
+            columns={runColumns}
+            rowKey={(r) => r.id}
+            pageSize={6}
+            onRowClick={(r) =>
+              navigate(r.approvalStatus === "PENDING_APPROVAL" ? "/approvals" : "/reconciliation")
+            }
+          />
         )}
       </div>
     </div>

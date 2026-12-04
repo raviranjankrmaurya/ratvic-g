@@ -5,8 +5,9 @@ import { MotionConfig } from "framer-motion";
 import { LoadingSkeleton, PrimaryButton, TextInput, Toast } from "../../../packages/ui/src";
 import { AppShell } from "./components/AppShell";
 import OverviewPage from "./pages/OverviewPage";
+import DocumentsPage from "./pages/DocumentsPage";
 import ReconciliationWorkbenchPage from "./pages/ReconciliationWorkbenchPage";
-import { AgentsPage, AutomationsPage, DocumentsPage, IntegrationsPage } from "./pages/OperationsPages";
+import { AgentsPage, AutomationsPage, IntegrationsPage } from "./pages/OperationsPages";
 import {
   AnalyticsPage,
   ApprovalsPage,

@@ -1,7 +1,16 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Eye, Play, Plus, Sparkles, Trash2, XCircle } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  Play,
+  Plus,
+  Sparkles,
+  Trash2,
+  XCircle,
+} from "lucide-react";
 import {
   Drawer,
   EmptyState,
@@ -9,7 +18,6 @@ import {
   LoadingSkeleton,
   PrimaryButton,
   SecondaryButton,
-  SectionHeading,
   Tabs,
   TextInput,
   Toast,
@@ -21,6 +29,23 @@ import type {
   ReconciliationRunRecord,
 } from "../../../../packages/types/src";
 import { apiClient, ApiError } from "../lib/api";
+import {
+  DiscrepancyCard,
+  PageHeader,
+  ReconciliationSummary,
+  SearchInput,
+  StatusBadge,
+} from "../components/ui/DashboardPrimitives";
+
+const WORKFLOW_STAGES = [
+  "Purchase Order",
+  "Invoice",
+  "Extraction",
+  "Matching",
+  "Exceptions",
+  "Human Review",
+  "Approval",
+] as const;
 
 const DEFAULT_PO_LINES: LineItemInput[] = [
   { sku: "VALVE-SS316", description: "SS316 High-Pressure Check Valve", quantity: 100, unitPrice: 450.0 },
@@ -80,7 +105,7 @@ export default function ReconciliationWorkbenchPage() {
     setToast({
       variant: "success",
       title: `Loaded ${doc.documentType === "PURCHASE_ORDER" ? "PO" : "Invoice"} ${doc.documentNumber}`,
-      msg: `${lines.length} line item(s) imported into builder.`,
+      msg: `${lines.length} line item(s) imported into comparison.`,
     });
   };
 
@@ -111,7 +136,7 @@ export default function ReconciliationWorkbenchPage() {
       setPoLines([{ sku: "VALVE-SS316", description: "SS316 Check Valve", quantity: 50, unitPrice: 450 }]);
       setInvoiceLines([
         { sku: "VALVE-SS316", description: "SS316 Check Valve", quantity: 50, unitPrice: 450 },
-        { sku: "FREIGHT-SUR", description: "Uncontracted Express Surcharge", quantity: 1, unitPrice: 3500 },
+        { sku: "FREIGHT-SUR", description: "Unapproved Express Surcharge", quantity: 1, unitPrice: 3500 },
       ]);
     }
   };
@@ -136,7 +161,11 @@ export default function ReconciliationWorkbenchPage() {
 
   const runDryPreview = async () => {
     if (!poNumber.trim() || !invNumber.trim() || poLines.length === 0 || invoiceLines.length === 0) {
-      setToast({ variant: "error", title: "Validation error", msg: "PO#, Invoice#, and at least one line item each are required." });
+      setToast({
+        variant: "error",
+        title: "Missing details",
+        msg: "PO number, Invoice number, and at least one line item each are required.",
+      });
       return;
     }
     setSubmitting(true);
@@ -145,7 +174,11 @@ export default function ReconciliationWorkbenchPage() {
       const res = await apiClient.reconcilePreview(buildPayload());
       setPreviewResult(res);
     } catch (err) {
-      setToast({ variant: "error", title: "Preview failed", msg: err instanceof ApiError ? err.message : "Could not evaluate payload." });
+      setToast({
+        variant: "error",
+        title: "Comparison failed",
+        msg: err instanceof ApiError ? err.message : "Could not evaluate reconciliation.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -153,7 +186,11 @@ export default function ReconciliationWorkbenchPage() {
 
   const executeAndPersist = async () => {
     if (!poNumber.trim() || !invNumber.trim() || poLines.length === 0 || invoiceLines.length === 0) {
-      setToast({ variant: "error", title: "Validation error", msg: "PO#, Invoice#, and at least one line item each are required." });
+      setToast({
+        variant: "error",
+        title: "Missing details",
+        msg: "PO number, Invoice number, and at least one line item each are required.",
+      });
       return;
     }
     setSubmitting(true);
@@ -164,11 +201,18 @@ export default function ReconciliationWorkbenchPage() {
       await qc.invalidateQueries({ queryKey: ["app"] });
       setToast({
         variant: "success",
-        title: `Reconciliation persisted: ${saved.decision}`,
-        msg: `Audit SHA-256: ${saved.auditDigestSha256.slice(0, 24)}...`,
+        title: `Reconciliation saved for ${saved.invoiceNumber}`,
+        msg:
+          saved.approvalStatus === "AUTO_CLEARED"
+            ? "All lines matched policy tolerances."
+            : "Flagged discrepancies routed to Human Review & Approvals.",
       });
     } catch (err) {
-      setToast({ variant: "error", title: "Execution failed", msg: err instanceof ApiError ? err.message : "Failed to run reconciliation." });
+      setToast({
+        variant: "error",
+        title: "Save failed",
+        msg: err instanceof ApiError ? err.message : "Failed to save reconciliation run.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -176,16 +220,24 @@ export default function ReconciliationWorkbenchPage() {
 
   const handleDecision = async (run: ReconciliationRunRecord, decision: "APPROVED" | "REJECTED") => {
     try {
-      await apiClient.app.decideApproval(run.id, decision, notesById[run.id] || `Marked ${decision} by operator`);
+      await apiClient.app.decideApproval(
+        run.id,
+        decision,
+        notesById[run.id] || `Marked ${decision.toLowerCase()} after reviewer check`
+      );
       await qc.invalidateQueries({ queryKey: ["app"] });
       setInspectRun((prev) => (prev && prev.id === run.id ? { ...prev, approvalStatus: decision } : prev));
       setToast({
         variant: "success",
-        title: `Run ${run.invoiceNumber} ${decision}`,
-        msg: "Decision saved to PostgreSQL and recorded in audit logs.",
+        title: `${run.invoiceNumber} ${decision === "APPROVED" ? "approved" : "rejected"}`,
+        msg: "Reviewer decision saved to the workspace audit log.",
       });
     } catch (err) {
-      setToast({ variant: "error", title: "Decision failed", msg: err instanceof ApiError ? err.message : "Approval failed." });
+      setToast({
+        variant: "error",
+        title: "Decision failed",
+        msg: err instanceof ApiError ? err.message : "Approval failed.",
+      });
     }
   };
 
@@ -220,51 +272,102 @@ export default function ReconciliationWorkbenchPage() {
   const poDocs = documents.filter((d) => d.documentType === "PURCHASE_ORDER");
   const invDocs = documents.filter((d) => d.documentType === "VENDOR_INVOICE");
 
+  const activeStageIndex = previewResult
+    ? previewResult.decision === "AUTO_APPROVE"
+      ? 6
+      : 5
+    : 3;
+
   return (
     <div className="space-y-8">
-      <SectionHeading
-        eyebrow="CORE WORKBENCH"
-        title="Invoice & Purchase Order Reconciliation"
-        description="Execute deterministic Rust fixed-point decimal matching across multi-line POs and invoices, store SHA-256 audit digests in PostgreSQL, and require human sign-off for exceptions."
+      <PageHeader
+        eyebrow="FINANCIAL OPERATIONS"
+        title="Invoice Reconciliation"
+        description="Compare purchase orders against supplier invoices, review exact line-item differences, and manage human approval sign-offs."
       />
 
-      {toast && <Toast variant={toast.variant} title={toast.title} description={toast.msg} onDismiss={() => setToast(null)} />}
+      {toast && (
+        <Toast
+          variant={toast.variant}
+          title={toast.title}
+          description={toast.msg}
+          onDismiss={() => setToast(null)}
+        />
+      )}
 
-      <div className="border border-[#26313B] bg-[#141A20] p-6 space-y-6">
+      {/* 7-Stage Visual Workflow */}
+      <div className="overflow-x-auto rounded-md border border-[#26313B] bg-[#141A20] p-4">
+        <div className="flex min-w-[640px] items-center justify-between gap-2">
+          {WORKFLOW_STAGES.map((stage, idx) => {
+            const reached = idx <= activeStageIndex;
+            return (
+              <div key={stage} className="flex flex-1 items-center gap-2">
+                <div
+                  className={`flex flex-1 items-center gap-2 rounded border px-2.5 py-2 text-xs ${
+                    reached
+                      ? "border-[#007A74] bg-[#007A74]/15 text-[#E8EDF2]"
+                      : "border-[#26313B] bg-[#0B0F14] text-[#94A3B8]"
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-semibold ${
+                      reached ? "bg-[#007A74] text-[#E8EDF2]" : "bg-[#141A20] text-[#94A3B8]"
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <span className="truncate font-medium">{stage}</span>
+                </div>
+                {idx < WORKFLOW_STAGES.length - 1 && (
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Comparison Builder */}
+      <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-mono text-xs uppercase tracking-wider text-[#3DDC97]">
-            Multi-Line Three-Way Verification Builder
-          </h3>
+          <div>
+            <h2 className="text-base font-semibold text-[#E8EDF2]">
+              Purchase Order vs. Invoice Comparison
+            </h2>
+            <p className="text-xs text-[#94A3B8]">
+              Deterministic rule checks verify quantities, unit prices, and tax totals before payout.
+            </p>
+          </div>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => loadPreset("exact")}
-              className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 font-mono text-[11px] text-[#94A3B8] hover:text-[#E8EDF2]"
+              className="rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[11px] text-[#94A3B8] hover:border-[#007A74] hover:text-[#E8EDF2]"
             >
-              Preset: Exact Match
+              Sample: Exact Match
             </button>
             <button
               type="button"
               onClick={() => loadPreset("drift")}
-              className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 font-mono text-[11px] text-[#94A3B8] hover:text-[#E8EDF2]"
+              className="rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[11px] text-[#94A3B8] hover:border-[#007A74] hover:text-[#E8EDF2]"
             >
-              Preset: Price Drift
+              Sample: Price Variance
             </button>
             <button
               type="button"
               onClick={() => loadPreset("surcharge")}
-              className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 font-mono text-[11px] text-[#94A3B8] hover:text-[#E8EDF2]"
+              className="rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[11px] text-[#94A3B8] hover:border-[#007A74] hover:text-[#E8EDF2]"
             >
-              Preset: Unapproved Surcharge
+              Sample: Unapproved Line
             </button>
           </div>
         </div>
 
         {(poDocs.length > 0 || invDocs.length > 0) && (
-          <div className="grid gap-3 border border-[#26313B] bg-[#0B0F14] p-3 sm:grid-cols-2">
+          <div className="grid gap-3 rounded border border-[#26313B] bg-[#0B0F14] p-3.5 sm:grid-cols-2">
             <div>
-              <label htmlFor="import-po" className="block font-mono text-[10px] uppercase text-[#94A3B8]">
-                Load Stored Purchase Order
+              <label htmlFor="import-po" className="block text-[11px] font-medium text-[#94A3B8]">
+                Load Workspace Purchase Order
               </label>
               <select
                 id="import-po"
@@ -273,19 +376,19 @@ export default function ReconciliationWorkbenchPage() {
                   const found = poDocs.find((d) => d.id === e.target.value);
                   if (found) applyDocument(found);
                 }}
-                className="mt-1 w-full border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                className="mt-1 w-full rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
               >
-                <option value="">-- Select stored PO ({poDocs.length}) --</option>
+                <option value="">Select Purchase Order ({poDocs.length})</option>
                 {poDocs.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.documentNumber} — {d.vendorName} ({d.currency} {d.totalAmount})
+                    {d.documentNumber} — {d.vendorName} ({d.currency} {d.totalAmount.toFixed(2)})
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label htmlFor="import-inv" className="block font-mono text-[10px] uppercase text-[#94A3B8]">
-                Load Stored Vendor Invoice
+              <label htmlFor="import-inv" className="block text-[11px] font-medium text-[#94A3B8]">
+                Load Workspace Vendor Invoice
               </label>
               <select
                 id="import-inv"
@@ -294,12 +397,12 @@ export default function ReconciliationWorkbenchPage() {
                   const found = invDocs.find((d) => d.id === e.target.value);
                   if (found) applyDocument(found);
                 }}
-                className="mt-1 w-full border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                className="mt-1 w-full rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
               >
-                <option value="">-- Select stored Invoice ({invDocs.length}) --</option>
+                <option value="">Select Vendor Invoice ({invDocs.length})</option>
                 {invDocs.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.documentNumber} — {d.vendorName} ({d.currency} {d.totalAmount})
+                    {d.documentNumber} — {d.vendorName} ({d.currency} {d.totalAmount.toFixed(2)})
                   </option>
                 ))}
               </select>
@@ -317,17 +420,22 @@ export default function ReconciliationWorkbenchPage() {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
-          <div className="border border-[#26313B] bg-[#0B0F14] p-4 space-y-3">
+          <div className="rounded-md border border-[#26313B] bg-[#0B0F14] p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <p className="font-mono text-xs text-[#3DDC97]">PURCHASE ORDER LINES ({poLines.length})</p>
+              <p className="text-xs font-semibold text-[#3DDC97]">
+                Purchase Order Lines ({poLines.length})
+              </p>
               <button
                 type="button"
                 onClick={() =>
-                  setPoLines((p) => [...p, { sku: `SKU-${p.length + 1}`, description: "Line Item", quantity: 10, unitPrice: 100 }])
+                  setPoLines((p) => [
+                    ...p,
+                    { sku: `SKU-${p.length + 1}`, description: "Line Item", quantity: 10, unitPrice: 100 },
+                  ])
                 }
-                className="inline-flex items-center gap-1 font-mono text-[11px] text-[#3DDC97] hover:underline"
+                className="inline-flex items-center gap-1 text-xs text-[#3DDC97] hover:underline"
               >
-                <Plus className="h-3 w-3" /> Add PO Line
+                <Plus className="h-3.5 w-3.5" /> Add Line
               </button>
             </div>
             {poLines.map((line, idx) => (
@@ -336,7 +444,7 @@ export default function ReconciliationWorkbenchPage() {
                   aria-label={`PO SKU ${idx + 1}`}
                   value={line.sku}
                   onChange={(e) => updateLine(setPoLines, idx, "sku", e.target.value)}
-                  className="col-span-4 border border-[#26313B] bg-[#141A20] px-2 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-4 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="SKU"
                 />
                 <input
@@ -344,7 +452,7 @@ export default function ReconciliationWorkbenchPage() {
                   type="number"
                   value={line.quantity}
                   onChange={(e) => updateLine(setPoLines, idx, "quantity", e.target.value)}
-                  className="col-span-3 border border-[#26313B] bg-[#141A20] px-2 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-3 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="Qty"
                 />
                 <input
@@ -353,7 +461,7 @@ export default function ReconciliationWorkbenchPage() {
                   step="0.01"
                   value={line.unitPrice}
                   onChange={(e) => updateLine(setPoLines, idx, "unitPrice", e.target.value)}
-                  className="col-span-4 border border-[#26313B] bg-[#141A20] px-2 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-4 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="Unit Price"
                 />
                 <button
@@ -361,7 +469,7 @@ export default function ReconciliationWorkbenchPage() {
                   disabled={poLines.length <= 1}
                   onClick={() => setPoLines((p) => p.filter((_, i) => i !== idx))}
                   aria-label="Remove PO line"
-                  className="col-span-1 text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30"
+                  className="col-span-1 flex justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -369,17 +477,22 @@ export default function ReconciliationWorkbenchPage() {
             ))}
           </div>
 
-          <div className="border border-[#26313B] bg-[#0B0F14] p-4 space-y-3">
+          <div className="rounded-md border border-[#26313B] bg-[#0B0F14] p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <p className="font-mono text-xs text-[#3DDC97]">VENDOR INVOICE LINES ({invoiceLines.length})</p>
+              <p className="text-xs font-semibold text-[#3DDC97]">
+                Supplier Invoice Lines ({invoiceLines.length})
+              </p>
               <button
                 type="button"
                 onClick={() =>
-                  setInvoiceLines((p) => [...p, { sku: `SKU-${p.length + 1}`, description: "Line Item", quantity: 10, unitPrice: 100 }])
+                  setInvoiceLines((p) => [
+                    ...p,
+                    { sku: `SKU-${p.length + 1}`, description: "Line Item", quantity: 10, unitPrice: 100 },
+                  ])
                 }
-                className="inline-flex items-center gap-1 font-mono text-[11px] text-[#3DDC97] hover:underline"
+                className="inline-flex items-center gap-1 text-xs text-[#3DDC97] hover:underline"
               >
-                <Plus className="h-3 w-3" /> Add Invoice Line
+                <Plus className="h-3.5 w-3.5" /> Add Line
               </button>
             </div>
             {invoiceLines.map((line, idx) => (
@@ -388,7 +501,7 @@ export default function ReconciliationWorkbenchPage() {
                   aria-label={`Invoice SKU ${idx + 1}`}
                   value={line.sku}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "sku", e.target.value)}
-                  className="col-span-4 border border-[#26313B] bg-[#141A20] px-2 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-4 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="SKU"
                 />
                 <input
@@ -396,7 +509,7 @@ export default function ReconciliationWorkbenchPage() {
                   type="number"
                   value={line.quantity}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "quantity", e.target.value)}
-                  className="col-span-3 border border-[#26313B] bg-[#141A20] px-2 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-3 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="Qty"
                 />
                 <input
@@ -405,7 +518,7 @@ export default function ReconciliationWorkbenchPage() {
                   step="0.01"
                   value={line.unitPrice}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "unitPrice", e.target.value)}
-                  className="col-span-4 border border-[#26313B] bg-[#141A20] px-2 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-4 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="Unit Price"
                 />
                 <button
@@ -413,7 +526,7 @@ export default function ReconciliationWorkbenchPage() {
                   disabled={invoiceLines.length <= 1}
                   onClick={() => setInvoiceLines((p) => p.filter((_, i) => i !== idx))}
                   aria-label="Remove Invoice line"
-                  className="col-span-1 text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30"
+                  className="col-span-1 flex justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -424,51 +537,82 @@ export default function ReconciliationWorkbenchPage() {
 
         <div className="flex flex-wrap gap-3">
           <SecondaryButton type="button" disabled={submitting} onClick={() => void runDryPreview()}>
-            <Sparkles className="h-4 w-4" /> {submitting ? "Evaluating..." : "Dry-Run Preview (Rust)"}
+            <Sparkles className="h-4 w-4" /> {submitting ? "Checking..." : "Check Discrepancies"}
           </SecondaryButton>
           <PrimaryButton type="button" disabled={submitting} onClick={() => void executeAndPersist()}>
-            <Play className="h-4 w-4" /> {submitting ? "Persisting Run..." : "Execute & Save to Ledger"}
+            <Play className="h-4 w-4" />{" "}
+            {submitting ? "Saving Run..." : "Run & Save Reconciliation"}
           </PrimaryButton>
         </div>
 
         {previewResult && (
-          <div className="border border-[#007A74] bg-[#0B0F14] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-              <span className="text-[#3DDC97]">DRY-RUN VERDICT: {previewResult.decision}</span>
-              <span className="text-[#94A3B8]">
-                PO: {previewResult.currency} {previewResult.poGrandTotal.toFixed(2)} | INV: {previewResult.currency}{" "}
-                {previewResult.invoiceGrandTotal.toFixed(2)} | VARIANCE: {previewResult.totalVariance.toFixed(2)}
-              </span>
-            </div>
-            {previewResult.exceptions.length > 0 && (
-              <ul className="space-y-1 text-xs text-[#F59E0B]">
-                {previewResult.exceptions.map((ex, i) => (
-                  <li key={i}>• {ex}</li>
+          <div className="space-y-4">
+            <ReconciliationSummary
+              purchaseOrderNumber={previewResult.purchaseOrderNumber}
+              invoiceNumber={previewResult.invoiceNumber}
+              currency={previewResult.currency}
+              poGrandTotal={previewResult.poGrandTotal}
+              invoiceGrandTotal={previewResult.invoiceGrandTotal}
+              totalVariance={previewResult.totalVariance}
+              decision={previewResult.decision}
+              exceptions={previewResult.exceptions}
+            />
+            {previewResult.lineComparisons.length > 0 && (
+              <div className="grid gap-3 md:grid-cols-2">
+                {previewResult.lineComparisons.map((lc, i) => (
+                  <DiscrepancyCard
+                    key={i}
+                    sku={lc.sku}
+                    description={lc.description}
+                    currency={previewResult.currency}
+                    poQty={lc.poQuantity}
+                    invQty={lc.invoiceQuantity}
+                    poPrice={lc.poUnitPrice}
+                    invPrice={lc.invoiceUnitPrice}
+                    poLineTotal={lc.poLineTotal}
+                    invLineTotal={lc.invoiceLineTotal}
+                    varianceAmount={lc.varianceAmount}
+                    status={lc.status}
+                    exceptionReason={lc.exceptionReason}
+                  />
                 ))}
-              </ul>
+              </div>
             )}
           </div>
         )}
       </div>
 
+      {/* Reconciliation Ledger */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h3 className="text-base font-medium text-[#E8EDF2]">Persisted Organization Reconciliation Ledger</h3>
-          <input
+          <h2 className="text-base font-semibold text-[#E8EDF2]">Reconciliation History</h2>
+          <SearchInput
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={setSearchQuery}
             placeholder="Search PO# or Invoice#..."
-            className="w-full max-w-xs border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
+            className="w-full sm:w-64"
           />
         </div>
 
         <Tabs
           items={[
             { id: "ALL", label: `All (${runs.length})` },
-            { id: "PENDING_APPROVAL", label: `Pending (${runs.filter((r) => r.approvalStatus === "PENDING_APPROVAL").length})` },
-            { id: "AUTO_CLEARED", label: `Auto-Cleared (${runs.filter((r) => r.approvalStatus === "AUTO_CLEARED").length})` },
-            { id: "APPROVED", label: `Approved (${runs.filter((r) => r.approvalStatus === "APPROVED").length})` },
-            { id: "REJECTED", label: `Rejected (${runs.filter((r) => r.approvalStatus === "REJECTED").length})` },
+            {
+              id: "PENDING_APPROVAL",
+              label: `Needs Review (${runs.filter((r) => r.approvalStatus === "PENDING_APPROVAL").length})`,
+            },
+            {
+              id: "AUTO_CLEARED",
+              label: `Matched (${runs.filter((r) => r.approvalStatus === "AUTO_CLEARED").length})`,
+            },
+            {
+              id: "APPROVED",
+              label: `Approved (${runs.filter((r) => r.approvalStatus === "APPROVED").length})`,
+            },
+            {
+              id: "REJECTED",
+              label: `Rejected (${runs.filter((r) => r.approvalStatus === "REJECTED").length})`,
+            },
           ]}
           activeId={statusFilter}
           onChange={setStatusFilter}
@@ -477,133 +621,145 @@ export default function ReconciliationWorkbenchPage() {
         {isLoading ? (
           <LoadingSkeleton rows={3} />
         ) : error ? (
-          <ErrorState description="Could not load reconciliation ledger." onRetry={() => void refetch()} />
+          <ErrorState
+            description="Could not load reconciliation history."
+            onRetry={() => void refetch()}
+          />
         ) : filteredRuns.length === 0 ? (
           <EmptyState
-            title="No matching reconciliation runs"
-            description="Adjust your status filter or submit a new verification run above."
+            title="Your reconciliation history will appear here."
+            description="Upload documents or run a comparison above to see detailed matching results."
           />
         ) : (
-          filteredRuns.map((run) => (
-            <div key={run.id} className="border border-[#26313B] bg-[#141A20] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#26313B] pb-3">
-                <div className="font-mono text-xs">
-                  <span className="font-semibold text-[#E8EDF2]">
-                    {run.purchaseOrderNumber} &harr; {run.invoiceNumber}
-                  </span>
-                  <span className="ml-4 text-[#94A3B8]">
-                    PO: {run.currency} {run.poGrandTotal.toFixed(2)} | INV: {run.currency} {run.invoiceGrandTotal.toFixed(2)} | Variance: {run.totalVariance.toFixed(2)}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                  <span className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[#E8EDF2]">
-                    {run.decision}
-                  </span>
-                  <span className="border border-[#007A74] bg-[#007A74]/20 px-2.5 py-1 text-[#3DDC97]">
-                    {run.approvalStatus}
-                  </span>
-                  <button
+          <div className="space-y-4">
+            {filteredRuns.map((run) => (
+              <div
+                key={run.id}
+                className="rounded-md border border-[#26313B] bg-[#141A20] p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#26313B] pb-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-mono text-sm font-semibold text-[#E8EDF2]">
+                        {run.purchaseOrderNumber} &rarr; {run.invoiceNumber}
+                      </span>
+                      <StatusBadge status={run.decision} />
+                      <StatusBadge status={run.approvalStatus} />
+                    </div>
+                    <p className="mt-1 font-mono text-xs text-[#94A3B8]">
+                      PO Total: {run.currency} {run.poGrandTotal.toFixed(2)} · Invoice Total:{" "}
+                      {run.currency} {run.invoiceGrandTotal.toFixed(2)} · Difference:{" "}
+                      <span className={run.totalVariance === 0 ? "text-[#22C55E]" : "text-[#F59E0B]"}>
+                        {run.currency} {Math.abs(run.totalVariance).toFixed(2)}
+                      </span>
+                    </p>
+                  </div>
+                  <SecondaryButton
                     type="button"
+                    className="py-1.5 text-xs"
                     onClick={() => setInspectRun(run)}
-                    className="inline-flex items-center gap-1 border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[#94A3B8] hover:text-[#E8EDF2]"
                   >
-                    <Eye className="h-3.5 w-3.5" /> Inspect Line Diffs
-                  </button>
+                    <Eye className="h-3.5 w-3.5" /> Inspect Line Comparison
+                  </SecondaryButton>
                 </div>
+
+                {run.exceptions.length > 0 && (
+                  <div className="rounded border border-[#F59E0B]/40 bg-[#0B0F14] p-3 text-xs text-[#E8EDF2]">
+                    {run.exceptions.map((ex, i) => (
+                      <p key={i}>• {ex}</p>
+                    ))}
+                  </div>
+                )}
+
+                {run.approvalStatus === "PENDING_APPROVAL" && (
+                  <div className="flex flex-wrap items-center gap-3 border-t border-[#26313B] pt-4">
+                    <input
+                      type="text"
+                      placeholder="Add reviewer note or resolution reason..."
+                      value={notesById[run.id] || ""}
+                      onChange={(e) => setNotesById((p) => ({ ...p, [run.id]: e.target.value }))}
+                      className="min-w-[240px] flex-1 rounded border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#E8EDF2]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleDecision(run, "APPROVED")}
+                      className="inline-flex items-center gap-1.5 rounded border border-[#22C55E] bg-[#22C55E]/15 px-3 py-1.5 text-xs font-medium text-[#22C55E] hover:bg-[#22C55E]/25"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve Exception
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDecision(run, "REJECTED")}
+                      className="inline-flex items-center gap-1.5 rounded border border-[#EF4444] bg-[#EF4444]/15 px-3 py-1.5 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/25"
+                    >
+                      <XCircle className="h-3.5 w-3.5" /> Reject Invoice
+                    </button>
+                  </div>
+                )}
               </div>
-
-              {run.exceptions.length > 0 && (
-                <div className="border border-[#EF4444]/40 bg-[#0B0F14] p-3 text-xs text-[#E8EDF2]">
-                  {run.exceptions.map((ex, i) => (
-                    <p key={i}>• {ex}</p>
-                  ))}
-                </div>
-              )}
-
-              <p className="break-all font-mono text-[11px] text-[#94A3B8]">
-                SHA-256 Digest: <span className="text-[#3DDC97]">{run.auditDigestSha256}</span>
-              </p>
-
-              {run.approvalStatus === "PENDING_APPROVAL" && (
-                <div className="flex flex-wrap items-center gap-3 border-t border-[#26313B] pt-4">
-                  <input
-                    type="text"
-                    placeholder="Reviewer justification note (saved to audit log)..."
-                    value={notesById[run.id] || ""}
-                    onChange={(e) => setNotesById((p) => ({ ...p, [run.id]: e.target.value }))}
-                    className="min-w-[240px] flex-1 border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#E8EDF2]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void handleDecision(run, "APPROVED")}
-                    className="inline-flex items-center gap-1.5 border border-[#22C55E] bg-[#22C55E]/15 px-3 py-1.5 font-mono text-xs text-[#22C55E] hover:bg-[#22C55E]/25"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Approve Exception
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDecision(run, "REJECTED")}
-                    className="inline-flex items-center gap-1.5 border border-[#EF4444] bg-[#EF4444]/15 px-3 py-1.5 font-mono text-xs text-[#EF4444] hover:bg-[#EF4444]/25"
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> Reject Invoice
-                  </button>
-                </div>
-              )}
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
 
+      {/* Discrepancy Line Inspector Drawer */}
       <Drawer
         open={inspectRun !== null}
-        title={inspectRun ? `${inspectRun.purchaseOrderNumber} vs ${inspectRun.invoiceNumber}` : "Reconciliation Inspector"}
+        title={
+          inspectRun
+            ? `Comparison: ${inspectRun.purchaseOrderNumber} / ${inspectRun.invoiceNumber}`
+            : "Reconciliation Details"
+        }
         onClose={() => setInspectRun(null)}
       >
         {inspectRun && (
-          <div className="space-y-5 text-xs">
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2 font-mono">
-              <p className="text-[#3DDC97]">STATUS: {inspectRun.approvalStatus}</p>
-              <p className="text-[#E8EDF2]">DECISION: {inspectRun.decision}</p>
-              <p className="text-[#94A3B8]">
-                PO Total: {inspectRun.currency} {inspectRun.poGrandTotal.toFixed(2)} | INV Total:{" "}
-                {inspectRun.currency} {inspectRun.invoiceGrandTotal.toFixed(2)}
-              </p>
-              {inspectRun.reviewedByEmail && (
-                <p className="text-[#94A3B8]">
-                  Reviewed by <span className="text-[#E8EDF2]">{inspectRun.reviewedByEmail}</span>
-                  {inspectRun.reviewNotes ? ` — "${inspectRun.reviewNotes}"` : ""}
-                </p>
+          <div className="space-y-5">
+            <ReconciliationSummary
+              purchaseOrderNumber={inspectRun.purchaseOrderNumber}
+              invoiceNumber={inspectRun.invoiceNumber}
+              currency={inspectRun.currency}
+              poGrandTotal={inspectRun.poGrandTotal}
+              invoiceGrandTotal={inspectRun.invoiceGrandTotal}
+              totalVariance={inspectRun.totalVariance}
+              decision={inspectRun.decision}
+              exceptions={inspectRun.exceptions}
+            />
+
+            {inspectRun.reviewedByEmail && (
+              <div className="rounded border border-[#26313B] bg-[#141A20] p-3 text-xs text-[#94A3B8]">
+                Reviewed by <strong className="text-[#E8EDF2]">{inspectRun.reviewedByEmail}</strong>
+                {inspectRun.reviewNotes ? ` — "${inspectRun.reviewNotes}"` : ""}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <p className="text-xs font-semibold text-[#E8EDF2]">Line-by-Line Discrepancies</p>
+              {inspectRun.lineComparisons.length === 0 ? (
+                <p className="text-xs text-[#94A3B8]">No line item breakdown recorded.</p>
+              ) : (
+                inspectRun.lineComparisons.map((lc, i) => (
+                  <DiscrepancyCard
+                    key={i}
+                    sku={lc.sku}
+                    description={lc.description}
+                    currency={inspectRun.currency}
+                    poQty={lc.poQuantity}
+                    invQty={lc.invoiceQuantity}
+                    poPrice={lc.poUnitPrice}
+                    invPrice={lc.invoiceUnitPrice}
+                    poLineTotal={lc.poLineTotal}
+                    invLineTotal={lc.invoiceLineTotal}
+                    varianceAmount={lc.varianceAmount}
+                    status={lc.status}
+                    exceptionReason={lc.exceptionReason}
+                  />
+                ))
               )}
             </div>
 
-            <div>
-              <h4 className="mb-2 font-mono text-[11px] uppercase text-[#94A3B8]">Line-by-Line Comparison</h4>
-              <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
-                {inspectRun.lineComparisons.length === 0 ? (
-                  <p className="p-3 text-[#94A3B8]">No line comparisons attached.</p>
-                ) : (
-                  inspectRun.lineComparisons.map((lc, i) => (
-                    <div key={i} className="p-3 space-y-1 font-mono">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[#E8EDF2] font-semibold">{lc.sku}</span>
-                        <span className={lc.varianceAmount === 0 ? "text-[#22C55E]" : "text-[#F59E0B]"}>
-                          {lc.status} (Δ {lc.varianceAmount.toFixed(2)})
-                        </span>
-                      </div>
-                      <p className="text-[#94A3B8]">
-                        PO: {lc.poQuantity} × {lc.poUnitPrice} = {lc.poLineTotal.toFixed(2)} | INV:{" "}
-                        {lc.invoiceQuantity} × {lc.invoiceUnitPrice} = {lc.invoiceLineTotal.toFixed(2)}
-                      </p>
-                      {lc.exceptionReason && <p className="text-[#EF4444]">{lc.exceptionReason}</p>}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            <div className="border border-[#26313B] bg-[#141A20] p-3 font-mono">
-              <p className="text-[10px] text-[#94A3B8]">IMMUTABLE SHA-256 AUDIT DIGEST</p>
-              <p className="mt-1 break-all text-[11px] text-[#3DDC97]">{inspectRun.auditDigestSha256}</p>
+            <div className="rounded border border-[#26313B] bg-[#141A20] p-3 font-mono text-[11px]">
+              <p className="text-[10px] uppercase text-[#94A3B8]">Verification Reference</p>
+              <p className="mt-1 break-all text-[#3DDC97]">{inspectRun.auditDigestSha256}</p>
             </div>
           </div>
         )}

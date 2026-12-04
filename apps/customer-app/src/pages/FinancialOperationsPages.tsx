@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Download, Plus, Scale, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Plus,
+  Scale,
+  XCircle,
+} from "lucide-react";
 import {
   Drawer,
   EmptyState,
@@ -10,17 +17,28 @@ import {
   Modal,
   PrimaryButton,
   SecondaryButton,
-  SectionHeading,
   Tabs,
   TextInput,
   Toast,
 } from "../../../../packages/ui/src";
 import type { DocumentRecordItem, ReconciliationRunRecord } from "../../../../packages/types/src";
 import { apiClient, ApiError } from "../lib/api";
+import {
+  DataTable,
+  DiscrepancyCard,
+  FilterBar,
+  PageHeader,
+  ReconciliationSummary,
+  SearchInput,
+  StatusBadge,
+  type DataColumn,
+} from "../components/ui/DashboardPrimitives";
 
 function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]) {
   const escape = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
-  const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\n");
+  const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join(
+    "\n"
+  );
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -74,57 +92,136 @@ export function PurchaseOrdersPage() {
         documentType: "PURCHASE_ORDER",
         documentNumber: poNum.trim(),
         vendorName: vendorName.trim(),
-        currency: currency.trim() || "INR",
+        currency: currency.trim().toUpperCase() || "INR",
         totalAmount: Number((q * p).toFixed(2)),
         status: "VERIFIED",
-        lineItems: [{ sku: sku.trim() || "ITEM-1", description: description.trim() || "Line item", quantity: q, unitPrice: p }],
+        lineItems: [
+          {
+            sku: sku.trim() || "ITEM-1",
+            description: description.trim() || "Line item",
+            quantity: q,
+            unitPrice: p,
+          },
+        ],
       });
       setCreateOpen(false);
       await qc.invalidateQueries({ queryKey: ["app"] });
       setToast({ variant: "success", title: `Purchase Order ${poNum.trim()} created` });
     } catch (err) {
-      setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Failed to create PO" });
+      setToast({
+        variant: "error",
+        title: err instanceof ApiError ? err.message : "Failed to create PO",
+      });
     }
   };
 
+  const columns: DataColumn<DocumentRecordItem>[] = [
+    {
+      key: "number",
+      header: "PO Number",
+      sortValue: (po) => po.documentNumber,
+      render: (po) => (
+        <span className="font-mono font-medium text-[#E8EDF2]">{po.documentNumber}</span>
+      ),
+    },
+    {
+      key: "supplier",
+      header: "Supplier",
+      sortValue: (po) => po.vendorName,
+      render: (po) => <span className="text-[#E8EDF2]">{po.vendorName}</span>,
+    },
+    {
+      key: "lines",
+      header: "Line Items",
+      sortValue: (po) => po.lineItems?.length || 1,
+      render: (po) => (
+        <span className="font-mono text-[#94A3B8]">{po.lineItems?.length || 1}</span>
+      ),
+    },
+    {
+      key: "total",
+      header: "Total Value",
+      sortValue: (po) => po.totalAmount,
+      render: (po) => (
+        <span className="font-mono font-medium text-[#3DDC97]">
+          {po.currency} {po.totalAmount.toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      key: "matches",
+      header: "Linked Matches",
+      render: (po) => {
+        const linkedCount = runs.filter((r) => r.purchaseOrderNumber === po.documentNumber).length;
+        return <span className="font-mono text-[#94A3B8]">{linkedCount} runs</span>;
+      },
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (po) => <StatusBadge status={po.extractionStatus} />,
+    },
+    {
+      key: "action",
+      header: "Action",
+      align: "right",
+      render: (po) => (
+        <SecondaryButton
+          type="button"
+          className="py-1.5 text-xs"
+          onClick={() => navigate("/reconciliation", { state: { doc: po } })}
+        >
+          <Scale className="h-3.5 w-3.5" /> Match Invoice
+        </SecondaryButton>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      <SectionHeading
+      <PageHeader
         eyebrow="FINANCIAL OPERATIONS"
         title="Purchase Orders"
-        description="Tenant-isolated procurement commitments linked to deterministic invoice reconciliation."
-        rightSlot={
-          <div className="flex flex-wrap gap-2">
+        description="Manage procurement purchase orders and link line items directly to invoice reconciliation."
+        actions={
+          <>
             <SecondaryButton
               type="button"
+              className="py-2 text-xs"
               onClick={() =>
                 downloadCsv(
                   "purchase-orders.csv",
                   ["PO Number", "Supplier", "Currency", "Amount", "Status", "Created At"],
-                  filtered.map((po) => [po.documentNumber, po.vendorName, po.currency, po.totalAmount.toFixed(2), po.extractionStatus, po.createdAt])
+                  filtered.map((po) => [
+                    po.documentNumber,
+                    po.vendorName,
+                    po.currency,
+                    po.totalAmount.toFixed(2),
+                    po.extractionStatus,
+                    po.createdAt,
+                  ])
                 )
               }
             >
               <Download className="h-3.5 w-3.5" /> Export CSV
             </SecondaryButton>
-            <PrimaryButton type="button" onClick={() => setCreateOpen(true)}>
-              <Plus className="h-4 w-4" /> Create PO
+            <PrimaryButton type="button" className="py-2 text-xs" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-3.5 w-3.5" /> Create PO
             </PrimaryButton>
-          </div>
+          </>
         }
       />
 
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
-      <div className="max-w-sm">
-        <TextInput
-          id="po-search"
-          label="Filter by PO number or supplier"
+      <FilterBar>
+        <SearchInput
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search PO-2026 or vendor..."
+          onChange={setSearch}
+          placeholder="Search PO number or supplier..."
+          className="w-full sm:w-72"
         />
-      </div>
+      </FilterBar>
 
       {isLoading ? (
         <LoadingSkeleton rows={4} />
@@ -133,47 +230,15 @@ export function PurchaseOrdersPage() {
       ) : filtered.length === 0 ? (
         <EmptyState
           title="No purchase orders recorded"
-          description="Create a Purchase Order or ingest one from the Documents Library to run matching."
+          description="Create your first purchase order or upload one in Documents to start matching."
+          action={
+            <PrimaryButton type="button" className="py-2 text-xs" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-3.5 w-3.5" /> Create Purchase Order
+            </PrimaryButton>
+          }
         />
       ) : (
-        <div className="overflow-x-auto border border-[#26313B] bg-[#141A20]">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#26313B] font-mono text-[11px] uppercase text-[#94A3B8]">
-                <th className="px-4 py-3">PO Number</th>
-                <th className="px-4 py-3">Supplier</th>
-                <th className="px-4 py-3">Lines</th>
-                <th className="px-4 py-3">Total Value</th>
-                <th className="px-4 py-3">Linked Matches</th>
-                <th className="px-4 py-3">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#26313B]">
-              {filtered.map((po: DocumentRecordItem) => {
-                const linkedCount = runs.filter((r) => r.purchaseOrderNumber === po.documentNumber).length;
-                return (
-                  <tr key={po.id} className="hover:bg-[#1B232B]">
-                    <td className="px-4 py-3 font-mono font-medium text-[#E8EDF2]">{po.documentNumber}</td>
-                    <td className="px-4 py-3 text-[#E8EDF2]">{po.vendorName}</td>
-                    <td className="px-4 py-3 font-mono text-[#94A3B8]">{po.lineItems?.length || 1}</td>
-                    <td className="px-4 py-3 font-mono text-[#3DDC97]">
-                      {po.currency} {po.totalAmount.toFixed(2)}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[#94A3B8]">{linkedCount} runs</td>
-                    <td className="px-4 py-3">
-                      <SecondaryButton
-                        type="button"
-                        onClick={() => navigate("/reconciliation", { state: { doc: po } })}
-                      >
-                        <Scale className="h-3.5 w-3.5" /> Match Invoice
-                      </SecondaryButton>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable data={filtered} columns={columns} rowKey={(po) => po.id} pageSize={8} />
       )}
 
       <Modal open={createOpen} title="Create Purchase Order" onClose={() => setCreateOpen(false)}>
@@ -223,7 +288,8 @@ export function GoodsReceiptsPage() {
     const rec = Number(receivedQty) || 0;
     const ord = Number(orderedQty) || rec;
     const val = Number(unitValue) || 0;
-    const receiptStatus = rec < ord ? "PARTIAL_RECEIPT" : rec > ord ? "OVER_RECEIPT" : "FULL_RECEIPT";
+    const receiptStatus =
+      rec < ord ? "PARTIAL_RECEIPT" : rec > ord ? "OVER_RECEIPT" : "FULL_RECEIPT";
     try {
       await apiClient.app.createDocument({
         documentType: "GOODS_RECEIPT",
@@ -243,21 +309,71 @@ export function GoodsReceiptsPage() {
       });
       setCreateOpen(false);
       await qc.invalidateQueries({ queryKey: ["app"] });
-      setToast({ variant: "success", title: `GRN ${grnNumber.trim()} recorded (${receiptStatus})` });
+      setToast({ variant: "success", title: `Goods receipt ${grnNumber.trim()} recorded` });
     } catch (err) {
-      setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Failed to save GRN" });
+      setToast({
+        variant: "error",
+        title: err instanceof ApiError ? err.message : "Failed to save goods receipt",
+      });
     }
   };
 
+  const columns: DataColumn<DocumentRecordItem>[] = [
+    {
+      key: "number",
+      header: "GRN #",
+      sortValue: (g) => g.documentNumber,
+      render: (g) => <span className="font-mono font-medium text-[#E8EDF2]">{g.documentNumber}</span>,
+    },
+    {
+      key: "vendor",
+      header: "Supplier / Linked PO",
+      sortValue: (g) => g.vendorName,
+      render: (g) => <span className="text-[#E8EDF2]">{g.vendorName}</span>,
+    },
+    {
+      key: "scope",
+      header: "Delivery Quantities",
+      render: (g) => (
+        <span className="text-[#94A3B8]">{g.lineItems?.[0]?.description || "Recorded receipt"}</span>
+      ),
+    },
+    {
+      key: "amount",
+      header: "Received Value",
+      sortValue: (g) => g.totalAmount,
+      render: (g) => (
+        <span className="font-mono font-medium text-[#3DDC97]">
+          {g.currency} {g.totalAmount.toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Receipt Status",
+      render: (g) => {
+        const desc = g.lineItems?.[0]?.description || "";
+        const derived = desc.includes("FULL_RECEIPT")
+          ? "FULL_RECEIPT"
+          : desc.includes("PARTIAL_RECEIPT")
+            ? "PARTIAL_RECEIPT"
+            : desc.includes("OVER_RECEIPT")
+              ? "OVER_RECEIPT"
+              : g.extractionStatus;
+        return <StatusBadge status={derived} />;
+      },
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      <SectionHeading
-        eyebrow="3-WAY MATCHING READINESS"
-        title="Goods Receipts (GRN)"
-        description="Track physical delivery quantities, partial/over-receipt variances, and PO linkage."
-        rightSlot={
-          <PrimaryButton type="button" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" /> Record Goods Receipt
+      <PageHeader
+        eyebrow="3-WAY MATCHING"
+        title="Goods Receipts"
+        description="Track delivered warehouse quantities, partial shipments, and purchase order references."
+        actions={
+          <PrimaryButton type="button" className="py-2 text-xs" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-3.5 w-3.5" /> Record Goods Receipt
           </PrimaryButton>
         }
       />
@@ -271,48 +387,18 @@ export function GoodsReceiptsPage() {
       ) : receipts.length === 0 ? (
         <EmptyState
           title="No goods receipts logged"
-          description="Record warehouse receiving confirmations to prepare shipments for 3-way PO/GRN/Invoice verification."
+          description="Record warehouse receiving confirmations to prepare shipments for 3-way verification."
+          action={
+            <PrimaryButton type="button" className="py-2 text-xs" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-3.5 w-3.5" /> Record First GRN
+            </PrimaryButton>
+          }
         />
       ) : (
-        <div className="overflow-x-auto border border-[#26313B] bg-[#141A20]">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#26313B] font-mono text-[11px] uppercase text-[#94A3B8]">
-                <th className="px-4 py-3">GRN #</th>
-                <th className="px-4 py-3">Supplier / Linked PO</th>
-                <th className="px-4 py-3">Delivery Scope</th>
-                <th className="px-4 py-3">Received Value</th>
-                <th className="px-4 py-3">Receipt Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#26313B]">
-              {receipts.map((grn) => (
-                <tr key={grn.id} className="hover:bg-[#1B232B]">
-                  <td className="px-4 py-3 font-mono font-medium text-[#E8EDF2]">{grn.documentNumber}</td>
-                  <td className="px-4 py-3 text-[#E8EDF2]">{grn.vendorName}</td>
-                  <td className="px-4 py-3 text-[#94A3B8]">{grn.lineItems?.[0]?.description || "Logged receipt"}</td>
-                  <td className="px-4 py-3 font-mono text-[#3DDC97]">
-                    {grn.currency} {grn.totalAmount.toFixed(2)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`border px-2 py-0.5 font-mono text-[10px] ${
-                        (grn.lineItems?.[0]?.description || "").includes("FULL_RECEIPT")
-                          ? "border-[#22C55E]/40 text-[#22C55E]"
-                          : "border-[#F59E0B]/40 text-[#F59E0B]"
-                      }`}
-                    >
-                      {grn.extractionStatus}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable data={receipts} columns={columns} rowKey={(g) => g.id} pageSize={8} />
       )}
 
-      <Modal open={createOpen} title="Record Goods Receipt Note (GRN)" onClose={() => setCreateOpen(false)}>
+      <Modal open={createOpen} title="Record Goods Receipt (GRN)" onClose={() => setCreateOpen(false)}>
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput id="grn-num" label="GRN Number" value={grnNumber} onChange={(e) => setGrnNumber(e.target.value)} />
@@ -320,7 +406,7 @@ export function GoodsReceiptsPage() {
           </div>
           <TextInput id="grn-sup" label="Supplier Name" value={supplier} onChange={(e) => setSupplier(e.target.value)} />
           <div className="grid gap-3 sm:grid-cols-3">
-            <TextInput id="grn-ord" label="PO Ordered Qty" type="number" value={orderedQty} onChange={(e) => setOrderedQty(e.target.value)} />
+            <TextInput id="grn-ord" label="Ordered Qty" type="number" value={orderedQty} onChange={(e) => setOrderedQty(e.target.value)} />
             <TextInput id="grn-rec" label="Received Qty" type="number" value={receivedQty} onChange={(e) => setReceivedQty(e.target.value)} />
             <TextInput id="grn-val" label="Unit Value" type="number" value={unitValue} onChange={(e) => setUnitValue(e.target.value)} />
           </div>
@@ -361,30 +447,34 @@ export function ExceptionsPage() {
       await apiClient.app.decideApproval(
         run.id,
         decision,
-        resolutionNotes.trim() || `Exception ${decision.toLowerCase()} after deterministic review`
+        resolutionNotes.trim() || `Exception ${decision.toLowerCase()} after reviewer evaluation`
       );
       setResolutionNotes("");
       setSelected(null);
       await qc.invalidateQueries({ queryKey: ["app"] });
       setToast({ variant: "success", title: `${run.invoiceNumber} marked ${decision}` });
     } catch (err) {
-      setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Resolution failed" });
+      setToast({
+        variant: "error",
+        title: err instanceof ApiError ? err.message : "Resolution failed",
+      });
     }
   };
 
   return (
     <div className="space-y-6">
-      <SectionHeading
+      <PageHeader
         eyebrow="DISCREPANCY MANAGEMENT"
-        title="Reconciliation Exceptions"
-        description="Price, quantity, missing PO, and tax variances surfaced by deterministic Rust verification."
-        rightSlot={
+        title="Exceptions"
+        description="Review price variances, quantity mismatches, unapproved charges, and tax differences."
+        actions={
           <SecondaryButton
             type="button"
+            className="py-2 text-xs"
             onClick={() =>
               downloadCsv(
                 "reconciliation-exceptions.csv",
-                ["PO", "Invoice", "Currency", "Variance", "Decision", "Approval", "Exceptions"],
+                ["PO", "Invoice", "Currency", "Difference", "Result", "Status", "Exceptions"],
                 visible.map((r) => [
                   r.purchaseOrderNumber,
                   r.invoiceNumber,
@@ -406,8 +496,14 @@ export function ExceptionsPage() {
 
       <Tabs
         items={[
-          { id: "OPEN", label: `Open Exceptions (${exceptionRuns.filter((r) => r.approvalStatus === "PENDING_APPROVAL").length})` },
-          { id: "RESOLVED", label: `Resolved (${exceptionRuns.filter((r) => r.approvalStatus !== "PENDING_APPROVAL").length})` },
+          {
+            id: "OPEN",
+            label: `Open Exceptions (${exceptionRuns.filter((r) => r.approvalStatus === "PENDING_APPROVAL").length})`,
+          },
+          {
+            id: "RESOLVED",
+            label: `Resolved (${exceptionRuns.filter((r) => r.approvalStatus !== "PENDING_APPROVAL").length})`,
+          },
           { id: "ALL", label: `All (${exceptionRuns.length})` },
         ]}
         activeId={filter}
@@ -417,41 +513,51 @@ export function ExceptionsPage() {
       {isLoading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
-        <ErrorState description="Failed to fetch reconciliation exceptions." onRetry={() => void refetch()} />
+        <ErrorState
+          description="Failed to fetch reconciliation exceptions."
+          onRetry={() => void refetch()}
+        />
       ) : visible.length === 0 ? (
         <EmptyState
-          title="No exceptions in this queue"
-          description="Every evaluated invoice matched PO tolerances or has already been dispositioned."
+          title="You're all caught up."
+          description="Every evaluated invoice matched tolerances or has already been resolved."
         />
       ) : (
         <div className="space-y-3">
           {visible.map((r) => (
-            <div key={r.id} className="border border-[#26313B] bg-[#141A20] p-5">
+            <div
+              key={r.id}
+              className="rounded-md border border-[#26313B] bg-[#141A20] p-5 transition-colors hover:border-[#007A74]"
+            >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <AlertTriangle className="h-4 w-4 text-[#F59E0B]" />
-                    <h3 className="font-mono text-sm font-medium text-[#E8EDF2]">
+                    <h3 className="font-mono text-sm font-semibold text-[#E8EDF2]">
                       {r.purchaseOrderNumber} / {r.invoiceNumber}
                     </h3>
-                    <span className="border border-[#F59E0B]/40 px-2 py-0.5 font-mono text-[10px] text-[#F59E0B]">
-                      {r.approvalStatus}
-                    </span>
+                    <StatusBadge status={r.approvalStatus} />
                   </div>
                   <ul className="mt-2 space-y-1 text-xs text-[#94A3B8]">
                     {r.exceptions.length > 0 ? (
                       r.exceptions.map((ex, idx) => <li key={idx}>• {ex}</li>)
                     ) : (
-                      <li>• Variance detected: {r.currency} {r.totalVariance.toFixed(2)}</li>
+                      <li>
+                        • Difference detected: {r.currency} {Math.abs(r.totalVariance).toFixed(2)}
+                      </li>
                     )}
                   </ul>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs text-[#F59E0B]">
-                    Variance: {r.currency} {r.totalVariance.toFixed(2)}
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-xs font-medium text-[#F59E0B]">
+                    Difference: {r.currency} {Math.abs(r.totalVariance).toFixed(2)}
                   </span>
-                  <SecondaryButton type="button" onClick={() => setSelected(r)}>
-                    Review Evidence
+                  <SecondaryButton
+                    type="button"
+                    className="py-1.5 text-xs"
+                    onClick={() => setSelected(r)}
+                  >
+                    Inspect Discrepancies
                   </SecondaryButton>
                 </div>
               </div>
@@ -462,49 +568,64 @@ export function ExceptionsPage() {
 
       <Drawer
         open={Boolean(selected)}
-        title={selected ? `Exception Evidence · ${selected.invoiceNumber}` : ""}
+        title={selected ? `Exception Details · ${selected.invoiceNumber}` : ""}
         onClose={() => setSelected(null)}
       >
         {selected && (
-          <div className="space-y-4">
-            <div className="border border-[#26313B] bg-[#0B0F14] p-3 font-mono text-xs space-y-1">
-              <p className="text-[#94A3B8]">PO: <span className="text-[#E8EDF2]">{selected.purchaseOrderNumber}</span></p>
-              <p className="text-[#94A3B8]">Decision: <span className="text-[#F59E0B]">{selected.decision}</span></p>
-              <p className="text-[#94A3B8]">Net Variance: <span className="text-[#E8EDF2]">{selected.currency} {selected.totalVariance.toFixed(2)}</span></p>
-              <p className="break-all text-[10px] text-[#3DDC97]">Digest: {selected.auditDigestSha256}</p>
-            </div>
-            <div className="space-y-2">
-              <p className="font-mono text-[11px] uppercase text-[#94A3B8]">Line Discrepancies</p>
+          <div className="space-y-5">
+            <ReconciliationSummary
+              purchaseOrderNumber={selected.purchaseOrderNumber}
+              invoiceNumber={selected.invoiceNumber}
+              currency={selected.currency}
+              poGrandTotal={selected.poGrandTotal}
+              invoiceGrandTotal={selected.invoiceGrandTotal}
+              totalVariance={selected.totalVariance}
+              decision={selected.decision}
+              exceptions={selected.exceptions}
+            />
+
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold text-[#E8EDF2]">Line Discrepancies</p>
               {selected.lineComparisons.map((line) => (
-                <div key={line.sku} className="border border-[#26313B] bg-[#141A20] p-3 text-xs">
-                  <div className="flex justify-between font-mono">
-                    <span className="text-[#E8EDF2]">{line.sku}</span>
-                    <span className="text-[#F59E0B]">{line.status}</span>
-                  </div>
-                  <p className="mt-1 text-[11px] text-[#94A3B8]">
-                    PO {line.poQuantity}×{line.poUnitPrice.toFixed(2)} vs INV {line.invoiceQuantity}×{line.invoiceUnitPrice.toFixed(2)} (Δ {line.varianceAmount.toFixed(2)})
-                  </p>
-                  {line.exceptionReason && <p className="mt-1 text-[11px] text-[#EF4444]">{line.exceptionReason}</p>}
-                </div>
+                <DiscrepancyCard
+                  key={line.sku}
+                  sku={line.sku}
+                  description={line.description}
+                  currency={selected.currency}
+                  poQty={line.poQuantity}
+                  invQty={line.invoiceQuantity}
+                  poPrice={line.poUnitPrice}
+                  invPrice={line.invoiceUnitPrice}
+                  poLineTotal={line.poLineTotal}
+                  invLineTotal={line.invoiceLineTotal}
+                  varianceAmount={line.varianceAmount}
+                  status={line.status}
+                  exceptionReason={line.exceptionReason}
+                />
               ))}
             </div>
+
             {selected.approvalStatus === "PENDING_APPROVAL" && (
               <div className="space-y-3 border-t border-[#26313B] pt-4">
                 <TextInput
                   id="exc-resolution-notes"
-                  label="Audit Justification / Comment"
+                  label="Reviewer Notes"
                   value={resolutionNotes}
                   onChange={(e) => setResolutionNotes(e.target.value)}
-                  placeholder="Enter tolerance approval rationale or rejection reason"
+                  placeholder="Add reason for approving or rejecting this discrepancy"
                 />
-                <div className="flex gap-2">
-                  <PrimaryButton type="button" onClick={() => void resolveException(selected, "APPROVED")}>
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Approve &amp; Resolve
+                <div className="flex flex-wrap gap-2">
+                  <PrimaryButton
+                    type="button"
+                    className="py-2 text-xs"
+                    onClick={() => void resolveException(selected, "APPROVED")}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Approve Exception
                   </PrimaryButton>
                   <button
                     type="button"
                     onClick={() => void resolveException(selected, "REJECTED")}
-                    className="inline-flex items-center gap-1.5 border border-[#EF4444] bg-[#EF4444]/15 px-3 py-2 text-xs font-medium text-[#EF4444]"
+                    className="inline-flex items-center gap-1.5 rounded border border-[#EF4444] bg-[#EF4444]/15 px-3 py-2 text-xs font-medium text-[#EF4444]"
                   >
                     <XCircle className="h-3.5 w-3.5" /> Reject Invoice
                   </button>

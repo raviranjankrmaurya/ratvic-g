@@ -238,6 +238,8 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       getDocuments: () => request<DocumentRecordItem[]>("/api/v1/app/documents"),
       createDocument: (body: Record<string, unknown>) =>
         request<DocumentRecordItem>("/api/v1/app/documents", { method: "POST", body: JSON.stringify(body) }),
+      updateDocument: (id: string, body: Record<string, unknown>) =>
+        request<DocumentRecordItem>(`/api/v1/app/documents/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       getReconciliations: () => request<ReconciliationRunRecord[]>("/api/v1/app/reconciliations"),
       runReconciliation: (body: ReconcileRequest) =>
         request<ReconciliationRunRecord>("/api/v1/app/reconciliations", {

@@ -2,6 +2,7 @@
 html.dark {
   color-scheme: dark;
   --ratvic-bg: #0B0F14;
+  --ratvic-sidebar: #10161D;
   --ratvic-surface: #141A20;
   --ratvic-elevated: #1B232B;
   --ratvic-primary: #007A74;
@@ -17,6 +18,7 @@ html.dark {
 html.light {
   color-scheme: light;
   --ratvic-bg: #F6F8FA;
+  --ratvic-sidebar: #FFFFFF;
   --ratvic-surface: #FFFFFF;
   --ratvic-elevated: #EDF2F7;
   --ratvic-primary: #007A74;
@@ -41,7 +43,8 @@ html.light .bg-\[\#0B0F14\] {
 html.light .bg-\[\#0B0F14\]\/90 {
   background-color: rgba(246, 248, 250, 0.92) !important;
 }
-html.light .bg-\[\#141A20\] {
+html.light .bg-\[\#141A20\],
+html.light .bg-\[\#10161D\] {
   background-color: #FFFFFF !important;
 }
 html.light .bg-\[\#141A20\]\/40 {

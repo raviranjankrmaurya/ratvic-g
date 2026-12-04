@@ -407,6 +407,67 @@ public class CustomerAppService {
     }
 
     @Transactional
+    public DocumentEntity updateDocument(UUID userId, UUID docId, Map<String, Object> body, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
+                .map(OrganizationMemberEntity::getMemberRole)
+                .orElse("MEMBER");
+        if ("VIEWER".equalsIgnoreCase(memberRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
+                    "Viewers cannot modify extracted document records.");
+        }
+
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
+                        "Document not found in your organization."));
+
+        if (body.get("documentType") != null && !String.valueOf(body.get("documentType")).isBlank()) {
+            doc.setDocumentType(String.valueOf(body.get("documentType")).trim());
+        }
+        if (body.get("documentNumber") != null && !String.valueOf(body.get("documentNumber")).isBlank()) {
+            doc.setDocumentNumber(String.valueOf(body.get("documentNumber")).trim());
+        }
+        if (body.get("vendorName") != null && !String.valueOf(body.get("vendorName")).isBlank()) {
+            doc.setVendorName(String.valueOf(body.get("vendorName")).trim());
+        }
+        if (body.get("currency") != null && !String.valueOf(body.get("currency")).isBlank()) {
+            doc.setCurrency(String.valueOf(body.get("currency")).trim().toUpperCase(Locale.ROOT));
+        }
+        if (body.get("extractionStatus") != null && !String.valueOf(body.get("extractionStatus")).isBlank()) {
+            doc.setExtractionStatus(String.valueOf(body.get("extractionStatus")).trim());
+        }
+
+        if (body.get("lineItems") instanceof List<?> list) {
+            List<LineItemDto> updatedLines = new ArrayList<>();
+            for (Object itemObj : list) {
+                if (itemObj instanceof Map<?, ?> m) {
+                    String skuVal = m.get("sku") != null ? String.valueOf(m.get("sku")) : "SKU-1";
+                    String descVal = m.get("description") != null ? String.valueOf(m.get("description")) : skuVal;
+                    BigDecimal qtyVal = m.get("quantity") != null ? new BigDecimal(String.valueOf(m.get("quantity"))) : BigDecimal.ONE;
+                    BigDecimal priceVal = m.get("unitPrice") != null ? new BigDecimal(String.valueOf(m.get("unitPrice"))) : BigDecimal.ZERO;
+                    BigDecimal taxVal = m.get("taxRatePct") != null ? new BigDecimal(String.valueOf(m.get("taxRatePct"))) : null;
+                    updatedLines.add(new LineItemDto(skuVal, descVal, qtyVal, priceVal, taxVal));
+                }
+            }
+            doc.setLineItems(updatedLines);
+            if (body.get("totalAmount") == null && !updatedLines.isEmpty()) {
+                BigDecimal computed = updatedLines.stream()
+                        .map(l -> l.quantity().multiply(l.unitPrice()))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                doc.setTotalAmount(computed);
+            }
+        }
+        if (body.get("totalAmount") != null) {
+            doc.setTotalAmount(new BigDecimal(String.valueOf(body.get("totalAmount"))));
+        }
+
+        doc = documentRepo.save(doc);
+        auditService.record(orgId, userId, "DOCUMENT_UPDATED", "DOCUMENT", doc.getId().toString(),
+                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(), "vendorName", doc.getVendorName()));
+        return doc;
+    }
+
+    @Transactional
     public List<ReconciliationRunEntity> listReconciliations(UUID userId) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         return reconciliationRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);

@@ -155,6 +155,15 @@ public class CustomerAppController {
                 .body(appService.createDocument(principal.getUserId(), body, req.getRemoteAddr()));
     }
 
+    @PatchMapping("/documents/{id}")
+    public ResponseEntity<DocumentEntity> updateDocument(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(appService.updateDocument(principal.getUserId(), id, body, req.getRemoteAddr()));
+    }
+
     @GetMapping("/reconciliations")
     public ResponseEntity<List<ReconciliationRunEntity>> reconciliations(
             @AuthenticationPrincipal RatvicUserPrincipal principal) {

@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState } from "react";
+import { Building2, Check, ChevronDown, Plus } from "lucide-react";
+import type { OrganizationSummary } from "../../../../packages/types/src";
+
+function orgInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "ORG";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+export function OrganizationSwitcher({
+  organizations,
+  selectedOrgId,
+  fallbackName,
+  onSelect,
+  onCreateNew,
+}: {
+  organizations: OrganizationSummary[];
+  selectedOrgId: string;
+  fallbackName?: string | null;
+  onSelect: (orgId: string) => void;
+  onCreateNew: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  const activeOrg =
+    organizations.find((o) => o.id === selectedOrgId) || organizations[0] || null;
+  const displayName = activeOrg?.name || fallbackName || "Active Workspace";
+  const displayRole = activeOrg?.memberRole || "OWNER";
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Switch organization workspace"
+        className="inline-flex items-center gap-2.5 rounded-md border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-left transition-colors hover:border-[#007A74]"
+      >
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#007A74]/20 font-mono text-[10px] font-semibold text-[#3DDC97]">
+          {orgInitials(displayName)}
+        </span>
+        <span className="hidden min-w-0 sm:flex sm:items-center sm:gap-2">
+          <span className="max-w-[140px] truncate text-xs font-medium text-[#E8EDF2]">
+            {displayName}
+          </span>
+          <span className="rounded border border-[#26313B] bg-[#0B0F14] px-1.5 py-0.5 font-mono text-[10px] text-[#94A3B8]">
+            {displayRole}
+          </span>
+        </span>
+        <ChevronDown className="h-3.5 w-3.5 text-[#94A3B8]" />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute left-0 top-11 z-50 w-72 overflow-hidden rounded-md border border-[#26313B] bg-[#141A20] shadow-2xl"
+        >
+          <div className="border-b border-[#26313B] px-3 py-2">
+            <p className="font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
+              Workspaces
+            </p>
+          </div>
+          <div className="max-h-60 divide-y divide-[#26313B] overflow-y-auto">
+            {organizations.length === 0 ? (
+              <div className="flex items-center gap-2 px-3 py-2.5 text-xs text-[#E8EDF2]">
+                <Building2 className="h-4 w-4 text-[#3DDC97]" />
+                <span className="truncate">{displayName}</span>
+              </div>
+            ) : (
+              organizations.map((org) => {
+                const isSelected = org.id === (activeOrg?.id || selectedOrgId);
+                return (
+                  <button
+                    key={org.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => {
+                      setOpen(false);
+                      onSelect(org.id);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs transition-colors hover:bg-[#1B232B] ${
+                      isSelected ? "bg-[#007A74]/10" : ""
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#0B0F14] font-mono text-[10px] font-semibold text-[#3DDC97]">
+                        {orgInitials(org.name)}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-[#E8EDF2]">{org.name}</p>
+                        <p className="font-mono text-[10px] text-[#94A3B8]">{org.memberRole}</p>
+                      </div>
+                    </div>
+                    {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#3DDC97]" />}
+                  </button>
+                );
+              })
+            )}
+          </div>
+          <div className="border-t border-[#26313B] p-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onCreateNew();
+              }}
+              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-xs font-medium text-[#3DDC97] transition-colors hover:bg-[#1B232B]"
+            >
+              <Plus className="h-3.5 w-3.5" /> Create New Organization
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
