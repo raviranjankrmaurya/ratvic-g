@@ -14,6 +14,7 @@ import {
   OrganizationSettingsPage,
   UserManagementPage,
 } from "./pages/GovernancePages";
+import { ExceptionsPage, GoodsReceiptsPage, PurchaseOrdersPage } from "./pages/FinancialOperationsPages";
 import { apiClient, ApiError, WEBSITE_URL } from "./lib/api";
 
 const queryClient = new QueryClient({
@@ -96,8 +97,11 @@ function AuthenticatedWorkspace() {
   return (
     <AppShell user={user} onLoggedOut={() => qc.setQueryData(["auth", "me"], null)}>
       <Routes>
-        <Route path="/" element={<OverviewPage />} />
+        <Route path="/" element={<OverviewPage user={user} />} />
         <Route path="/reconciliation" element={<ReconciliationWorkbenchPage />} />
+        <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
+        <Route path="/goods-receipts" element={<GoodsReceiptsPage />} />
+        <Route path="/exceptions" element={<ExceptionsPage />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
         <Route path="/documents" element={<DocumentsPage />} />
         <Route path="/agents" element={<AgentsPage />} />

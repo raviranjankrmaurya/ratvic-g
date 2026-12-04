@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Eye, Plus, RefreshCw, ShieldAlert } from "lucide-react";
+import { ArrowRight, Eye, Plus, RefreshCw, ShieldAlert, Upload } from "lucide-react";
 import {
   Drawer,
   EmptyState,
@@ -397,7 +397,25 @@ export function DocumentsPage() {
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [inspectDoc, setInspectDoc] = useState<DocumentRecordItem | null>(null);
+  const [selectedFile, setSelectedFile] = useState<{ name: string; sizeKb: number } | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
+
+  const handleFileSelect = (file: File | undefined) => {
+    if (!file) return;
+    const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
+    if (!allowed.includes(file.type) && !/\.(pdf|png|jpe?g)$/i.test(file.name)) {
+      setToast({ variant: "error", title: "Unsupported file format. Allowed: PDF, PNG, JPG, JPEG." });
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setToast({ variant: "error", title: "File exceeds 10 MB maximum limit." });
+      return;
+    }
+    const baseName = file.name.replace(/\.[^.]+$/, "").toUpperCase().slice(0, 32);
+    setSelectedFile({ name: file.name, sizeKb: Math.max(1, Math.round(file.size / 1024)) });
+    if (baseName) setDocNumber(baseName);
+    setToast({ variant: "success", title: `Attached ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB) ready to ingest.` });
+  };
 
   const { data: docs = [], isLoading, error, refetch } = useQuery({
     queryKey: ["app", "documents"],
@@ -450,10 +468,33 @@ export function DocumentsPage() {
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
       <div className="border border-[#26313B] bg-[#141A20] p-5 space-y-4">
+        <label
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            handleFileSelect(e.dataTransfer.files?.[0]);
+          }}
+          className="flex cursor-pointer flex-col items-center justify-center border border-dashed border-[#26313B] bg-[#0B0F14] px-4 py-5 text-center transition-colors hover:border-[#007A74]"
+        >
+          <input
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+            className="hidden"
+            onChange={(e) => handleFileSelect(e.target.files?.[0])}
+          />
+          <Upload className="h-5 w-5 text-[#3DDC97]" />
+          <p className="mt-2 text-xs font-medium text-[#E8EDF2]">
+            {selectedFile ? `Attached: ${selectedFile.name} (${selectedFile.sizeKb} KB)` : "Drop PDF, PNG, JPG, or JPEG invoice/PO here or click to browse"}
+          </p>
+          <p className="mt-0.5 font-mono text-[10px] text-[#94A3B8]">
+            Validated MIME &amp; 10 MB limit • Tenant-scoped PostgreSQL ingestion
+          </p>
+        </label>
         <div className="grid gap-4 sm:grid-cols-3">
           <SelectField id="doc-type" label="Document Type" value={docType} onChange={(e) => setDocType(e.target.value)}>
             <option value="VENDOR_INVOICE">VENDOR_INVOICE</option>
             <option value="PURCHASE_ORDER">PURCHASE_ORDER</option>
+            <option value="GOODS_RECEIPT">GOODS_RECEIPT</option>
             <option value="PACKING_LIST">PACKING_LIST</option>
             <option value="CONTRACT">CONTRACT</option>
           </SelectField>
@@ -478,6 +519,7 @@ export function DocumentsPage() {
             { id: "ALL", label: `All (${docs.length})` },
             { id: "PURCHASE_ORDER", label: "Purchase Orders" },
             { id: "VENDOR_INVOICE", label: "Vendor Invoices" },
+            { id: "GOODS_RECEIPT", label: "Goods Receipts" },
             { id: "PACKING_LIST", label: "Packing Lists" },
           ]}
           activeId={typeFilter}
