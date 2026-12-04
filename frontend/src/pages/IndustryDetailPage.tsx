@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check } from "lucide-react";
+import { Check } from "lucide-react";
+import { Breadcrumb, CTASection, ImageReveal } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
@@ -41,7 +42,7 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
           <StatusMessage
             type="error"
             title="Industry blueprint not found"
-            description="Select Manufacturing or Export & Supply Chain."
+            description="Select one of RATVIC's core industry practices from the overview."
             action={
               <Link to="/industries" className="font-mono text-xs text-[#3DDC97] hover:underline">
                 View All Industries
@@ -57,12 +58,18 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
     <PublicLayout>
       <section className="border-b border-[#26313B] py-14 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <Link
-            to="/industries"
-            className="inline-flex items-center gap-1.5 font-mono text-xs text-[#94A3B8] hover:text-[#E8EDF2]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> All Industries
-          </Link>
+          <Breadcrumb
+            items={[
+              { label: "Home", href: "/" },
+              { label: "Industries", href: "/industries" },
+              { label: industry.title },
+            ]}
+            renderLink={(href, label) => (
+              <Link to={href} className="hover:text-[#E8EDF2]">
+                {label}
+              </Link>
+            )}
+          />
 
           <div className="mt-6 grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-7">
@@ -78,10 +85,10 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
             </div>
             <div className="lg:col-span-5">
               <div className="border border-[#26313B] bg-[#141A20] p-2">
-                <img
+                <ImageReveal
                   src={industry.imagePath}
                   alt={`${industry.title} architecture visual`}
-                  className="aspect-video w-full object-cover"
+                  className="aspect-video"
                 />
               </div>
             </div>
@@ -127,23 +134,30 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
               </ul>
             </div>
           </div>
-
-          <div className="mt-10 flex flex-wrap gap-3">
-            <Link
-              to="/book-consultation"
-              className="border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2]"
-            >
-              Book Sector Architecture Review
-            </Link>
-            <Link
-              to="/solutions/invoice-po-reconciliation"
-              className="border border-[#26313B] bg-[#141A20] px-5 py-2.5 text-sm font-medium text-[#E8EDF2]"
-            >
-              Try Reconciliation Preview
-            </Link>
-          </div>
         </div>
       </section>
+
+      <CTASection
+        eyebrow="SECTOR ARCHITECTURE REVIEW"
+        headline={`Modernize ${industry.title.toLowerCase()} workflows with deterministic control.`}
+        description="Speak with RATVIC's engineering architects to scope ERP adapters, document pipelines, and exception governance."
+        primaryAction={
+          <Link
+            to="/book-consultation"
+            className="border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#00645f]"
+          >
+            Book Sector Architecture Review
+          </Link>
+        }
+        secondaryAction={
+          <Link
+            to="/solutions/invoice-po-reconciliation"
+            className="border border-[#26313B] bg-[#0B0F14] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:border-[#3DDC97]"
+          >
+            Try Reconciliation Preview
+          </Link>
+        }
+      />
     </PublicLayout>
   );
 }

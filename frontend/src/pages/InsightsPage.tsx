@@ -1,14 +1,19 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { ArticleCard, Breadcrumb, Tabs } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { StatusMessage } from "../components/ui/StatusMessage";
 import { api } from "../lib/api";
 import { FALLBACK_ARTICLES } from "../data/catalogFallback";
 import { useSeo } from "../lib/seo";
 
-const CATEGORIES = ["All", "Architecture", "Security", "Operations"];
+const CATEGORIES = [
+  { id: "All", label: "All Topics" },
+  { id: "Architecture", label: "Architecture" },
+  { id: "Security", label: "Security" },
+  { id: "Operations", label: "Operations" },
+];
 
 export default function InsightsPage() {
   useSeo({
@@ -34,28 +39,19 @@ export default function InsightsPage() {
     <PublicLayout>
       <section className="border-b border-[#26313B] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
+          <Breadcrumb
+            items={[{ label: "Home", href: "/" }, { label: "Insights" }]}
+            renderLink={(href, label) => <Link to={href} className="hover:text-[#E8EDF2]">{label}</Link>}
+          />
+          <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
             ENGINEERING INSIGHTS
           </p>
           <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
             Technical notes on governed AI and deterministic systems.
           </h1>
 
-          <div className="mt-8 flex flex-wrap gap-2 border-b border-[#26313B] pb-6">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory(cat)}
-                className={`border px-3.5 py-1.5 font-mono text-xs transition-colors ${
-                  category === cat
-                    ? "border-[#007A74] bg-[#007A74]/25 text-[#E8EDF2]"
-                    : "border-[#26313B] bg-[#141A20] text-[#94A3B8] hover:text-[#E8EDF2]"
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+          <div className="mt-8">
+            <Tabs items={CATEGORIES} activeId={category} onChange={setCategory} />
           </div>
 
           <div className="mt-10">
@@ -67,33 +63,15 @@ export default function InsightsPage() {
             ) : (
               <div className="grid gap-6 md:grid-cols-3">
                 {articles.map((art) => (
-                  <Link
-                    key={art.slug}
-                    to={`/insights/${art.slug}`}
-                    className="flex h-full flex-col justify-between border border-[#26313B] bg-[#141A20] p-6 hover:border-[#007A74]"
-                  >
-                    <div>
-                      <img
-                        src={art.imagePath}
-                        alt={`${art.title} editorial header`}
-                        loading="lazy"
-                        className="mb-5 aspect-video w-full border border-[#26313B] object-cover"
-                      />
-                      <div className="flex items-center justify-between font-mono text-[11px] text-[#94A3B8]">
-                        <span className="text-[#3DDC97]">{art.category}</span>
-                        <span>{art.readTimeMinutes} MIN READ</span>
-                      </div>
-                      <h2 className="mt-2 line-clamp-1 text-lg font-medium text-[#E8EDF2]">
-                        {art.title}
-                      </h2>
-                      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#94A3B8]">
-                        {art.excerpt}
-                      </p>
-                    </div>
-                    <div className="mt-6 flex items-center justify-between border-t border-[#26313B] pt-4 font-mono text-xs text-[#94A3B8]">
-                      <span>{art.publishedDate}</span>
-                      <ArrowRight className="h-3.5 w-3.5 text-[#3DDC97]" />
-                    </div>
+                  <Link key={art.slug} to={`/insights/${art.slug}`} className="block h-full">
+                    <ArticleCard
+                      category={art.category}
+                      readTimeMinutes={art.readTimeMinutes}
+                      title={art.title}
+                      excerpt={art.excerpt}
+                      publishedDate={art.publishedDate}
+                      imagePath={art.imagePath}
+                    />
                   </Link>
                 ))}
               </div>

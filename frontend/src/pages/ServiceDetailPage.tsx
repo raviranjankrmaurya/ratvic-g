@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check } from "lucide-react";
+import { Breadcrumb, CTASection, ImageReveal, Tabs } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
@@ -11,6 +13,7 @@ import { useSeo } from "../lib/seo";
 export default function ServiceDetailPage({ fixedSlug }: { fixedSlug?: string }) {
   const params = useParams<{ slug: string }>();
   const slug = fixedSlug || params.slug || "";
+  const [activeTab, setActiveTab] = useState("capabilities");
 
   const fallback = FALLBACK_SERVICES.find((s) => s.slug === slug);
 
@@ -54,16 +57,25 @@ export default function ServiceDetailPage({ fixedSlug }: { fixedSlug?: string })
     );
   }
 
+  const activeItems =
+    activeTab === "capabilities"
+      ? service.capabilities
+      : activeTab === "governance"
+        ? service.governanceControls
+        : service.deliverables;
+
   return (
     <PublicLayout>
       <section className="border-b border-[#26313B] py-14 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <Link
-            to="/services"
-            className="inline-flex items-center gap-1.5 font-mono text-xs text-[#94A3B8] hover:text-[#E8EDF2]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> All Services
-          </Link>
+          <Breadcrumb
+            items={[
+              { label: "Home", href: "/" },
+              { label: "Services", href: "/services" },
+              { label: service.title },
+            ]}
+            renderLink={(href, label) => <Link to={href} className="hover:text-[#E8EDF2]">{label}</Link>}
+          />
 
           <div className="mt-6 grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-7">
@@ -82,78 +94,63 @@ export default function ServiceDetailPage({ fixedSlug }: { fixedSlug?: string })
               </div>
             </div>
             <div className="lg:col-span-5">
-              <div className="border border-[#26313B] bg-[#141A20] p-2">
-                <img
-                  src={service.imagePath}
-                  alt={`${service.title} architecture diagram`}
-                  className="aspect-video w-full object-cover"
-                />
-              </div>
+              <ImageReveal
+                src={service.imagePath}
+                alt={`${service.title} architecture diagram`}
+                className="aspect-video"
+                lazy={false}
+              />
             </div>
           </div>
 
-          <div className="mt-12 grid gap-6 md:grid-cols-3">
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                Engineering Capabilities
-              </h2>
-              <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
-                {service.capabilities.map((c) => (
-                  <li key={c} className="flex items-start gap-2.5">
+          <div className="mt-12">
+            <Tabs
+              items={[
+                { id: "capabilities", label: "Engineering Capabilities" },
+                { id: "governance", label: "Governance Controls" },
+                { id: "deliverables", label: "Production Deliverables" },
+              ]}
+              activeId={activeTab}
+              onChange={setActiveTab}
+            />
+            <div className="border border-t-0 border-[#26313B] bg-[#141A20] p-6">
+              <ul className="grid gap-4 sm:grid-cols-2 text-sm text-[#E8EDF2]">
+                {activeItems.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5 border border-[#26313B] bg-[#0B0F14] p-4">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#3DDC97]" />
-                    <span>{c}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                Governance Controls
-              </h2>
-              <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
-                {service.governanceControls.map((g) => (
-                  <li key={g} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#3DDC97]" />
-                    <span>{g}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                Production Deliverables
-              </h2>
-              <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
-                {service.deliverables.map((d) => (
-                  <li key={d} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#3DDC97]" />
-                    <span>{d}</span>
+                    <span>{item}</span>
                   </li>
                 ))}
               </ul>
             </div>
           </div>
 
-          <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border border-[#26313B] bg-[#141A20] p-6">
-            <div>
-              <h3 className="text-lg font-medium text-[#E8EDF2]">
-                Scope {service.title} for your stack
-              </h3>
-              <p className="mt-1 text-sm text-[#94A3B8]">
-                Discuss schema boundaries, deployment topology, and delivery timelines.
-              </p>
-            </div>
+          <div className="mt-8">
             <Link
-              to="/book-consultation"
-              className="border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2]"
+              to="/services"
+              className="inline-flex items-center gap-1.5 font-mono text-xs text-[#94A3B8] hover:text-[#E8EDF2]"
             >
-              Book Consultation
+              <ArrowLeft className="h-3.5 w-3.5" /> Back to All Services
             </Link>
           </div>
         </div>
       </section>
+
+      <CTASection
+        eyebrow="ENGAGEMENT SCOPING"
+        headline={`Scope ${service.title} for your stack`}
+        description="Discuss schema boundaries, deployment topology, and delivery timelines with RATVIC engineers."
+        primaryAction={
+          <Link to="/book-consultation" className="border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2]">
+            Book a Consultation
+          </Link>
+        }
+        secondaryAction={
+          <Link to="/contact" className="border border-[#26313B] bg-[#0B0F14] px-5 py-2.5 text-sm font-medium text-[#E8EDF2]">
+            Contact Team
+          </Link>
+        }
+      />
     </PublicLayout>
   );
 }

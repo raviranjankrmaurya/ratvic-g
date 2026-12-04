@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check } from "lucide-react";
+import { Check } from "lucide-react";
+import { Breadcrumb, CTASection, ImageReveal } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
@@ -56,12 +57,18 @@ export default function CaseStudyDetailPage() {
     <PublicLayout>
       <section className="border-b border-[#26313B] py-14 sm:py-20">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
-          <Link
-            to="/case-studies"
-            className="inline-flex items-center gap-1.5 font-mono text-xs text-[#94A3B8] hover:text-[#E8EDF2]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> All Case Studies
-          </Link>
+          <Breadcrumb
+            items={[
+              { label: "Home", href: "/" },
+              { label: "Case Studies", href: "/case-studies" },
+              { label: cs.title },
+            ]}
+            renderLink={(href, label) => (
+              <Link to={href} className="hover:text-[#E8EDF2]">
+                {label}
+              </Link>
+            )}
+          />
 
           <div className="mt-6">
             <span className="inline-block border border-[#007A74]/60 bg-[#141A20] px-3 py-1 font-mono text-xs uppercase text-[#3DDC97]">
@@ -74,10 +81,10 @@ export default function CaseStudyDetailPage() {
           </div>
 
           <div className="mt-8 border border-[#26313B] bg-[#141A20] p-2">
-            <img
+            <ImageReveal
               src={cs.imagePath}
               alt={`${cs.title} system schematic`}
-              className="aspect-video w-full object-cover"
+              className="aspect-video"
             />
           </div>
 
@@ -121,6 +128,28 @@ export default function CaseStudyDetailPage() {
           </div>
         </div>
       </section>
+
+      <CTASection
+        eyebrow="BUILD WITH RATVIC"
+        headline="Want to walk through this reference implementation?"
+        description="Our architects can benchmark this blueprint against your internal data volume, ERP integrations, and compliance controls."
+        primaryAction={
+          <Link
+            to="/book-consultation"
+            className="border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#00645f]"
+          >
+            Schedule Technical Walkthrough
+          </Link>
+        }
+        secondaryAction={
+          <Link
+            to="/case-studies"
+            className="border border-[#26313B] bg-[#0B0F14] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:border-[#3DDC97]"
+          >
+            All Case Studies
+          </Link>
+        }
+      />
     </PublicLayout>
   );
 }

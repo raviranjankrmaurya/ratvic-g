@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
+import { Breadcrumb, CTASection, ImageReveal, SectionHeading, TestimonialCard } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
-import { SectionHeader } from "../components/ui/SectionHeader";
 import { useSeo } from "../lib/seo";
 
 export default function AboutPage() {
@@ -14,26 +14,26 @@ export default function AboutPage() {
     <PublicLayout>
       <section className="border-b border-[#26313B] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">ABOUT RATVIC</p>
+          <Breadcrumb
+            items={[{ label: "Home", href: "/" }, { label: "About RATVIC" }]}
+            renderLink={(href, label) => <Link to={href} className="hover:text-[#E8EDF2]">{label}</Link>}
+          />
+          <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">ABOUT RATVIC</p>
           <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
             Built for operations teams that require inspectable, deterministic software.
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#94A3B8]">
-            RATVIC (ratvic.in) is an enterprise AI and automation engineering practice. We combine
-            Java 21 transactional backends, Rust verification engines, and modern TypeScript portals
-            so high-stakes operational workflows stay fast and auditable.
+            Technology should not just generate outputs. It should improve business operations through
+            intelligent, integrated, measurable, and governed execution.
           </p>
 
           <div className="mt-12 grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-6">
-              <div className="border border-[#26313B] bg-[#141A20] p-2">
-                <img
-                  src="/assets/images/about-control-plane.webp"
-                  alt="RATVIC control-plane architecture blueprint"
-                  loading="lazy"
-                  className="aspect-video w-full object-cover"
-                />
-              </div>
+              <ImageReveal
+                src="/assets/images/about-control-plane.webp"
+                alt="RATVIC control-plane architecture blueprint"
+                className="aspect-video"
+              />
             </div>
             <div className="space-y-6 lg:col-span-6">
               <div className="border border-[#26313B] bg-[#141A20] p-6">
@@ -53,7 +53,7 @@ export default function AboutPage() {
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">
                   Every operational portal uses HttpOnly cookie authentication, rotating refresh
-                  token families, BCrypt(12) hashing, and immutable PostgreSQL audit logs.
+                  token families, BCrypt(12) hashing, PostgreSQL Row-Level Security, and immutable audit logs.
                 </p>
               </div>
             </div>
@@ -61,19 +61,11 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="py-16 sm:py-20">
+      <section className="border-b border-[#26313B] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <SectionHeader
+          <SectionHeading
             eyebrow="OPERATING PRINCIPLES"
             title="Build. Integrate. Automate. Govern."
-            rightSlot={
-              <Link
-                to="/book-consultation"
-                className="inline-block border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-[#E8EDF2]"
-              >
-                Book Consultation
-              </Link>
-            }
           />
           <div className="mt-8 grid gap-6 md:grid-cols-3">
             {[
@@ -87,8 +79,39 @@ export default function AboutPage() {
               </div>
             ))}
           </div>
+
+          <div className="mt-10 grid gap-6 md:grid-cols-2">
+            <TestimonialCard
+              label="Engineering Standard"
+              quote="Probabilistic extraction never touches final ledger math—every unit price and tax delta passes through fixed-point Rust verification with a SHA-256 fingerprint."
+              author="RATVIC Systems Practice"
+              role="Deterministic Engineering"
+            />
+            <TestimonialCard
+              label="Governance Standard"
+              quote="Every autonomous workflow ships with tool allowlists, spend budgets, PostgreSQL tenant isolation, and an emergency kill-switch accessible to operations leads."
+              author="RATVIC Security Architecture"
+              role="Platform Governance"
+            />
+          </div>
         </div>
       </section>
+
+      <CTASection
+        eyebrow="START AN ENGAGEMENT"
+        headline="Let's build something intelligent."
+        description="Speak with RATVIC architects about ERP integration, deterministic automation, or governed AI deployment."
+        primaryAction={
+          <Link to="/book-consultation" className="border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2]">
+            Book a Consultation
+          </Link>
+        }
+        secondaryAction={
+          <Link to="/contact" className="border border-[#26313B] bg-[#0B0F14] px-5 py-2.5 text-sm font-medium text-[#E8EDF2]">
+            Start a Conversation
+          </Link>
+        }
+      />
     </PublicLayout>
   );
 }

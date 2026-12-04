@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { Breadcrumb, ImageReveal } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
@@ -17,6 +18,12 @@ export default function ArticleDetailPage() {
     queryFn: () => api.getArticle(slug),
     placeholderData: fallback,
     retry: false,
+  });
+
+  const { data: allArticles = FALLBACK_ARTICLES } = useQuery({
+    queryKey: ["public", "articles"],
+    queryFn: () => api.getArticles(),
+    placeholderData: FALLBACK_ARTICLES,
   });
 
   useSeo({
@@ -53,17 +60,22 @@ export default function ArticleDetailPage() {
   }
 
   const blocks = article.bodyMarkdown.split("\n\n");
+  const idx = allArticles.findIndex((a) => a.slug === article.slug);
+  const prevArticle = idx > 0 ? allArticles[idx - 1] : null;
+  const nextArticle = idx >= 0 && idx < allArticles.length - 1 ? allArticles[idx + 1] : null;
 
   return (
     <PublicLayout>
       <article className="border-b border-[#26313B] py-14 sm:py-20">
         <div className="mx-auto max-w-3xl px-4 sm:px-6">
-          <Link
-            to="/insights"
-            className="inline-flex items-center gap-1.5 font-mono text-xs text-[#94A3B8] hover:text-[#E8EDF2]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> All Insights
-          </Link>
+          <Breadcrumb
+            items={[
+              { label: "Home", href: "/" },
+              { label: "Insights", href: "/insights" },
+              { label: article.category },
+            ]}
+            renderLink={(href, label) => <Link to={href} className="hover:text-[#E8EDF2]">{label}</Link>}
+          />
 
           <div className="mt-6 flex items-center gap-4 font-mono text-xs text-[#94A3B8]">
             <span className="text-[#3DDC97]">{article.category}</span>
@@ -78,11 +90,12 @@ export default function ArticleDetailPage() {
             By {article.authorName} — {article.authorRole}
           </p>
 
-          <div className="mt-8 border border-[#26313B] bg-[#141A20] p-2">
-            <img
+          <div className="mt-8">
+            <ImageReveal
               src={article.imagePath}
               alt={`${article.title} visual`}
-              className="aspect-video w-full object-cover"
+              className="aspect-video"
+              lazy={false}
             />
           </div>
 
@@ -101,6 +114,38 @@ export default function ArticleDetailPage() {
                 </p>
               );
             })}
+          </div>
+
+          {/* Article Navigation (Previous / Next) */}
+          <div className="mt-14 grid gap-4 border-t border-[#26313B] pt-8 sm:grid-cols-2">
+            {prevArticle ? (
+              <Link
+                to={`/insights/${prevArticle.slug}`}
+                className="border border-[#26313B] bg-[#141A20] p-4 hover:border-[#007A74]"
+              >
+                <p className="flex items-center gap-1.5 font-mono text-[11px] text-[#94A3B8]">
+                  <ArrowLeft className="h-3 w-3" /> PREVIOUS ARTICLE
+                </p>
+                <p className="mt-1.5 line-clamp-1 text-sm font-medium text-[#E8EDF2]">
+                  {prevArticle.title}
+                </p>
+              </Link>
+            ) : (
+              <div />
+            )}
+            {nextArticle && (
+              <Link
+                to={`/insights/${nextArticle.slug}`}
+                className="border border-[#26313B] bg-[#141A20] p-4 text-right hover:border-[#007A74]"
+              >
+                <p className="flex items-center justify-end gap-1.5 font-mono text-[11px] text-[#94A3B8]">
+                  NEXT ARTICLE <ArrowRight className="h-3 w-3" />
+                </p>
+                <p className="mt-1.5 line-clamp-1 text-sm font-medium text-[#E8EDF2]">
+                  {nextArticle.title}
+                </p>
+              </Link>
+            )}
           </div>
         </div>
       </article>

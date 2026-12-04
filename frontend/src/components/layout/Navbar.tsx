@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, Menu, X, ExternalLink, LogOut, User as UserIcon } from "lucide-react";
+import { MegaMenu, MobileNavigation, Navbar as SharedNavbar } from "../../../../packages/ui/src";
 import { useAuth } from "../../context/AuthContext";
 import { DASHBOARD_URL } from "../../lib/api";
 
@@ -21,16 +22,19 @@ const SOLUTION_LINKS = [
 ];
 
 const INDUSTRY_LINKS = [
-  { to: "/industries", title: "Industry Architecture", desc: "Sector blueprints built around physical workflows." },
-  { to: "/industries/manufacturing", title: "Manufacturing", desc: "Procurement matching and plant quality verification." },
+  { to: "/industries", title: "All Industry Blueprints", desc: "Sector architectures built around real operations." },
+  { to: "/industries/manufacturing", title: "Manufacturing", desc: "Procurement matching and plant QA verification." },
   { to: "/industries/export-supply-chain", title: "Export & Supply Chain", desc: "Pre-customs document parity and freight audit." },
+  { to: "/industries/financial-operations", title: "Financial Operations", desc: "AP tolerance gates and audit-ready approvals." },
+  { to: "/industries/logistics", title: "Logistics", desc: "Freight bill vs rate-card audit automation." },
+  { to: "/industries/professional-services", title: "Professional Services", desc: "SOW verification and milestone governance." },
 ];
 
 export function Navbar() {
   const [openMenu, setOpenMenu] = useState<MenuKey>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const navRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isAuthenticated, logout } = useAuth();
@@ -48,8 +52,19 @@ export function Navbar() {
         setAccountMenuOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenMenu(null);
+        setMobileOpen(false);
+        setAccountMenuOpen(false);
+      }
+    };
     document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   const handleLogout = async () => {
@@ -65,57 +80,64 @@ export function Navbar() {
         .join("")
     : "RV";
 
+  const activeLinks =
+    openMenu === "services"
+      ? SERVICE_LINKS
+      : openMenu === "solutions"
+        ? SOLUTION_LINKS
+        : openMenu === "industries"
+          ? INDUSTRY_LINKS
+          : null;
+
   return (
-    <header
-      ref={navRef}
-      className="sticky top-0 z-40 border-b border-[#26313B] bg-[#0B0F14]/90 backdrop-blur-md"
-    >
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-8">
-          <Link to="/" className="flex items-center gap-2.5 text-[#E8EDF2]">
-            <span className="flex h-7 w-7 items-center justify-center border border-[#26313B] bg-[#141A20] font-mono text-xs font-semibold text-[#3DDC97]">
-              R
-            </span>
-            <span className="text-sm font-semibold tracking-[0.14em]">RATVIC</span>
+    <SharedNavbar
+      containerRef={navRef}
+      brandSlot={
+        <Link to="/" className="flex items-center gap-2.5 text-[#E8EDF2]">
+          <span className="flex h-7 w-7 items-center justify-center border border-[#26313B] bg-[#141A20] font-mono text-xs font-semibold text-[#3DDC97]">
+            R
+          </span>
+          <span className="text-sm font-semibold tracking-[0.14em]">RATVIC</span>
+        </Link>
+      }
+      navSlot={
+        <nav className="hidden lg:flex items-center gap-1" aria-label="Primary Navigation">
+          <button
+            type="button"
+            onClick={() => setOpenMenu(openMenu === "services" ? null : "services")}
+            aria-expanded={openMenu === "services"}
+            className="flex items-center gap-1 px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]"
+          >
+            Services <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpenMenu(openMenu === "solutions" ? null : "solutions")}
+            aria-expanded={openMenu === "solutions"}
+            className="flex items-center gap-1 px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]"
+          >
+            Solutions <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpenMenu(openMenu === "industries" ? null : "industries")}
+            aria-expanded={openMenu === "industries"}
+            className="flex items-center gap-1 px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]"
+          >
+            Industries <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+          <Link to="/case-studies" className="px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
+            Case Studies
           </Link>
-
-          <nav className="hidden lg:flex items-center gap-1" aria-label="Primary Navigation">
-            <button
-              type="button"
-              onClick={() => setOpenMenu(openMenu === "services" ? null : "services")}
-              aria-expanded={openMenu === "services"}
-              className="flex items-center gap-1 px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]"
-            >
-              Services <ChevronDown className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpenMenu(openMenu === "solutions" ? null : "solutions")}
-              aria-expanded={openMenu === "solutions"}
-              className="flex items-center gap-1 px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]"
-            >
-              Solutions <ChevronDown className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpenMenu(openMenu === "industries" ? null : "industries")}
-              aria-expanded={openMenu === "industries"}
-              className="flex items-center gap-1 px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]"
-            >
-              Industries <ChevronDown className="h-3.5 w-3.5" />
-            </button>
-            <Link to="/case-studies" className="px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
-              Case Studies
-            </Link>
-            <Link to="/insights" className="px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
-              Insights
-            </Link>
-            <Link to="/about" className="px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
-              About
-            </Link>
-          </nav>
-        </div>
-
+          <Link to="/insights" className="px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
+            Insights
+          </Link>
+          <Link to="/about" className="px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
+            About
+          </Link>
+        </nav>
+      }
+      actionsSlot={
         <div className="hidden lg:flex items-center gap-3">
           {isAuthenticated && user ? (
             <div className="relative flex items-center gap-3">
@@ -133,11 +155,7 @@ export function Navbar() {
                 className="flex items-center gap-2 border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-sm text-[#E8EDF2] hover:bg-[#1B232B]"
               >
                 {user.avatarUrl ? (
-                  <img
-                    src={user.avatarUrl}
-                    alt={user.fullName}
-                    className="h-6 w-6 object-cover"
-                  />
+                  <img src={user.avatarUrl} alt={user.fullName} className="h-6 w-6 object-cover" />
                 ) : (
                   <span className="flex h-6 w-6 items-center justify-center bg-[#007A74] font-mono text-xs font-medium text-[#E8EDF2]">
                     {initials}
@@ -179,10 +197,7 @@ export function Navbar() {
             </div>
           ) : (
             <>
-              <Link
-                to="/login"
-                className="px-3 py-1.5 text-sm text-[#94A3B8] hover:text-[#E8EDF2]"
-              >
+              <Link to="/login" className="px-3 py-1.5 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
                 Sign In
               </Link>
               <Link
@@ -194,7 +209,8 @@ export function Navbar() {
             </>
           )}
         </div>
-
+      }
+      mobileToggleSlot={
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
@@ -203,61 +219,27 @@ export function Navbar() {
         >
           {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
         </button>
-      </div>
-
-      {/* Desktop Mega Menu */}
-      {openMenu && (
-        <div className="hidden border-t border-[#26313B] bg-[#141A20] lg:block">
-          <div className="mx-auto max-w-7xl px-6 py-6">
-            {openMenu === "services" && (
-              <div className="grid grid-cols-3 gap-4">
-                {SERVICE_LINKS.map((item) => (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    className="border border-[#26313B] bg-[#0B0F14] p-4 hover:border-[#007A74]"
-                  >
-                    <p className="text-sm font-medium text-[#E8EDF2]">{item.title}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">{item.desc}</p>
-                  </Link>
-                ))}
-              </div>
+      }
+      megaMenuSlot={
+        activeLinks ? (
+          <MegaMenu
+            links={activeLinks}
+            columns={openMenu === "solutions" ? 2 : 3}
+            renderLink={(item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="border border-[#26313B] bg-[#0B0F14] p-4 hover:border-[#007A74]"
+              >
+                <p className="text-sm font-medium text-[#E8EDF2]">{item.title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">{item.desc}</p>
+              </Link>
             )}
-            {openMenu === "solutions" && (
-              <div className="grid grid-cols-2 gap-4">
-                {SOLUTION_LINKS.map((item) => (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    className="border border-[#26313B] bg-[#0B0F14] p-4 hover:border-[#007A74]"
-                  >
-                    <p className="text-sm font-medium text-[#E8EDF2]">{item.title}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">{item.desc}</p>
-                  </Link>
-                ))}
-              </div>
-            )}
-            {openMenu === "industries" && (
-              <div className="grid grid-cols-3 gap-4">
-                {INDUSTRY_LINKS.map((item) => (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    className="border border-[#26313B] bg-[#0B0F14] p-4 hover:border-[#007A74]"
-                  >
-                    <p className="text-sm font-medium text-[#E8EDF2]">{item.title}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">{item.desc}</p>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="border-t border-[#26313B] bg-[#0B0F14] px-4 py-6 lg:hidden">
+          />
+        ) : null
+      }
+      mobileNavSlot={
+        <MobileNavigation open={mobileOpen}>
           <div className="space-y-4">
             <div className="space-y-1">
               <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">Practice</p>
@@ -265,11 +247,15 @@ export function Navbar() {
               <Link to="/solutions/invoice-po-reconciliation" className="block py-1.5 text-sm text-[#E8EDF2]">
                 Invoice &amp; PO Reconciliation
               </Link>
-              <Link to="/industries/manufacturing" className="block py-1.5 text-sm text-[#E8EDF2]">
+              <Link to="/industries" className="block py-1.5 text-sm text-[#E8EDF2]">Industries</Link>
+              <Link to="/industries/manufacturing" className="block py-1.5 pl-3 text-xs text-[#94A3B8]">
                 Manufacturing
               </Link>
-              <Link to="/industries/export-supply-chain" className="block py-1.5 text-sm text-[#E8EDF2]">
+              <Link to="/industries/export-supply-chain" className="block py-1.5 pl-3 text-xs text-[#94A3B8]">
                 Export &amp; Supply Chain
+              </Link>
+              <Link to="/industries/financial-operations" className="block py-1.5 pl-3 text-xs text-[#94A3B8]">
+                Financial Operations
               </Link>
               <Link to="/case-studies" className="block py-1.5 text-sm text-[#E8EDF2]">Case Studies</Link>
               <Link to="/insights" className="block py-1.5 text-sm text-[#E8EDF2]">Insights</Link>
@@ -313,8 +299,8 @@ export function Navbar() {
               )}
             </div>
           </div>
-        </div>
-      )}
-    </header>
+        </MobileNavigation>
+      }
+    />
   );
 }

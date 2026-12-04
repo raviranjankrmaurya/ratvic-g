@@ -15,6 +15,9 @@ const PUBLIC_ROUTES = [
   "/industries",
   "/industries/manufacturing",
   "/industries/export-supply-chain",
+  "/industries/financial-operations",
+  "/industries/logistics",
+  "/industries/professional-services",
   "/case-studies",
   "/case-studies/deterministic-three-way-invoice-reconciliation",
   "/insights",
@@ -55,6 +58,7 @@ test.describe("RATVIC Platform E2E", () => {
 
   test("interactive reconciliation preview evaluates scenarios", async ({ page }) => {
     await page.goto("/solutions/invoice-po-reconciliation");
+    await expect(page.getByText("6-STAGE DETERMINISTIC EXECUTION PIPELINE")).toBeVisible();
     await expect(page.getByText("PO-to-Invoice Deterministic Evaluator")).toBeVisible();
     await page.getByRole("button", { name: "Exact 3-Way Match" }).click();
     await expect(page.getByText("AUTO_APPROVE")).toBeVisible();
@@ -62,10 +66,40 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(page.getByText("HOLD_FOR_HUMAN_APPROVAL")).toBeVisible();
   });
 
-  test("insights category filter updates visible articles", async ({ page }) => {
+  test("service detail tabs switch between capabilities, governance, and deliverables", async ({
+    page,
+  }) => {
+    await page.goto("/services/software-engineering");
+    await expect(page.getByText("Java 21 Spring Boot transactional APIs")).toBeVisible();
+    await page.getByRole("button", { name: "Governance Controls" }).click();
+    await expect(page.getByText("Testcontainers database integration suites")).toBeVisible();
+    await page.getByRole("button", { name: "Production Deliverables" }).click();
+    await expect(page.getByText("API OpenAPI contract documentation")).toBeVisible();
+  });
+
+  test("case studies filter switches between demonstrations and concept projects", async ({
+    page,
+  }) => {
+    await page.goto("/case-studies");
+    await page.getByRole("button", { name: "Product Demonstrations" }).click();
+    await expect(
+      page.getByText("Deterministic Three-Way PO & Invoice Reconciliation Engine"),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Concept Projects" }).click();
+    await expect(
+      page.getByText("Pre-Customs Export Document Parity & Compliance Gate"),
+    ).toBeVisible();
+  });
+
+  test("insights category filter and article navigation work cleanly", async ({ page }) => {
     await page.goto("/insights");
     await page.getByRole("button", { name: "Security" }).click();
     await expect(page.getByText("Implementing Rotating Refresh Token Families")).toBeVisible();
+
+    await page.goto("/insights/why-ai-workflows-need-deterministic-verification");
+    await expect(page.getByText("NEXT ARTICLE")).toBeVisible();
+    await page.getByText("NEXT ARTICLE").click();
+    await expect(page.getByText("PREVIOUS ARTICLE")).toBeVisible();
   });
 
   test("contact and consultation forms submit or validate cleanly", async ({ page }) => {
