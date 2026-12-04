@@ -1,6 +1,7 @@
 package in.ratvic.repository;
 
 import in.ratvic.domain.ReconciliationRunEntity;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -10,4 +11,6 @@ public interface ReconciliationRunRepository extends JpaRepository<Reconciliatio
     List<ReconciliationRunEntity> findByOrganizationIdOrderByCreatedAtDesc(UUID organizationId);
     Optional<ReconciliationRunEntity> findByIdAndOrganizationId(UUID id, UUID organizationId);
     long countByOrganizationIdAndApprovalStatus(UUID organizationId, String approvalStatus);
+    long countByOrganizationIdAndApprovalStatusAndCreatedAtAfter(
+            UUID organizationId, String approvalStatus, Instant createdAt);
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -42,7 +43,13 @@ import {
 
 export function ApprovalsPage() {
   const qc = useQueryClient();
-  const [filter, setFilter] = useState("PENDING_APPROVAL");
+  const [searchParams] = useSearchParams();
+  const initialFilter = searchParams.get("status") || "PENDING_APPROVAL";
+  const [filter, setFilter] = useState(
+    ["PENDING_APPROVAL", "APPROVED", "REJECTED", "ALL"].includes(initialFilter)
+      ? initialFilter
+      : "PENDING_APPROVAL"
+  );
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [inspectRun, setInspectRun] = useState<ReconciliationRunRecord | null>(null);
   const [toast, setToast] = useState<{

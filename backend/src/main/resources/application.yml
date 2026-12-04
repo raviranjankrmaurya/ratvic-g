@@ -5,6 +5,10 @@ server:
 spring:
   application:
     name: ratvic-backend
+  servlet:
+    multipart:
+      max-file-size: 12MB
+      max-request-size: 15MB
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/ratvic}
     username: ${DATABASE_USERNAME:ratvic}

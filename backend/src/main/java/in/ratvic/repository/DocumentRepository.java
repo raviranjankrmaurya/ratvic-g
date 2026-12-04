@@ -1,6 +1,7 @@
 package in.ratvic.repository;
 
 import in.ratvic.domain.DocumentEntity;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -9,5 +10,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface DocumentRepository extends JpaRepository<DocumentEntity, UUID> {
     List<DocumentEntity> findByOrganizationIdOrderByCreatedAtDesc(UUID organizationId);
     Optional<DocumentEntity> findByIdAndOrganizationId(UUID id, UUID organizationId);
+    Optional<DocumentEntity> findByOrganizationIdAndDocumentTypeAndDocumentNumberIgnoreCase(
+            UUID organizationId, String documentType, String documentNumber);
+    boolean existsByOrganizationIdAndDocumentTypeAndDocumentNumberIgnoreCase(
+            UUID organizationId, String documentType, String documentNumber);
     long countByOrganizationId(UUID organizationId);
+    long countByOrganizationIdAndCreatedAtAfter(UUID organizationId, Instant createdAt);
 }

@@ -4,12 +4,15 @@ import in.ratvic.domain.*;
 import in.ratvic.repository.*;
 import in.ratvic.web.dto.ReconcileDtos.*;
 import in.ratvic.web.exception.ApiException;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class CustomerAppService {
@@ -58,16 +61,36 @@ public class CustomerAppService {
     }
 
     @Transactional
-    public Map<String, Object> getOverview(UUID userId) {
+    public Map<String, Object> getOverview(UUID userId, Integer days) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        return Map.of(
-                "activeAgents", agentRepo.countByOrganizationIdAndStatus(orgId, "ACTIVE"),
-                "connectedIntegrations", integrationRepo.countByOrganizationIdAndStatus(orgId, "CONNECTED"),
-                "documentsProcessed", documentRepo.countByOrganizationId(orgId),
-                "pendingApprovals", reconciliationRepo.countByOrganizationIdAndApprovalStatus(orgId, "PENDING_APPROVAL"),
-                "autoClearedReconciliations", reconciliationRepo.countByOrganizationIdAndApprovalStatus(orgId, "AUTO_CLEARED"),
-                "heldReconciliations", reconciliationRepo.countByOrganizationIdAndApprovalStatus(orgId, "PENDING_APPROVAL")
-        );
+        Instant cutoff = (days != null && days > 0) ? Instant.now().minus(Duration.ofDays(days)) : null;
+
+        long totalDocs = documentRepo.countByOrganizationId(orgId);
+        long docsInWindow = cutoff != null
+                ? documentRepo.countByOrganizationIdAndCreatedAtAfter(orgId, cutoff)
+                : totalDocs;
+        long pendingApprovals = cutoff != null
+                ? reconciliationRepo.countByOrganizationIdAndApprovalStatusAndCreatedAtAfter(orgId, "PENDING_APPROVAL", cutoff)
+                : reconciliationRepo.countByOrganizationIdAndApprovalStatus(orgId, "PENDING_APPROVAL");
+        long autoCleared = cutoff != null
+                ? reconciliationRepo.countByOrganizationIdAndApprovalStatusAndCreatedAtAfter(orgId, "AUTO_CLEARED", cutoff)
+                : reconciliationRepo.countByOrganizationIdAndApprovalStatus(orgId, "AUTO_CLEARED");
+
+        List<AutomationEntity> allAutos = automationRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+        long enabledAutos = allAutos.stream().filter(AutomationEntity::isEnabled).count();
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("organizationId", orgId);
+        out.put("activeAgents", agentRepo.countByOrganizationIdAndStatus(orgId, "ACTIVE"));
+        out.put("connectedIntegrations", integrationRepo.countByOrganizationIdAndStatus(orgId, "CONNECTED"));
+        out.put("documentsProcessed", docsInWindow);
+        out.put("totalDocumentsCount", totalDocs);
+        out.put("pendingApprovals", pendingApprovals);
+        out.put("autoClearedReconciliations", autoCleared);
+        out.put("heldReconciliations", pendingApprovals);
+        out.put("configuredAutomations", (long) allAutos.size());
+        out.put("enabledAutomations", enabledAutos);
+        return out;
     }
 
     @Transactional
@@ -465,6 +488,127 @@ public class CustomerAppService {
         auditService.record(orgId, userId, "DOCUMENT_UPDATED", "DOCUMENT", doc.getId().toString(),
                 "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(), "vendorName", doc.getVendorName()));
         return doc;
+    }
+
+    public record DocumentFilePayload(byte[] bytes, String contentType, String fileName) {}
+
+    @Transactional
+    public DocumentEntity uploadDocument(
+            UUID userId,
+            MultipartFile file,
+            String requestedDocType,
+            String requestedDocNumber,
+            String requestedVendorName,
+            String requestedCurrency,
+            boolean replaceDuplicate,
+            String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
+                .map(OrganizationMemberEntity::getMemberRole)
+                .orElse("MEMBER");
+        if ("VIEWER".equalsIgnoreCase(memberRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
+                    "Viewers cannot upload workspace documents.");
+        }
+        if (file == null || file.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "EMPTY_FILE", "Please select a valid PDF, PNG, or JPG file.");
+        }
+        if (file.getSize() > 10L * 1024 * 1024) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE",
+                    "File exceeds the 10 MB maximum upload size.");
+        }
+
+        String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename().trim() : "document.pdf";
+        String lowerName = originalName.toLowerCase(Locale.ROOT);
+        String contentType = file.getContentType() != null ? file.getContentType().toLowerCase(Locale.ROOT) : "";
+        boolean allowedExt = lowerName.endsWith(".pdf") || lowerName.endsWith(".png")
+                || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg");
+        boolean allowedMime = contentType.equals("application/pdf") || contentType.equals("image/png")
+                || contentType.equals("image/jpeg") || contentType.equals("image/jpg");
+        if (!allowedExt && !allowedMime) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_FILE_TYPE",
+                    "Only PDF, PNG, JPG, and JPEG files are supported.");
+        }
+
+        String resolvedMime = allowedMime ? contentType
+                : (lowerName.endsWith(".pdf") ? "application/pdf"
+                : lowerName.endsWith(".png") ? "image/png" : "image/jpeg");
+
+        String docType = (requestedDocType != null && !requestedDocType.isBlank())
+                ? requestedDocType.trim().toUpperCase(Locale.ROOT)
+                : (lowerName.contains("grn") || lowerName.contains("receipt")) ? "GOODS_RECEIPT"
+                : lowerName.contains("pack") ? "PACKING_LIST"
+                : (lowerName.contains("po") || lowerName.contains("purchase")) ? "PURCHASE_ORDER"
+                : "VENDOR_INVOICE";
+
+        String baseNum = originalName.replaceAll("\\.[^.]+$", "").replaceAll("[^a-zA-Z0-9-_]+", "-");
+        if (baseNum.length() > 40) baseNum = baseNum.substring(0, 40);
+        String docNumber = (requestedDocNumber != null && !requestedDocNumber.isBlank())
+                ? requestedDocNumber.trim()
+                : (!baseNum.isBlank() ? baseNum.toUpperCase(Locale.ROOT) : "DOC-" + System.currentTimeMillis());
+
+        String vendorName = (requestedVendorName != null && !requestedVendorName.isBlank())
+                ? requestedVendorName.trim()
+                : "Pending Supplier Review";
+        String currency = (requestedCurrency != null && !requestedCurrency.isBlank())
+                ? requestedCurrency.trim().toUpperCase(Locale.ROOT)
+                : "INR";
+
+        Optional<DocumentEntity> existingOpt = documentRepo
+                .findByOrganizationIdAndDocumentTypeAndDocumentNumberIgnoreCase(orgId, docType, docNumber);
+        if (existingOpt.isPresent() && !replaceDuplicate) {
+            throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_DOCUMENT",
+                    "A " + docType.replace("_", " ").toLowerCase(Locale.ROOT)
+                            + " numbered '" + docNumber + "' already exists in this workspace.");
+        }
+
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "FILE_READ_ERROR", "Unable to read uploaded file bytes.");
+        }
+
+        DocumentEntity doc = existingOpt.orElseGet(DocumentEntity::new);
+        boolean replaced = existingOpt.isPresent();
+        doc.setOrganizationId(orgId);
+        doc.setDocumentType(docType);
+        doc.setDocumentNumber(docNumber);
+        if (!replaced || (requestedVendorName != null && !requestedVendorName.isBlank())) {
+            doc.setVendorName(vendorName);
+        }
+        doc.setCurrency(currency);
+        if (!replaced && doc.getLineItems().isEmpty()) {
+            doc.setLineItems(List.of(new LineItemDto(docNumber, "Uploaded file: " + originalName, BigDecimal.ONE, BigDecimal.ZERO, null)));
+        }
+        doc.setExtractionStatus("EXTRACTED");
+        doc.setStorageKey("org/" + orgId + "/files/" + UUID.randomUUID() + "-" + originalName.replaceAll("[^a-zA-Z0-9._-]+", "_"));
+        doc.setFileName(originalName);
+        doc.setContentType(resolvedMime);
+        doc.setFileSizeBytes((long) bytes.length);
+        doc.setFileContent(bytes);
+        doc.setCreatedByUserId(userId);
+        doc = documentRepo.save(doc);
+
+        auditService.record(orgId, userId, replaced ? "DOCUMENT_UPDATED" : "DOCUMENT_UPLOADED", "DOCUMENT",
+                doc.getId().toString(), "SUCCESS", ip,
+                Map.of("documentNumber", doc.getDocumentNumber(), "fileName", originalName, "sizeBytes", bytes.length));
+        return doc;
+    }
+
+    @Transactional(readOnly = true)
+    public DocumentFilePayload getDocumentFile(UUID userId, UUID docId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
+                        "Document not found in your organization."));
+        if (doc.getFileContent() == null || doc.getFileContent().length == 0) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_FILE_NOT_ATTACHED",
+                    "No source scan or PDF file is attached to this document.");
+        }
+        String mime = doc.getContentType() != null ? doc.getContentType() : "application/pdf";
+        String name = doc.getFileName() != null ? doc.getFileName() : doc.getDocumentNumber() + ".pdf";
+        return new DocumentFilePayload(doc.getFileContent(), mime, name);
     }
 
     @Transactional

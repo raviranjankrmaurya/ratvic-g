@@ -97,6 +97,8 @@ function userInitials(fullName: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+const ACTIVE_ORG_SESSION_KEY = "ratvic_active_org_id";
+
 export function AppShell({
   user,
   onLoggedOut,
@@ -116,7 +118,13 @@ export function AppShell({
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
-  const [selectedOrgId, setSelectedOrgId] = useState<string>(user.organizationId || "");
+  const [selectedOrgId, setSelectedOrgId] = useState<string>(() => {
+    const saved =
+      typeof window !== "undefined" ? window.sessionStorage.getItem(ACTIVE_ORG_SESSION_KEY) : null;
+    const initial = saved || user.organizationId || "";
+    apiClient.setOrganizationId(initial || null);
+    return initial;
+  });
   const [createOpen, setCreateOpen] = useState(false);
   const [newOrgName, setNewOrgName] = useState("");
   const [newOrgIndustry, setNewOrgIndustry] = useState("Manufacturing");
@@ -134,7 +142,7 @@ export function AppShell({
 
   const { data: overview } = useQuery({
     queryKey: ["app", "overview"],
-    queryFn: apiClient.app.getOverview,
+    queryFn: () => apiClient.app.getOverview(),
   });
 
   const { data: runs = [] } = useQuery({
@@ -148,11 +156,20 @@ export function AppShell({
   });
 
   useEffect(() => {
-    if (!selectedOrgId && organizations.length > 0) {
-      setSelectedOrgId(organizations[0].id);
-      apiClient.setOrganizationId(organizations[0].id);
+    if (organizations.length === 0) return;
+    const valid = organizations.some((o) => o.id === selectedOrgId);
+    if (!valid) {
+      const nextId = organizations[0].id;
+      setSelectedOrgId(nextId);
+      apiClient.setOrganizationId(nextId);
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(ACTIVE_ORG_SESSION_KEY, nextId);
+      }
+      void qc.invalidateQueries({ queryKey: ["app"] });
+    } else if (selectedOrgId) {
+      apiClient.setOrganizationId(selectedOrgId);
     }
-  }, [organizations, selectedOrgId]);
+  }, [organizations, selectedOrgId, qc]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -222,6 +239,10 @@ export function AppShell({
   const switchOrganization = async (orgId: string) => {
     setSelectedOrgId(orgId);
     apiClient.setOrganizationId(orgId || null);
+    if (typeof window !== "undefined") {
+      if (orgId) window.sessionStorage.setItem(ACTIVE_ORG_SESSION_KEY, orgId);
+      else window.sessionStorage.removeItem(ACTIVE_ORG_SESSION_KEY);
+    }
     await qc.invalidateQueries({ queryKey: ["app"] });
   };
 
@@ -249,6 +270,9 @@ export function AppShell({
 
   const handleLogout = async () => {
     apiClient.setOrganizationId(null);
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem(ACTIVE_ORG_SESSION_KEY);
+    }
     await apiClient.logout().catch(() => undefined);
     onLoggedOut();
   };

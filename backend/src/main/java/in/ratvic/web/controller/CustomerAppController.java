@@ -9,10 +9,15 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1/app")
@@ -25,8 +30,10 @@ public class CustomerAppController {
     }
 
     @GetMapping("/overview")
-    public ResponseEntity<Map<String, Object>> overview(@AuthenticationPrincipal RatvicUserPrincipal principal) {
-        return ResponseEntity.ok(appService.getOverview(principal.getUserId()));
+    public ResponseEntity<Map<String, Object>> overview(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestParam(required = false) Integer days) {
+        return ResponseEntity.ok(appService.getOverview(principal.getUserId(), days));
     }
 
     @GetMapping("/analytics")
@@ -162,6 +169,32 @@ public class CustomerAppController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.ok(appService.updateDocument(principal.getUserId(), id, body, req.getRemoteAddr()));
+    }
+
+    @PostMapping(value = "/documents/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DocumentEntity> uploadDocument(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "documentType", required = false) String documentType,
+            @RequestParam(value = "documentNumber", required = false) String documentNumber,
+            @RequestParam(value = "vendorName", required = false) String vendorName,
+            @RequestParam(value = "currency", required = false) String currency,
+            @RequestParam(value = "replaceDuplicate", defaultValue = "false") boolean replaceDuplicate,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(appService.uploadDocument(
+                principal.getUserId(), file, documentType, documentNumber, vendorName, currency, replaceDuplicate, req.getRemoteAddr()));
+    }
+
+    @GetMapping("/documents/{id}/file")
+    public ResponseEntity<byte[]> downloadDocumentFile(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id) {
+        CustomerAppService.DocumentFilePayload payload = appService.getDocumentFile(principal.getUserId(), id);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(payload.contentType()));
+        headers.setContentDisposition(ContentDisposition.inline().filename(payload.fileName()).build());
+        headers.setCacheControl(CacheControl.noStore());
+        return new ResponseEntity<>(payload.bytes(), headers, HttpStatus.OK);
     }
 
     @GetMapping("/reconciliations")

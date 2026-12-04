@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Download,
   FileText,
   Info,
@@ -183,11 +182,11 @@ export function StatCard({
       </div>
 
       <div className="mt-3 space-y-2">
-        {typeof progressPct === "number" && (
+        {typeof progressPct === "number" && progressPct > 0 && (
           <div className="h-1 w-full overflow-hidden rounded-full bg-[#0B0F14]">
             <div
               className="h-full rounded-full bg-[#007A74] transition-all duration-300"
-              style={{ width: `${Math.max(4, Math.min(100, progressPct))}%` }}
+              style={{ width: `${Math.min(100, progressPct)}%` }}
             />
           </div>
         )}
@@ -438,34 +437,50 @@ export function DataTable<T>({
   );
 }
 
+export interface UploadQueueItem {
+  id: string;
+  file: File;
+  fileName: string;
+  sizeKb: number;
+  stage: "uploading" | "validating" | "extracting" | "ready" | "duplicate" | "error";
+  errorMessage?: string;
+}
+
 export function UploadDropzone({
-  onFileSelected,
-  processingStage,
-  selectedFileName,
-  selectedFileSizeKb,
-  errorMessage,
-  onRetry,
+  onFilesSelected,
+  queue,
+  onRetryItem,
+  onReplaceDuplicate,
+  onDismissItem,
 }: {
-  onFileSelected: (file: File) => void;
-  processingStage: "idle" | "uploading" | "validating" | "extracting" | "ready" | "error";
-  selectedFileName?: string | null;
-  selectedFileSizeKb?: number | null;
-  errorMessage?: string | null;
-  onRetry?: () => void;
+  onFilesSelected: (files: File[]) => void;
+  queue: UploadQueueItem[];
+  onRetryItem: (id: string) => void;
+  onReplaceDuplicate: (id: string) => void;
+  onDismissItem: (id: string) => void;
 }) {
   const [dragging, setDragging] = useState(false);
 
-  const stages = [
-    { key: "uploading", label: "Uploading" },
-    { key: "validating", label: "Validating" },
-    { key: "extracting", label: "Extracting" },
-    { key: "ready", label: "Ready for Review" },
-  ] as const;
+  const stageProgress: Record<UploadQueueItem["stage"], number> = {
+    uploading: 30,
+    validating: 55,
+    extracting: 80,
+    ready: 100,
+    duplicate: 100,
+    error: 100,
+  };
 
-  const activeIdx = stages.findIndex((s) => s.key === processingStage);
+  const stageLabel: Record<UploadQueueItem["stage"], string> = {
+    uploading: "Uploading file...",
+    validating: "Validating format...",
+    extracting: "Extracting fields...",
+    ready: "Ready for Review",
+    duplicate: "Duplicate Detected",
+    error: "Upload Failed",
+  };
 
   return (
-    <div className="rounded-md border border-[#26313B] bg-[#141A20] p-4">
+    <div className="rounded-md border border-[#26313B] bg-[#141A20] p-4 space-y-3">
       <label
         onDragOver={(e) => {
           e.preventDefault();
@@ -475,8 +490,8 @@ export function UploadDropzone({
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          const f = e.dataTransfer.files?.[0];
-          if (f) onFileSelected(f);
+          const list = Array.from(e.dataTransfer.files || []);
+          if (list.length > 0) onFilesSelected(list);
         }}
         className={`flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed px-4 py-5 text-center transition-colors ${
           dragging
@@ -486,82 +501,127 @@ export function UploadDropzone({
       >
         <input
           type="file"
+          multiple
           accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
           className="hidden"
           onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) onFileSelected(f);
+            const list = Array.from(e.target.files || []);
+            if (list.length > 0) onFilesSelected(list);
             e.currentTarget.value = "";
           }}
         />
         <div className="flex items-center gap-3">
           <div className="rounded-md border border-[#26313B] bg-[#141A20] p-2">
-            {processingStage === "uploading" ||
-            processingStage === "validating" ||
-            processingStage === "extracting" ? (
-              <Loader2 className="h-4 w-4 animate-spin text-[#3DDC97]" />
-            ) : (
-              <Upload className="h-4 w-4 text-[#3DDC97]" />
-            )}
+            <Upload className="h-4 w-4 text-[#3DDC97]" />
           </div>
           <div className="text-left">
             <p className="text-xs font-medium text-[#E8EDF2]">
-              {selectedFileName
-                ? `${selectedFileName} (${selectedFileSizeKb ?? 1} KB)`
-                : "Drop your supplier invoice, PO, or goods receipt here, or click to browse"}
+              Drop one or more supplier invoices, POs, or goods receipts here, or click to browse
             </p>
             <p className="mt-0.5 text-[11px] text-[#94A3B8]">
-              Supported formats: PDF, PNG, JPG, JPEG · Maximum file size: 10 MB
+              Supported formats: PDF, PNG, JPG, JPEG · Max 10 MB per file · Multiple files supported
             </p>
           </div>
         </div>
       </label>
 
-      {processingStage !== "idle" && processingStage !== "error" && (
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {stages.map((st, idx) => {
-            const done = activeIdx > idx || processingStage === "ready";
-            const current = activeIdx === idx && processingStage !== "ready";
+      {queue.length > 0 && (
+        <div className="space-y-2">
+          {queue.map((item) => {
+            const inProgress =
+              item.stage === "uploading" ||
+              item.stage === "validating" ||
+              item.stage === "extracting";
             return (
               <div
-                key={st.key}
-                className={`flex items-center gap-2 rounded border px-2.5 py-1.5 text-[11px] ${
-                  done
-                    ? "border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]"
-                    : current
-                      ? "border-[#007A74] bg-[#007A74]/15 text-[#3DDC97]"
-                      : "border-[#26313B] bg-[#0B0F14] text-[#94A3B8]"
-                }`}
+                key={item.id}
+                className="rounded border border-[#26313B] bg-[#0B0F14] px-3 py-2.5 text-xs space-y-2"
               >
-                {done ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                ) : current ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                ) : (
-                  <Clock className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {item.stage === "ready" ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#22C55E]" />
+                    ) : item.stage === "duplicate" ? (
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-[#F59E0B]" />
+                    ) : item.stage === "error" ? (
+                      <AlertCircle className="h-4 w-4 shrink-0 text-[#EF4444]" />
+                    ) : (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#3DDC97]" />
+                    )}
+                    <span className="truncate font-medium text-[#E8EDF2]">{item.fileName}</span>
+                    <span className="shrink-0 font-mono text-[10px] text-[#94A3B8]">
+                      {item.sizeKb} KB
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`font-mono text-[11px] ${
+                        item.stage === "ready"
+                          ? "text-[#22C55E]"
+                          : item.stage === "duplicate"
+                            ? "text-[#F59E0B]"
+                            : item.stage === "error"
+                              ? "text-[#EF4444]"
+                              : "text-[#3DDC97]"
+                      }`}
+                    >
+                      {stageLabel[item.stage]}
+                    </span>
+                    {item.stage === "error" && (
+                      <button
+                        type="button"
+                        onClick={() => onRetryItem(item.id)}
+                        className="rounded border border-[#26313B] bg-[#141A20] px-2 py-0.5 text-[11px] text-[#E8EDF2] hover:border-[#007A74]"
+                      >
+                        Retry
+                      </button>
+                    )}
+                    {item.stage === "duplicate" && (
+                      <button
+                        type="button"
+                        onClick={() => onReplaceDuplicate(item.id)}
+                        className="rounded border border-[#F59E0B]/50 bg-[#F59E0B]/15 px-2 py-0.5 text-[11px] text-[#F59E0B] hover:bg-[#F59E0B]/25"
+                      >
+                        Replace Existing
+                      </button>
+                    )}
+                    {!inProgress && (
+                      <button
+                        type="button"
+                        onClick={() => onDismissItem(item.id)}
+                        aria-label={`Dismiss ${item.fileName}`}
+                        className="text-[#94A3B8] hover:text-[#E8EDF2]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {inProgress && (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#141A20]">
+                    <motion.div
+                      initial={{ width: "15%" }}
+                      animate={{ width: `${stageProgress[item.stage]}%` }}
+                      transition={{ duration: 0.25 }}
+                      className="h-full rounded-full bg-[#007A74]"
+                    />
+                  </div>
                 )}
-                <span className="truncate font-medium">{st.label}</span>
+
+                {item.errorMessage && (
+                  <p
+                    className={`text-[11px] ${
+                      item.stage === "duplicate" ? "text-[#F59E0B]" : "text-[#EF4444]"
+                    }`}
+                  >
+                    {item.errorMessage}
+                  </p>
+                )}
               </div>
             );
           })}
-        </div>
-      )}
-
-      {processingStage === "error" && errorMessage && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-2 text-xs text-[#EF4444]">
-          <span className="inline-flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {errorMessage}
-          </span>
-          {onRetry && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="rounded border border-[#EF4444]/50 bg-[#0B0F14] px-2.5 py-1 font-medium text-[#E8EDF2]"
-            >
-              Retry Upload
-            </button>
-          )}
         </div>
       )}
     </div>

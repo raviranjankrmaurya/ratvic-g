@@ -205,7 +205,8 @@ export function createRatvicApiClient(apiBaseUrl = "") {
 
     // Customer App (/api/v1/app/**)
     app: {
-      getOverview: () => request<CustomerOverviewStats>("/api/v1/app/overview"),
+      getOverview: (days?: number) =>
+        request<CustomerOverviewStats>(days ? `/api/v1/app/overview?days=${days}` : "/api/v1/app/overview"),
       getAnalytics: () => request<CustomerAnalyticsSummary>("/api/v1/app/analytics"),
       getAgents: () => request<AgentConfigItem[]>("/api/v1/app/agents"),
       createAgent: (body: Record<string, unknown>) =>
@@ -240,6 +241,58 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         request<DocumentRecordItem>("/api/v1/app/documents", { method: "POST", body: JSON.stringify(body) }),
       updateDocument: (id: string, body: Record<string, unknown>) =>
         request<DocumentRecordItem>(`/api/v1/app/documents/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      uploadDocument: (
+        file: File,
+        opts?: {
+          documentType?: string;
+          documentNumber?: string;
+          vendorName?: string;
+          currency?: string;
+          replaceDuplicate?: boolean;
+        }
+      ) => {
+        const form = new FormData();
+        form.append("file", file);
+        if (opts?.documentType) form.append("documentType", opts.documentType);
+        if (opts?.documentNumber) form.append("documentNumber", opts.documentNumber);
+        if (opts?.vendorName) form.append("vendorName", opts.vendorName);
+        if (opts?.currency) form.append("currency", opts.currency);
+        if (opts?.replaceDuplicate) form.append("replaceDuplicate", "true");
+        return request<DocumentRecordItem>("/api/v1/app/documents/upload", {
+          method: "POST",
+          body: form,
+        });
+      },
+      fetchDocumentFileBlob: async (docId: string, retryOn401 = true): Promise<{ blobUrl: string; mime: string }> => {
+        const headers = new Headers();
+        if (activeOrganizationId) {
+          headers.set("X-Organization-Id", activeOrganizationId);
+        }
+        const res = await fetchWithFallback(`/api/v1/app/documents/${docId}/file`, {
+          method: "GET",
+          headers,
+          credentials: "include",
+        });
+        if (res.status === 401 && retryOn401) {
+          const ok = await attemptRefresh();
+          if (ok) {
+            return fetchWithFallback(`/api/v1/app/documents/${docId}/file`, {
+              method: "GET",
+              headers,
+              credentials: "include",
+            }).then(async (r2) => {
+              if (!r2.ok) throw new ApiError(r2.status, "FILE_FETCH_FAILED", "Could not load document preview.");
+              const b = await r2.blob();
+              return { blobUrl: URL.createObjectURL(b), mime: b.type || "application/pdf" };
+            });
+          }
+        }
+        if (!res.ok) {
+          throw new ApiError(res.status, "FILE_FETCH_FAILED", "Could not load attached document scan.");
+        }
+        const blob = await res.blob();
+        return { blobUrl: URL.createObjectURL(blob), mime: blob.type || "application/pdf" };
+      },
       getReconciliations: () => request<ReconciliationRunRecord[]>("/api/v1/app/reconciliations"),
       runReconciliation: (body: ReconcileRequest) =>
         request<ReconciliationRunRecord>("/api/v1/app/reconciliations", {

@@ -1,0 +1,5 @@
+ALTER TABLE documents
+    ADD COLUMN IF NOT EXISTS file_name VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS content_type VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS file_size_bytes BIGINT,
+    ADD COLUMN IF NOT EXISTS file_content BYTEA;

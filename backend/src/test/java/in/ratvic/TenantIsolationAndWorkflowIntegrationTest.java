@@ -3,9 +3,11 @@ package in.ratvic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,12 +18,14 @@ import in.ratvic.repository.EmailDeliveryRepository;
 import in.ratvic.repository.UserRepository;
 import in.ratvic.security.JwtService;
 import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -147,6 +151,79 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
                 .andExpect(jsonPath("$.totalRuns").value(1))
                 .andExpect(jsonPath("$.approvedRuns").value(1))
                 .andExpect(jsonPath("$.documentsCount").value(1));
+
+        // Multipart upload with PDF persistence, duplicate rejection, and org-scoped counts
+        MockMultipartFile pdfFile = new MockMultipartFile(
+                "file",
+                "INV-2026-PDF.pdf",
+                MediaType.APPLICATION_PDF_VALUE,
+                "%PDF-1.4\n%RATVIC test payload".getBytes(StandardCharsets.UTF_8));
+
+        MvcResult uploadRes = mockMvc.perform(multipart("/api/v1/app/documents/upload")
+                        .file(pdfFile)
+                        .param("documentType", "VENDOR_INVOICE")
+                        .param("documentNumber", "INV-2026-PDF")
+                        .param("vendorName", "Precision Freight Ltd")
+                        .cookie(tenantA))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.hasFile").value(true))
+                .andExpect(jsonPath("$.fileName").value("INV-2026-PDF.pdf"))
+                .andReturn();
+
+        String uploadedId = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("id").asText();
+        String org1Id = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("organizationId").asText();
+
+        // Duplicate without replaceDuplicate=true returns 409 Conflict
+        mockMvc.perform(multipart("/api/v1/app/documents/upload")
+                        .file(pdfFile)
+                        .param("documentType", "VENDOR_INVOICE")
+                        .param("documentNumber", "INV-2026-PDF")
+                        .cookie(tenantA))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_DOCUMENT"));
+
+        // File stream works for Tenant A and is isolated from Tenant B
+        mockMvc.perform(get("/api/v1/app/documents/" + uploadedId + "/file").cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF));
+
+        mockMvc.perform(get("/api/v1/app/documents/" + uploadedId + "/file").cookie(tenantB))
+                .andExpect(status().isNotFound());
+
+        // Org-scoped overview and document counts match cleanly across workspace switches
+        mockMvc.perform(get("/api/v1/app/overview?days=30")
+                        .header("X-Organization-Id", org1Id)
+                        .cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documentsProcessed").value(2))
+                .andExpect(jsonPath("$.totalDocumentsCount").value(2));
+
+        MvcResult org2Res = mockMvc.perform(post("/api/v1/app/organizations")
+                        .cookie(tenantA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Secondary Division"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String org2Id = objectMapper.readTree(org2Res.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(get("/api/v1/app/overview?days=30")
+                        .header("X-Organization-Id", org2Id)
+                        .cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documentsProcessed").value(0))
+                .andExpect(jsonPath("$.totalDocumentsCount").value(0));
+
+        mockMvc.perform(get("/api/v1/app/documents")
+                        .header("X-Organization-Id", org2Id)
+                        .cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mockMvc.perform(get("/api/v1/app/documents")
+                        .header("X-Organization-Id", org1Id)
+                        .cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
     }
 
     @Test

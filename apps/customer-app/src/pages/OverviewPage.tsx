@@ -21,8 +21,13 @@ import {
   LoadingSkeleton,
   PrimaryButton,
   SecondaryButton,
+  Toast,
 } from "../../../../packages/ui/src";
-import type { AuditLogRecord, ReconciliationRunRecord, UserProfile } from "../../../../packages/types/src";
+import type {
+  AuditLogRecord,
+  ReconciliationRunRecord,
+  UserProfile,
+} from "../../../../packages/types/src";
 import { apiClient } from "../lib/api";
 import {
   ActivityTimeline,
@@ -45,11 +50,12 @@ function getGreeting(): string {
 
 function formatAuditActivity(log: AuditLogRecord): ActivityEventItem {
   const eventMap: Record<string, { label: string; to: string }> = {
-    DOCUMENT_INGESTED: { label: "Document uploaded", to: "/documents" },
+    DOCUMENT_UPLOADED: { label: "Document uploaded", to: "/documents" },
+    DOCUMENT_INGESTED: { label: "Document processed", to: "/documents" },
     DOCUMENT_UPDATED: { label: "Document details updated", to: "/documents" },
     RECONCILIATION_RUN_SAVED: { label: "Invoice reconciled", to: "/reconciliation" },
     RECONCILIATION_APPROVED: { label: "Approval completed", to: "/approvals" },
-    RECONCILIATION_REJECTED: { label: "Exception rejected", to: "/exceptions" },
+    RECONCILIATION_REJECTED: { label: "Exception flagged", to: "/exceptions" },
     AGENT_CREATED: { label: "AI agent enabled", to: "/agents" },
     AGENT_STATUS_CHANGED: { label: "AI agent status updated", to: "/agents" },
     EMERGENCY_DISABLE_ALL_AGENTS: { label: "AI agents paused safely", to: "/agents" },
@@ -87,36 +93,46 @@ function formatAuditActivity(log: AuditLogRecord): ActivityEventItem {
 export default function OverviewPage({ user }: { user?: UserProfile | null }) {
   const navigate = useNavigate();
   const [range, setRange] = useState<DateRangeValue>("30d");
+  const [actionToast, setActionToast] = useState<string | null>(null);
 
-  const { data: stats, isLoading, error, refetch, isFetching } = useQuery({
-    queryKey: ["app", "overview"],
-    queryFn: apiClient.app.getOverview,
+  const daysParam = range === "7d" ? 7 : range === "30d" ? 30 : range === "90d" ? 90 : undefined;
+
+  const overviewQuery = useQuery({
+    queryKey: ["app", "overview", range],
+    queryFn: () => apiClient.app.getOverview(daysParam),
   });
 
-  const { data: runs = [] } = useQuery({
+  const runsQuery = useQuery({
     queryKey: ["app", "reconciliations"],
     queryFn: apiClient.app.getReconciliations,
   });
 
-  const { data: documents = [] } = useQuery({
+  const docsQuery = useQuery({
     queryKey: ["app", "documents"],
     queryFn: apiClient.app.getDocuments,
   });
 
-  const { data: automations = [] } = useQuery({
+  const autosQuery = useQuery({
     queryKey: ["app", "automations"],
     queryFn: apiClient.app.getAutomations,
   });
 
-  const { data: integrations = [] } = useQuery({
+  const integrationsQuery = useQuery({
     queryKey: ["app", "integrations"],
     queryFn: apiClient.app.getIntegrations,
   });
 
-  const { data: audits = [] } = useQuery({
+  const auditsQuery = useQuery({
     queryKey: ["app", "audit-logs"],
     queryFn: apiClient.app.getAuditLogs,
   });
+
+  const stats = overviewQuery.data;
+  const runs = runsQuery.data ?? [];
+  const documents = docsQuery.data ?? [];
+  const automations = autosQuery.data ?? [];
+  const integrations = integrationsQuery.data ?? [];
+  const audits = auditsQuery.data ?? [];
 
   const windowStats = useMemo(() => {
     const days = range === "7d" ? 7 : range === "30d" ? 30 : range === "90d" ? 90 : null;
@@ -200,7 +216,27 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
     };
   }, [windowStats, automations]);
 
+  const handleRefreshAll = async () => {
+    await Promise.all([
+      overviewQuery.refetch(),
+      runsQuery.refetch(),
+      docsQuery.refetch(),
+      autosQuery.refetch(),
+      integrationsQuery.refetch(),
+      auditsQuery.refetch(),
+    ]);
+    setActionToast("Operations data refreshed.");
+  };
+
   const exportOverviewCsv = () => {
+    if (runsQuery.isError) {
+      setActionToast("Unable to export while reconciliation data failed to load.");
+      return;
+    }
+    if (windowStats.currentRuns.length === 0) {
+      setActionToast("No reconciliation runs available to export for this date range.");
+      return;
+    }
     const rows = [
       [
         "Run ID",
@@ -237,6 +273,7 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
     a.download = `ratvic-operations-${range}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    setActionToast(`Exported ${windowStats.currentRuns.length} reconciliation run(s).`);
   };
 
   const firstName = user?.fullName?.trim().split(/\s+/)[0] || "Team";
@@ -246,6 +283,29 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
     const diff = currentCount - prevCount;
     return `${diff >= 0 ? "+" : ""}${diff} vs prior ${range}`;
   };
+
+  const kpiLoading =
+    overviewQuery.isLoading ||
+    runsQuery.isLoading ||
+    docsQuery.isLoading ||
+    autosQuery.isLoading;
+  const kpiError =
+    overviewQuery.isError || runsQuery.isError || docsQuery.isError || autosQuery.isError;
+  const anyRefreshing =
+    overviewQuery.isFetching ||
+    runsQuery.isFetching ||
+    docsQuery.isFetching ||
+    autosQuery.isFetching ||
+    integrationsQuery.isFetching ||
+    auditsQuery.isFetching;
+
+  const totalDocsAllTime = stats?.totalDocumentsCount ?? documents.length;
+  const docsInRangeCount = windowStats.currentDocs.length;
+  const docsDeltaLabel =
+    formatPeriodDelta(docsInRangeCount, windowStats.prevDocsCount) ||
+    (range !== "all" && totalDocsAllTime > docsInRangeCount
+      ? `${totalDocsAllTime} total all-time`
+      : undefined);
 
   const statusBreakdown = [
     { label: "Matched", count: metrics.matched, color: "bg-[#22C55E]" },
@@ -276,7 +336,7 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
         title: "Invoices needing review",
         subtitle: "Price, quantity, or tax variances require verification.",
         countLabel: `${metrics.openExceptions} open`,
-        to: "/exceptions",
+        to: "/exceptions?status=OPEN",
         tone: "warning",
         icon: AlertTriangle,
       });
@@ -287,7 +347,7 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
         title: "Pending reviewer approvals",
         subtitle: "Transactions waiting for authorized team sign-off.",
         countLabel: `${stats.pendingApprovals} pending`,
-        to: "/approvals",
+        to: "/approvals?status=PENDING_APPROVAL",
         tone: "warning",
         icon: CheckSquare,
       });
@@ -382,7 +442,11 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            navigate(r.approvalStatus === "PENDING_APPROVAL" ? "/approvals" : "/reconciliation");
+            navigate(
+              r.approvalStatus === "PENDING_APPROVAL"
+                ? "/approvals?status=PENDING_APPROVAL"
+                : "/reconciliation"
+            );
           }}
           className="inline-flex items-center gap-1 rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[11px] text-[#3DDC97] hover:border-[#007A74]"
         >
@@ -401,8 +465,12 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
         actions={
           <>
             <DateRangePicker value={range} onChange={setRange} />
-            <SecondaryButton type="button" onClick={() => void refetch()} className="py-2 text-xs">
-              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} /> Refresh
+            <SecondaryButton
+              type="button"
+              onClick={() => void handleRefreshAll()}
+              className="py-2 text-xs"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${anyRefreshing ? "animate-spin" : ""}`} /> Refresh
             </SecondaryButton>
             <SecondaryButton type="button" onClick={exportOverviewCsv} className="py-2 text-xs">
               <Download className="h-3.5 w-3.5" /> Export Report
@@ -416,28 +484,41 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
         }
       />
 
-      {isLoading ? (
+      {actionToast && (
+        <Toast variant="info" title={actionToast} onDismiss={() => setActionToast(null)} />
+      )}
+
+      {kpiLoading ? (
         <LoadingSkeleton rows={3} />
-      ) : error || !stats ? (
+      ) : kpiError || !stats ? (
         <ErrorState
-          description="Could not load workspace overview metrics."
-          onRetry={() => void refetch()}
+          title="Unable to load workspace metrics"
+          description="There was a problem communicating with the operations API. Metrics are hidden to avoid showing inaccurate counts."
+          onRetry={() => void handleRefreshAll()}
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <StatCard
             title="Documents Processed"
-            value={String(stats.documentsProcessed)}
-            description="Documents successfully received and processed."
+            value={String(docsInRangeCount)}
+            description={
+              docsInRangeCount === 0
+                ? "No documents uploaded in this period yet."
+                : "Documents successfully received and processed."
+            }
             icon={FileText}
-            to="/documents"
-            deltaLabel={formatPeriodDelta(windowStats.currentDocs.length, windowStats.prevDocsCount)}
-            deltaTone="success"
+            to={`/documents?range=${range}`}
+            deltaLabel={docsDeltaLabel}
+            deltaTone={docsInRangeCount > 0 ? "success" : "neutral"}
           />
           <StatCard
             title="Invoices Reconciled"
             value={String(metrics.totalRuns)}
-            description="Invoices successfully matched against purchase orders."
+            description={
+              metrics.totalRuns === 0
+                ? "No reconciliation runs completed in this period."
+                : "Invoices successfully matched against purchase orders."
+            }
             icon={Scale}
             to="/reconciliation"
             deltaLabel={formatPeriodDelta(windowStats.currentRuns.length, windowStats.prevRunsCount)}
@@ -451,9 +532,9 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
             value={String(metrics.openExceptions)}
             description="Transactions requiring additional review."
             icon={AlertTriangle}
-            to="/exceptions"
+            to={`/exceptions?status=${metrics.openExceptions > 0 ? "OPEN" : "ALL"}`}
             accentClass={metrics.openExceptions > 0 ? "text-[#F59E0B]" : "text-[#22C55E]"}
-            deltaLabel={metrics.openExceptions === 0 ? "Clear" : "Action needed"}
+            deltaLabel={metrics.openExceptions === 0 ? "No open exceptions" : "Action needed"}
             deltaTone={metrics.openExceptions === 0 ? "success" : "warning"}
           />
           <StatCard
@@ -461,29 +542,45 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
             value={String(stats.pendingApprovals)}
             description="Items awaiting authorized reviewer approval."
             icon={CheckSquare}
-            to="/approvals"
+            to={`/approvals?status=${stats.pendingApprovals > 0 ? "PENDING_APPROVAL" : "ALL"}`}
             accentClass={stats.pendingApprovals > 0 ? "text-[#F59E0B]" : "text-[#22C55E]"}
-            deltaLabel={stats.pendingApprovals === 0 ? "Up to date" : "Review queue"}
+            deltaLabel={stats.pendingApprovals === 0 ? "All caught up" : "Review queue"}
             deltaTone={stats.pendingApprovals === 0 ? "success" : "warning"}
           />
           <StatCard
             title="Active Automations"
-            value={`${metrics.enabledAutomations} / ${automations.length}`}
-            description="Automated workflows currently enabled."
+            value={
+              automations.length === 0
+                ? "Not configured"
+                : `${metrics.enabledAutomations} / ${automations.length}`
+            }
+            description={
+              automations.length === 0
+                ? "No automated workflows set up yet. Open Automations to configure your first workflow."
+                : "Automated workflows currently enabled."
+            }
             icon={GitBranch}
             to="/automations"
+            deltaLabel={automations.length === 0 ? "Setup available" : undefined}
+            deltaTone="neutral"
             progressPct={
-              automations.length > 0
+              automations.length > 0 && metrics.enabledAutomations > 0
                 ? Math.round((metrics.enabledAutomations / automations.length) * 100)
-                : 0
+                : undefined
             }
           />
           <StatCard
             title="Active AI Agents"
             value={String(stats.activeAgents)}
-            description="AI agents enabled for your organization."
+            description={
+              stats.activeAgents === 0
+                ? "No active AI agents enabled. Configure agents for your workspace."
+                : "AI agents enabled for your organization."
+            }
             icon={Bot}
             to="/agents"
+            deltaLabel={stats.activeAgents === 0 ? "Not active" : undefined}
+            deltaTone="neutral"
           />
         </div>
       )}
@@ -505,13 +602,20 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
             </Link>
           </div>
 
-          {metrics.totalRuns === 0 && metrics.processingDocs === 0 && metrics.failedDocs === 0 ? (
+          {runsQuery.isLoading || docsQuery.isLoading ? (
+            <LoadingSkeleton rows={3} />
+          ) : runsQuery.isError || docsQuery.isError ? (
+            <ErrorState
+              description="Unable to load transaction distribution metrics."
+              onRetry={() => void handleRefreshAll()}
+            />
+          ) : metrics.totalRuns === 0 && metrics.processingDocs === 0 && metrics.failedDocs === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-[#26313B] bg-[#0B0F14] px-6 py-10 text-center">
               <div className="rounded-full border border-[#26313B] bg-[#141A20] p-3">
                 <Scale className="h-5 w-5 text-[#3DDC97]" />
               </div>
               <h3 className="mt-3 text-sm font-semibold text-[#E8EDF2]">
-                Your reconciliation history will appear here
+                Your reconciliation analytics will appear here
               </h3>
               <p className="mt-1 max-w-md text-xs leading-relaxed text-[#94A3B8]">
                 Upload purchase orders and supplier invoices, then run a comparison to track match
@@ -532,7 +636,6 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
             </div>
           ) : (
             <div className="space-y-5">
-              {/* Segmented summary bar */}
               <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#0B0F14]">
                 {statusBreakdown.map((item) => {
                   const widthPct = (item.count / distTotal) * 100;
@@ -603,12 +706,21 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
           <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-[#E8EDF2]">Pending Actions</h2>
-              <span className="font-mono text-[11px] text-[#94A3B8]">
-                {pendingActions.length} item{pendingActions.length === 1 ? "" : "s"}
-              </span>
+              {!runsQuery.isError && !integrationsQuery.isError && !docsQuery.isError && (
+                <span className="font-mono text-[11px] text-[#94A3B8]">
+                  {pendingActions.length} item{pendingActions.length === 1 ? "" : "s"}
+                </span>
+              )}
             </div>
 
-            {pendingActions.length === 0 ? (
+            {runsQuery.isLoading || docsQuery.isLoading || integrationsQuery.isLoading ? (
+              <LoadingSkeleton rows={2} />
+            ) : runsQuery.isError || docsQuery.isError || integrationsQuery.isError ? (
+              <ErrorState
+                description="Unable to check pending actions right now."
+                onRetry={() => void handleRefreshAll()}
+              />
+            ) : pendingActions.length === 0 ? (
               <div className="flex items-center gap-3 rounded border border-[#26313B] bg-[#0B0F14] p-4 text-xs">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-[#22C55E]" />
                 <div>
@@ -655,7 +767,14 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
               </Link>
             </div>
 
-            {activityItems.length === 0 ? (
+            {auditsQuery.isLoading ? (
+              <LoadingSkeleton rows={3} />
+            ) : auditsQuery.isError ? (
+              <ErrorState
+                description="Unable to load recent workspace activity."
+                onRetry={() => void auditsQuery.refetch()}
+              />
+            ) : activityItems.length === 0 ? (
               <p className="text-xs text-[#94A3B8]">
                 Document uploads, reconciliation checks, and team approvals will appear here.
               </p>
@@ -680,7 +799,14 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
           </Link>
         </div>
 
-        {windowStats.currentRuns.length === 0 ? (
+        {runsQuery.isLoading ? (
+          <LoadingSkeleton rows={3} />
+        ) : runsQuery.isError ? (
+          <ErrorState
+            description="Could not load reconciliation runs."
+            onRetry={() => void runsQuery.refetch()}
+          />
+        ) : windowStats.currentRuns.length === 0 ? (
           <EmptyState
             title="Your reconciliation history will appear here"
             description="Upload documents to start your first reconciliation and track automated match outcomes."
@@ -699,7 +825,11 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
             rowKey={(r) => r.id}
             pageSize={6}
             onRowClick={(r) =>
-              navigate(r.approvalStatus === "PENDING_APPROVAL" ? "/approvals" : "/reconciliation")
+              navigate(
+                r.approvalStatus === "PENDING_APPROVAL"
+                  ? "/approvals?status=PENDING_APPROVAL"
+                  : "/reconciliation"
+              )
             }
           />
         )}

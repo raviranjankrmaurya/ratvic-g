@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   Check,
   Eye,
   FilePlus2,
+  Loader2,
   PencilLine,
   Plus,
   Trash2,
@@ -35,6 +36,7 @@ import {
   StatusBadge,
   UploadDropzone,
   type DataColumn,
+  type UploadQueueItem,
 } from "../components/ui/DashboardPrimitives";
 
 function inferDocTypeFromFilename(filename: string): string {
@@ -43,6 +45,16 @@ function inferDocTypeFromFilename(filename: string): string {
   if (lower.includes("pack")) return "PACKING_LIST";
   if (lower.includes("po") || lower.includes("purchase")) return "PURCHASE_ORDER";
   return "VENDOR_INVOICE";
+}
+
+function inferDocNumberFromFilename(filename: string): string {
+  return (
+    filename
+      .replace(/\.[^.]+$/, "")
+      .replace(/[^a-zA-Z0-9-_]+/g, "-")
+      .toUpperCase()
+      .slice(0, 40) || `DOC-${Date.now()}`
+  );
 }
 
 function formatDocTypeLabel(docType: string): string {
@@ -59,28 +71,22 @@ function formatDocTypeLabel(docType: string): string {
 export default function DocumentsPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const quickFileRef = useRef<HTMLInputElement>(null);
+
+  const rangeParam = searchParams.get("range") || "all";
 
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "amount_desc" | "amount_asc">("newest");
   const [search, setSearch] = useState("");
 
-  // Upload workflow state
-  const [uploadStage, setUploadStage] = useState<
-    "idle" | "uploading" | "validating" | "extracting" | "ready" | "error"
-  >("idle");
-  const [uploadFileMeta, setUploadFileMeta] = useState<{
-    file: File;
-    name: string;
-    sizeKb: number;
-    url: string;
-    mime: string;
-  } | null>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [sessionFiles, setSessionFiles] = useState<
+  // Multi-file upload queue
+  const [uploadQueue, setUploadQueue] = useState<UploadQueueItem[]>([]);
+  const [cachedFileUrls, setCachedFileUrls] = useState<
     Record<string, { url: string; mime: string; name: string }>
   >({});
+  const [loadingPreview, setLoadingPreview] = useState(false);
 
   // Manual Entry Modal state
   const [manualOpen, setManualOpen] = useState(false);
@@ -106,7 +112,7 @@ export default function DocumentsPage() {
   const [editLines, setEditLines] = useState<LineItemInput[]>([]);
 
   const [toast, setToast] = useState<{
-    variant: "success" | "error" | "info";
+    variant: "success" | "error" | "info" | "warning";
     title: string;
     description?: string;
   } | null>(null);
@@ -116,71 +122,101 @@ export default function DocumentsPage() {
     queryFn: apiClient.app.getDocuments,
   });
 
-  const processUploadFile = async (file: File) => {
-    const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
-    const sizeKb = Math.max(1, Math.round(file.size / 1024));
-    const url = URL.createObjectURL(file);
-    const mime =
-      file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/png");
+  const updateQueueItem = (id: string, patch: Partial<UploadQueueItem>) => {
+    setUploadQueue((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  };
 
-    setUploadFileMeta({ file, name: file.name, sizeKb, url, mime });
-    setUploadError(null);
-    setUploadStage("uploading");
+  const uploadSingleFile = async (
+    itemId: string,
+    file: File,
+    replaceDuplicate = false
+  ) => {
+    const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
+    updateQueueItem(itemId, { stage: "validating", errorMessage: undefined });
 
     if (!allowed.includes(file.type) && !/\.(pdf|png|jpe?g)$/i.test(file.name)) {
-      setUploadStage("error");
-      setUploadError("Unsupported file format. Upload a PDF, PNG, JPG, or JPEG file.");
+      updateQueueItem(itemId, {
+        stage: "error",
+        errorMessage: "Unsupported format. Allowed: PDF, PNG, JPG, JPEG.",
+      });
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      setUploadStage("error");
-      setUploadError("File exceeds the 10 MB maximum upload size.");
+      updateQueueItem(itemId, {
+        stage: "error",
+        errorMessage: "File exceeds the 10 MB maximum upload size.",
+      });
       return;
     }
 
-    setUploadStage("validating");
-
-    const baseNumber =
-      file.name
-        .replace(/\.[^.]+$/, "")
-        .replace(/[^a-zA-Z0-9-_]+/g, "-")
-        .toUpperCase()
-        .slice(0, 32) || `DOC-${Date.now()}`;
     const docType = inferDocTypeFromFilename(file.name);
+    const docNumber = inferDocNumberFromFilename(file.name);
+
+    // Client-side duplicate warning check before hitting server unless replacing
+    const dupExists =
+      !replaceDuplicate &&
+      docs.some(
+        (d) =>
+          d.documentType === docType &&
+          d.documentNumber.toLowerCase() === docNumber.toLowerCase()
+      );
+    if (dupExists) {
+      updateQueueItem(itemId, {
+        stage: "duplicate",
+        errorMessage: `A ${formatDocTypeLabel(docType)} numbered '${docNumber}' already exists.`,
+      });
+      return;
+    }
+
+    updateQueueItem(itemId, { stage: "extracting" });
 
     try {
-      setUploadStage("extracting");
-      const created = await apiClient.app.createDocument({
+      const saved = await apiClient.app.uploadDocument(file, {
         documentType: docType,
-        documentNumber: baseNumber,
-        vendorName: "Pending Supplier Review",
-        currency: "INR",
-        lineItems: [
-          {
-            sku: baseNumber,
-            description: `Uploaded source file (${file.name})`,
-            quantity: 1,
-            unitPrice: 0,
-          },
-        ],
+        documentNumber: docNumber,
+        replaceDuplicate,
       });
 
-      setSessionFiles((prev) => ({
+      const blobUrl = URL.createObjectURL(file);
+      const mime =
+        file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/png");
+      setCachedFileUrls((prev) => ({
         ...prev,
-        [created.documentNumber.toUpperCase()]: { url, mime, name: file.name },
+        [saved.id]: { url: blobUrl, mime, name: saved.fileName || file.name },
       }));
+
+      updateQueueItem(itemId, { stage: "ready" });
       await qc.invalidateQueries({ queryKey: ["app"] });
-      setUploadStage("ready");
       setToast({
         variant: "success",
-        title: `Document ${created.documentNumber} ready for review`,
-        description: "Click Review on any row to inspect the scan and verify supplier details.",
+        title: `${saved.documentNumber} uploaded and ready for review`,
       });
     } catch (err) {
-      setUploadStage("error");
-      setUploadError(
-        err instanceof ApiError ? err.message : "Document upload and extraction failed."
-      );
+      if (err instanceof ApiError && err.code === "DUPLICATE_DOCUMENT") {
+        updateQueueItem(itemId, {
+          stage: "duplicate",
+          errorMessage: err.message,
+        });
+        return;
+      }
+      updateQueueItem(itemId, {
+        stage: "error",
+        errorMessage: err instanceof ApiError ? err.message : "Upload failed. Please retry.",
+      });
+    }
+  };
+
+  const handleFilesSelected = (files: File[]) => {
+    const newItems: UploadQueueItem[] = files.map((file, idx) => ({
+      id: `${Date.now()}-${idx}-${file.name}`,
+      file,
+      fileName: file.name,
+      sizeKb: Math.max(1, Math.round(file.size / 1024)),
+      stage: "uploading",
+    }));
+    setUploadQueue((prev) => [...newItems, ...prev].slice(0, 12));
+    for (const item of newItems) {
+      void uploadSingleFile(item.id, item.file, false);
     }
   };
 
@@ -190,6 +226,19 @@ export default function DocumentsPage() {
         variant: "error",
         title: "Missing required fields",
         description: "Document number and supplier name are required.",
+      });
+      return;
+    }
+    const duplicate = docs.some(
+      (d) =>
+        d.documentType === mType &&
+        d.documentNumber.toLowerCase() === mNumber.trim().toLowerCase()
+    );
+    if (duplicate) {
+      setToast({
+        variant: "warning",
+        title: "Duplicate document number",
+        description: `A ${formatDocTypeLabel(mType)} numbered ${mNumber.trim()} already exists in this workspace.`,
       });
       return;
     }
@@ -226,7 +275,7 @@ export default function DocumentsPage() {
     }
   };
 
-  const openDocumentWorkspace = (doc: DocumentRecordItem) => {
+  const openDocumentWorkspace = async (doc: DocumentRecordItem) => {
     setViewerZoom(100);
     setEditing(false);
     setEditType(doc.documentType);
@@ -239,6 +288,25 @@ export default function DocumentsPage() {
         : [{ sku: "ITEM-1", description: doc.vendorName, quantity: 1, unitPrice: doc.totalAmount }]
     );
     setInspectDoc(doc);
+
+    if (doc.hasFile && !cachedFileUrls[doc.id]) {
+      setLoadingPreview(true);
+      try {
+        const res = await apiClient.app.fetchDocumentFileBlob(doc.id);
+        setCachedFileUrls((prev) => ({
+          ...prev,
+          [doc.id]: {
+            url: res.blobUrl,
+            mime: doc.contentType || res.mime,
+            name: doc.fileName || `${doc.documentNumber}.pdf`,
+          },
+        }));
+      } catch {
+        // Fallback digital view remains available cleanly
+      } finally {
+        setLoadingPreview(false);
+      }
+    }
   };
 
   const saveDocumentCorrections = async () => {
@@ -279,20 +347,31 @@ export default function DocumentsPage() {
     }
   };
 
+  const dateFilteredDocs = useMemo(() => {
+    if (rangeParam === "all") return docs;
+    const days = rangeParam === "7d" ? 7 : rangeParam === "30d" ? 30 : rangeParam === "90d" ? 90 : null;
+    if (!days) return docs;
+    const cutoff = Date.now() - days * 86_400_000;
+    return docs.filter((d) => {
+      const t = Date.parse(d.createdAt);
+      return Number.isNaN(t) || t >= cutoff;
+    });
+  }, [docs, rangeParam]);
+
   const counts = useMemo(
     () => ({
-      ALL: docs.length,
-      PURCHASE_ORDER: docs.filter((d) => d.documentType === "PURCHASE_ORDER").length,
-      VENDOR_INVOICE: docs.filter((d) => d.documentType === "VENDOR_INVOICE").length,
-      GOODS_RECEIPT: docs.filter((d) => d.documentType === "GOODS_RECEIPT").length,
-      PACKING_LIST: docs.filter((d) => d.documentType === "PACKING_LIST").length,
+      ALL: dateFilteredDocs.length,
+      PURCHASE_ORDER: dateFilteredDocs.filter((d) => d.documentType === "PURCHASE_ORDER").length,
+      VENDOR_INVOICE: dateFilteredDocs.filter((d) => d.documentType === "VENDOR_INVOICE").length,
+      GOODS_RECEIPT: dateFilteredDocs.filter((d) => d.documentType === "GOODS_RECEIPT").length,
+      PACKING_LIST: dateFilteredDocs.filter((d) => d.documentType === "PACKING_LIST").length,
     }),
-    [docs]
+    [dateFilteredDocs]
   );
 
   const visibleDocs = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = docs.filter((d) => {
+    const list = dateFilteredDocs.filter((d) => {
       const matchType = typeFilter === "ALL" || d.documentType === typeFilter;
       const matchStatus =
         statusFilter === "ALL" || d.extractionStatus.toUpperCase() === statusFilter;
@@ -300,6 +379,7 @@ export default function DocumentsPage() {
         !q ||
         d.documentNumber.toLowerCase().includes(q) ||
         d.vendorName.toLowerCase().includes(q) ||
+        (d.fileName || "").toLowerCase().includes(q) ||
         (d.lineItems || []).some((li) => li.sku.toLowerCase().includes(q));
       return matchType && matchStatus && matchSearch;
     });
@@ -311,7 +391,7 @@ export default function DocumentsPage() {
       const tb = Date.parse(b.createdAt) || 0;
       return sortBy === "oldest" ? ta - tb : tb - ta;
     });
-  }, [docs, typeFilter, statusFilter, search, sortBy]);
+  }, [dateFilteredDocs, typeFilter, statusFilter, search, sortBy]);
 
   const columns: DataColumn<DocumentRecordItem>[] = [
     {
@@ -319,7 +399,12 @@ export default function DocumentsPage() {
       header: "Document Number",
       sortValue: (d) => d.documentNumber,
       render: (d) => (
-        <span className="font-mono font-medium text-[#E8EDF2]">{d.documentNumber}</span>
+        <div>
+          <span className="font-mono font-medium text-[#E8EDF2]">{d.documentNumber}</span>
+          {d.fileName && (
+            <p className="text-[10px] text-[#94A3B8] truncate max-w-[160px]">{d.fileName}</p>
+          )}
+        </div>
       ),
     },
     {
@@ -343,7 +428,9 @@ export default function DocumentsPage() {
       header: "Items / Reference",
       render: (d) => (
         <span className="font-mono text-[11px] text-[#94A3B8]">
-          {d.lineItems?.length ? `${d.lineItems.length} item${d.lineItems.length === 1 ? "" : "s"} (${d.lineItems[0].sku})` : "Summary"}
+          {d.lineItems?.length
+            ? `${d.lineItems.length} item${d.lineItems.length === 1 ? "" : "s"} (${d.lineItems[0].sku})`
+            : "Summary"}
         </span>
       ),
     },
@@ -387,7 +474,7 @@ export default function DocumentsPage() {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              openDocumentWorkspace(d);
+              void openDocumentWorkspace(d);
             }}
             className="inline-flex items-center gap-1 rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[11px] text-[#E8EDF2] hover:border-[#007A74]"
           >
@@ -429,16 +516,17 @@ export default function DocumentsPage() {
               onClick={() => quickFileRef.current?.click()}
               className="py-2 text-xs"
             >
-              <Upload className="h-3.5 w-3.5" /> Upload Document
+              <Upload className="h-3.5 w-3.5" /> Upload Documents
             </PrimaryButton>
             <input
               ref={quickFileRef}
               type="file"
+              multiple
               accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
               className="hidden"
               onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void processUploadFile(f);
+                const list = Array.from(e.target.files || []);
+                if (list.length > 0) handleFilesSelected(list);
                 e.currentTarget.value = "";
               }}
             />
@@ -455,14 +543,19 @@ export default function DocumentsPage() {
         />
       )}
 
-      {/* Primary Drag-and-Drop Upload Panel */}
+      {/* Multi-File Drag-and-Drop Upload Panel */}
       <UploadDropzone
-        onFileSelected={(f) => void processUploadFile(f)}
-        processingStage={uploadStage}
-        selectedFileName={uploadFileMeta?.name}
-        selectedFileSizeKb={uploadFileMeta?.sizeKb}
-        errorMessage={uploadError}
-        onRetry={uploadFileMeta ? () => void processUploadFile(uploadFileMeta.file) : undefined}
+        onFilesSelected={handleFilesSelected}
+        queue={uploadQueue}
+        onRetryItem={(id) => {
+          const item = uploadQueue.find((u) => u.id === id);
+          if (item) void uploadSingleFile(id, item.file, false);
+        }}
+        onReplaceDuplicate={(id) => {
+          const item = uploadQueue.find((u) => u.id === id);
+          if (item) void uploadSingleFile(id, item.file, true);
+        }}
+        onDismissItem={(id) => setUploadQueue((prev) => prev.filter((u) => u.id !== id))}
       />
 
       {/* Category Tabs */}
@@ -482,6 +575,19 @@ export default function DocumentsPage() {
       <FilterBar
         rightSlot={
           <>
+            {rangeParam !== "all" && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  next.delete("range");
+                  setSearchParams(next);
+                }}
+                className="rounded border border-[#007A74] bg-[#007A74]/15 px-2.5 py-1.5 text-xs text-[#3DDC97]"
+              >
+                Range: {rangeParam.toUpperCase()} · Show All
+              </button>
+            )}
             <select
               aria-label="Filter by processing status"
               value={statusFilter}
@@ -491,8 +597,7 @@ export default function DocumentsPage() {
               <option value="ALL">All Statuses</option>
               <option value="EXTRACTED">Ready for Review</option>
               <option value="VERIFIED">Verified</option>
-              <option value="PROCESSING">Processing</option>
-              <option value="FAILED">Failed</option>
+              <option value="QUARANTINED">Quarantined</option>
             </select>
             <select
               aria-label="Sort documents"
@@ -513,8 +618,8 @@ export default function DocumentsPage() {
         <SearchInput
           value={search}
           onChange={setSearch}
-          placeholder="Search document #, supplier, or SKU..."
-          className="w-full sm:w-72"
+          placeholder="Search document #, supplier, filename, or SKU..."
+          className="w-full sm:w-80"
         />
       </FilterBar>
 
@@ -522,27 +627,58 @@ export default function DocumentsPage() {
       {isLoading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
-        <ErrorState description="Could not load workspace documents." onRetry={() => void refetch()} />
+        <ErrorState
+          title="Unable to load documents"
+          description="There was a problem loading documents for your workspace."
+          onRetry={() => void refetch()}
+        />
       ) : visibleDocs.length === 0 ? (
         <EmptyState
-          title="Your document workspace is ready."
-          description="Upload your first purchase order or supplier invoice above, or add document details manually."
+          title={
+            docs.length === 0
+              ? "Your document workspace is ready."
+              : "No documents match your active filters."
+          }
+          description={
+            docs.length === 0
+              ? "Upload your first purchase order or supplier invoice above, or add document details manually."
+              : "Clear search terms, document type tabs, or date range filters to view all workspace documents."
+          }
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <PrimaryButton
-                type="button"
-                className="py-2 text-xs"
-                onClick={() => quickFileRef.current?.click()}
-              >
-                <Upload className="h-3.5 w-3.5" /> Upload Document
-              </PrimaryButton>
-              <SecondaryButton
-                type="button"
-                className="py-2 text-xs"
-                onClick={() => setManualOpen(true)}
-              >
-                Add Manually
-              </SecondaryButton>
+              {docs.length > 0 ? (
+                <SecondaryButton
+                  type="button"
+                  className="py-2 text-xs"
+                  onClick={() => {
+                    setTypeFilter("ALL");
+                    setStatusFilter("ALL");
+                    setSearch("");
+                    const next = new URLSearchParams(searchParams);
+                    next.delete("range");
+                    setSearchParams(next);
+                  }}
+                >
+                  Clear All Filters
+                </SecondaryButton>
+              ) : (
+                <>
+                  <PrimaryButton
+                    type="button"
+                    className="py-2 text-xs"
+                    onClick={() => quickFileRef.current?.click()}
+                  >
+                    <Upload className="h-3.5 w-3.5" /> Upload Document
+                  </PrimaryButton>
+                  <SecondaryButton
+                    type="button"
+                    className="py-2 text-xs"
+                    onClick={() => setManualOpen(true)}
+                  >
+                    Add Manually
+                  </SecondaryButton>
+                </>
+              )}
             </div>
           }
         />
@@ -552,7 +688,7 @@ export default function DocumentsPage() {
           columns={columns}
           rowKey={(d) => d.id}
           pageSize={8}
-          onRowClick={openDocumentWorkspace}
+          onRowClick={(d) => void openDocumentWorkspace(d)}
         />
       )}
 
@@ -684,7 +820,7 @@ export default function DocumentsPage() {
                     <SecondaryButton
                       type="button"
                       className="py-1.5 text-xs"
-                      onClick={() => openDocumentWorkspace(inspectDoc)}
+                      onClick={() => void openDocumentWorkspace(inspectDoc)}
                     >
                       Cancel
                     </SecondaryButton>
@@ -709,30 +845,60 @@ export default function DocumentsPage() {
             </div>
 
             <div className="grid flex-1 overflow-y-auto divide-y divide-[#26313B] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-              {/* Left Panel: PDF / Image / Structured Document Viewer */}
+              {/* Left Panel: PDF / Image / Digital Preview */}
               <div className="bg-[#0B0F14] p-5 lg:col-span-7">
-                <DocumentViewer
-                  title={`${formatDocTypeLabel(inspectDoc.documentType)} Preview`}
-                  documentType={inspectDoc.documentType}
-                  documentNumber={inspectDoc.documentNumber}
-                  vendorName={inspectDoc.vendorName}
-                  currency={inspectDoc.currency}
-                  status={inspectDoc.extractionStatus}
-                  fileEntry={sessionFiles[inspectDoc.documentNumber.toUpperCase()]}
-                  lineItems={inspectDoc.lineItems || []}
-                  zoom={viewerZoom}
-                  onZoomIn={() => setViewerZoom((z) => Math.min(175, z + 25))}
-                  onZoomOut={() => setViewerZoom((z) => Math.max(75, z - 25))}
-                  onAttachFile={(f) => {
-                    const url = URL.createObjectURL(f);
-                    const mime =
-                      f.type || (f.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/png");
-                    setSessionFiles((prev) => ({
-                      ...prev,
-                      [inspectDoc.documentNumber.toUpperCase()]: { url, mime, name: f.name },
-                    }));
-                  }}
-                />
+                {loadingPreview ? (
+                  <div className="flex h-64 items-center justify-center gap-2 text-xs text-[#94A3B8]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#3DDC97]" /> Loading stored
+                    document file...
+                  </div>
+                ) : (
+                  <DocumentViewer
+                    title={`${formatDocTypeLabel(inspectDoc.documentType)} Preview`}
+                    documentType={inspectDoc.documentType}
+                    documentNumber={inspectDoc.documentNumber}
+                    vendorName={inspectDoc.vendorName}
+                    currency={inspectDoc.currency}
+                    status={inspectDoc.extractionStatus}
+                    fileEntry={cachedFileUrls[inspectDoc.id]}
+                    lineItems={inspectDoc.lineItems || []}
+                    zoom={viewerZoom}
+                    onZoomIn={() => setViewerZoom((z) => Math.min(175, z + 25))}
+                    onZoomOut={() => setViewerZoom((z) => Math.max(75, z - 25))}
+                    onAttachFile={async (f) => {
+                      try {
+                        const updated = await apiClient.app.uploadDocument(f, {
+                          documentType: inspectDoc.documentType,
+                          documentNumber: inspectDoc.documentNumber,
+                          vendorName: inspectDoc.vendorName,
+                          currency: inspectDoc.currency,
+                          replaceDuplicate: true,
+                        });
+                        const url = URL.createObjectURL(f);
+                        const mime =
+                          f.type ||
+                          (f.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/png");
+                        setCachedFileUrls((prev) => ({
+                          ...prev,
+                          [updated.id]: { url, mime, name: f.name },
+                        }));
+                        setInspectDoc(updated);
+                        await qc.invalidateQueries({ queryKey: ["app"] });
+                        setToast({
+                          variant: "success",
+                          title: `Attached ${f.name} to ${updated.documentNumber}`,
+                        });
+                      } catch (err) {
+                        setToast({
+                          variant: "error",
+                          title: "Failed to attach file",
+                          description:
+                            err instanceof ApiError ? err.message : "Could not upload scan.",
+                        });
+                      }
+                    }}
+                  />
+                )}
               </div>
 
               {/* Right Panel: Extracted Metadata & Editable Corrections */}
@@ -796,7 +962,12 @@ export default function DocumentsPage() {
                         onClick={() =>
                           setEditLines((prev) => [
                             ...prev,
-                            { sku: `ITEM-${prev.length + 1}`, description: "Line Item", quantity: 1, unitPrice: 0 },
+                            {
+                              sku: `ITEM-${prev.length + 1}`,
+                              description: "Line Item",
+                              quantity: 1,
+                              unitPrice: 0,
+                            },
                           ])
                         }
                         className="inline-flex items-center gap-1 text-xs text-[#3DDC97] hover:underline"
@@ -833,7 +1004,9 @@ export default function DocumentsPage() {
                             onChange={(e) =>
                               setEditLines((prev) =>
                                 prev.map((item, i) =>
-                                  i === idx ? { ...item, quantity: Number(e.target.value) || 0 } : item
+                                  i === idx
+                                    ? { ...item, quantity: Number(e.target.value) || 0 }
+                                    : item
                                 )
                               )
                             }
@@ -848,7 +1021,9 @@ export default function DocumentsPage() {
                             onChange={(e) =>
                               setEditLines((prev) =>
                                 prev.map((item, i) =>
-                                  i === idx ? { ...item, unitPrice: Number(e.target.value) || 0 } : item
+                                  i === idx
+                                    ? { ...item, unitPrice: Number(e.target.value) || 0 }
+                                    : item
                                 )
                               )
                             }

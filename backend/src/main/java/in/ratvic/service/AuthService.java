@@ -552,7 +552,7 @@ public class AuthService {
     }
 
     private UserProfileResponse toProfile(UserEntity user) {
-        OrganizationEntity org = organizationMemberRepository.findByUserId(user.getId()).stream()
+        OrganizationEntity org = organizationMemberRepository.findByUserIdOrderByCreatedAtAsc(user.getId()).stream()
                 .findFirst()
                 .flatMap(m -> organizationRepository.findById(m.getOrganizationId()))
                 .orElse(null);

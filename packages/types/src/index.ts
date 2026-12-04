@@ -212,6 +212,10 @@ export interface DocumentRecordItem {
   totalAmount: number;
   extractionStatus: "EXTRACTED" | "VERIFIED" | "QUARANTINED";
   storageKey: string;
+  fileName?: string | null;
+  contentType?: string | null;
+  fileSizeBytes?: number | null;
+  hasFile?: boolean;
   lineItems: LineItemInput[];
   createdAt: string;
 }
@@ -237,12 +241,16 @@ export interface ReconciliationRunRecord {
 }
 
 export interface CustomerOverviewStats {
+  organizationId?: string;
   activeAgents: number;
   connectedIntegrations: number;
   documentsProcessed: number;
+  totalDocumentsCount?: number;
   pendingApprovals: number;
   autoClearedReconciliations: number;
   heldReconciliations: number;
+  configuredAutomations?: number;
+  enabledAutomations?: number;
 }
 
 export interface CustomerAnalyticsSummary {

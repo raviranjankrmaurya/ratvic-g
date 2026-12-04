@@ -1,5 +1,7 @@
 package in.ratvic.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import in.ratvic.web.dto.ReconcileDtos.LineItemDto;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
@@ -40,6 +42,19 @@ public class DocumentEntity {
     @Column(name = "storage_key", nullable = false, length = 512)
     private String storageKey;
 
+    @Column(name = "file_name", length = 255)
+    private String fileName;
+
+    @Column(name = "content_type", length = 120)
+    private String contentType;
+
+    @Column(name = "file_size_bytes")
+    private Long fileSizeBytes;
+
+    @JsonIgnore
+    @Column(name = "file_content", columnDefinition = "bytea")
+    private byte[] fileContent;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "line_items_json", nullable = false, columnDefinition = "jsonb")
     private List<LineItemDto> lineItems = List.of();
@@ -67,6 +82,20 @@ public class DocumentEntity {
     public void setExtractionStatus(String extractionStatus) { this.extractionStatus = extractionStatus; }
     public String getStorageKey() { return storageKey; }
     public void setStorageKey(String storageKey) { this.storageKey = storageKey; }
+    public String getFileName() { return fileName; }
+    public void setFileName(String fileName) { this.fileName = fileName; }
+    public String getContentType() { return contentType; }
+    public void setContentType(String contentType) { this.contentType = contentType; }
+    public Long getFileSizeBytes() { return fileSizeBytes; }
+    public void setFileSizeBytes(Long fileSizeBytes) { this.fileSizeBytes = fileSizeBytes; }
+    public byte[] getFileContent() { return fileContent; }
+    public void setFileContent(byte[] fileContent) { this.fileContent = fileContent; }
+
+    @JsonProperty("hasFile")
+    public boolean isHasFile() {
+        return fileContent != null && fileContent.length > 0;
+    }
+
     public List<LineItemDto> getLineItems() { return lineItems; }
     public void setLineItems(List<LineItemDto> lineItems) { this.lineItems = lineItems; }
     public UUID getCreatedByUserId() { return createdByUserId; }

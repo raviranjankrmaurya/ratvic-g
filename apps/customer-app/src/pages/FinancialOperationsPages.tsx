@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -422,7 +422,11 @@ export function GoodsReceiptsPage() {
 
 export function ExceptionsPage() {
   const qc = useQueryClient();
-  const [filter, setFilter] = useState("OPEN");
+  const [searchParams] = useSearchParams();
+  const initialFilter = searchParams.get("status") || "OPEN";
+  const [filter, setFilter] = useState(
+    ["OPEN", "RESOLVED", "ALL"].includes(initialFilter) ? initialFilter : "OPEN"
+  );
   const [selected, setSelected] = useState<ReconciliationRunRecord | null>(null);
   const [resolutionNotes, setResolutionNotes] = useState("");
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);

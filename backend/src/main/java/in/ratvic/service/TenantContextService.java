@@ -58,7 +58,7 @@ public class TenantContextService {
             orgId = membership.getOrganizationId();
             bindPostgresOrgContext(orgId);
         } else {
-            orgId = memberRepository.findByUserId(userId).stream()
+            orgId = memberRepository.findByUserIdOrderByCreatedAtAsc(userId).stream()
                     .findFirst()
                     .map(OrganizationMemberEntity::getOrganizationId)
                     .orElseGet(() -> provisionDefaultOrganization(userId));
@@ -85,7 +85,7 @@ public class TenantContextService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listOrganizationsForUser(UUID userId) {
-        List<OrganizationMemberEntity> memberships = memberRepository.findByUserId(userId);
+        List<OrganizationMemberEntity> memberships = memberRepository.findByUserIdOrderByCreatedAtAsc(userId);
         List<Map<String, Object>> result = new ArrayList<>();
         for (OrganizationMemberEntity m : memberships) {
             organizationRepository.findById(m.getOrganizationId()).ifPresent(org -> result.add(toOrgMap(org, m.getMemberRole())));
@@ -165,7 +165,7 @@ public class TenantContextService {
         AiAgentEntity defaultAgent = new AiAgentEntity();
         defaultAgent.setOrganizationId(orgId);
         defaultAgent.setName("AP Three-Way Reconciliation Agent");
-        defaultAgent.setPurpose("Extracts vendor invoice line items and invokes Rust decimal verification.");
+        defaultAgent.setPurpose("Extracts supplier invoice line items and verifies purchase order parity.");
         defaultAgent.setStatus("ACTIVE");
         defaultAgent.setRequireHumanApproval(true);
         defaultAgent.setAllowedTools(List.of("erp_read_po", "reconcile_invoice", "flag_exception"));
@@ -174,9 +174,9 @@ public class TenantContextService {
 
         AutomationEntity auto = new AutomationEntity();
         auto.setOrganizationId(orgId);
-        auto.setName("Vendor Invoice Ingestion -> Rust Verification");
+        auto.setName("Vendor Invoice Ingestion -> Automated Verification");
         auto.setTriggerType("DOCUMENT_UPLOAD");
-        auto.setTargetSystem("PostgreSQL Ledger");
+        auto.setTargetSystem("Operations Ledger");
         auto.setEnabled(true);
         auto.setLastRunAt(Instant.now());
         auto.setRunCount(1);
