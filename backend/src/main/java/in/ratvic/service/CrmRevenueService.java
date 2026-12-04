@@ -166,7 +166,10 @@ public class CrmRevenueService {
         if (body.containsKey("companyId")) {
             UUID cid = uuid(body.get("companyId"));
             d.setCompanyId(cid);
-            if (cid != null) companyRepo.findById(cid).ifPresent(co -> d.setCompanyName(co.getName()));
+            if (cid != null) {
+                Optional<CrmCompanyEntity> coOpt = companyRepo.findById(cid);
+                if (coOpt.isPresent()) d.setCompanyName(coOpt.get().getName());
+            }
         }
         if (body.containsKey("contactId")) d.setContactId(uuid(body.get("contactId")));
         if (body.containsKey("amountUsd")) {
@@ -436,7 +439,8 @@ public class CrmRevenueService {
         p.setCompanyId(uuid(body.get("companyId")));
         p.setContactId(uuid(body.get("contactId")));
         if (p.getDealId() != null && p.getCompanyId() == null) {
-            dealRepo.findById(p.getDealId()).ifPresent(d -> p.setCompanyId(d.getCompanyId()));
+            Optional<CrmDealEntity> dealOpt = dealRepo.findById(p.getDealId());
+            if (dealOpt.isPresent()) p.setCompanyId(dealOpt.get().getCompanyId());
         }
         p.setTitle(title);
         p.setStatus(status);
