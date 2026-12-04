@@ -21,7 +21,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { Modal, PrimaryButton, SecondaryButton } from "../../../../packages/ui/src";
+import { Modal, PrimaryButton, SecondaryButton } from "../../../../../packages/ui/src";
 
 export type StatusTone = "success" | "warning" | "error" | "info" | "neutral";
 
