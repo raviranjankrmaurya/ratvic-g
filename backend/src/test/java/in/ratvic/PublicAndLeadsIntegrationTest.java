@@ -47,7 +47,7 @@ class PublicAndLeadsIntegrationTest extends AbstractPostgresIntegrationTest {
 
         mockMvc.perform(get("/api/v1/public/industries"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2));
+                .andExpect(jsonPath("$.length()").value(5));
 
         mockMvc.perform(get("/api/v1/public/case-studies"))
                 .andExpect(status().isOk())
