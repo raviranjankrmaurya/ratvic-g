@@ -29,6 +29,11 @@ public class CustomerAppController {
         return ResponseEntity.ok(appService.getOverview(principal.getUserId()));
     }
 
+    @GetMapping("/analytics")
+    public ResponseEntity<Map<String, Object>> analytics(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.getAnalytics(principal.getUserId()));
+    }
+
     @GetMapping("/organizations")
     public ResponseEntity<List<Map<String, Object>>> organizations(
             @AuthenticationPrincipal RatvicUserPrincipal principal) {

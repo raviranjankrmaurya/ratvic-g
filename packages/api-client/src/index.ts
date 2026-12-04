@@ -14,6 +14,7 @@ import type {
   CrmDealItem,
   CrmLeadItem,
   CrmTaskItem,
+  CustomerAnalyticsSummary,
   CustomerOverviewStats,
   DocumentRecordItem,
   EmailCampaignItem,
@@ -167,6 +168,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     // Customer App (/api/v1/app/**)
     app: {
       getOverview: () => request<CustomerOverviewStats>("/api/v1/app/overview"),
+      getAnalytics: () => request<CustomerAnalyticsSummary>("/api/v1/app/analytics"),
       getAgents: () => request<AgentConfigItem[]>("/api/v1/app/agents"),
       createAgent: (body: Record<string, unknown>) =>
         request<AgentConfigItem>("/api/v1/app/agents", { method: "POST", body: JSON.stringify(body) }),

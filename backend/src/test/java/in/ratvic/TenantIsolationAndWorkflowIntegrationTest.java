@@ -103,6 +103,27 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
                         .content(objectMapper.writeValueAsString(Map.of("decision", "APPROVED", "notes", "Verified with vendor credit note"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.approvalStatus").value("APPROVED"));
+
+        // Tenant A ingests structured document line items and reads analytics aggregates
+        mockMvc.perform(post("/api/v1/app/documents")
+                        .cookie(tenantA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "documentType", "PURCHASE_ORDER",
+                                "documentNumber", "PO-A-102",
+                                "vendorName", "Valve Systems Pvt Ltd",
+                                "currency", "INR",
+                                "lineItems", List.of(Map.of("sku", "VALVE-2", "description", "Gate Valve", "quantity", 5, "unitPrice", 200.00))
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalAmount").value(1000.00))
+                .andExpect(jsonPath("$.lineItems.length()").value(1));
+
+        mockMvc.perform(get("/api/v1/app/analytics").cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalRuns").value(1))
+                .andExpect(jsonPath("$.approvedRuns").value(1))
+                .andExpect(jsonPath("$.documentsCount").value(1));
     }
 
     @Test

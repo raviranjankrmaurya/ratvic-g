@@ -245,6 +245,21 @@ export interface CustomerOverviewStats {
   heldReconciliations: number;
 }
 
+export interface CustomerAnalyticsSummary {
+  totalRuns: number;
+  autoClearedRuns: number;
+  pendingApprovals: number;
+  approvedRuns: number;
+  rejectedRuns: number;
+  totalReconciledPoValue: number;
+  totalReconciledInvoiceValue: number;
+  totalAbsoluteVariance: number;
+  autoClearanceRatePct: number;
+  documentsCount: number;
+  activeAgentsCount: number;
+  enabledAutomationsCount: number;
+}
+
 export interface OrganizationMemberItem {
   userId: string;
   email: string;

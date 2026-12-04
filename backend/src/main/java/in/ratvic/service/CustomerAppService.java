@@ -234,6 +234,47 @@ public class CustomerAppService {
     }
 
     @Transactional
+    public Map<String, Object> getAnalytics(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        List<ReconciliationRunEntity> runs = reconciliationRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+        long totalRuns = runs.size();
+        long autoCleared = runs.stream().filter(r -> "AUTO_CLEARED".equals(r.getApprovalStatus())).count();
+        long pending = runs.stream().filter(r -> "PENDING_APPROVAL".equals(r.getApprovalStatus())).count();
+        long approved = runs.stream().filter(r -> "APPROVED".equals(r.getApprovalStatus())).count();
+        long rejected = runs.stream().filter(r -> "REJECTED".equals(r.getApprovalStatus())).count();
+
+        BigDecimal totalPoValue = runs.stream()
+                .map(ReconciliationRunEntity::getPoGrandTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalInvValue = runs.stream()
+                .map(ReconciliationRunEntity::getInvoiceGrandTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalAbsVariance = runs.stream()
+                .map(r -> r.getTotalVariance().abs())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        double autoClearanceRatePct = totalRuns == 0
+                ? 0.0
+                : Math.round((autoCleared * 1000.0) / totalRuns) / 10.0;
+
+        Map<String, Object> analytics = new LinkedHashMap<>();
+        analytics.put("totalRuns", totalRuns);
+        analytics.put("autoClearedRuns", autoCleared);
+        analytics.put("pendingApprovals", pending);
+        analytics.put("approvedRuns", approved);
+        analytics.put("rejectedRuns", rejected);
+        analytics.put("totalReconciledPoValue", totalPoValue);
+        analytics.put("totalReconciledInvoiceValue", totalInvValue);
+        analytics.put("totalAbsoluteVariance", totalAbsVariance);
+        analytics.put("autoClearanceRatePct", autoClearanceRatePct);
+        analytics.put("documentsCount", documentRepo.countByOrganizationId(orgId));
+        analytics.put("activeAgentsCount", agentRepo.countByOrganizationIdAndStatus(orgId, "ACTIVE"));
+        analytics.put("enabledAutomationsCount", automationRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId).stream()
+                .filter(AutomationEntity::isEnabled).count());
+        return analytics;
+    }
+
+    @Transactional
     public DocumentEntity createDocument(UUID userId, Map<String, Object> body, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         DocumentEntity doc = new DocumentEntity();
@@ -242,13 +283,40 @@ public class CustomerAppService {
         doc.setDocumentNumber(String.valueOf(body.getOrDefault("documentNumber", "DOC-" + System.currentTimeMillis())));
         doc.setVendorName(String.valueOf(body.getOrDefault("vendorName", "Vendor Corp")));
         doc.setCurrency(String.valueOf(body.getOrDefault("currency", "INR")));
-        doc.setTotalAmount(new BigDecimal(String.valueOf(body.getOrDefault("totalAmount", "0.00"))));
+
+        List<LineItemDto> parsedLines = new ArrayList<>();
+        Object rawLines = body.get("lineItems");
+        if (rawLines instanceof List<?> list) {
+            for (Object itemObj : list) {
+                if (itemObj instanceof Map<?, ?> m) {
+                    String skuVal = m.get("sku") != null ? String.valueOf(m.get("sku")) : "SKU-1";
+                    String descVal = m.get("description") != null ? String.valueOf(m.get("description")) : skuVal;
+                    BigDecimal qtyVal = m.get("quantity") != null ? new BigDecimal(String.valueOf(m.get("quantity"))) : BigDecimal.ONE;
+                    BigDecimal priceVal = m.get("unitPrice") != null ? new BigDecimal(String.valueOf(m.get("unitPrice"))) : BigDecimal.ZERO;
+                    BigDecimal taxVal = m.get("taxRatePct") != null ? new BigDecimal(String.valueOf(m.get("taxRatePct"))) : null;
+                    parsedLines.add(new LineItemDto(skuVal, descVal, qtyVal, priceVal, taxVal));
+                }
+            }
+        }
+        doc.setLineItems(parsedLines);
+
+        if (body.get("totalAmount") != null) {
+            doc.setTotalAmount(new BigDecimal(String.valueOf(body.get("totalAmount"))));
+        } else if (!parsedLines.isEmpty()) {
+            BigDecimal computed = parsedLines.stream()
+                    .map(l -> l.quantity().multiply(l.unitPrice()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            doc.setTotalAmount(computed);
+        } else {
+            doc.setTotalAmount(BigDecimal.ZERO);
+        }
+
         doc.setExtractionStatus("EXTRACTED");
         doc.setStorageKey("org/" + orgId + "/docs/" + UUID.randomUUID() + ".json");
         doc.setCreatedByUserId(userId);
         doc = documentRepo.save(doc);
         auditService.record(orgId, userId, "DOCUMENT_INGESTED", "DOCUMENT", doc.getId().toString(),
-                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber()));
+                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(), "lineCount", parsedLines.size()));
         return doc;
     }
 
