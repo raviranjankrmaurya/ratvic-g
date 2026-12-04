@@ -14,12 +14,13 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
   const slug = fixedSlug || params.slug || "";
   const fallback = FALLBACK_INDUSTRIES.find((i) => i.slug === slug);
 
-  const { data: industry, isLoading } = useQuery({
+  const { data: fetchedIndustry, isLoading } = useQuery({
     queryKey: ["public", "industries", slug],
     queryFn: () => api.getIndustry(slug),
     placeholderData: fallback,
     retry: false,
   });
+  const industry = fetchedIndustry ?? fallback;
 
   useSeo({
     title: industry ? industry.title : "Industry Architecture",

@@ -17,12 +17,13 @@ export default function ServiceDetailPage({ fixedSlug }: { fixedSlug?: string })
 
   const fallback = FALLBACK_SERVICES.find((s) => s.slug === slug);
 
-  const { data: service, isLoading } = useQuery({
+  const { data: fetchedService, isLoading } = useQuery({
     queryKey: ["public", "services", slug],
     queryFn: () => api.getService(slug),
     placeholderData: fallback,
     retry: false,
   });
+  const service = fetchedService ?? fallback;
 
   useSeo({
     title: service ? service.title : "Service Architecture",

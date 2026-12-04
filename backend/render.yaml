@@ -29,7 +29,7 @@ services:
       - key: DASHBOARD_URL
         value: https://app.ratvic.in
       - key: CORS_ALLOWED_ORIGINS
-        value: https://ratvic.in,https://www.ratvic.in,https://app.ratvic.in,https://console.ratvic.in,https://crm.ratvic.in
+        value: https://ratvic.in,https://www.ratvic.in,https://app.ratvic.in,https://console.ratvic.in,https://crm.ratvic.in,https://ratvic-g-mu.vercel.app,https://*.vercel.app
       - key: COOKIE_SECURE
         value: "true"
       - key: COOKIE_SAME_SITE

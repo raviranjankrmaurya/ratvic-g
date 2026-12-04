@@ -223,7 +223,7 @@ export function ReconciliationPreview() {
   };
 
   return (
-    <div className="border border-[#26313B] bg-[#141A20]">
+    <div className="overflow-hidden border border-[#26313B] bg-[#141A20]">
       <div className="flex flex-col gap-4 border-b border-[#26313B] p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#3DDC97]">
@@ -253,7 +253,7 @@ export function ReconciliationPreview() {
 
       <div className="grid divide-y divide-[#26313B] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
         {/* Controls & Line Comparison */}
-        <div className="p-5 lg:col-span-8">
+        <div className="min-w-0 p-5 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#26313B] pb-4">
             <div className="flex items-center gap-6 font-mono text-xs text-[#94A3B8]">
               <span>
@@ -347,20 +347,20 @@ export function ReconciliationPreview() {
         </div>
 
         {/* Decision & SHA-256 Digest */}
-        <div className="flex flex-col justify-between bg-[#0B0F14] p-5 lg:col-span-4">
-          <div>
+        <div className="min-w-0 flex flex-col justify-between bg-[#0B0F14] p-5 lg:col-span-4">
+          <div className="min-w-0">
             <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#94A3B8]">
               DETERMINISTIC VERDICT
             </p>
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-3 flex items-start gap-2">
               {result.decision === "AUTO_APPROVE" ? (
-                <CheckCircle2 className="h-5 w-5 text-[#22C55E] shrink-0" />
+                <CheckCircle2 className="mt-0.5 h-5 w-5 text-[#22C55E] shrink-0" />
               ) : result.decision === "APPROVE_WITHIN_TOLERANCE" ? (
-                <AlertTriangle className="h-5 w-5 text-[#F59E0B] shrink-0" />
+                <AlertTriangle className="mt-0.5 h-5 w-5 text-[#F59E0B] shrink-0" />
               ) : (
-                <ShieldAlert className="h-5 w-5 text-[#EF4444] shrink-0" />
+                <ShieldAlert className="mt-0.5 h-5 w-5 text-[#EF4444] shrink-0" />
               )}
-              <span className="font-mono text-sm font-semibold text-[#E8EDF2]">
+              <span className="min-w-0 break-all font-mono text-xs font-semibold text-[#E8EDF2] sm:text-sm">
                 {result.decision}
               </span>
             </div>

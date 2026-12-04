@@ -1,3 +1,4 @@
+import React from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -9,16 +10,41 @@ import { api } from "../lib/api";
 import { FALLBACK_ARTICLES } from "../data/catalogFallback";
 import { useSeo } from "../lib/seo";
 
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+  return tokens.map((part, idx) => {
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="border border-[#26313B] bg-[#141A20] px-1.5 py-0.5 font-mono text-xs text-[#3DDC97]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-[#E8EDF2]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export default function ArticleDetailPage() {
   const { slug = "" } = useParams<{ slug: string }>();
   const fallback = FALLBACK_ARTICLES.find((a) => a.slug === slug);
 
-  const { data: article, isLoading } = useQuery({
+  const { data: fetchedArticle, isLoading } = useQuery({
     queryKey: ["public", "articles", slug],
     queryFn: () => api.getArticle(slug),
     placeholderData: fallback,
     retry: false,
   });
+  const article = fetchedArticle ?? fallback;
 
   const { data: allArticles = FALLBACK_ARTICLES } = useQuery({
     queryKey: ["public", "articles"],
@@ -74,7 +100,11 @@ export default function ArticleDetailPage() {
               { label: "Insights", href: "/insights" },
               { label: article.category },
             ]}
-            renderLink={(href, label) => <Link to={href} className="hover:text-[#E8EDF2]">{label}</Link>}
+            renderLink={(href, label) => (
+              <Link to={href} className="hover:text-[#E8EDF2]">
+                {label}
+              </Link>
+            )}
           />
 
           <div className="mt-6 flex items-center gap-4 font-mono text-xs text-[#94A3B8]">
@@ -108,15 +138,24 @@ export default function ArticleDetailPage() {
                   </h2>
                 );
               }
+              const lines = block.split("\n");
+              if (lines.every((l) => /^(-|\d+\.)\s/.test(l.trim()))) {
+                return (
+                  <ul key={i} className="space-y-2 border-l-2 border-[#007A74] pl-4 text-sm text-[#94A3B8]">
+                    {lines.map((l, liIdx) => (
+                      <li key={liIdx}>{renderInlineMarkdown(l.trim())}</li>
+                    ))}
+                  </ul>
+                );
+              }
               return (
                 <p key={i} className="whitespace-pre-line text-[#94A3B8]">
-                  {block}
+                  {renderInlineMarkdown(block)}
                 </p>
               );
             })}
           </div>
 
-          {/* Article Navigation (Previous / Next) */}
           <div className="mt-14 grid gap-4 border-t border-[#26313B] pt-8 sm:grid-cols-2">
             {prevArticle ? (
               <Link

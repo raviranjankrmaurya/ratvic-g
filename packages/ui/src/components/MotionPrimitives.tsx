@@ -36,17 +36,16 @@ export function ImageReveal({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0.85, scale: 0.99 }}
-      whileInView={{ opacity: 1, scale: 1 }}
-      viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.4 }}
+      initial={{ opacity: 0.92, scale: 0.99 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.35 }}
       className="overflow-hidden border border-[#26313B] bg-[#141A20]"
     >
       <img
         src={src}
         alt={alt}
         loading={lazy ? "lazy" : "eager"}
-        className={`w-full object-cover ${className}`}
+        className={`block w-full object-cover ${className}`}
       />
     </motion.div>
   );

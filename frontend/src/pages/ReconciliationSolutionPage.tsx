@@ -95,14 +95,14 @@ export default function ReconciliationSolutionPage() {
             <WorkflowVisualization steps={PIPELINE_STEPS} />
           </div>
 
-          <div className="mt-10 grid gap-6 md:grid-cols-4">
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {solution.workflowSteps.map((ws) => (
-              <div key={ws.step} className="border border-[#26313B] bg-[#141A20] p-5">
+              <div key={ws.step} className="min-w-0 border border-[#26313B] bg-[#141A20] p-5">
                 <p className="font-mono text-xs text-[#3DDC97]">STEP {ws.step}</p>
-                <h2 className="mt-2 line-clamp-1 text-base font-medium text-[#E8EDF2]">
+                <h2 className="mt-2 text-base font-medium text-[#E8EDF2]">
                   {ws.title}
                 </h2>
-                <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">{ws.detail}</p>
+                <p className="mt-2 break-words text-sm leading-relaxed text-[#94A3B8]">{ws.detail}</p>
               </div>
             ))}
           </div>

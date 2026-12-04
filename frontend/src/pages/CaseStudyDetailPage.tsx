@@ -13,12 +13,13 @@ export default function CaseStudyDetailPage() {
   const { slug = "" } = useParams<{ slug: string }>();
   const fallback = FALLBACK_CASE_STUDIES.find((c) => c.slug === slug);
 
-  const { data: cs, isLoading } = useQuery({
+  const { data: fetchedCs, isLoading } = useQuery({
     queryKey: ["public", "case-studies", slug],
     queryFn: () => api.getCaseStudy(slug),
     placeholderData: fallback,
     retry: false,
   });
+  const cs = fetchedCs ?? fallback;
 
   useSeo({
     title: cs ? cs.title : "Case Study",
