@@ -56,14 +56,36 @@ export class ApiError extends Error {
   }
 }
 
+const RENDER_FALLBACK_URL = "https://ratvic-g.onrender.com";
+
 export function createRatvicApiClient(apiBaseUrl = "") {
-  const base = apiBaseUrl.replace(/\/$/, "");
+  let activeBase = apiBaseUrl.replace(/\/$/, "");
   let refreshPromise: Promise<boolean> | null = null;
   let activeOrganizationId: string | null = null;
 
+  const canFallbackToRender =
+    typeof window !== "undefined" &&
+    activeBase.length > 0 &&
+    activeBase !== RENDER_FALLBACK_URL &&
+    !activeBase.includes("localhost") &&
+    !activeBase.includes("127.0.0.1");
+
+  async function fetchWithFallback(path: string, init: RequestInit): Promise<Response> {
+    try {
+      return await fetch(`${activeBase}${path}`, init);
+    } catch (networkErr) {
+      if (canFallbackToRender && activeBase !== RENDER_FALLBACK_URL) {
+        const res = await fetch(`${RENDER_FALLBACK_URL}${path}`, init);
+        activeBase = RENDER_FALLBACK_URL;
+        return res;
+      }
+      throw networkErr;
+    }
+  }
+
   async function attemptRefresh(): Promise<boolean> {
     if (!refreshPromise) {
-      refreshPromise = fetch(`${base}/api/v1/auth/refresh`, {
+      refreshPromise = fetchWithFallback("/api/v1/auth/refresh", {
         method: "POST",
         credentials: "include",
       })
@@ -85,7 +107,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       headers.set("X-Organization-Id", activeOrganizationId);
     }
 
-    const res = await fetch(`${base}${path}`, {
+    const res = await fetchWithFallback(path, {
       ...options,
       headers,
       credentials: "include",
@@ -97,13 +119,20 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     }
 
     const text = await res.text();
-    const payload = text ? JSON.parse(text) : null;
+    let payload: any = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = null;
+      }
+    }
 
     if (!res.ok) {
       throw new ApiError(
         res.status,
         payload?.code || "REQUEST_FAILED",
-        payload?.message || "Request failed.",
+        payload?.message || (res.status >= 500 ? "Backend service temporarily unavailable. Please retry in a few seconds." : "Request failed."),
         payload?.fieldErrors
       );
     }
@@ -114,7 +143,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     setOrganizationId: (organizationId: string | null) => {
       activeOrganizationId = organizationId;
     },
-    getOAuthUrl: (provider: "google" | "linkedin") => `${base}/oauth2/authorization/${provider}`,
+    getOAuthUrl: (provider: "google" | "linkedin") => `${activeBase}/oauth2/authorization/${provider}`,
     getMe: () => request<UserProfile>("/api/v1/auth/me"),
     getSessions: () => request<AuthSessionItem[]>("/api/v1/auth/sessions"),
     revokeSession: (sessionId: string) =>
