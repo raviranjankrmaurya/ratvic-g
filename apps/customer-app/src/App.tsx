@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
@@ -115,6 +115,10 @@ function AuthenticatedWorkspace() {
 }
 
 export default function App() {
+  useEffect(() => {
+    document.title = "RATVIC Workspace — Operations Application";
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
