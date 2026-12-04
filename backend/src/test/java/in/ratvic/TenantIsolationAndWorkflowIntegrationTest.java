@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -139,6 +140,58 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
 
         mockMvc.perform(get("/api/v1/admin/organizations").cookie(admin))
                 .andExpect(status().isOk());
+
+        // Admin manages products, billing subscriptions, integrations, CMS articles, and system configuration
+        mockMvc.perform(get("/api/v1/admin/products").cookie(member))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/admin/products")
+                        .cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "code", "ratvic-test-module",
+                                "name", "RATVIC Test Module",
+                                "category", "Governance",
+                                "version", "1.0.0",
+                                "releaseStatus", "BETA",
+                                "defaultMonthlyUsd", 1200.00
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("ratvic-test-module"));
+
+        mockMvc.perform(post("/api/v1/admin/billing")
+                        .cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "organizationName", "Phase 6 Test Tenant",
+                                "planTier", "ENTERPRISE_VPC",
+                                "monthlyUsd", 4200.00,
+                                "seatLimit", 60,
+                                "billingStatus", "ACTIVE"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.planTier").value("ENTERPRISE_VPC"));
+
+        mockMvc.perform(put("/api/v1/admin/system-config/default_price_tolerance_pct")
+                        .cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("configValue", "0.75"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.configValue").value("0.75"));
+
+        mockMvc.perform(get("/api/v1/admin/integrations").cookie(admin))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/admin/cms/articles")
+                        .cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Phase 6 Verification Note",
+                                "category", "Architecture",
+                                "excerpt", "Published via Admin Console CMS."
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.published").value(true));
 
         // Create and dispatch email campaign; only marketing_consent=true & suppressed=false contacts receive delivery
         MvcResult campRes = mockMvc.perform(post("/api/v1/crm/email/campaigns")

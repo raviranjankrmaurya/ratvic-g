@@ -1,0 +1,10 @@
+package in.ratvic.repository;
+
+import in.ratvic.domain.OrganizationSubscriptionEntity;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface OrganizationSubscriptionRepository extends JpaRepository<OrganizationSubscriptionEntity, UUID> {
+    List<OrganizationSubscriptionEntity> findAllByOrderByUpdatedAtDesc();
+}

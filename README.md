@@ -9,7 +9,7 @@
 - **`apps/admin-console/`** — Internal governance & administration console (`console.ratvic.in`, port `5175`).
 - **`apps/crm/`** — Internal CRM & Resend email marketing (`crm.ratvic.in`, port `5176`).
 - **`packages/`** — Shared `design-tokens`, `types`, `validation`, `api-client`, and 32-component `ui` library.
-- **`backend/`** — Java 21 Spring Boot modular monolith, Flyway `V1`–`V10` + PostgreSQL RLS, JUnit 5 + Testcontainers.
+- **`backend/`** — Java 21 Spring Boot modular monolith, Flyway `V1`–`V11` + PostgreSQL RLS, JUnit 5 + Testcontainers.
 - **`backend/rust-engine/`** — Rust + Axum + `rust_decimal` + SHA-256 deterministic reconciliation & AI policy engine.
 - **`assets/IMAGE_MANIFEST.md`** — Visual asset registry for all `.webp` images in `frontend/public/assets/images/`.
 

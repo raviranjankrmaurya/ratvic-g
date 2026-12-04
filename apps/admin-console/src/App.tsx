@@ -2,22 +2,54 @@ import { useState } from "react";
 import { BrowserRouter, NavLink, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
-import { Bot, Building2, FileText, FolderKanban, LifeBuoy, LogOut, ShieldCheck, Sliders, Users } from "lucide-react";
+import {
+  Bot,
+  Building2,
+  CreditCard,
+  FileText,
+  FolderKanban,
+  LifeBuoy,
+  LogOut,
+  Menu,
+  Package,
+  Plug,
+  ShieldCheck,
+  Sliders,
+  Users,
+  X,
+} from "lucide-react";
 import { ErrorState, LoadingSkeleton, PrimaryButton, TextInput, Toast } from "../../../packages/ui/src";
 import { apiClient, ApiError } from "./lib/api";
-import { GlobalAgentsView, OrganizationsView, SupportAndProjectsView, UsersView } from "./pages/AdminViews";
+import {
+  GlobalAgentsView,
+  GlobalIntegrationsView,
+  OrganizationsView,
+  ProductsView,
+  UsersView,
+} from "./pages/AdminViews";
+import {
+  AuditSecurityView,
+  BillingView,
+  CmsView,
+  ProjectsView,
+  SystemConfigView,
+  TicketsView,
+} from "./pages/AdminPlatformViews";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } });
 
 const LINKS = [
   { to: "/", label: "Organizations", icon: Building2 },
-  { to: "/users", label: "Users & RBAC", icon: Users },
-  { to: "/agents", label: "Agent Governance", icon: Bot },
+  { to: "/users", label: "User Management", icon: Users },
+  { to: "/products", label: "Products", icon: Package },
+  { to: "/agents", label: "Agent Management", icon: Bot },
+  { to: "/integrations", label: "Integrations", icon: Plug },
   { to: "/projects", label: "Projects", icon: FolderKanban },
+  { to: "/billing", label: "Billing", icon: CreditCard },
   { to: "/tickets", label: "Support", icon: LifeBuoy },
-  { to: "/cms", label: "Products & CMS", icon: FileText },
+  { to: "/cms", label: "CMS", icon: FileText },
   { to: "/audit", label: "Audit & Security", icon: ShieldCheck },
-  { to: "/system", label: "Billing & Config", icon: Sliders },
+  { to: "/system", label: "System Configuration", icon: Sliders },
 ];
 
 function ConsoleShell() {
@@ -25,15 +57,26 @@ function ConsoleShell() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const { data: user, isLoading } = useQuery({
     queryKey: ["auth", "me"],
     queryFn: async () => {
-      try { return await apiClient.getMe(); } catch { return null; }
+      try {
+        return await apiClient.getMe();
+      } catch {
+        return null;
+      }
     },
   });
 
-  if (isLoading) return <div className="mx-auto max-w-4xl p-12"><LoadingSkeleton rows={4} /></div>;
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-4xl p-12">
+        <LoadingSkeleton rows={4} />
+      </div>
+    );
+  }
 
   if (!user) {
     return (
@@ -76,56 +119,89 @@ function ConsoleShell() {
     );
   }
 
+  const navItems = (
+    <nav className="space-y-1 p-3" aria-label="Admin Console Navigation">
+      {LINKS.map((l) => {
+        const Icon = l.icon;
+        return (
+          <NavLink
+            key={l.to}
+            to={l.to}
+            end={l.to === "/"}
+            onClick={() => setMobileOpen(false)}
+            className={({ isActive }) =>
+              `flex items-center gap-2.5 px-3 py-2 text-xs transition-colors ${
+                isActive ? "border border-[#007A74] bg-[#007A74]/20 text-[#E8EDF2]" : "border border-transparent text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+              }`
+            }
+          >
+            <Icon className="h-4 w-4 shrink-0 text-[#3DDC97]" /> {l.label}
+          </NavLink>
+        );
+      })}
+    </nav>
+  );
+
   return (
     <div className="flex min-h-screen bg-[#0B0F14] text-[#E8EDF2]">
-      <aside className="w-60 shrink-0 border-r border-[#26313B] bg-[#141A20] flex flex-col justify-between">
+      <aside className="hidden w-64 shrink-0 border-r border-[#26313B] bg-[#141A20] lg:flex lg:flex-col lg:justify-between">
         <div>
           <div className="flex h-16 items-center border-b border-[#26313B] px-4 font-mono text-xs font-semibold tracking-[0.16em]">
             RATVIC <span className="ml-1.5 text-[#3DDC97]">CONSOLE</span>
           </div>
-          <nav className="space-y-1 p-3">
-            {LINKS.map((l) => {
-              const Icon = l.icon;
-              return (
-                <NavLink
-                  key={l.to}
-                  to={l.to}
-                  end={l.to === "/"}
-                  className={({ isActive }) =>
-                    `flex items-center gap-2.5 px-3 py-2 text-xs ${
-                      isActive ? "border border-[#007A74] bg-[#007A74]/20 text-[#E8EDF2]" : "text-[#94A3B8] hover:bg-[#1B232B]"
-                    }`
-                  }
-                >
-                  <Icon className="h-4 w-4 text-[#3DDC97]" /> {l.label}
-                </NavLink>
-              );
-            })}
-          </nav>
+          {navItems}
         </div>
         <div className="border-t border-[#26313B] p-4">
+          <p className="truncate font-mono text-[11px] text-[#E8EDF2]">{user.fullName}</p>
           <p className="truncate font-mono text-[11px] text-[#94A3B8]">{user.email}</p>
           <button
             type="button"
             onClick={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
-            className="mt-2 flex w-full items-center justify-center gap-1.5 border border-[#26313B] py-1.5 text-xs text-[#EF4444]"
+            className="mt-3 flex w-full items-center justify-center gap-1.5 border border-[#26313B] py-1.5 text-xs text-[#EF4444] hover:border-[#EF4444]/60"
           >
             <LogOut className="h-3.5 w-3.5" /> Sign Out
           </button>
         </div>
       </aside>
-      <main className="flex-1 p-6 lg:p-8">
-        <Routes>
-          <Route path="/" element={<OrganizationsView />} />
-          <Route path="/users" element={<UsersView />} />
-          <Route path="/agents" element={<GlobalAgentsView />} />
-          <Route path="/projects" element={<SupportAndProjectsView mode="projects" />} />
-          <Route path="/tickets" element={<SupportAndProjectsView mode="tickets" />} />
-          <Route path="/cms" element={<SupportAndProjectsView mode="cms" />} />
-          <Route path="/audit" element={<SupportAndProjectsView mode="audit" />} />
-          <Route path="/system" element={<SupportAndProjectsView mode="system" />} />
-        </Routes>
-      </main>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 items-center justify-between border-b border-[#26313B] bg-[#0B0F14] px-4 lg:px-8">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Toggle admin navigation"
+              onClick={() => setMobileOpen((v) => !v)}
+              className="border border-[#26313B] bg-[#141A20] p-1.5 lg:hidden"
+            >
+              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+            <span className="font-mono text-xs text-[#94A3B8]">
+              INTERNAL CONTROL PLANE // <span className="text-[#3DDC97]">ADMIN ENFORCED</span>
+            </span>
+          </div>
+          <span className="border border-[#26313B] bg-[#141A20] px-2.5 py-1 font-mono text-[11px] text-[#3DDC97]">
+            ROLE: {user.role}
+          </span>
+        </header>
+
+        {mobileOpen && <div className="border-b border-[#26313B] bg-[#141A20] lg:hidden">{navItems}</div>}
+
+        <main className="flex-1 p-5 lg:p-8">
+          <Routes>
+            <Route path="/" element={<OrganizationsView />} />
+            <Route path="/users" element={<UsersView />} />
+            <Route path="/products" element={<ProductsView />} />
+            <Route path="/agents" element={<GlobalAgentsView />} />
+            <Route path="/integrations" element={<GlobalIntegrationsView />} />
+            <Route path="/projects" element={<ProjectsView />} />
+            <Route path="/billing" element={<BillingView />} />
+            <Route path="/tickets" element={<TicketsView />} />
+            <Route path="/cms" element={<CmsView />} />
+            <Route path="/audit" element={<AuditSecurityView />} />
+            <Route path="/system" element={<SystemConfigView />} />
+          </Routes>
+        </main>
+      </div>
     </div>
   );
 }

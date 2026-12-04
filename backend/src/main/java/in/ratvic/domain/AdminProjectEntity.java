@@ -31,9 +31,15 @@ public class AdminProjectEntity {
 
     public UUID getId() { return id; }
     public String getOrganizationName() { return organizationName; }
+    public void setOrganizationName(String organizationName) { this.organizationName = organizationName; }
     public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
     public String getPhase() { return phase; }
+    public void setPhase(String phase) { this.phase = phase; }
     public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
     public String getOwnerEmail() { return ownerEmail; }
+    public void setOwnerEmail(String ownerEmail) { this.ownerEmail = ownerEmail; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }

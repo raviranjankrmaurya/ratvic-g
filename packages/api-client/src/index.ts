@@ -1,6 +1,8 @@
 import type {
+  AdminCmsSummary,
   AdminOrganizationSummary,
   AdminProjectItem,
+  AdminSystemConfigSummary,
   AgentConfigItem,
   ArticleItem,
   AudienceSegmentItem,
@@ -8,6 +10,7 @@ import type {
   AuthMessageResponse,
   AuthSessionItem,
   AutomationWorkflowItem,
+  BillingSubscriptionItem,
   CaseStudyItem,
   CrmCompanyItem,
   CrmContactItem,
@@ -25,12 +28,14 @@ import type {
   OnboardingProfile,
   OrganizationMemberItem,
   OrganizationSummary,
+  PlatformProductItem,
   ReconcileRequest,
   ReconcileResponse,
   ReconciliationRunRecord,
   ServiceItem,
   SolutionItem,
   SupportTicketItem,
+  SystemConfigItem,
   UserProfile,
 } from "../../types/src";
 
@@ -225,20 +230,61 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     // Admin Console (/api/v1/admin/**)
     admin: {
       getOrganizations: () => request<AdminOrganizationSummary[]>("/api/v1/admin/organizations"),
+      createOrganization: (body: { name: string; industry?: string; companySize?: string; country?: string }) =>
+        request<AdminOrganizationSummary>("/api/v1/admin/organizations", { method: "POST", body: JSON.stringify(body) }),
       getUsers: () => request<UserProfile[]>("/api/v1/admin/users"),
       updateUserRoleAndStatus: (id: string, body: { role?: string; accountStatus?: string }) =>
         request<UserProfile>(`/api/v1/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      getProducts: () => request<PlatformProductItem[]>("/api/v1/admin/products"),
+      createProduct: (body: { code: string; name: string; category: string; version: string; releaseStatus: string; defaultMonthlyUsd: number }) =>
+        request<PlatformProductItem>("/api/v1/admin/products", { method: "POST", body: JSON.stringify(body) }),
+      updateProductStatus: (id: string, releaseStatus: string) =>
+        request<PlatformProductItem>(`/api/v1/admin/products/${id}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ releaseStatus }),
+        }),
+      getGlobalAgents: () => request<AgentConfigItem[]>("/api/v1/admin/agents"),
+      updateGlobalAgentStatus: (id: string, status: string) =>
+        request<AgentConfigItem>(`/api/v1/admin/agents/${id}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        }),
+      disableAgentGlobally: (id: string) =>
+        request<AgentConfigItem>(`/api/v1/admin/agents/${id}/emergency-disable`, { method: "POST" }),
+      getGlobalIntegrations: () => request<IntegrationConnectorItem[]>("/api/v1/admin/integrations"),
+      updateGlobalIntegrationStatus: (id: string, status: string) =>
+        request<IntegrationConnectorItem>(`/api/v1/admin/integrations/${id}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        }),
+      getProjects: () => request<AdminProjectItem[]>("/api/v1/admin/projects"),
+      createProject: (body: { organizationName: string; name: string; phase: string; status: string; ownerEmail: string }) =>
+        request<AdminProjectItem>("/api/v1/admin/projects", { method: "POST", body: JSON.stringify(body) }),
+      updateProject: (id: string, body: { status?: string; phase?: string }) =>
+        request<AdminProjectItem>(`/api/v1/admin/projects/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      getBillingSubscriptions: () => request<BillingSubscriptionItem[]>("/api/v1/admin/billing"),
+      createBillingSubscription: (body: { organizationName: string; planTier: string; monthlyUsd: number; seatLimit: number; billingStatus: string }) =>
+        request<BillingSubscriptionItem>("/api/v1/admin/billing", { method: "POST", body: JSON.stringify(body) }),
+      updateBillingSubscription: (id: string, body: { billingStatus?: string; planTier?: string }) =>
+        request<BillingSubscriptionItem>(`/api/v1/admin/billing/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       getTickets: () => request<SupportTicketItem[]>("/api/v1/admin/tickets"),
+      createTicket: (body: { organizationName: string; requesterEmail: string; subject: string; priority: string }) =>
+        request<SupportTicketItem>("/api/v1/admin/tickets", { method: "POST", body: JSON.stringify(body) }),
       updateTicketStatus: (id: string, status: string) =>
         request<SupportTicketItem>(`/api/v1/admin/tickets/${id}`, {
           method: "PATCH",
           body: JSON.stringify({ status }),
         }),
-      getProjects: () => request<AdminProjectItem[]>("/api/v1/admin/projects"),
+      getCmsSummary: () => request<AdminCmsSummary>("/api/v1/admin/cms/summary"),
+      publishArticle: (body: { title: string; category: string; excerpt: string; bodyMarkdown: string; readTimeMinutes: number }) =>
+        request<ArticleItem>("/api/v1/admin/cms/articles", { method: "POST", body: JSON.stringify(body) }),
       getGlobalAuditLogs: () => request<AuditLogRecord[]>("/api/v1/admin/audit-logs"),
-      getGlobalAgents: () => request<AgentConfigItem[]>("/api/v1/admin/agents"),
-      disableAgentGlobally: (id: string) =>
-        request<AgentConfigItem>(`/api/v1/admin/agents/${id}/emergency-disable`, { method: "POST" }),
+      getSystemConfig: () => request<AdminSystemConfigSummary>("/api/v1/admin/system-config"),
+      updateSystemConfig: (configKey: string, configValue: string) =>
+        request<SystemConfigItem>(`/api/v1/admin/system-config/${encodeURIComponent(configKey)}`, {
+          method: "PUT",
+          body: JSON.stringify({ configValue }),
+        }),
     },
 
     // CRM & Email Marketing (/api/v1/crm/**)

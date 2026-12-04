@@ -334,6 +334,51 @@ export interface AdminProjectItem {
   updatedAt: string;
 }
 
+export interface PlatformProductItem {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  version: string;
+  releaseStatus: "GA" | "BETA" | "DEPRECATED";
+  defaultMonthlyUsd: number;
+  createdAt: string;
+}
+
+export interface BillingSubscriptionItem {
+  id: string;
+  organizationName: string;
+  planTier: string;
+  monthlyUsd: number;
+  seatLimit: number;
+  billingStatus: "ACTIVE" | "PENDING_INVOICE" | "PAST_DUE";
+  nextRenewalDate?: string | null;
+  updatedAt: string;
+}
+
+export interface SystemConfigItem {
+  configKey: string;
+  configValue: string;
+  category: string;
+  description: string;
+  updatedByEmail?: string | null;
+  updatedAt: string;
+}
+
+export interface AdminSystemConfigSummary {
+  rustEngineHealthy: boolean;
+  rlsEnabled: boolean;
+  configs: SystemConfigItem[];
+}
+
+export interface AdminCmsSummary {
+  services: ServiceItem[];
+  solutions: SolutionItem[];
+  industries: IndustryItem[];
+  caseStudies: CaseStudyItem[];
+  articles: ArticleItem[];
+}
+
 // CRM & Email Marketing Types
 export interface CrmLeadItem {
   id: string;
