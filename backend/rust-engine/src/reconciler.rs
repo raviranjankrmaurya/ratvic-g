@@ -445,4 +445,25 @@ mod tests {
             .iter()
             .any(|l| l.status == LineMatchStatus::MissingPoLine));
     }
+
+    #[test]
+    fn tax_variance_exceeding_tolerance_holds_for_approval() {
+        let req = ReconcileRequest {
+            tenant_id: "ratvic-demo".to_string(),
+            purchase_order_number: "PO-2026-1044".to_string(),
+            invoice_number: "INV-99815".to_string(),
+            currency: "INR".to_string(),
+            unit_price_tolerance_pct: dec!(0.50),
+            quantity_tolerance_pct: dec!(0.00),
+            tax_tolerance_abs: dec!(5.00),
+            po_lines: vec![sample_line("VALVE-SS316", dec!(10), dec!(100.00))],
+            invoice_lines: vec![sample_line("VALVE-SS316", dec!(10), dec!(100.00))],
+            po_tax_total: dec!(180.00),
+            invoice_tax_total: dec!(210.00),
+        };
+
+        let res = reconcile(&req);
+        assert_eq!(res.decision, ReconciliationDecision::HoldForHumanApproval);
+        assert!(res.exceptions.iter().any(|e| e.to_lowercase().contains("tax")));
+    }
 }

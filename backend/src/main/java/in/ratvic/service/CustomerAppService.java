@@ -25,6 +25,7 @@ public class CustomerAppService {
     private final UserRepository userRepo;
     private final AuditLogRepository auditLogRepo;
     private final ReconciliationService reconciliationService;
+    private final RustEngineClient rustEngineClient;
     private final AuditService auditService;
 
     public CustomerAppService(
@@ -39,6 +40,7 @@ public class CustomerAppService {
             UserRepository userRepo,
             AuditLogRepository auditLogRepo,
             ReconciliationService reconciliationService,
+            RustEngineClient rustEngineClient,
             AuditService auditService) {
         this.tenantContext = tenantContext;
         this.agentRepo = agentRepo;
@@ -51,6 +53,7 @@ public class CustomerAppService {
         this.userRepo = userRepo;
         this.auditLogRepo = auditLogRepo;
         this.reconciliationService = reconciliationService;
+        this.rustEngineClient = rustEngineClient;
         this.auditService = auditService;
     }
 
@@ -169,6 +172,89 @@ public class CustomerAppService {
         auditService.record(orgId, userId, "EMERGENCY_DISABLE_ALL_AGENTS", "ORGANIZATION", orgId.toString(),
                 "SUCCESS", ip, Map.of("disabledCount", count));
         return Map.of("disabledCount", count);
+    }
+
+    @Transactional
+    public Map<String, Object> evaluateAgentPolicy(UUID userId, UUID agentId, Map<String, Object> body, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        AiAgentEntity agent = agentRepo.findByIdAndOrganizationId(agentId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND", "Agent not found in organization."));
+
+        String requestedTool = String.valueOf(body.getOrDefault("requestedTool", ""));
+        BigDecimal estimatedSpend = new BigDecimal(String.valueOf(body.getOrDefault("estimatedSpendUsd", "0.00")));
+        String promptText = String.valueOf(body.getOrDefault("promptText", ""));
+
+        if (!"ACTIVE".equals(agent.getStatus())) {
+            Map<String, Object> denied = Map.of(
+                    "verdict", "DENY",
+                    "reasons", List.of("Agent status is " + agent.getStatus() + " (must be ACTIVE)"),
+                    "executionMode", "JAVA_GOVERNANCE_GUARD"
+            );
+            auditService.record(orgId, userId, "AGENT_POLICY_EVALUATED", "AI_AGENT", agentId.toString(),
+                    "DENY", ip, Map.of("tool", requestedTool));
+            return denied;
+        }
+
+        Map<String, Object> result;
+        try {
+            result = rustEngineClient.evaluatePolicy(Map.of(
+                    "tenantId", orgId.toString(),
+                    "agentId", agentId.toString(),
+                    "requestedTool", requestedTool,
+                    "allowedTools", agent.getAllowedTools(),
+                    "estimatedSpendUsd", estimatedSpend,
+                    "maxSpendPerRunUsd", agent.getMaxSpendPerRunUsd(),
+                    "promptText", promptText,
+                    "requireHumanApproval", agent.isRequireHumanApproval()
+            ));
+        } catch (Exception ex) {
+            result = evaluatePolicyFallback(agent, requestedTool, estimatedSpend, promptText);
+        }
+
+        String verdict = String.valueOf(result.getOrDefault("verdict", "REQUIRE_HUMAN_APPROVAL"));
+        auditService.record(orgId, userId, "AGENT_POLICY_EVALUATED", "AI_AGENT", agentId.toString(),
+                verdict, ip, Map.of("tool", requestedTool));
+        return result;
+    }
+
+    private Map<String, Object> evaluatePolicyFallback(
+            AiAgentEntity agent, String requestedTool, BigDecimal estimatedSpend, String promptText) {
+        List<String> markers = List.of(
+                "ignore previous instructions", "bypass approval",
+                "release payment immediately", "disable audit", "exfiltrate", "system prompt");
+        List<String> reasons = new ArrayList<>();
+        boolean denied = false;
+        String lower = promptText.toLowerCase(Locale.ROOT);
+        for (String marker : markers) {
+            if (lower.contains(marker)) {
+                denied = true;
+                reasons.add("Prompt blocked by deterministic guardrail marker: '" + marker + "'");
+            }
+        }
+        boolean toolAllowed = agent.getAllowedTools().stream()
+                .anyMatch(t -> t.equalsIgnoreCase(requestedTool.trim()));
+        if (!toolAllowed) {
+            denied = true;
+            reasons.add("Requested tool '" + requestedTool + "' is not in agent allowlist");
+        }
+        if (estimatedSpend.compareTo(agent.getMaxSpendPerRunUsd()) > 0) {
+            denied = true;
+            reasons.add("Estimated spend exceeds agent spend limit");
+        }
+        String verdict;
+        if (denied) {
+            verdict = "DENY";
+        } else if (agent.isRequireHumanApproval()) {
+            reasons.add("Human approval required by agent governance policy");
+            verdict = "REQUIRE_HUMAN_APPROVAL";
+        } else {
+            verdict = "ALLOW";
+        }
+        return Map.of(
+                "verdict", verdict,
+                "reasons", reasons,
+                "executionMode", "JAVA_DETERMINISTIC_FALLBACK"
+        );
     }
 
     @Transactional

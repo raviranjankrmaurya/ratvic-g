@@ -3,6 +3,8 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import {
   Accordion,
+  Breadcrumb,
+  Drawer,
   EmptyState,
   ErrorState,
   Modal,
@@ -11,6 +13,12 @@ import {
   Tabs,
   WorkflowVisualization,
 } from "../../../packages/ui/src";
+import {
+  agentCreateSchema,
+  crmDealSchema,
+  otpSchema,
+  signUpSchema,
+} from "../../../packages/validation/src";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
 
 describe("RATVIC Phase 2 Design System & Interactive Components", () => {
@@ -83,5 +91,47 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
     expect(screen.getByText("AUTO_APPROVE")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Unapproved Surcharge Line" }));
     expect(screen.getByText("HOLD_FOR_HUMAN_APPROVAL")).toBeInTheDocument();
+  });
+
+  it("renders Breadcrumb and Drawer primitives and validates shared Zod schemas", () => {
+    render(
+      <div>
+        <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Solutions" }]} />
+        <Drawer open title="Line Variance Inspector" onClose={() => undefined}>
+          <p>Drawer diff payload</p>
+        </Drawer>
+      </div>
+    );
+    expect(screen.getByText("Solutions")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Line Variance Inspector" })).toBeInTheDocument();
+
+    expect(otpSchema.safeParse({ email: "ops@ratvic.in", otpCode: "123456" }).success).toBe(true);
+    expect(otpSchema.safeParse({ email: "ops@ratvic.in", otpCode: "12ab" }).success).toBe(false);
+    expect(
+      signUpSchema.safeParse({
+        fullName: "Ananya Rao",
+        email: "ananya@precision.in",
+        companyName: "Precision Mfg",
+        password: "StrongPassword#2026",
+      }).success
+    ).toBe(true);
+    expect(
+      agentCreateSchema.safeParse({
+        name: "Verifier",
+        purpose: "Deterministic line check",
+        modelProvider: "Spring AI Gateway",
+        requireHumanApproval: true,
+        allowedTools: ["reconcile_invoice"],
+        maxSpendPerRunUsd: 25,
+      }).success
+    ).toBe(true);
+    expect(
+      crmDealSchema.safeParse({
+        title: "SAP Integration Pod",
+        companyName: "Bharat Forgings",
+        stage: "PROPOSAL",
+        amountUsd: 48000,
+      }).success
+    ).toBe(true);
   });
 });

@@ -135,4 +135,20 @@ mod tests {
         });
         assert_eq!(res.verdict, PolicyVerdict::RequireHumanApproval);
     }
+
+    #[test]
+    fn blocks_spend_exceeding_cap() {
+        let res = evaluate_policy(&PolicyEvaluateRequest {
+            tenant_id: "org-1".into(),
+            agent_id: "agent-1".into(),
+            requested_tool: "reconcile_invoice".into(),
+            allowed_tools: vec!["reconcile_invoice".into()],
+            estimated_spend_usd: dec!(42.50),
+            max_spend_per_run_usd: dec!(25.00),
+            prompt_text: "Batch reconcile invoices".into(),
+            require_human_approval: false,
+        });
+        assert_eq!(res.verdict, PolicyVerdict::Deny);
+        assert!(res.reasons.iter().any(|r| r.contains("exceeds limit")));
+    }
 }

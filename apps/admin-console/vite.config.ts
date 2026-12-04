@@ -11,11 +11,28 @@ export default defineConfig({
       "react-dom": nm("react-dom"),
       "lucide-react": nm("lucide-react"),
       "framer-motion": nm("framer-motion"),
+      zod: nm("zod"),
     },
   },
   server: {
     port: 5175,
-    proxy: { "/api": { target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8080", changeOrigin: true } },
+    proxy: {
+      "/api": {
+        target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8080",
+        changeOrigin: true,
+      },
+    },
   },
-  build: { sourcemap: false },
+  build: {
+    sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ["react", "react-dom", "react-router-dom"],
+          query: ["@tanstack/react-query"],
+          motion: ["framer-motion"],
+        },
+      },
+    },
+  },
 });

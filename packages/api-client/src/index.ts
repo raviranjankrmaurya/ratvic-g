@@ -188,6 +188,14 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         }),
       emergencyDisableAllAgents: () =>
         request<{ disabledCount: number }>("/api/v1/app/agents/emergency-disable-all", { method: "POST" }),
+      evaluateAgentPolicy: (
+        id: string,
+        body: { requestedTool: string; estimatedSpendUsd: number; promptText: string }
+      ) =>
+        request<{ verdict: string; reasons: string[]; executionMode?: string }>(
+          `/api/v1/app/agents/${id}/evaluate-policy`,
+          { method: "POST", body: JSON.stringify(body) }
+        ),
       getAutomations: () => request<AutomationWorkflowItem[]>("/api/v1/app/automations"),
       createAutomation: (body: Record<string, unknown>) =>
         request<AutomationWorkflowItem>("/api/v1/app/automations", { method: "POST", body: JSON.stringify(body) }),

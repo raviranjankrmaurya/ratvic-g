@@ -94,6 +94,15 @@ public class CustomerAppController {
         return ResponseEntity.ok(appService.emergencyDisableAllAgents(principal.getUserId(), req.getRemoteAddr()));
     }
 
+    @PostMapping("/agents/{id}/evaluate-policy")
+    public ResponseEntity<Map<String, Object>> evaluateAgentPolicy(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(appService.evaluateAgentPolicy(principal.getUserId(), id, body, req.getRemoteAddr()));
+    }
+
     @GetMapping("/automations")
     public ResponseEntity<List<AutomationEntity>> automations(@AuthenticationPrincipal RatvicUserPrincipal principal) {
         return ResponseEntity.ok(appService.listAutomations(principal.getUserId()));
