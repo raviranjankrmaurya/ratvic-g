@@ -8,6 +8,7 @@ import { DASHBOARD_URL } from "../../lib/api";
 type MenuKey = "services" | "solutions" | "industries" | null;
 
 const SERVICE_LINKS = [
+  { to: "/services/artificial-intelligence", title: "Artificial Intelligence", desc: "Schema-constrained reasoning with verification gates." },
   { to: "/services/ai-agent-development", title: "AI Agent Development", desc: "Task-bounded agents with typed tool schemas." },
   { to: "/services/business-process-automation", title: "Business Process Automation", desc: "Transactional workflows replacing manual sheets." },
   { to: "/services/ai-integration", title: "AI Integration", desc: "ERP, WMS, and internal API adapter pipelines." },
@@ -19,6 +20,9 @@ const SERVICE_LINKS = [
 const SOLUTION_LINKS = [
   { to: "/solutions", title: "All Applied Solutions", desc: "Reference systems built for operational verification." },
   { to: "/solutions/invoice-po-reconciliation", title: "Invoice & PO Reconciliation", desc: "3-way matching backed by Rust decimal verification." },
+  { to: "/solutions/document-processing", title: "Document Processing", desc: "Structured extraction with checksum validation." },
+  { to: "/solutions/approval-workflows", title: "Approval Workflows", desc: "Human-in-the-loop thresholds and audit trails." },
+  { to: "/solutions/enterprise-workflow-automation", title: "Enterprise Workflow Automation", desc: "Idempotent state machines and SLA queues." },
 ];
 
 const INDUSTRY_LINKS = [

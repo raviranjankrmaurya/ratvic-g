@@ -20,6 +20,8 @@ import {
   signUpSchema,
 } from "../../../packages/validation/src";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
+import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram";
+import { INDUSTRY_EXTENSIONS, SERVICE_DIAGRAMS, SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
 
 describe("RATVIC Phase 2 Design System & Interactive Components", () => {
   it("renders PrimaryButton and SectionHeading", () => {
@@ -133,5 +135,30 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
         amountUsd: 48000,
       }).success
     ).toBe(true);
+  });
+
+  it("renders custom ArchitectureDiagram specs with unique diagram IDs for services, solutions, and industries", () => {
+    const aiDiagram = SERVICE_DIAGRAMS["artificial-intelligence"];
+    const reconSolution = SOLUTION_DETAILS[0];
+    const logisticsExt = INDUSTRY_EXTENSIONS["logistics"];
+
+    render(
+      <div>
+        <ArchitectureDiagram spec={aiDiagram} />
+        <ArchitectureDiagram spec={reconSolution.diagram} />
+        <ArchitectureDiagram spec={logisticsExt.diagram} />
+      </div>
+    );
+
+    expect(screen.getByText("CONTROLLED ENTERPRISE AI PIPELINE")).toBeInTheDocument();
+    expect(screen.getByText("DETERMINISTIC PO & INVOICE RECONCILIATION FLOW")).toBeInTheDocument();
+    expect(screen.getByText("CARRIER FREIGHT BILL VS RATE-CARD AUDIT")).toBeInTheDocument();
+
+    const allIds = [
+      ...Object.values(SERVICE_DIAGRAMS).map((d) => d.id),
+      ...SOLUTION_DETAILS.map((s) => s.diagram.id),
+      ...Object.values(INDUSTRY_EXTENSIONS).map((i) => i.diagram.id),
+    ];
+    expect(new Set(allIds).size).toBe(allIds.length);
   });
 });

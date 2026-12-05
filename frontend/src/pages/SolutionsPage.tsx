@@ -8,21 +8,27 @@ import {
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api } from "../lib/api";
 import { FALLBACK_SOLUTIONS } from "../data/catalogFallback";
+import { SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
 import { useSeo } from "../lib/seo";
+
+const DETAIL_SLUGS = new Set(SOLUTION_DETAILS.map((s) => s.slug));
 
 export default function SolutionsPage() {
   useSeo({
     title: "Solutions",
     description:
-      "Applied enterprise automation solutions including deterministic Invoice & PO Reconciliation and Export Compliance Gates.",
+      "Applied enterprise automation solutions including deterministic Invoice & PO Reconciliation, Document Processing, Approval Workflows, and Enterprise Workflow Automation.",
     path: "/solutions",
   });
 
-  const { data: solutions = FALLBACK_SOLUTIONS } = useQuery({
+  const { data: apiSolutions = FALLBACK_SOLUTIONS } = useQuery({
     queryKey: ["public", "solutions"],
     queryFn: api.getSolutions,
     placeholderData: FALLBACK_SOLUTIONS,
   });
+
+  const apiBySlug = new Map(apiSolutions.map((s) => [s.slug, s]));
+  const solutions = FALLBACK_SOLUTIONS.map((fb) => apiBySlug.get(fb.slug) ?? fb);
 
   return (
     <PublicLayout>
@@ -50,28 +56,29 @@ export default function SolutionsPage() {
           </div>
 
           <div className="mt-12 grid gap-6 md:grid-cols-2">
-            {solutions.map((sol) => (
-              <Link
-                key={sol.slug}
-                to={
-                  sol.slug === "invoice-po-reconciliation"
-                    ? "/solutions/invoice-po-reconciliation"
-                    : "/book-consultation"
-                }
-              >
-                <SolutionCard
-                  domain={sol.domain}
-                  title={sol.title}
-                  summary={sol.summary}
-                  imagePath={sol.imagePath}
-                  ctaLabel={
-                    sol.slug === "invoice-po-reconciliation"
-                      ? "Inspect Interactive Workflow"
-                      : "Request Architecture Walkthrough"
-                  }
-                />
-              </Link>
-            ))}
+            {solutions.map((sol) => {
+              const hasDetailRoute = DETAIL_SLUGS.has(sol.slug);
+              return (
+                <Link
+                  key={sol.slug}
+                  to={hasDetailRoute ? `/solutions/${sol.slug}` : "/book-consultation"}
+                >
+                  <SolutionCard
+                    domain={sol.domain}
+                    title={sol.title}
+                    summary={sol.summary}
+                    imagePath={sol.imagePath}
+                    ctaLabel={
+                      sol.slug === "invoice-po-reconciliation"
+                        ? "Inspect Interactive Workflow"
+                        : hasDetailRoute
+                          ? "Explore Solution Architecture"
+                          : "Request Architecture Walkthrough"
+                    }
+                  />
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>

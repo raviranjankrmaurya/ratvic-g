@@ -29,6 +29,7 @@ export function Footer() {
           <div>
             <h3 className="font-mono text-xs uppercase tracking-[0.14em] text-[#E8EDF2]">Services</h3>
             <ul className="mt-3 space-y-2 text-sm text-[#94A3B8]">
+              <li><Link to="/services/artificial-intelligence" className="hover:text-[#E8EDF2]">Artificial Intelligence</Link></li>
               <li><Link to="/services/ai-agent-development" className="hover:text-[#E8EDF2]">AI Agent Development</Link></li>
               <li><Link to="/services/business-process-automation" className="hover:text-[#E8EDF2]">Process Automation</Link></li>
               <li><Link to="/services/ai-integration" className="hover:text-[#E8EDF2]">AI Integration</Link></li>
@@ -42,8 +43,11 @@ export function Footer() {
             <h3 className="font-mono text-xs uppercase tracking-[0.14em] text-[#E8EDF2]">Platform</h3>
             <ul className="mt-3 space-y-2 text-sm text-[#94A3B8]">
               <li><Link to="/solutions/invoice-po-reconciliation" className="hover:text-[#E8EDF2]">Invoice &amp; PO Reconciliation</Link></li>
+              <li><Link to="/solutions/document-processing" className="hover:text-[#E8EDF2]">Document Processing</Link></li>
+              <li><Link to="/solutions/approval-workflows" className="hover:text-[#E8EDF2]">Approval Workflows</Link></li>
               <li><Link to="/industries/manufacturing" className="hover:text-[#E8EDF2]">Manufacturing</Link></li>
-              <li><Link to="/industries/export-supply-chain" className="hover:text-[#E8EDF2]">Export &amp; Supply Chain</Link></li>
+              <li><Link to="/industries/financial-operations" className="hover:text-[#E8EDF2]">Financial Operations</Link></li>
+              <li><Link to="/industries/logistics" className="hover:text-[#E8EDF2]">Logistics</Link></li>
               <li><Link to="/case-studies" className="hover:text-[#E8EDF2]">Case Studies</Link></li>
               <li><Link to="/insights" className="hover:text-[#E8EDF2]">Insights</Link></li>
             </ul>

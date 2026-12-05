@@ -8,6 +8,36 @@ import type {
 
 export const FALLBACK_SERVICES: ServiceItem[] = [
   {
+    id: "svc-0",
+    slug: "artificial-intelligence",
+    title: "Artificial Intelligence",
+    summary: "Schema-constrained classification, extraction, and reasoning integrated cleanly with deterministic verification gates.",
+    category: "Core Intelligence",
+    deliveryModel: "Architecture + Model Engineering",
+    architectureNotes:
+      "Probabilistic model inference is isolated behind PII filtering and typed JSON contracts so deterministic rule evaluators verify every downstream state change.",
+    capabilities: [
+      "Structured classification and schema-bounded JSON extraction",
+      "Enterprise retrieval over approved technical and policy corpora",
+      "Model evaluation harnesses with golden regression datasets",
+      "Latency, fallback, and per-tenant token budget routing",
+    ],
+    governanceControls: [
+      "PII redaction prior to external model endpoints",
+      "Zero silent financial calculation inside LLM responses",
+      "Version-pinned prompts and evaluation gates in CI",
+      "Mandatory human review on low-confidence predictions",
+    ],
+    deliverables: [
+      "Domain extraction and prompt schema repository",
+      "PII-redacted model gateway service",
+      "Golden evaluation benchmark and drift alerts",
+      "Model risk and governance control runbook",
+    ],
+    imagePath: "/assets/images/ai-document-intelligence.webp",
+    displayOrder: 0,
+  },
+  {
     id: "svc-1",
     slug: "ai-agent-development",
     title: "AI Agent Development",
@@ -71,11 +101,11 @@ export const FALLBACK_SERVICES: ServiceItem[] = [
     id: "svc-3",
     slug: "ai-integration",
     title: "AI Integration",
-    summary: "Clean integration of LLMs, OCR pipelines, and vector retrieval into SAP, Oracle, NetSuite, and internal APIs.",
+    summary: "Custom integration of LLMs, document pipelines, and retrieval adapters into ERP systems and internal APIs.",
     category: "Platform Integration",
     deliveryModel: "System Integration Sprint",
     architectureNotes:
-      "Adapters decouple internal ERP schemas from external model providers through versioned contracts and circuit breakers.",
+      "Adapters decouple internal ERP schemas (custom-engineered per engagement for SAP, Oracle, NetSuite, or REST APIs) from external model providers through versioned contracts and circuit breakers.",
     capabilities: [
       "ERP and WMS bidirectional connectors",
       "Provider-agnostic LLM gateway with failover",
@@ -216,6 +246,75 @@ export const FALLBACK_SOLUTIONS: SolutionItem[] = [
   },
   {
     id: "sol-2",
+    slug: "document-processing",
+    title: "Document Processing",
+    summary: "Schema-bounded extraction, arithmetic consistency checks, and operator correction workflows for operational PDFs and scans.",
+    domain: "Document Pipelines",
+    architectureOverview:
+      "Extracts vendor invoices, purchase orders, packing lists, and goods receipts into typed schemas validated by arithmetic rules and quarantine queues.",
+    workflowSteps: [
+      { step: "01", title: "Ingest & Validate", detail: "Accept PDF, PNG, and JPG documents with duplicate detection and tenant isolation." },
+      { step: "02", title: "Extract & Normalize", detail: "Parse document headers and line tables into canonical JSON fields." },
+      { step: "03", title: "Arithmetic Checksum", detail: "Verify line sums match subtotals and tax rates deterministically." },
+      { step: "04", title: "Operator Sign-Off", detail: "Route unreadable or uncertain scans for manual inspection and release." },
+    ],
+    controls: [
+      "Header-to-line arithmetic checksum gate",
+      "Mandatory quarantine for unreadable scans",
+      "Full correction history in PostgreSQL audit logs",
+    ],
+    integrations: ["REST Upload API", "PDF / Image Previewer", "Canonical JSON Export"],
+    imagePath: "/assets/images/service-documents.webp",
+    displayOrder: 2,
+  },
+  {
+    id: "sol-3",
+    slug: "approval-workflows",
+    title: "Approval Workflows",
+    summary: "Role-scoped human-in-the-loop queues for price variances, threshold overrides, and AI policy evaluations.",
+    domain: "Governance & Controls",
+    architectureOverview:
+      "Prevents autonomous financial commitments by routing threshold exceptions and high-risk actions through authenticated human approvers.",
+    workflowSteps: [
+      { step: "01", title: "Threshold Trigger", detail: "Policy evaluator detects variance or restricted tool intent." },
+      { step: "02", title: "HOLD_FOR_HUMAN Gate", detail: "Queue assigns pending decision with full context payload." },
+      { step: "03", title: "Controller Review", detail: "Authorized Owner or Admin approves or rejects with reason." },
+      { step: "04", title: "Audit Commit", detail: "Persist signed verdict and timestamp in isolated ledger." },
+    ],
+    controls: [
+      "Role-based segregation of duties",
+      "Zero autonomous release on policy violations",
+      "Immutable SHA-256 decision records",
+    ],
+    integrations: ["RATVIC Approval Queue", "RBAC Guardrails", "Audit Log Store"],
+    imagePath: "/assets/images/case-procurement.webp",
+    displayOrder: 3,
+  },
+  {
+    id: "sol-4",
+    slug: "enterprise-workflow-automation",
+    title: "Enterprise Workflow Automation",
+    summary: "Transactional PostgreSQL state-machine workflows with idempotent retries, DLQ recovery, and operational telemetry.",
+    domain: "Workflow Systems",
+    architectureOverview:
+      "Replaces brittle spreadsheet handoffs with explicit state transitions, retry backoff, and operator-controlled exception queues.",
+    workflowSteps: [
+      { step: "01", title: "Idempotent Ingest", detail: "Deduplicate incoming API and webhook payloads." },
+      { step: "02", title: "State Transition", detail: "Persist durable workflow state in PostgreSQL transactions." },
+      { step: "03", title: "Exception & DLQ", detail: "Escalate unresolved failures to human review queue." },
+      { step: "04", title: "Audited Sync", detail: "Emit rate-limited updates and structured telemetry." },
+    ],
+    controls: [
+      "Transactional outbox guarantees",
+      "Idempotency keys blocking duplicate ledger writes",
+      "Replayable failure logs",
+    ],
+    integrations: ["Custom REST Adapters", "PostgreSQL", "Redis Coordination"],
+    imagePath: "/assets/images/service-bpa.webp",
+    displayOrder: 4,
+  },
+  {
+    id: "sol-5",
     slug: "export-compliance-copilot",
     title: "Export Documentation & Compliance Gate",
     summary: "Cross-checks commercial invoices, packing lists, and shipping bills against destination trade rules before customs filing.",

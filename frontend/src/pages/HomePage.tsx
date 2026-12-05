@@ -32,7 +32,7 @@ const CAPABILITIES = [
     title: "Artificial Intelligence",
     category: "Core Intelligence",
     summary: "Structured extraction, classification, and reasoning integrated cleanly with deterministic verification.",
-    to: "/services/ai-agent-development",
+    to: "/services/artificial-intelligence",
   },
   {
     code: "02",
@@ -101,7 +101,7 @@ const TECH_STACK = [
   { name: "Rust / Axum", category: "Deterministic Engine" },
   { name: "PostgreSQL + RLS", category: "Tenant Isolation" },
   { name: "React / TypeScript", category: "Operations UI" },
-  { name: "SAP & NetSuite Adapters", category: "ERP Connectors" },
+  { name: "Custom ERP Adapters", category: "REST & Webhook Bridges" },
   { name: "Resend API", category: "Verified Delivery" },
 ];
 

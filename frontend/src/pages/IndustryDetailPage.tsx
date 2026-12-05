@@ -1,10 +1,12 @@
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Check } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Breadcrumb, CTASection, ImageReveal } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
+import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram";
+import { INDUSTRY_EXTENSIONS } from "../data/detailCatalogExtensions";
 import { api } from "../lib/api";
 import { FALLBACK_INDUSTRIES } from "../data/catalogFallback";
 import { useSeo } from "../lib/seo";
@@ -21,6 +23,7 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
     retry: false,
   });
   const industry = fetchedIndustry ?? fallback;
+  const ext = industry ? INDUSTRY_EXTENSIONS[industry.slug] : undefined;
 
   useSeo({
     title: industry ? industry.title : "Industry Architecture",
@@ -73,9 +76,9 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
           />
 
           <div className="mt-6 grid gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-7">
+            <div className="lg:col-span-6">
               <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-                SECTOR BLUEPRINT
+                {ext?.label || "SECTOR BLUEPRINT"}
               </p>
               <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
                 {industry.title}
@@ -83,22 +86,34 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
               <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
                 {industry.operationalContext}
               </p>
+              {ext && (
+                <div className="mt-6 border border-[#26313B] bg-[#141A20] p-5">
+                  <p className="font-mono text-xs uppercase text-[#3DDC97]">ARCHITECTURE APPROACH</p>
+                  <p className="mt-2 text-sm leading-relaxed text-[#E8EDF2]">
+                    {ext.architectureApproach}
+                  </p>
+                </div>
+              )}
             </div>
-            <div className="lg:col-span-5">
-              <div className="border border-[#26313B] bg-[#141A20] p-2">
-                <ImageReveal
-                  src={industry.imagePath}
-                  alt={`${industry.title} architecture visual`}
-                  className="aspect-video"
-                />
-              </div>
+            <div className="lg:col-span-6">
+              {ext ? (
+                <ArchitectureDiagram spec={ext.diagram} />
+              ) : (
+                <div className="border border-[#26313B] bg-[#141A20] p-2">
+                  <ImageReveal
+                    src={industry.imagePath}
+                    alt={`${industry.title} architecture visual`}
+                    className="aspect-video"
+                  />
+                </div>
+              )}
             </div>
           </div>
 
           <div className="mt-12 grid gap-6 md:grid-cols-3">
             <div className="border border-[#26313B] bg-[#141A20] p-6">
               <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#F59E0B]">
-                Operational Bottlenecks
+                Operational Challenges
               </h2>
               <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
                 {industry.painPoints.map((p) => (
@@ -109,7 +124,7 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
 
             <div className="border border-[#26313B] bg-[#141A20] p-6">
               <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                RATVIC Automations
+                Automation Opportunities
               </h2>
               <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
                 {industry.automations.map((a) => (
@@ -123,7 +138,7 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
 
             <div className="border border-[#26313B] bg-[#141A20] p-6">
               <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                Compliance &amp; Auditability
+                Governance &amp; Controls
               </h2>
               <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
                 {industry.compliance.map((c) => (
@@ -134,6 +149,86 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
                 ))}
               </ul>
             </div>
+          </div>
+
+          {ext && (
+            <>
+              <div className="mt-6 grid gap-6 md:grid-cols-2">
+                <div className="border border-[#26313B] bg-[#141A20] p-6">
+                  <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+                    Relevant RATVIC Capabilities
+                  </h2>
+                  <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
+                    {ext.relevantCapabilities.map((cap) => (
+                      <li key={cap} className="flex items-start gap-2.5">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#3DDC97]" />
+                        <span>{cap}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="border border-[#26313B] bg-[#141A20] p-6">
+                  <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+                    Potential Deliverables
+                  </h2>
+                  <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
+                    {ext.deliverables.map((deliv) => (
+                      <li key={deliv} className="flex items-start gap-2.5">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#3DDC97]" />
+                        <span>{deliv}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <div className="mt-12 grid gap-6 border-t border-[#26313B] pt-8 md:grid-cols-2">
+                <div>
+                  <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+                    RELATED SERVICES
+                  </p>
+                  <div className="mt-3 grid gap-3">
+                    {ext.relatedServices.map((rel) => (
+                      <Link
+                        key={rel.slug}
+                        to={`/services/${rel.slug}`}
+                        className="flex items-center justify-between border border-[#26313B] bg-[#141A20] px-4 py-3 text-sm text-[#E8EDF2] hover:border-[#007A74]"
+                      >
+                        <span>{rel.title}</span>
+                        <ArrowRight className="h-3.5 w-3.5 text-[#3DDC97]" />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+                    RELATED SOLUTIONS
+                  </p>
+                  <div className="mt-3 grid gap-3">
+                    {ext.relatedSolutions.map((sol) => (
+                      <Link
+                        key={sol.slug}
+                        to={`/solutions/${sol.slug}`}
+                        className="flex items-center justify-between border border-[#26313B] bg-[#141A20] px-4 py-3 text-sm text-[#E8EDF2] hover:border-[#007A74]"
+                      >
+                        <span>{sol.title}</span>
+                        <ArrowRight className="h-3.5 w-3.5 text-[#3DDC97]" />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          <div className="mt-8">
+            <Link
+              to="/industries"
+              className="inline-flex items-center gap-1.5 font-mono text-xs text-[#94A3B8] hover:text-[#E8EDF2]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back to All Industries
+            </Link>
           </div>
         </div>
       </section>

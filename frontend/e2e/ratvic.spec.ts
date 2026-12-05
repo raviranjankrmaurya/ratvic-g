@@ -4,6 +4,7 @@ const PUBLIC_ROUTES = [
   "/",
   "/about",
   "/services",
+  "/services/artificial-intelligence",
   "/services/ai-agent-development",
   "/services/business-process-automation",
   "/services/ai-integration",
@@ -12,6 +13,9 @@ const PUBLIC_ROUTES = [
   "/services/ai-governance-operations",
   "/solutions",
   "/solutions/invoice-po-reconciliation",
+  "/solutions/document-processing",
+  "/solutions/approval-workflows",
+  "/solutions/enterprise-workflow-automation",
   "/industries",
   "/industries/manufacturing",
   "/industries/export-supply-chain",
@@ -65,6 +69,27 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(page.getByText("AUTO_APPROVE", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Unapproved Surcharge Line" }).click();
     await expect(page.getByText("HOLD_FOR_HUMAN_APPROVAL", { exact: true })).toBeVisible();
+  });
+
+  test("new service, solution, and industry detail pages render custom diagrams and accuracy disclosures", async ({
+    page,
+  }) => {
+    await page.goto("/services/artificial-intelligence");
+    await expect(page.getByRole("heading", { name: "Artificial Intelligence" })).toBeVisible();
+    await expect(page.getByText("CONTROLLED ENTERPRISE AI PIPELINE")).toBeVisible();
+
+    await page.goto("/solutions/document-processing");
+    await expect(page.getByRole("heading", { name: "Document Processing" })).toBeVisible();
+    await expect(page.getByText("SCHEMA-BOUNDED DOCUMENT PROCESSING PIPELINE")).toBeVisible();
+
+    await page.goto("/solutions/approval-workflows");
+    await expect(page.getByRole("heading", { name: "Approval Workflows" })).toBeVisible();
+
+    await page.goto("/solutions/enterprise-workflow-automation");
+    await expect(page.getByRole("heading", { name: "Enterprise Workflow Automation" })).toBeVisible();
+
+    await page.goto("/industries/logistics");
+    await expect(page.getByText("CARRIER FREIGHT BILL VS RATE-CARD AUDIT")).toBeVisible();
   });
 
   test("service detail tabs switch between capabilities, governance, and deliverables", async ({

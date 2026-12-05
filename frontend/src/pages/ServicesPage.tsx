@@ -10,15 +10,19 @@ import { useSeo } from "../lib/seo";
 export default function ServicesPage() {
   useSeo({
     title: "Services",
-    description: "Six enterprise engineering practices across AI agents, process automation, integration, software engineering, document intelligence, and governance.",
+    description:
+      "Seven enterprise engineering practices across Artificial Intelligence, AI agents, process automation, integration, software engineering, document intelligence, and governance.",
     path: "/services",
   });
 
-  const { data: services = FALLBACK_SERVICES, isLoading } = useQuery({
+  const { data: apiServices = FALLBACK_SERVICES, isLoading } = useQuery({
     queryKey: ["public", "services"],
     queryFn: api.getServices,
     placeholderData: FALLBACK_SERVICES,
   });
+
+  const apiBySlug = new Map(apiServices.map((s) => [s.slug, s]));
+  const services = FALLBACK_SERVICES.map((fb) => apiBySlug.get(fb.slug) ?? fb);
 
   return (
     <PublicLayout>
@@ -28,7 +32,7 @@ export default function ServicesPage() {
             ENGINEERING SERVICES
           </p>
           <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-            Six disciplined practices for governed enterprise automation.
+            Seven disciplined practices for governed enterprise automation.
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#94A3B8]">
             Choose a focused engineering sprint or full-platform delivery across your ERP,
@@ -54,7 +58,7 @@ export default function ServicesPage() {
                         className="mb-5 aspect-video w-full border border-[#26313B] object-cover"
                       />
                       <div className="flex items-center justify-between font-mono text-xs text-[#94A3B8]">
-                        <span>0{idx + 1}</span>
+                        <span>{String(idx + 1).padStart(2, "0")}</span>
                         <span>{svc.category}</span>
                       </div>
                       <h2 className="mt-2 line-clamp-1 text-lg font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">

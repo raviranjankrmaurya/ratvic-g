@@ -94,6 +94,7 @@ const AboutPage = lazyWithRetry(() => import("./pages/AboutPage"));
 const ServicesPage = lazyWithRetry(() => import("./pages/ServicesPage"));
 const ServiceDetailPage = lazyWithRetry(() => import("./pages/ServiceDetailPage"));
 const SolutionsPage = lazyWithRetry(() => import("./pages/SolutionsPage"));
+const SolutionDetailPage = lazyWithRetry(() => import("./pages/SolutionDetailPage"));
 const ReconciliationSolutionPage = lazyWithRetry(() => import("./pages/ReconciliationSolutionPage"));
 const IndustriesPage = lazyWithRetry(() => import("./pages/IndustriesPage"));
 const IndustryDetailPage = lazyWithRetry(() => import("./pages/IndustryDetailPage"));
@@ -189,6 +190,10 @@ export default function App() {
                   <Route path="/about" element={<AboutPage />} />
                   <Route path="/services" element={<ServicesPage />} />
                   <Route
+                    path="/services/artificial-intelligence"
+                    element={<ServiceDetailPage fixedSlug="artificial-intelligence" />}
+                  />
+                  <Route
                     path="/services/ai-agent-development"
                     element={<ServiceDetailPage fixedSlug="ai-agent-development" />}
                   />
@@ -219,6 +224,19 @@ export default function App() {
                     path="/solutions/invoice-po-reconciliation"
                     element={<ReconciliationSolutionPage />}
                   />
+                  <Route
+                    path="/solutions/document-processing"
+                    element={<SolutionDetailPage fixedSlug="document-processing" />}
+                  />
+                  <Route
+                    path="/solutions/approval-workflows"
+                    element={<SolutionDetailPage fixedSlug="approval-workflows" />}
+                  />
+                  <Route
+                    path="/solutions/enterprise-workflow-automation"
+                    element={<SolutionDetailPage fixedSlug="enterprise-workflow-automation" />}
+                  />
+                  <Route path="/solutions/:slug" element={<SolutionDetailPage />} />
 
                   <Route path="/industries" element={<IndustriesPage />} />
                   <Route
@@ -228,6 +246,18 @@ export default function App() {
                   <Route
                     path="/industries/export-supply-chain"
                     element={<IndustryDetailPage fixedSlug="export-supply-chain" />}
+                  />
+                  <Route
+                    path="/industries/financial-operations"
+                    element={<IndustryDetailPage fixedSlug="financial-operations" />}
+                  />
+                  <Route
+                    path="/industries/logistics"
+                    element={<IndustryDetailPage fixedSlug="logistics" />}
+                  />
+                  <Route
+                    path="/industries/professional-services"
+                    element={<IndustryDetailPage fixedSlug="professional-services" />}
                   />
                   <Route path="/industries/:slug" element={<IndustryDetailPage />} />
 

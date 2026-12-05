@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Check } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import {
   Breadcrumb,
   CTASection,
@@ -10,6 +10,8 @@ import {
 } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
+import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram";
+import { SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
 import { api } from "../lib/api";
 import { FALLBACK_SOLUTIONS } from "../data/catalogFallback";
 import { useSeo } from "../lib/seo";
@@ -18,17 +20,17 @@ const PIPELINE_STEPS = [
   {
     id: "po",
     label: "Purchase Order",
-    detail: "Baseline SKU quantities, contracted unit prices, and tax rules synced from ERP.",
+    detail: "Baseline SKU quantities, contracted unit prices, and tax rules synced via upload or API.",
   },
   {
     id: "invoice",
     label: "Invoice",
-    detail: "Multi-page vendor PDFs and EDI payloads ingested via immutable webhook queue.",
+    detail: "Multi-page vendor PDFs and payloads ingested with SHA-256 hash verification.",
   },
   {
     id: "extraction",
     label: "AI Extraction",
-    detail: "Structured line-item extraction verified against JSON schema and field bounds.",
+    detail: "Structured line-item normalization verified against JSON schema and field bounds.",
   },
   {
     id: "matching",
@@ -43,7 +45,7 @@ const PIPELINE_STEPS = [
   {
     id: "approval",
     label: "Human Approval",
-    detail: "Controller reviews flagged variances and signs release to ERP posting ledger.",
+    detail: "Controller reviews flagged variances and signs release with immutable audit trail.",
   },
 ];
 
@@ -51,7 +53,7 @@ export default function ReconciliationSolutionPage() {
   useSeo({
     title: "Invoice & PO Reconciliation",
     description:
-      "Deterministic 3-way matching across purchase orders, goods receipts, and vendor invoices powered by a Rust decimal verification engine.",
+      "Deterministic 2-way and 3-way matching across purchase orders, goods receipts, and vendor invoices powered by a Rust decimal verification engine.",
     path: "/solutions/invoice-po-reconciliation",
   });
 
@@ -60,6 +62,8 @@ export default function ReconciliationSolutionPage() {
     queryFn: () => api.getSolution("invoice-po-reconciliation"),
     placeholderData: FALLBACK_SOLUTIONS[0],
   });
+
+  const spec = SOLUTION_DETAILS[0];
 
   return (
     <PublicLayout>
@@ -78,21 +82,75 @@ export default function ReconciliationSolutionPage() {
             )}
           />
 
-          <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-            {solution.domain}
-          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
+              {solution.domain}
+            </p>
+            <span className="border border-[#007A74] bg-[#141A20] px-2.5 py-0.5 font-mono text-[10px] uppercase text-[#3DDC97]">
+              {spec.implementationStatus}
+            </span>
+          </div>
           <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
             {solution.title}
           </h1>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#94A3B8]">
+          <p className="mt-4 max-w-3xl text-base leading-relaxed text-[#94A3B8]">
             {solution.architectureOverview}
           </p>
+
+          <div className="mt-8 grid gap-6 lg:grid-cols-2">
+            <div className="border border-[#26313B] bg-[#141A20] p-6">
+              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#F59E0B]">
+                BUSINESS PROBLEM
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-[#E8EDF2]">{spec.businessProblem}</p>
+            </div>
+            <div className="border border-[#26313B] bg-[#141A20] p-6">
+              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+                IMPLEMENTED SYSTEM VS REFERENCE INTEGRATIONS
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-[#E8EDF2]">{spec.architectureApproach}</p>
+            </div>
+          </div>
 
           <div className="mt-10">
             <p className="mb-3 font-mono text-xs uppercase tracking-[0.14em] text-[#94A3B8]">
               6-STAGE DETERMINISTIC EXECUTION PIPELINE
             </p>
             <WorkflowVisualization steps={PIPELINE_STEPS} />
+          </div>
+
+          <div className="mt-8">
+            <ArchitectureDiagram spec={spec.diagram} />
+          </div>
+
+          {/* Two-way & Three-way Matching Semantics */}
+          <div className="mt-10 grid gap-6 md:grid-cols-2">
+            <div className="border border-[#26313B] bg-[#141A20] p-6">
+              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+                TWO-WAY MATCHING (PO &harr; INVOICE)
+              </p>
+              <h2 className="mt-2 text-lg font-medium text-[#E8EDF2]">
+                Commercial Price, Line Math &amp; Tax Verification
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">
+                Evaluates every supplier invoice SKU against approved purchase order unit prices,
+                quantities, and contracted tax rates. Ideal for services and SaaS procurement
+                without physical warehouse receiving receipts.
+              </p>
+            </div>
+            <div className="border border-[#26313B] bg-[#141A20] p-6">
+              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+                THREE-WAY MATCHING (PO &harr; GRN &harr; INVOICE)
+              </p>
+              <h2 className="mt-2 text-lg font-medium text-[#E8EDF2]">
+                Physical Goods Receipt Parity Against Billed Quantity
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">
+                Incorporates warehouse Goods Receipt Notes (GRNs) before releasing payables,
+                catching short shipments, damaged deliveries, or unreceived line items prior to
+                finance sign-off.
+              </p>
+            </div>
           </div>
 
           <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -125,7 +183,7 @@ export default function ReconciliationSolutionPage() {
                   <p className="text-[#E8EDF2]">Zero Floating-Point Drift Guarantee</p>
                   <p>
                     Every monetary comparison runs inside the isolated Rust verification service
-                    using exact fixed-point decimal arithmetic before ledger commit.
+                    using exact fixed-point decimal arithmetic before human approval commit.
                   </p>
                 </div>
               </DashboardPreview>
@@ -149,18 +207,55 @@ export default function ReconciliationSolutionPage() {
 
             <div className="border border-[#26313B] bg-[#141A20] p-6">
               <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                Supported ERP &amp; Ledger Adapters
+                Integration Requirements &amp; Deliverables
               </h2>
-              <div className="mt-4 flex flex-wrap gap-2">
+              <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
+                {spec.integrationRequirements.map((req) => (
+                  <li key={req} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#3DDC97]" />
+                    <span>{req}</span>
+                  </li>
+                ))}
+                {spec.deliverables.slice(0, 2).map((deliv) => (
+                  <li key={deliv} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#3DDC97]" />
+                    <span>{deliv}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-[#26313B] pt-4">
                 {solution.integrations.map((erp) => (
                   <span
                     key={erp}
-                    className="border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                    className="border border-[#26313B] bg-[#0B0F14] px-3 py-1 font-mono text-xs text-[#E8EDF2]"
                   >
                     {erp}
                   </span>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className="mt-12 border-t border-[#26313B] pt-8">
+            <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+              RELATED ENGINEERING SERVICES
+            </p>
+            <div className="mt-4 grid gap-4 md:grid-cols-3">
+              {spec.relatedServices.map((rel) => (
+                <Link
+                  key={rel.slug}
+                  to={`/services/${rel.slug}`}
+                  className="flex flex-col justify-between border border-[#26313B] bg-[#141A20] p-4 hover:border-[#007A74]"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-[#E8EDF2]">{rel.title}</p>
+                    <p className="mt-1 text-xs text-[#94A3B8]">{rel.summary}</p>
+                  </div>
+                  <span className="mt-3 inline-flex items-center gap-1 font-mono text-[11px] text-[#3DDC97]">
+                    Inspect Service <ArrowRight className="h-3 w-3" />
+                  </span>
+                </Link>
+              ))}
             </div>
           </div>
         </div>
