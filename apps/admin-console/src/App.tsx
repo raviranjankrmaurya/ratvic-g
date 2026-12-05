@@ -21,7 +21,6 @@ import {
   Users,
 } from "lucide-react";
 import {
-  BrandLogo,
   LoadingSkeleton,
   PrimaryButton,
   SecondaryButton,
@@ -71,6 +70,20 @@ const NAV_GROUPS = [
   },
 ];
 
+function BrandLogo({ subtitle }: { subtitle: string }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className="flex h-7 w-7 items-center justify-center border border-[#007A74] bg-[#007A74]/20 font-mono text-xs font-bold text-[#3DDC97]">
+        R
+      </div>
+      <div className="flex items-baseline gap-1.5">
+        <span className="text-sm font-semibold tracking-[0.14em] text-[#E8EDF2]">RATVIC</span>
+        <span className="font-mono text-[10px] tracking-[0.12em] text-[#3DDC97]">{subtitle}</span>
+      </div>
+    </div>
+  );
+}
+
 const FLAT_ROUTES = NAV_GROUPS.flatMap((g) => g.items);
 
 export default function App() {
@@ -86,7 +99,7 @@ export default function App() {
 
   const meQuery = useQuery({
     queryKey: ["admin-me"],
-    queryFn: apiClient.auth.me,
+    queryFn: apiClient.getMe,
     retry: false,
   });
 
@@ -106,7 +119,7 @@ export default function App() {
     setLoginError(null);
     setLoggingIn(true);
     try {
-      await apiClient.auth.login({ email, password });
+      await apiClient.login({ email, password });
       await qc.invalidateQueries({ queryKey: ["admin-me"] });
     } catch (err) {
       setLoginError(err instanceof ApiError ? err.message : "Authentication failed.");
@@ -116,7 +129,7 @@ export default function App() {
   }
 
   async function handleLogout() {
-    await apiClient.auth.logout();
+    await apiClient.logout();
     qc.clear();
   }
 

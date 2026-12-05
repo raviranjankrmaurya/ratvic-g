@@ -987,21 +987,21 @@ public class AdminControlPlaneService {
         t.setAssignedEngineer(str(body.get("assignedEngineer")));
         t.setSlaDeadline(Instant.now().plus(slaForPriority(priority)));
         t.setUpdatedAt(Instant.now());
-        t = ticketRepo.save(t);
+        SupportTicketEntity saved = ticketRepo.save(t);
 
         if (StringUtils.hasText(str(body.get("description")))) {
             SupportTicketMessageEntity msg = new SupportTicketMessageEntity();
-            msg.setTicketId(t.getId());
-            msg.setAuthorEmail(t.getRequesterEmail());
+            msg.setTicketId(saved.getId());
+            msg.setAuthorEmail(saved.getRequesterEmail());
             msg.setAuthorRole("CUSTOMER");
             msg.setInternalNote(false);
             msg.setBody(str(body.get("description")));
             ticketMessageRepo.save(msg);
         }
 
-        auditService.record(actorUserId, "ADMIN_TICKET_CREATED", "SUPPORT_TICKET", t.getId().toString(),
-                "SUCCESS", ip, Map.of("ticketCode", t.getTicketCode(), "priority", priority));
-        return t;
+        auditService.record(actorUserId, "ADMIN_TICKET_CREATED", "SUPPORT_TICKET", saved.getId().toString(),
+                "SUCCESS", ip, Map.of("ticketCode", saved.getTicketCode(), "priority", priority));
+        return saved;
     }
 
     @Transactional
