@@ -36,6 +36,7 @@ public class AuthService {
     private final EmailService emailService;
     private final AuditService auditService;
     private final RatvicProperties properties;
+    private final AdminSystemHealthService systemConfigService;
 
     public AuthService(
             UserRepository userRepository,
@@ -49,7 +50,8 @@ public class AuthService {
             JwtService jwtService,
             EmailService emailService,
             AuditService auditService,
-            RatvicProperties properties) {
+            RatvicProperties properties,
+            AdminSystemHealthService systemConfigService) {
         this.userRepository = userRepository;
         this.organizationRepository = organizationRepository;
         this.organizationMemberRepository = organizationMemberRepository;
@@ -62,6 +64,7 @@ public class AuthService {
         this.emailService = emailService;
         this.auditService = auditService;
         this.properties = properties;
+        this.systemConfigService = systemConfigService;
     }
 
     public record TokenPair(String accessToken, String refreshToken, UserProfileResponse user) {}
@@ -501,13 +504,16 @@ public class AuthService {
         String otpCode = String.format("%06d", RANDOM.nextInt(1_000_000));
         String rawToken = generateOpaqueToken();
 
+        int otpExpiryMins = Math.max(5, Math.min(60, systemConfigService.getIntConfig("otp_expiry_minutes", 15)));
+        int otpMaxAttempts = Math.max(3, Math.min(10, systemConfigService.getIntConfig("otp_max_verification_attempts", 5)));
+
         EmailVerificationTokenEntity entity = new EmailVerificationTokenEntity();
         entity.setUserId(user.getId());
         entity.setTokenHash(JwtService.sha256Hex(rawToken));
         entity.setOtpCodeHash(JwtService.sha256Hex(otpCode));
         entity.setAttempts(0);
-        entity.setMaxAttempts(5);
-        entity.setExpiresAt(Instant.now().plus(OTP_EXPIRY));
+        entity.setMaxAttempts(otpMaxAttempts);
+        entity.setExpiresAt(Instant.now().plus(Duration.ofMinutes(otpExpiryMins)));
         verificationTokenRepository.save(entity);
 
         emailService.sendVerificationOtpAndLink(user.getEmail(), user.getFullName(), otpCode, rawToken);

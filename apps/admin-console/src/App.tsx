@@ -1,262 +1,361 @@
-import { useEffect, useState } from "react";
-import { BrowserRouter, Navigate, NavLink, Route, Routes } from "react-router-dom";
-import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MotionConfig } from "framer-motion";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
+  Activity,
   Bot,
   Building2,
+  Cpu,
   CreditCard,
-  FileText,
+  FileEdit,
   FolderKanban,
-  LifeBuoy,
+  Headphones,
+  LayoutDashboard,
+  Link2,
   LogOut,
   Menu,
   Package,
-  Plug,
-  ShieldCheck,
+  Search,
+  ShieldAlert,
   Sliders,
   Users,
-  X,
 } from "lucide-react";
-import { ErrorState, LoadingSkeleton, PrimaryButton, TextInput, Toast } from "../../../packages/ui/src";
+import {
+  BrandLogo,
+  LoadingSkeleton,
+  PrimaryButton,
+  SecondaryButton,
+  TextInput,
+} from "../../../packages/ui/src";
 import { apiClient, ApiError } from "./lib/api";
-import {
-  GlobalAgentsView,
-  GlobalIntegrationsView,
-  OrganizationsView,
-  ProductsView,
-  UsersView,
-} from "./pages/AdminViews";
-import {
-  AuditSecurityView,
-  BillingView,
-  CmsView,
-  ProjectsView,
-  SystemConfigView,
-  TicketsView,
-} from "./pages/AdminPlatformViews";
+import { OverviewPage } from "./pages/OverviewPage";
+import { OrganizationsPage } from "./pages/OrganizationsPage";
+import { UsersPage } from "./pages/UsersPage";
+import { ProductsPage } from "./pages/ProductsPage";
+import { AgentsPage } from "./pages/AgentsPage";
+import { IntegrationsPage } from "./pages/IntegrationsPage";
+import { ProjectsPage } from "./pages/ProjectsPage";
+import { BillingPage } from "./pages/BillingPage";
+import { SupportPage } from "./pages/SupportPage";
+import { CmsPage } from "./pages/CmsPage";
+import { AuditSecurityPage } from "./pages/AuditSecurityPage";
+import { SystemConfigPage } from "./pages/SystemConfigPage";
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } });
-
-const LINKS = [
-  { to: "/", label: "Organizations", icon: Building2 },
-  { to: "/users", label: "User Management", icon: Users },
-  { to: "/products", label: "Products", icon: Package },
-  { to: "/agents", label: "Agent Management", icon: Bot },
-  { to: "/integrations", label: "Integrations", icon: Plug },
-  { to: "/projects", label: "Projects", icon: FolderKanban },
-  { to: "/billing", label: "Billing", icon: CreditCard },
-  { to: "/tickets", label: "Support", icon: LifeBuoy },
-  { to: "/cms", label: "CMS", icon: FileText },
-  { to: "/audit", label: "Audit & Security", icon: ShieldCheck },
-  { to: "/system", label: "System Configuration", icon: Sliders },
+const NAV_GROUPS = [
+  {
+    section: "Control Plane",
+    items: [
+      { to: "/", label: "Overview", icon: LayoutDashboard },
+      { to: "/organizations", label: "Organizations", icon: Building2 },
+      { to: "/users", label: "User Management", icon: Users },
+      { to: "/products", label: "Products", icon: Package },
+    ],
+  },
+  {
+    section: "Operations & AI",
+    items: [
+      { to: "/agents", label: "AI Agents", icon: Bot },
+      { to: "/integrations", label: "Integrations", icon: Link2 },
+      { to: "/projects", label: "Delivery Projects", icon: FolderKanban },
+      { to: "/billing", label: "Billing & Revenue", icon: CreditCard },
+      { to: "/tickets", label: "Support Queue", icon: Headphones },
+    ],
+  },
+  {
+    section: "Platform & Security",
+    items: [
+      { to: "/cms", label: "CMS & Catalog", icon: FileEdit },
+      { to: "/audit-security", label: "Audit & Security", icon: ShieldAlert },
+      { to: "/system-config", label: "System & Health", icon: Sliders },
+    ],
+  },
 ];
 
-function ConsoleShell() {
+const FLAT_ROUTES = NAV_GROUPS.flatMap((g) => g.items);
+
+export default function App() {
   const qc = useQueryClient();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [errMsg, setErrMsg] = useState<string | null>(null);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [quickJump, setQuickJump] = useState("");
 
-  const { data: user, isLoading } = useQuery({
-    queryKey: ["auth", "me"],
-    queryFn: async () => {
-      try {
-        return await apiClient.getMe();
-      } catch {
-        return null;
-      }
-    },
+  const meQuery = useQuery({
+    queryKey: ["admin-me"],
+    queryFn: apiClient.auth.me,
+    retry: false,
   });
 
-  if (isLoading) {
+  const overviewBadgeQuery = useQuery({
+    queryKey: ["admin-overview"],
+    queryFn: apiClient.admin.getOverview,
+    enabled: Boolean(meQuery.data && meQuery.data.role === "ADMIN"),
+  });
+
+  const activeNav = useMemo(
+    () => FLAT_ROUTES.find((l) => l.to === location.pathname) || FLAT_ROUTES[0],
+    [location.pathname],
+  );
+
+  async function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setLoginError(null);
+    setLoggingIn(true);
+    try {
+      await apiClient.auth.login({ email, password });
+      await qc.invalidateQueries({ queryKey: ["admin-me"] });
+    } catch (err) {
+      setLoginError(err instanceof ApiError ? err.message : "Authentication failed.");
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  async function handleLogout() {
+    await apiClient.auth.logout();
+    qc.clear();
+  }
+
+  if (meQuery.isLoading) {
     return (
-      <div className="mx-auto max-w-4xl p-12">
+      <div className="min-h-screen bg-[#0B0F14] p-10 text-[#E8EDF2]">
         <LoadingSkeleton rows={4} />
       </div>
     );
   }
 
+  const user = meQuery.data;
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] p-4">
-        <div className="w-full max-w-md border border-[#26313B] bg-[#141A20] p-8 space-y-5">
-          <div className="flex items-center gap-2.5">
-            <img src="/ratvic-logo.png" alt="RATVIC" className="h-8 w-8 rounded-md object-contain" />
-            <div>
-              <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">RATVIC ADMIN CONSOLE</p>
-              <h1 className="mt-1 text-2xl font-semibold text-[#E8EDF2]">Sign in to console.ratvic.in</h1>
-            </div>
+      <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] p-6 text-[#E8EDF2]">
+        <form onSubmit={handleLogin} className="w-full max-w-md space-y-5 border border-[#26313B] bg-[#141A20] p-8">
+          <div className="flex items-center justify-between">
+            <BrandLogo subtitle="CONSOLE" />
+            <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 font-mono text-[10px] text-[#3DDC97]">
+              INTERNAL CONTROL PLANE
+            </span>
           </div>
-          {errMsg && <Toast variant="error" title="Sign in failed" description={errMsg} />}
-          <form
-            className="space-y-4"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setErrMsg(null);
-              try {
-                await apiClient.login({ email, password });
-                await qc.invalidateQueries({ queryKey: ["auth", "me"] });
-              } catch (err) {
-                setErrMsg(err instanceof ApiError ? err.message : "Invalid credentials");
-              }
-            }}
-          >
-            <TextInput id="ad-email" label="Admin Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <TextInput id="ad-pass" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <PrimaryButton type="submit" className="w-full">
-              Sign In
-            </PrimaryButton>
-          </form>
-        </div>
+          <div>
+            <h1 className="text-xl font-semibold text-[#E8EDF2]">RATVIC Console Authentication</h1>
+            <p className="mt-1 text-xs text-[#94A3B8]">
+              Governed AI Operations Infrastructure · Administrator Role Required.
+            </p>
+          </div>
+          {loginError && (
+            <div className="border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-2 text-xs text-[#EF4444]">{loginError}</div>
+          )}
+          <TextInput id="ad-email" label="Administrator Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <TextInput id="ad-pw" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <PrimaryButton type="submit" disabled={loggingIn} className="w-full">
+            {loggingIn ? "Verifying session..." : "Sign in to RATVIC Console"}
+          </PrimaryButton>
+          <p className="text-center font-mono text-[11px] text-[#94A3B8]">
+            Build. Integrate. Automate. Govern.
+          </p>
+        </form>
       </div>
     );
   }
 
   if (user.role !== "ADMIN") {
     return (
-      <div className="mx-auto max-w-lg p-12">
-        <ErrorState
-          title="Permission Denied (ADMIN Required)"
-          description={`Signed in as ${user.email} (${user.role}). Only PLATFORM_ADMIN / ADMIN accounts may access console.ratvic.in.`}
-          onRetry={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
-        />
+      <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] p-6 text-[#E8EDF2]">
+        <div className="max-w-md space-y-4 border border-[#EF4444]/40 bg-[#141A20] p-8">
+          <div className="flex items-center gap-2 text-[#EF4444]">
+            <ShieldAlert className="h-5 w-5" />
+            <span className="font-mono text-xs uppercase tracking-wider">403 · PERMISSION DENIED</span>
+          </div>
+          <h1 className="text-lg font-semibold">Administrator Privileges Required</h1>
+          <p className="text-xs leading-relaxed text-[#94A3B8]">
+            Signed in as <span className="font-mono text-[#E8EDF2]">{user.email}</span> with role{" "}
+            <span className="font-mono text-[#F59E0B]">{user.role}</span>. Only authorized RATVIC platform administrators can access the Internal Control Plane.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href="https://app.ratvic.in/"
+              className="inline-flex items-center border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2] hover:border-[#007A74]"
+            >
+              Open Customer Workspace
+            </a>
+            <SecondaryButton onClick={handleLogout} className="px-3 py-2 text-xs">
+              Sign Out
+            </SecondaryButton>
+          </div>
+        </div>
       </div>
     );
   }
 
-  const navItems = (
-    <nav className="space-y-1 p-3" aria-label="Admin Console Navigation">
-      {LINKS.map((l) => {
-        const Icon = l.icon;
-        return (
-          <NavLink
-            key={l.to}
-            to={l.to}
-            end={l.to === "/"}
-            onClick={() => setMobileOpen(false)}
-            className={({ isActive }) =>
-              `flex items-center gap-2.5 px-3 py-2 text-xs transition-colors ${
-                isActive ? "border border-[#007A74] bg-[#007A74]/20 text-[#E8EDF2]" : "border border-transparent text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
-              }`
-            }
-          >
-            <Icon className="h-4 w-4 shrink-0 text-[#3DDC97]" /> {l.label}
-          </NavLink>
-        );
-      })}
-    </nav>
-  );
+  const openAlerts = overviewBadgeQuery.data?.openSecurityAlerts ?? 0;
 
   return (
     <div className="flex min-h-screen bg-[#0B0F14] text-[#E8EDF2]">
-      <aside className="hidden w-64 shrink-0 border-r border-[#26313B] bg-[#141A20] lg:flex lg:flex-col lg:justify-between">
-        <div>
-          <div className="flex h-16 items-center gap-2 border-b border-[#26313B] px-4 font-mono text-xs font-semibold tracking-[0.16em]">
-            <img src="/ratvic-logo.png" alt="RATVIC" className="h-6 w-6 rounded object-contain" />
-            <span>RATVIC <span className="text-[#3DDC97]">CONSOLE</span></span>
-          </div>
-          {navItems}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/60 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-[#26313B] bg-[#10161D] transition-transform lg:static lg:translate-x-0 ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="border-b border-[#26313B] p-4">
+          <BrandLogo subtitle="CONSOLE" />
+          <p className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#94A3B8]">
+            Internal Control Plane
+          </p>
         </div>
-        <div className="border-t border-[#26313B] p-4">
-          <p className="truncate font-mono text-[11px] text-[#E8EDF2]">{user.fullName}</p>
-          <p className="truncate font-mono text-[11px] text-[#94A3B8]">{user.email}</p>
-          <button
-            type="button"
-            onClick={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
-            className="mt-3 flex w-full items-center justify-center gap-1.5 border border-[#26313B] py-1.5 text-xs text-[#EF4444] hover:border-[#EF4444]/60"
-          >
-            <LogOut className="h-3.5 w-3.5" /> Log Out
-          </button>
+
+        <nav className="flex-1 space-y-5 overflow-y-auto p-3">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.section}>
+              <p className="mb-1.5 px-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#94A3B8]">
+                {group.section}
+              </p>
+              <div className="space-y-0.5">
+                {group.items.map((l) => {
+                  const Icon = l.icon;
+                  const active = location.pathname === l.to;
+                  return (
+                    <Link
+                      key={l.to}
+                      to={l.to}
+                      onClick={() => setSidebarOpen(false)}
+                      className={`flex items-center justify-between px-3 py-2 text-xs transition-colors ${
+                        active
+                          ? "border-l-2 border-[#3DDC97] bg-[#141A20] font-medium text-[#E8EDF2]"
+                          : "border-l-2 border-transparent text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon className={`h-4 w-4 ${active ? "text-[#3DDC97]" : "text-[#94A3B8]"}`} />
+                        {l.label}
+                      </span>
+                      {l.to === "/audit-security" && openAlerts > 0 && (
+                        <span className="bg-[#EF4444]/20 px-1.5 py-0.5 font-mono text-[10px] text-[#EF4444]">
+                          {openAlerts}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="border-t border-[#26313B] p-3">
+          <div className="mb-2 border border-[#26313B] bg-[#0B0F14] p-2.5 text-[11px]">
+            <div className="flex items-center justify-between">
+              <span className="truncate font-medium text-[#E8EDF2]">{user.fullName}</span>
+              <span className="border border-[#3DDC97]/40 bg-[#3DDC97]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#3DDC97]">
+                {user.role}
+              </span>
+            </div>
+            <p className="mt-0.5 truncate font-mono text-[10px] text-[#94A3B8]">{user.email}</p>
+          </div>
+          <SecondaryButton onClick={handleLogout} className="w-full justify-start py-1.5 text-xs">
+            <LogOut className="h-3.5 w-3.5" /> Sign Out
+          </SecondaryButton>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b border-[#26313B] bg-[#0B0F14] px-4 lg:px-8">
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-[#26313B] bg-[#141A20]/95 px-5 py-3 backdrop-blur">
           <div className="flex items-center gap-3">
             <button
               type="button"
-              aria-label="Toggle admin navigation"
-              onClick={() => setMobileOpen((v) => !v)}
-              className="border border-[#26313B] bg-[#141A20] p-1.5 lg:hidden"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open navigation"
+              className="border border-[#26313B] p-1.5 text-[#E8EDF2] lg:hidden"
             >
-              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              <Menu className="h-4 w-4" />
             </button>
-            <span className="font-mono text-xs text-[#94A3B8]">
-              INTERNAL CONTROL PLANE // <span className="text-[#3DDC97]">ADMIN ENFORCED</span>
-            </span>
+            <div>
+              <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#94A3B8]">
+                <span>ratvic.console</span>
+                <span>/</span>
+                <span className="text-[#3DDC97]">{activeNav.label.toLowerCase().replace(/\s+/g, "-")}</span>
+              </div>
+              <h1 className="text-base font-semibold text-[#E8EDF2]">{activeNav.label}</h1>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="hidden border border-[#26313B] bg-[#141A20] px-2.5 py-1 text-xs text-[#E8EDF2] sm:inline-flex sm:items-center sm:gap-2">
-              <span className="max-w-[120px] truncate font-medium">{user.fullName}</span>
-              <span className="font-mono text-[11px] text-[#94A3B8] hidden xl:inline">{user.email}</span>
-            </span>
-            <span className="hidden border border-[#26313B] bg-[#141A20] px-2.5 py-1 font-mono text-[11px] text-[#3DDC97] md:inline-block">
-              ROLE: {user.role}
-            </span>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative hidden md:block">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
+              <input
+                type="text"
+                list="console-module-jump"
+                value={quickJump}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setQuickJump(val);
+                  const match = FLAT_ROUTES.find((r) => r.label.toLowerCase() === val.toLowerCase());
+                  if (match) {
+                    navigate(match.to);
+                    setQuickJump("");
+                  }
+                }}
+                placeholder="Jump to module..."
+                className="w-48 border border-[#26313B] bg-[#0B0F14] py-1.5 pl-8 pr-3 text-xs text-[#E8EDF2] placeholder:text-[#94A3B8]/60 focus:border-[#007A74] focus:outline-none"
+              />
+              <datalist id="console-module-jump">
+                {FLAT_ROUTES.map((r) => (
+                  <option key={r.to} value={r.label} />
+                ))}
+              </datalist>
+            </div>
+
             <button
               type="button"
-              onClick={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
-              className="inline-flex items-center gap-1.5 border border-[#26313B] bg-[#141A20] px-2.5 py-1 text-xs font-medium text-[#EF4444] hover:border-[#EF4444]/60"
+              onClick={() => navigate("/system-config")}
+              className="hidden sm:inline-flex items-center gap-1.5 border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 font-mono text-[11px] text-[#94A3B8] hover:border-[#007A74] hover:text-[#E8EDF2]"
             >
-              <LogOut className="h-3.5 w-3.5" /> Log Out
+              <Activity className="h-3.5 w-3.5 text-[#3DDC97]" />
+              <span>Runtime Health</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate("/audit-security")}
+              className={`inline-flex items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] ${
+                openAlerts > 0
+                  ? "border-[#EF4444]/40 bg-[#EF4444]/10 text-[#EF4444]"
+                  : "border-[#26313B] bg-[#0B0F14] text-[#94A3B8]"
+              }`}
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              <span>{openAlerts} Open Alerts</span>
             </button>
           </div>
         </header>
 
-        {mobileOpen && (
-          <div className="border-b border-[#26313B] bg-[#141A20] lg:hidden">
-            {navItems}
-            <div className="border-t border-[#26313B] px-4 py-3 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
-                <p className="truncate font-mono text-[11px] text-[#94A3B8]">{user.email}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
-                className="shrink-0 inline-flex items-center gap-1.5 border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#EF4444]"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Log Out
-              </button>
-            </div>
-          </div>
-        )}
-
-        <main className="flex-1 p-5 lg:p-8">
+        <main className="flex-1 p-5 lg:p-6">
           <Routes>
-            <Route path="/" element={<OrganizationsView />} />
-            <Route path="/users" element={<UsersView />} />
-            <Route path="/products" element={<ProductsView />} />
-            <Route path="/agents" element={<GlobalAgentsView />} />
-            <Route path="/integrations" element={<GlobalIntegrationsView />} />
-            <Route path="/projects" element={<ProjectsView />} />
-            <Route path="/billing" element={<BillingView />} />
-            <Route path="/tickets" element={<TicketsView />} />
-            <Route path="/cms" element={<CmsView />} />
-            <Route path="/audit" element={<AuditSecurityView />} />
-            <Route path="/system" element={<SystemConfigView />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="/" element={<OverviewPage />} />
+            <Route path="/organizations" element={<OrganizationsPage />} />
+            <Route path="/users" element={<UsersPage currentUserEmail={user.email} />} />
+            <Route path="/products" element={<ProductsPage />} />
+            <Route path="/agents" element={<AgentsPage />} />
+            <Route path="/integrations" element={<IntegrationsPage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/billing" element={<BillingPage />} />
+            <Route path="/tickets" element={<SupportPage />} />
+            <Route path="/cms" element={<CmsPage />} />
+            <Route path="/audit-security" element={<AuditSecurityPage />} />
+            <Route path="/system-config" element={<SystemConfigPage />} />
           </Routes>
         </main>
       </div>
     </div>
-  );
-}
-
-export default function App() {
-  useEffect(() => {
-    document.title = "RATVIC Admin Console — Platform Governance";
-  }, []);
-
-  return (
-    <MotionConfig reducedMotion="user">
-      <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
-          <ConsoleShell />
-        </BrowserRouter>
-      </QueryClientProvider>
-    </MotionConfig>
   );
 }

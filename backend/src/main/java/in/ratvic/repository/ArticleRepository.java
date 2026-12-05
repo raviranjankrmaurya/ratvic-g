@@ -10,4 +10,6 @@ public interface ArticleRepository extends JpaRepository<ArticleEntity, UUID> {
     List<ArticleEntity> findByPublishedTrueOrderByPublishedDateDesc();
     List<ArticleEntity> findByPublishedTrueAndCategoryIgnoreCaseOrderByPublishedDateDesc(String category);
     Optional<ArticleEntity> findBySlugAndPublishedTrue(String slug);
+    List<ArticleEntity> findAllByOrderByUpdatedAtDesc();
+    Optional<ArticleEntity> findBySlug(String slug);
 }

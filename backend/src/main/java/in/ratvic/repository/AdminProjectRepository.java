@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface AdminProjectRepository extends JpaRepository<AdminProjectEntity, UUID> {
     List<AdminProjectEntity> findAllByOrderByUpdatedAtDesc();
+    List<AdminProjectEntity> findByOrganizationIdOrOrganizationNameIgnoreCaseOrderByUpdatedAtDesc(UUID organizationId, String organizationName);
 }

@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface OrganizationRepository extends JpaRepository<OrganizationEntity, UUID> {
     Optional<OrganizationEntity> findBySlug(String slug);
+    Optional<OrganizationEntity> findByNameIgnoreCase(String name);
 }

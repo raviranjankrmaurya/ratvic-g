@@ -40,6 +40,21 @@ public class AiAgentEntity {
     @Column(name = "max_spend_per_run_usd", nullable = false, precision = 12, scale = 2)
     private BigDecimal maxSpendPerRunUsd = new BigDecimal("25.00");
 
+    @Column(name = "monthly_budget_usd", nullable = false, precision = 14, scale = 2)
+    private BigDecimal monthlyBudgetUsd = new BigDecimal("500.00");
+
+    @Column(name = "disabled_reason", length = 320)
+    private String disabledReason;
+
+    @Column(name = "disabled_by_email", length = 255)
+    private String disabledByEmail;
+
+    @Column(name = "disabled_at")
+    private Instant disabledAt;
+
+    @Column(name = "last_run_at")
+    private Instant lastRunAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -66,6 +81,16 @@ public class AiAgentEntity {
     public void setAllowedTools(List<String> allowedTools) { this.allowedTools = allowedTools; }
     public BigDecimal getMaxSpendPerRunUsd() { return maxSpendPerRunUsd; }
     public void setMaxSpendPerRunUsd(BigDecimal maxSpendPerRunUsd) { this.maxSpendPerRunUsd = maxSpendPerRunUsd; }
+    public BigDecimal getMonthlyBudgetUsd() { return monthlyBudgetUsd; }
+    public void setMonthlyBudgetUsd(BigDecimal monthlyBudgetUsd) { this.monthlyBudgetUsd = monthlyBudgetUsd; }
+    public String getDisabledReason() { return disabledReason; }
+    public void setDisabledReason(String disabledReason) { this.disabledReason = disabledReason; }
+    public String getDisabledByEmail() { return disabledByEmail; }
+    public void setDisabledByEmail(String disabledByEmail) { this.disabledByEmail = disabledByEmail; }
+    public Instant getDisabledAt() { return disabledAt; }
+    public void setDisabledAt(Instant disabledAt) { this.disabledAt = disabledAt; }
+    public Instant getLastRunAt() { return lastRunAt; }
+    public void setLastRunAt(Instant lastRunAt) { this.lastRunAt = lastRunAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

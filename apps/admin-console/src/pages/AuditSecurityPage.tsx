@@ -1,0 +1,278 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download, Eye, ShieldCheck } from "lucide-react";
+import { Drawer, LoadingSkeleton, PrimaryButton, SecondaryButton, Tabs } from "../../../../packages/ui/src";
+import { apiClient } from "../lib/api";
+import type { AuditLedgerRow, SecurityAlertItem } from "../../../../packages/types/src";
+import {
+  ConfirmDialog,
+  EmptyStateBox,
+  FilterToolbar,
+  formatTimestamp,
+  KpiCard,
+  PaginationBar,
+  QueryErrorBanner,
+  StatusBadge,
+} from "../components/AdminPrimitives";
+
+export function AuditSecurityPage() {
+  const qc = useQueryClient();
+  const [subTab, setSubTab] = useState("ledger");
+  const [search, setSearch] = useState("");
+  const [severityFilter, setSeverityFilter] = useState("");
+  const [outcomeFilter, setOutcomeFilter] = useState("");
+  const [page, setPage] = useState(0);
+  const [inspectedLog, setInspectedLog] = useState<AuditLedgerRow | null>(null);
+  const [alertTarget, setAlertTarget] = useState<{ alert: SecurityAlertItem; nextStatus: string } | null>(null);
+
+  const pageSize = 20;
+
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ["admin-audit-ledger", search, severityFilter, outcomeFilter, page],
+    queryFn: () =>
+      apiClient.admin.queryAuditLedger({
+        q: search || undefined,
+        severity: severityFilter || undefined,
+        outcome: outcomeFilter || undefined,
+        page,
+        size: pageSize,
+      }),
+  });
+
+  const updateAlert = useMutation({
+    mutationFn: ({ id, status, resolutionNote }: { id: string; status: string; resolutionNote?: string }) =>
+      apiClient.admin.updateSecurityAlert(id, status, resolutionNote),
+    onSuccess: () => {
+      setAlertTarget(null);
+      void qc.invalidateQueries({ queryKey: ["admin-audit-ledger"] });
+      void qc.invalidateQueries({ queryKey: ["admin-overview"] });
+    },
+  });
+
+  function exportJson() {
+    if (!data) return;
+    const blob = new Blob([JSON.stringify(data.items, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ratvic-audit-ledger-page-${page + 1}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="space-y-4">
+      {data && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <KpiCard label="Matched Audit Records" value={data.totalCount} hint="Server-side filtered ledger count" />
+            <KpiCard label="Open Security Alerts" value={data.openAlertsCount} accent={data.openAlertsCount > 0 ? "red" : "mint"} />
+            <KpiCard label="Critical Events" value={data.criticalEventsCount} accent={data.criticalEventsCount > 0 ? "red" : "teal"} />
+            <KpiCard label="High Severity Events" value={data.highSeverityEventsCount} accent={data.highSeverityEventsCount > 0 ? "amber" : "teal"} />
+          </div>
+          <div className="flex items-center gap-2 border border-[#26313B] bg-[#141A20] px-4 py-2.5 text-xs text-[#94A3B8]">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-[#3DDC97]" />
+            <span>{data.ledgerGuaranteeNote} Secret values (passwords, tokens, API keys) are strictly redacted before display or export.</span>
+          </div>
+        </>
+      )}
+
+      <Tabs
+        activeId={subTab}
+        onChange={setSubTab}
+        items={[
+          { id: "ledger", label: "Audit Event Ledger" },
+          { id: "alerts", label: `Security Alerts (${data?.openAlertsCount ?? 0} Open)` },
+        ]}
+      />
+
+      {subTab === "ledger" && (
+        <div className="space-y-4">
+          <FilterToolbar
+            search={search}
+            onSearchChange={(v) => {
+              setSearch(v);
+              setPage(0);
+            }}
+            searchPlaceholder="Search event type, actor email, resource, IP..."
+            filters={
+              <div className="flex flex-wrap gap-2">
+                <select
+                  value={severityFilter}
+                  onChange={(e) => {
+                    setSeverityFilter(e.target.value);
+                    setPage(0);
+                  }}
+                  className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
+                >
+                  <option value="">All Severities</option>
+                  <option value="CRITICAL">CRITICAL</option>
+                  <option value="HIGH">HIGH</option>
+                  <option value="MEDIUM">MEDIUM</option>
+                  <option value="INFO">INFO</option>
+                </select>
+                <select
+                  value={outcomeFilter}
+                  onChange={(e) => {
+                    setOutcomeFilter(e.target.value);
+                    setPage(0);
+                  }}
+                  className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
+                >
+                  <option value="">All Outcomes</option>
+                  <option value="SUCCESS">SUCCESS</option>
+                  <option value="DENY">DENY</option>
+                  <option value="FAILED">FAILED</option>
+                </select>
+              </div>
+            }
+            rightAction={
+              <SecondaryButton onClick={exportJson} disabled={!data || data.items.length === 0} className="px-3 py-1.5 text-xs">
+                <Download className="h-3.5 w-3.5" /> Export Redacted JSON
+              </SecondaryButton>
+            }
+          />
+
+          {isLoading ? (
+            <LoadingSkeleton rows={6} />
+          ) : isError ? (
+            <QueryErrorBanner error={error} onRetry={() => void refetch()} />
+          ) : !data || data.items.length === 0 ? (
+            <EmptyStateBox title="No audit events match filter" description="Broaden severity, outcome, or text filters to inspect control-plane logs." />
+          ) : (
+            <div className="border border-[#26313B] bg-[#141A20]">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
+                    <tr>
+                      <th className="px-4 py-2.5">Timestamp</th>
+                      <th className="px-4 py-2.5">Event Type</th>
+                      <th className="px-4 py-2.5">Actor</th>
+                      <th className="px-4 py-2.5">Organization / Resource</th>
+                      <th className="px-4 py-2.5">Severity</th>
+                      <th className="px-4 py-2.5">Outcome</th>
+                      <th className="px-4 py-2.5 text-right">Inspector</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#26313B]">
+                    {data.items.map((l) => (
+                      <tr key={l.id} className="hover:bg-[#1B232B]">
+                        <td className="px-4 py-2.5 font-mono text-[11px] text-[#94A3B8]">{formatTimestamp(l.createdAt)}</td>
+                        <td className="px-4 py-2.5 font-mono text-[#E8EDF2]">{l.eventType}</td>
+                        <td className="px-4 py-2.5 text-[#94A3B8]">{l.actorEmail || l.ipAddress || "system"}</td>
+                        <td className="px-4 py-2.5 font-mono text-[11px] text-[#94A3B8]">
+                          {l.organizationName ? `${l.organizationName} · ` : ""}
+                          {l.resourceType || "—"}:{l.resourceId ? l.resourceId.slice(0, 8) : "—"}
+                        </td>
+                        <td className="px-4 py-2.5"><StatusBadge status={l.severity || "INFO"} /></td>
+                        <td className="px-4 py-2.5"><StatusBadge status={l.outcome} /></td>
+                        <td className="px-4 py-2.5 text-right">
+                          <SecondaryButton onClick={() => setInspectedLog(l)} className="px-2.5 py-1 text-xs">
+                            <Eye className="h-3.5 w-3.5" /> Inspect
+                          </SecondaryButton>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <PaginationBar page={data.page} pageSize={data.size} total={data.totalCount} onPageChange={setPage} />
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === "alerts" && data && (
+        <div className="space-y-3">
+          {data.alerts.length === 0 ? (
+            <EmptyStateBox title="No security alerts flagged" description="High-severity authentication, role escalation, or policy-block events automatically open alerts here." />
+          ) : (
+            data.alerts.map((alert) => (
+              <div key={alert.id} className="flex flex-wrap items-center justify-between gap-4 border border-[#26313B] bg-[#141A20] p-4 text-xs">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={alert.severity} />
+                    <StatusBadge status={alert.status} />
+                    <p className="font-medium text-[#E8EDF2]">{alert.summary}</p>
+                  </div>
+                  <p className="mt-1 font-mono text-[11px] text-[#94A3B8]">
+                    Actor: {alert.actorEmail || "system"} · Triggered: {formatTimestamp(alert.createdAt)}
+                  </p>
+                  {alert.resolutionNote && (
+                    <p className="mt-1 text-[#3DDC97]">Resolution: {alert.resolutionNote} ({alert.resolvedByEmail})</p>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {alert.status === "OPEN" && (
+                    <SecondaryButton
+                      onClick={() => setAlertTarget({ alert, nextStatus: "ACKNOWLEDGED" })}
+                      className="px-3 py-1.5 text-xs"
+                    >
+                      Acknowledge
+                    </SecondaryButton>
+                  )}
+                  {alert.status !== "RESOLVED" && (
+                    <PrimaryButton
+                      onClick={() => setAlertTarget({ alert, nextStatus: "RESOLVED" })}
+                      className="px-3 py-1.5 text-xs"
+                    >
+                      Resolve Alert
+                    </PrimaryButton>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Structured Redacted JSON Inspector Drawer */}
+      <Drawer
+        open={Boolean(inspectedLog)}
+        title={inspectedLog ? `Audit Inspector: ${inspectedLog.eventType}` : ""}
+        onClose={() => setInspectedLog(null)}
+      >
+        {inspectedLog && (
+          <div className="space-y-4 text-xs">
+            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <StatusBadge status={inspectedLog.severity || "INFO"} />
+                <StatusBadge status={inspectedLog.outcome} />
+              </div>
+              <p className="text-[#94A3B8]">Event ID: <span className="font-mono text-[#E8EDF2]">{inspectedLog.id}</span></p>
+              <p className="text-[#94A3B8]">Actor Email: <span className="font-mono text-[#E8EDF2]">{inspectedLog.actorEmail || "—"}</span></p>
+              <p className="text-[#94A3B8]">IP Address: <span className="font-mono text-[#E8EDF2]">{inspectedLog.ipAddress || "—"}</span></p>
+              <p className="text-[#94A3B8]">Correlation ID: <span className="font-mono text-[#3DDC97]">{inspectedLog.correlationId || "—"}</span></p>
+              <p className="text-[#94A3B8]">Recorded At: <span className="font-mono text-[#E8EDF2]">{formatTimestamp(inspectedLog.createdAt)}</span></p>
+            </div>
+            <div>
+              <p className="mb-2 font-mono text-[11px] uppercase text-[#94A3B8]">Redacted Metadata Payload</p>
+              <pre className="overflow-x-auto border border-[#26313B] bg-[#0B0F14] p-3 font-mono text-[11px] text-[#3DDC97]">
+                {JSON.stringify(inspectedLog.metadataJson, null, 2)}
+              </pre>
+            </div>
+          </div>
+        )}
+      </Drawer>
+
+      <ConfirmDialog
+        open={Boolean(alertTarget)}
+        requireReason={alertTarget?.nextStatus === "RESOLVED"}
+        reasonLabel="Resolution Summary"
+        title={`Update Security Alert → ${alertTarget?.nextStatus}`}
+        description="Triaging this alert updates the alert workflow record only. The original underlying audit_logs event remains completely untouched."
+        confirmLabel={alertTarget?.nextStatus === "RESOLVED" ? "Mark Resolved" : "Acknowledge Alert"}
+        onCancel={() => setAlertTarget(null)}
+        onConfirm={(reason) => {
+          if (alertTarget) {
+            updateAlert.mutate({
+              id: alertTarget.alert.id,
+              status: alertTarget.nextStatus,
+              resolutionNote: reason || undefined,
+            });
+          }
+        }}
+      />
+    </div>
+  );
+}

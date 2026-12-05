@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface OrganizationSubscriptionRepository extends JpaRepository<OrganizationSubscriptionEntity, UUID> {
     List<OrganizationSubscriptionEntity> findAllByOrderByUpdatedAtDesc();
+    long countByProductCodeIgnoreCase(String productCode);
+    List<OrganizationSubscriptionEntity> findByOrganizationIdOrOrganizationNameIgnoreCaseOrderByUpdatedAtDesc(UUID organizationId, String organizationName);
 }

@@ -9,4 +9,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface IndustryRepository extends JpaRepository<IndustryEntity, UUID> {
     List<IndustryEntity> findByPublishedTrueOrderByDisplayOrderAsc();
     Optional<IndustryEntity> findBySlugAndPublishedTrue(String slug);
+    List<IndustryEntity> findAllByOrderByDisplayOrderAsc();
+    Optional<IndustryEntity> findBySlug(String slug);
 }

@@ -27,6 +27,21 @@ public class OrganizationEntity {
     @Column(length = 80)
     private String country;
 
+    @Column(nullable = false, length = 32)
+    private String status = "ACTIVE";
+
+    @Column(length = 255)
+    private String website;
+
+    @Column(name = "primary_contact", length = 160)
+    private String primaryContact;
+
+    @Column(name = "business_email", length = 255)
+    private String businessEmail;
+
+    @Column(name = "owner_email", length = 255)
+    private String ownerEmail;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -47,6 +62,17 @@ public class OrganizationEntity {
     public void setCompanySize(String companySize) { this.companySize = companySize; }
     public String getCountry() { return country; }
     public void setCountry(String country) { this.country = country; }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+    public String getWebsite() { return website; }
+    public void setWebsite(String website) { this.website = website; }
+    public String getPrimaryContact() { return primaryContact; }
+    public void setPrimaryContact(String primaryContact) { this.primaryContact = primaryContact; }
+    public String getBusinessEmail() { return businessEmail; }
+    public void setBusinessEmail(String businessEmail) { this.businessEmail = businessEmail; }
+    public String getOwnerEmail() { return ownerEmail; }
+    public void setOwnerEmail(String ownerEmail) { this.ownerEmail = ownerEmail; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }

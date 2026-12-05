@@ -1,15 +1,10 @@
 package in.ratvic.web.controller;
 
 import in.ratvic.domain.*;
-import in.ratvic.repository.*;
 import in.ratvic.security.RatvicUserPrincipal;
-import in.ratvic.service.AuditService;
-import in.ratvic.service.RustEngineClient;
-import in.ratvic.web.exception.ApiException;
+import in.ratvic.service.*;
 import jakarta.servlet.http.HttpServletRequest;
-import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,174 +17,85 @@ import org.springframework.web.bind.annotation.*;
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminConsoleController {
 
-    private static final Set<String> PLATFORM_ROLES = Set.of("MEMBER", "CRM_MANAGER", "ADMIN");
-    private static final Set<String> ACCOUNT_STATUSES = Set.of("ACTIVE", "PENDING_VERIFICATION", "SUSPENDED");
-
-    private final OrganizationRepository orgRepo;
-    private final OrganizationMemberRepository memberRepo;
-    private final UserRepository userRepo;
-    private final SupportTicketRepository ticketRepo;
-    private final AdminProjectRepository projectRepo;
-    private final AuditLogRepository auditRepo;
-    private final AiAgentRepository agentRepo;
-    private final IntegrationRepository integrationRepo;
-    private final PlatformProductRepository productRepo;
-    private final OrganizationSubscriptionRepository subscriptionRepo;
-    private final SystemConfigurationRepository systemConfigRepo;
-    private final ServiceRepository serviceRepo;
-    private final SolutionRepository solutionRepo;
-    private final IndustryRepository industryRepo;
-    private final CaseStudyRepository caseStudyRepo;
-    private final ArticleRepository articleRepo;
-    private final RustEngineClient rustEngineClient;
-    private final AuditService auditService;
+    private final AdminControlPlaneService controlPlaneService;
+    private final AdminCmsService cmsService;
+    private final AdminAuditSecurityService auditSecurityService;
+    private final AdminSystemHealthService systemHealthService;
 
     public AdminConsoleController(
-            OrganizationRepository orgRepo,
-            OrganizationMemberRepository memberRepo,
-            UserRepository userRepo,
-            SupportTicketRepository ticketRepo,
-            AdminProjectRepository projectRepo,
-            AuditLogRepository auditRepo,
-            AiAgentRepository agentRepo,
-            IntegrationRepository integrationRepo,
-            PlatformProductRepository productRepo,
-            OrganizationSubscriptionRepository subscriptionRepo,
-            SystemConfigurationRepository systemConfigRepo,
-            ServiceRepository serviceRepo,
-            SolutionRepository solutionRepo,
-            IndustryRepository industryRepo,
-            CaseStudyRepository caseStudyRepo,
-            ArticleRepository articleRepo,
-            RustEngineClient rustEngineClient,
-            AuditService auditService) {
-        this.orgRepo = orgRepo;
-        this.memberRepo = memberRepo;
-        this.userRepo = userRepo;
-        this.ticketRepo = ticketRepo;
-        this.projectRepo = projectRepo;
-        this.auditRepo = auditRepo;
-        this.agentRepo = agentRepo;
-        this.integrationRepo = integrationRepo;
-        this.productRepo = productRepo;
-        this.subscriptionRepo = subscriptionRepo;
-        this.systemConfigRepo = systemConfigRepo;
-        this.serviceRepo = serviceRepo;
-        this.solutionRepo = solutionRepo;
-        this.industryRepo = industryRepo;
-        this.caseStudyRepo = caseStudyRepo;
-        this.articleRepo = articleRepo;
-        this.rustEngineClient = rustEngineClient;
-        this.auditService = auditService;
+            AdminControlPlaneService controlPlaneService,
+            AdminCmsService cmsService,
+            AdminAuditSecurityService auditSecurityService,
+            AdminSystemHealthService systemHealthService) {
+        this.controlPlaneService = controlPlaneService;
+        this.cmsService = cmsService;
+        this.auditSecurityService = auditSecurityService;
+        this.systemHealthService = systemHealthService;
     }
 
-    // 1. Organization Management
+    // ---------- Control Plane Overview ----------
+
+    @GetMapping("/overview")
+    public ResponseEntity<Map<String, Object>> overview() {
+        return ResponseEntity.ok(controlPlaneService.getOverviewSummary());
+    }
+
+    // ---------- Organizations ----------
+
     @GetMapping("/organizations")
     public ResponseEntity<List<Map<String, Object>>> organizations() {
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (OrganizationEntity o : orgRepo.findAll()) {
-            out.add(toOrgSummary(o));
-        }
-        return ResponseEntity.ok(out);
+        return ResponseEntity.ok(controlPlaneService.listOrganizations());
     }
 
     @PostMapping("/organizations")
     public ResponseEntity<Map<String, Object>> createOrganization(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @RequestBody Map<String, String> body,
+            @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        String name = body.getOrDefault("name", "").trim();
-        if (name.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ORG_NAME", "Organization name is required.");
-        }
-        String baseSlug = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
-        if (baseSlug.isEmpty()) {
-            baseSlug = "org";
-        }
-        OrganizationEntity org = new OrganizationEntity();
-        org.setName(name);
-        org.setSlug(baseSlug + "-" + UUID.randomUUID().toString().substring(0, 6));
-        org.setIndustry(body.get("industry"));
-        org.setCompanySize(body.get("companySize"));
-        org.setCountry(body.get("country"));
-        org = orgRepo.save(org);
-
-        auditService.record(principal.getUserId(), "ADMIN_ORG_CREATED", "ORGANIZATION", org.getId().toString(),
-                "SUCCESS", req.getRemoteAddr(), Map.of("name", org.getName()));
-        return ResponseEntity.status(HttpStatus.CREATED).body(toOrgSummary(org));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(controlPlaneService.createOrganization(principal.getUserId(), body, req.getRemoteAddr()));
     }
 
-    private Map<String, Object> toOrgSummary(OrganizationEntity o) {
-        return Map.of(
-                "id", o.getId(),
-                "name", o.getName(),
-                "slug", o.getSlug(),
-                "industry", o.getIndustry() == null ? "" : o.getIndustry(),
-                "companySize", o.getCompanySize() == null ? "" : o.getCompanySize(),
-                "country", o.getCountry() == null ? "" : o.getCountry(),
-                "memberCount", memberRepo.countByOrganizationId(o.getId()),
-                "createdAt", o.getCreatedAt()
-        );
+    @GetMapping("/organizations/{id}")
+    public ResponseEntity<Map<String, Object>> organizationDetail(@PathVariable UUID id) {
+        return ResponseEntity.ok(controlPlaneService.getOrganizationDetail(id));
     }
 
-    // 2. User Management & RBAC
+    @PatchMapping("/organizations/{id}")
+    public ResponseEntity<Map<String, Object>> updateOrganization(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(controlPlaneService.updateOrganization(principal.getUserId(), id, body, req.getRemoteAddr()));
+    }
+
+    // ---------- Users ----------
+
     @GetMapping("/users")
     public ResponseEntity<List<Map<String, Object>>> users() {
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (UserEntity u : userRepo.findAll()) {
-            out.add(Map.of(
-                    "id", u.getId(),
-                    "email", u.getEmail(),
-                    "fullName", u.getFullName(),
-                    "role", u.getRole(),
-                    "accountStatus", u.getAccountStatus(),
-                    "emailVerified", u.isEmailVerified(),
-                    "onboardingCompleted", u.isOnboardingCompleted()
-            ));
-        }
-        return ResponseEntity.ok(out);
+        return ResponseEntity.ok(controlPlaneService.listUsers());
+    }
+
+    @GetMapping("/users/{id}")
+    public ResponseEntity<Map<String, Object>> userDetail(@PathVariable UUID id) {
+        return ResponseEntity.ok(controlPlaneService.getUserDetail(id));
     }
 
     @PatchMapping("/users/{id}")
     public ResponseEntity<Map<String, Object>> updateUser(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
-            @RequestBody Map<String, String> body,
+            @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        UserEntity u = userRepo.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
-        if (body.containsKey("role")) {
-            String role = body.get("role");
-            if (!PLATFORM_ROLES.contains(role)) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ROLE", "Unsupported platform role.");
-            }
-            u.setRole(role);
-        }
-        if (body.containsKey("accountStatus")) {
-            String status = body.get("accountStatus");
-            if (!ACCOUNT_STATUSES.contains(status)) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_STATUS", "Unsupported account status.");
-            }
-            u.setAccountStatus(status);
-        }
-        u = userRepo.save(u);
-        auditService.record(principal.getUserId(), "ADMIN_USER_UPDATED", "USER", id.toString(),
-                "SUCCESS", req.getRemoteAddr(), Map.of("role", u.getRole(), "status", u.getAccountStatus()));
-        return ResponseEntity.ok(Map.of(
-                "id", u.getId(),
-                "email", u.getEmail(),
-                "fullName", u.getFullName(),
-                "role", u.getRole(),
-                "accountStatus", u.getAccountStatus(),
-                "emailVerified", u.isEmailVerified(),
-                "onboardingCompleted", u.isOnboardingCompleted()
-        ));
+        return ResponseEntity.ok(controlPlaneService.updateUser(principal.getUserId(), id, body, req.getRemoteAddr()));
     }
 
-    // 3. Product Management
+    // ---------- Products ----------
+
     @GetMapping("/products")
-    public ResponseEntity<List<PlatformProductEntity>> products() {
-        return ResponseEntity.ok(productRepo.findAllByOrderByCreatedAtDesc());
+    public ResponseEntity<List<Map<String, Object>>> products() {
+        return ResponseEntity.ok(controlPlaneService.listProducts());
     }
 
     @PostMapping("/products")
@@ -197,145 +103,140 @@ public class AdminConsoleController {
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        String code = String.valueOf(body.getOrDefault("code", "")).trim();
-        String name = String.valueOf(body.getOrDefault("name", "")).trim();
-        if (code.isEmpty() || name.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PRODUCT", "Product code and name are required.");
-        }
-        if (productRepo.findByCode(code).isPresent()) {
-            throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_PRODUCT_CODE", "Product code already exists.");
-        }
-        PlatformProductEntity p = new PlatformProductEntity();
-        p.setCode(code);
-        p.setName(name);
-        p.setCategory(String.valueOf(body.getOrDefault("category", "Platform Module")));
-        p.setVersion(String.valueOf(body.getOrDefault("version", "1.0.0")));
-        p.setReleaseStatus(String.valueOf(body.getOrDefault("releaseStatus", "BETA")));
-        p.setDefaultMonthlyUsd(new BigDecimal(String.valueOf(body.getOrDefault("defaultMonthlyUsd", "1000.00"))));
-        p = productRepo.save(p);
-        auditService.record(principal.getUserId(), "ADMIN_PRODUCT_CREATED", "PLATFORM_PRODUCT", p.getId().toString(),
-                "SUCCESS", req.getRemoteAddr(), Map.of("code", p.getCode()));
-        return ResponseEntity.status(HttpStatus.CREATED).body(p);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(controlPlaneService.createProduct(principal.getUserId(), principal.getEmail(), body, req.getRemoteAddr()));
+    }
+
+    @PatchMapping("/products/{id}")
+    public ResponseEntity<PlatformProductEntity> updateProduct(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(controlPlaneService.updateProduct(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
     }
 
     @PatchMapping("/products/{id}/status")
     public ResponseEntity<PlatformProductEntity> updateProductStatus(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
-            @RequestBody Map<String, String> body,
+            @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        PlatformProductEntity p = productRepo.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PRODUCT_NOT_FOUND", "Product not found."));
-        p.setReleaseStatus(body.getOrDefault("releaseStatus", "GA"));
-        p = productRepo.save(p);
-        auditService.record(principal.getUserId(), "ADMIN_PRODUCT_STATUS_UPDATED", "PLATFORM_PRODUCT",
-                id.toString(), p.getReleaseStatus(), req.getRemoteAddr(), Map.of());
-        return ResponseEntity.ok(p);
+        String status = String.valueOf(body.getOrDefault("releaseStatus", "GA"));
+        return ResponseEntity.ok(controlPlaneService.updateProductStatus(principal.getUserId(), id, status, req.getRemoteAddr()));
     }
 
-    // 4. Global Agent Management
+    // ---------- Global Agents ----------
+
     @GetMapping("/agents")
-    public ResponseEntity<List<AiAgentEntity>> globalAgents() {
-        return ResponseEntity.ok(agentRepo.findAll());
+    public ResponseEntity<List<Map<String, Object>>> allAgents() {
+        return ResponseEntity.ok(controlPlaneService.listAgents());
     }
 
     @PatchMapping("/agents/{id}/status")
-    public ResponseEntity<AiAgentEntity> updateGlobalAgentStatus(
+    public ResponseEntity<AiAgentEntity> updateAgentStatus(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
-            @RequestBody Map<String, String> body,
+            @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        AiAgentEntity a = agentRepo.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND", "Agent not found."));
-        String status = body.getOrDefault("status", "PAUSED");
-        a.setStatus(status);
-        a = agentRepo.save(a);
-        auditService.record(a.getOrganizationId(), principal.getUserId(), "ADMIN_AGENT_STATUS_UPDATED",
-                "AI_AGENT", id.toString(), status, req.getRemoteAddr(), Map.of());
-        return ResponseEntity.ok(a);
+        String status = String.valueOf(body.getOrDefault("status", "PAUSED"));
+        String reason = body.get("reason") != null ? String.valueOf(body.get("reason")) : null;
+        return ResponseEntity.ok(controlPlaneService.updateAgentStatus(
+                principal.getUserId(), principal.getEmail(), id, status, reason, req.getRemoteAddr()));
+    }
+
+    @PatchMapping("/agents/{id}/governance")
+    public ResponseEntity<AiAgentEntity> updateAgentGovernance(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(controlPlaneService.updateAgentGovernance(principal.getUserId(), id, body, req.getRemoteAddr()));
     }
 
     @PostMapping("/agents/{id}/emergency-disable")
-    public ResponseEntity<AiAgentEntity> disableAgent(
+    public ResponseEntity<AiAgentEntity> emergencyDisableAgent(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
+            @RequestBody(required = false) Map<String, Object> body,
             HttpServletRequest req) {
-        AiAgentEntity a = agentRepo.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND", "Agent not found."));
-        a.setStatus("DISABLED_EMERGENCY");
-        a = agentRepo.save(a);
-        auditService.record(a.getOrganizationId(), principal.getUserId(), "ADMIN_EMERGENCY_DISABLE_AGENT",
-                "AI_AGENT", id.toString(), "SUCCESS", req.getRemoteAddr(), Map.of());
-        return ResponseEntity.ok(a);
+        String reason = body != null && body.get("reason") != null ? String.valueOf(body.get("reason")) : "Emergency disable from Console";
+        return ResponseEntity.ok(controlPlaneService.updateAgentStatus(
+                principal.getUserId(), principal.getEmail(), id, "DISABLED_EMERGENCY", reason, req.getRemoteAddr()));
     }
 
-    // 5. Global Integration Management
+    // ---------- Global Integrations ----------
+
     @GetMapping("/integrations")
-    public ResponseEntity<List<IntegrationEntity>> globalIntegrations() {
-        return ResponseEntity.ok(integrationRepo.findAll());
+    public ResponseEntity<List<Map<String, Object>>> allIntegrations() {
+        return ResponseEntity.ok(controlPlaneService.listIntegrations());
     }
 
     @PatchMapping("/integrations/{id}/status")
-    public ResponseEntity<IntegrationEntity> updateGlobalIntegrationStatus(
+    public ResponseEntity<IntegrationEntity> updateIntegrationStatus(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
-            @RequestBody Map<String, String> body,
+            @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        IntegrationEntity conn = integrationRepo.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
-        String status = body.getOrDefault("status", "CONNECTED");
-        conn.setStatus(status);
-        conn = integrationRepo.save(conn);
-        auditService.record(conn.getOrganizationId(), principal.getUserId(), "ADMIN_INTEGRATION_UPDATED",
-                "INTEGRATION", id.toString(), status, req.getRemoteAddr(), Map.of());
-        return ResponseEntity.ok(conn);
+        String status = String.valueOf(body.getOrDefault("status", "PAUSED"));
+        return ResponseEntity.ok(controlPlaneService.updateIntegrationStatus(principal.getUserId(), id, status, req.getRemoteAddr()));
     }
 
-    // 6. Client Implementation Projects
+    // ---------- Delivery Projects ----------
+
     @GetMapping("/projects")
-    public ResponseEntity<List<AdminProjectEntity>> projects() {
-        return ResponseEntity.ok(projectRepo.findAllByOrderByUpdatedAtDesc());
+    public ResponseEntity<List<Map<String, Object>>> projects() {
+        return ResponseEntity.ok(controlPlaneService.listProjects());
     }
 
     @PostMapping("/projects")
     public ResponseEntity<AdminProjectEntity> createProject(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @RequestBody Map<String, String> body,
+            @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        AdminProjectEntity p = new AdminProjectEntity();
-        p.setOrganizationName(body.getOrDefault("organizationName", "Enterprise Customer"));
-        p.setName(body.getOrDefault("name", "ERP Integration Delivery"));
-        p.setPhase(body.getOrDefault("phase", "Discovery"));
-        p.setStatus(body.getOrDefault("status", "ON_TRACK"));
-        p.setOwnerEmail(body.getOrDefault("ownerEmail", principal.getEmail()));
-        p.setUpdatedAt(Instant.now());
-        p = projectRepo.save(p);
-        auditService.record(principal.getUserId(), "ADMIN_PROJECT_CREATED", "ADMIN_PROJECT", p.getId().toString(),
-                "SUCCESS", req.getRemoteAddr(), Map.of("name", p.getName()));
-        return ResponseEntity.status(HttpStatus.CREATED).body(p);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(controlPlaneService.createProject(principal.getUserId(), principal.getEmail(), body, req.getRemoteAddr()));
     }
 
     @PatchMapping("/projects/{id}")
     public ResponseEntity<AdminProjectEntity> updateProject(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
-            @RequestBody Map<String, String> body,
+            @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        AdminProjectEntity p = projectRepo.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND", "Project not found."));
-        if (body.containsKey("status")) p.setStatus(body.get("status"));
-        if (body.containsKey("phase")) p.setPhase(body.get("phase"));
-        p.setUpdatedAt(Instant.now());
-        p = projectRepo.save(p);
-        auditService.record(principal.getUserId(), "ADMIN_PROJECT_UPDATED", "ADMIN_PROJECT", id.toString(),
-                p.getStatus(), req.getRemoteAddr(), Map.of("phase", p.getPhase()));
-        return ResponseEntity.ok(p);
+        return ResponseEntity.ok(controlPlaneService.updateProject(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
     }
 
-    // 7. Billing & Subscriptions
+    @PostMapping("/projects/{id}/milestones")
+    public ResponseEntity<AdminProjectMilestoneEntity> addMilestone(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(controlPlaneService.addProjectMilestone(principal.getUserId(), id, body, req.getRemoteAddr()));
+    }
+
+    @PatchMapping("/milestones/{milestoneId}")
+    public ResponseEntity<AdminProjectMilestoneEntity> updateMilestone(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID milestoneId,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        String status = body.get("status") != null ? String.valueOf(body.get("status")) : null;
+        return ResponseEntity.ok(controlPlaneService.toggleMilestoneStatus(principal.getUserId(), milestoneId, status, req.getRemoteAddr()));
+    }
+
+    // ---------- Billing & Financial Ledger ----------
+
     @GetMapping("/billing")
     public ResponseEntity<List<OrganizationSubscriptionEntity>> billingSubscriptions() {
-        return ResponseEntity.ok(subscriptionRepo.findAllByOrderByUpdatedAtDesc());
+        return ResponseEntity.ok(controlPlaneService.listBillingSubscriptions());
+    }
+
+    @GetMapping("/billing/workspace")
+    public ResponseEntity<Map<String, Object>> billingWorkspace() {
+        return ResponseEntity.ok(controlPlaneService.getBillingWorkspace());
     }
 
     @PostMapping("/billing")
@@ -343,152 +244,252 @@ public class AdminConsoleController {
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        OrganizationSubscriptionEntity sub = new OrganizationSubscriptionEntity();
-        sub.setOrganizationName(String.valueOf(body.getOrDefault("organizationName", "Customer Organization")));
-        sub.setPlanTier(String.valueOf(body.getOrDefault("planTier", "ENTERPRISE_VPC")));
-        sub.setMonthlyUsd(new BigDecimal(String.valueOf(body.getOrDefault("monthlyUsd", "2500.00"))));
-        sub.setSeatLimit(Integer.parseInt(String.valueOf(body.getOrDefault("seatLimit", "25"))));
-        sub.setBillingStatus(String.valueOf(body.getOrDefault("billingStatus", "ACTIVE")));
-        sub.setNextRenewalDate(LocalDate.now().plusDays(30));
-        sub.setUpdatedAt(Instant.now());
-        sub = subscriptionRepo.save(sub);
-        auditService.record(principal.getUserId(), "ADMIN_SUBSCRIPTION_CREATED", "BILLING", sub.getId().toString(),
-                "SUCCESS", req.getRemoteAddr(), Map.of("org", sub.getOrganizationName()));
-        return ResponseEntity.status(HttpStatus.CREATED).body(sub);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(controlPlaneService.createSubscription(principal.getUserId(), body, req.getRemoteAddr()));
     }
 
     @PatchMapping("/billing/{id}")
-    public ResponseEntity<OrganizationSubscriptionEntity> updateBillingStatus(
+    public ResponseEntity<OrganizationSubscriptionEntity> updateBillingSubscription(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
-            @RequestBody Map<String, String> body,
+            @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        OrganizationSubscriptionEntity sub = subscriptionRepo.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SUBSCRIPTION_NOT_FOUND", "Subscription not found."));
-        if (body.containsKey("billingStatus")) sub.setBillingStatus(body.get("billingStatus"));
-        if (body.containsKey("planTier")) sub.setPlanTier(body.get("planTier"));
-        sub.setUpdatedAt(Instant.now());
-        sub = subscriptionRepo.save(sub);
-        auditService.record(principal.getUserId(), "ADMIN_SUBSCRIPTION_UPDATED", "BILLING", id.toString(),
-                sub.getBillingStatus(), req.getRemoteAddr(), Map.of());
-        return ResponseEntity.ok(sub);
+        return ResponseEntity.ok(controlPlaneService.updateSubscription(principal.getUserId(), id, body, req.getRemoteAddr()));
     }
 
-    // 8. Support Tickets
+    @PostMapping("/billing/invoices/{invoiceId}/action")
+    public ResponseEntity<BillingInvoiceEntity> invoiceAction(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID invoiceId,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(controlPlaneService.recordInvoicePaymentOrAdjustment(
+                principal.getUserId(), principal.getEmail(), invoiceId, body, req.getRemoteAddr()));
+    }
+
+    // ---------- Support Tickets ----------
+
     @GetMapping("/tickets")
-    public ResponseEntity<List<SupportTicketEntity>> tickets() {
-        return ResponseEntity.ok(ticketRepo.findAllByOrderByCreatedAtDesc());
+    public ResponseEntity<List<Map<String, Object>>> tickets() {
+        return ResponseEntity.ok(controlPlaneService.listTickets());
     }
 
     @PostMapping("/tickets")
     public ResponseEntity<SupportTicketEntity> createTicket(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @RequestBody Map<String, String> body,
+            @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        SupportTicketEntity t = new SupportTicketEntity();
-        t.setOrganizationName(body.getOrDefault("organizationName", "Customer Organization"));
-        t.setRequesterEmail(body.getOrDefault("requesterEmail", principal.getEmail()));
-        t.setSubject(body.getOrDefault("subject", "Operational Support Request"));
-        t.setPriority(body.getOrDefault("priority", "MEDIUM"));
-        t.setStatus("OPEN");
-        t = ticketRepo.save(t);
-        auditService.record(principal.getUserId(), "ADMIN_TICKET_CREATED", "SUPPORT_TICKET", t.getId().toString(),
-                "SUCCESS", req.getRemoteAddr(), Map.of("priority", t.getPriority()));
-        return ResponseEntity.status(HttpStatus.CREATED).body(t);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(controlPlaneService.createTicket(principal.getUserId(), principal.getEmail(), body, req.getRemoteAddr()));
     }
 
     @PatchMapping("/tickets/{id}")
     public ResponseEntity<SupportTicketEntity> updateTicket(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
-            @RequestBody Map<String, String> body) {
-        SupportTicketEntity t = ticketRepo.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "TICKET_NOT_FOUND", "Ticket not found."));
-        t.setStatus(body.getOrDefault("status", "IN_PROGRESS"));
-        return ResponseEntity.ok(ticketRepo.save(t));
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(controlPlaneService.updateTicket(principal.getUserId(), id, body, req.getRemoteAddr()));
     }
 
-    // 9. CMS Management
+    @PostMapping("/tickets/{id}/messages")
+    public ResponseEntity<SupportTicketMessageEntity> addTicketMessage(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(controlPlaneService.addTicketMessage(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+    }
+
+    // ---------- CMS & Public Catalog ----------
+
     @GetMapping("/cms/summary")
     public ResponseEntity<Map<String, Object>> cmsSummary() {
-        Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("services", serviceRepo.findAll());
-        summary.put("solutions", solutionRepo.findAll());
-        summary.put("industries", industryRepo.findAll());
-        summary.put("caseStudies", caseStudyRepo.findAll());
-        summary.put("articles", articleRepo.findByPublishedTrueOrderByPublishedDateDesc());
-        return ResponseEntity.ok(summary);
+        return ResponseEntity.ok(cmsService.getCmsSummary());
     }
 
     @PostMapping("/cms/articles")
-    public ResponseEntity<ArticleEntity> publishArticle(
+    public ResponseEntity<ArticleEntity> createArticle(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        String title = String.valueOf(body.getOrDefault("title", "")).trim();
-        if (title.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ARTICLE_TITLE", "Article title is required.");
-        }
-        String rawSlug = String.valueOf(body.getOrDefault("slug", "")).trim();
-        if (rawSlug.isEmpty()) {
-            rawSlug = title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
-        }
-        if (articleRepo.findBySlugAndPublishedTrue(rawSlug).isPresent()) {
-            rawSlug = rawSlug + "-" + UUID.randomUUID().toString().substring(0, 5);
-        }
-
-        ArticleEntity article = new ArticleEntity();
-        article.setSlug(rawSlug);
-        article.setTitle(title);
-        article.setCategory(String.valueOf(body.getOrDefault("category", "Architecture")));
-        article.setExcerpt(String.valueOf(body.getOrDefault("excerpt", "Technical architecture note from RATVIC engineering.")));
-        article.setBodyMarkdown(String.valueOf(body.getOrDefault("bodyMarkdown", "## Overview\n\nGoverned enterprise automation note.")));
-        article.setAuthorName(String.valueOf(body.getOrDefault("authorName", "RATVIC Engineering")));
-        article.setAuthorRole(String.valueOf(body.getOrDefault("authorRole", "Systems Architecture")));
-        article.setReadTimeMinutes(Integer.parseInt(String.valueOf(body.getOrDefault("readTimeMinutes", "5"))));
-        article.setPublishedDate(LocalDate.now());
-        article.setImagePath(String.valueOf(body.getOrDefault("imagePath", "/assets/images/insight-deterministic.webp")));
-        article.setPublished(true);
-        article = articleRepo.save(article);
-
-        auditService.record(principal.getUserId(), "ADMIN_ARTICLE_PUBLISHED", "ARTICLE", article.getId().toString(),
-                "SUCCESS", req.getRemoteAddr(), Map.of("slug", article.getSlug()));
-        return ResponseEntity.status(HttpStatus.CREATED).body(article);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(cmsService.createArticle(principal.getUserId(), principal.getEmail(), body, req.getRemoteAddr()));
     }
 
-    // 10. Audit & Security Ledger
+    @PatchMapping("/cms/articles/{id}")
+    public ResponseEntity<ArticleEntity> updateArticle(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(cmsService.updateArticle(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+    }
+
+    @PatchMapping("/cms/articles/{id}/status")
+    public ResponseEntity<ArticleEntity> updateArticleStatus(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        String status = String.valueOf(body.getOrDefault("status", "DRAFT"));
+        String scheduledFor = body.get("scheduledFor") != null ? String.valueOf(body.get("scheduledFor")) : null;
+        return ResponseEntity.ok(cmsService.transitionArticleStatus(
+                principal.getUserId(), principal.getEmail(), id, status, scheduledFor, req.getRemoteAddr()));
+    }
+
+    @PostMapping("/cms/preview")
+    public ResponseEntity<Map<String, Object>> previewMarkdown(@RequestBody Map<String, Object> body) {
+        String md = body.get("bodyMarkdown") != null ? String.valueOf(body.get("bodyMarkdown")) : "";
+        return ResponseEntity.ok(cmsService.renderSanitizedMarkdownPreview(md));
+    }
+
+    @PatchMapping("/cms/services/{id}")
+    public ResponseEntity<ServiceEntity> updateCmsService(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(cmsService.updateServiceCatalogItem(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+    }
+
+    @PatchMapping("/cms/solutions/{id}")
+    public ResponseEntity<SolutionEntity> updateCmsSolution(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(cmsService.updateSolutionCatalogItem(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+    }
+
+    @PatchMapping("/cms/industries/{id}")
+    public ResponseEntity<IndustryEntity> updateCmsIndustry(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(cmsService.updateIndustryCatalogItem(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+    }
+
+    @PatchMapping("/cms/case-studies/{id}")
+    public ResponseEntity<CaseStudyEntity> updateCmsCaseStudy(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(cmsService.updateCaseStudyCatalogItem(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+    }
+
+    @PostMapping("/cms/faqs")
+    public ResponseEntity<CmsFaqEntity> createFaq(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(cmsService.upsertFaq(principal.getUserId(), null, body, req.getRemoteAddr()));
+    }
+
+    @PatchMapping("/cms/faqs/{id}")
+    public ResponseEntity<CmsFaqEntity> updateFaq(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(cmsService.upsertFaq(principal.getUserId(), id, body, req.getRemoteAddr()));
+    }
+
+    @PostMapping("/cms/media")
+    public ResponseEntity<CmsMediaAssetEntity> registerMedia(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(cmsService.registerMediaAsset(principal.getUserId(), principal.getEmail(), body, req.getRemoteAddr()));
+    }
+
+    @GetMapping("/cms/revisions/{entityType}/{entityId}")
+    public ResponseEntity<List<CmsContentRevisionEntity>> revisions(
+            @PathVariable String entityType,
+            @PathVariable UUID entityId) {
+        return ResponseEntity.ok(cmsService.getRevisions(entityType, entityId));
+    }
+
+    // ---------- Audit & Security ----------
+
     @GetMapping("/audit-logs")
     public ResponseEntity<List<AuditLogEntity>> globalAuditLogs() {
-        return ResponseEntity.ok(auditRepo.findTop100ByOrderByCreatedAtDesc());
+        return ResponseEntity.ok(auditSecurityService.getLegacyTop100());
     }
 
-    // 11. System Configuration & Runtime Health
+    @GetMapping("/audit-ledger")
+    public ResponseEntity<Map<String, Object>> queryAuditLedger(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String eventType,
+            @RequestParam(required = false) String outcome,
+            @RequestParam(required = false) String severity,
+            @RequestParam(required = false) UUID organizationId,
+            @RequestParam(required = false) String actorEmail,
+            @RequestParam(required = false) Instant fromDate,
+            @RequestParam(required = false) Instant toDate,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size) {
+        return ResponseEntity.ok(auditSecurityService.queryLedger(
+                q, eventType, outcome, severity, organizationId, actorEmail, fromDate, toDate, page, size));
+    }
+
+    @PatchMapping("/security-alerts/{id}")
+    public ResponseEntity<SecurityAlertEntity> updateSecurityAlert(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        String status = String.valueOf(body.getOrDefault("status", "ACKNOWLEDGED"));
+        String note = body.get("resolutionNote") != null ? String.valueOf(body.get("resolutionNote")) : null;
+        return ResponseEntity.ok(auditSecurityService.updateAlertStatus(
+                principal.getUserId(), principal.getEmail(), id, status, note, req.getRemoteAddr()));
+    }
+
+    // ---------- System Configuration & Runtime Health ----------
+
     @GetMapping("/system-config")
     public ResponseEntity<Map<String, Object>> systemConfig() {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("rustEngineHealthy", rustEngineClient.isHealthy());
-        out.put("rlsEnabled", true);
-        out.put("configs", systemConfigRepo.findAllByOrderByCategoryAscConfigKeyAsc());
-        return ResponseEntity.ok(out);
+        return ResponseEntity.ok(systemHealthService.getSystemSummary());
+    }
+
+    @PostMapping("/system-config/health-refresh")
+    public ResponseEntity<List<Map<String, Object>>> refreshHealthProbes() {
+        return ResponseEntity.ok(systemHealthService.runHealthProbes());
     }
 
     @PutMapping("/system-config/{configKey}")
-    public ResponseEntity<SystemConfigurationEntity> updateSystemConfig(
+    public ResponseEntity<Map<String, Object>> updateConfig(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable String configKey,
-            @RequestBody Map<String, String> body,
+            @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        SystemConfigurationEntity cfg = systemConfigRepo.findById(configKey)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CONFIG_NOT_FOUND", "Configuration key not found."));
-        String val = body.getOrDefault("configValue", "").trim();
-        if (val.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CONFIG_VALUE", "Configuration value cannot be empty.");
-        }
-        cfg.setConfigValue(val);
-        cfg.setUpdatedByEmail(principal.getEmail());
-        cfg.setUpdatedAt(Instant.now());
-        cfg = systemConfigRepo.save(cfg);
-        auditService.record(principal.getUserId(), "ADMIN_CONFIG_UPDATED", "SYSTEM_CONFIG", configKey,
-                val, req.getRemoteAddr(), Map.of());
-        return ResponseEntity.ok(cfg);
+        String newValue = String.valueOf(body.getOrDefault("configValue", ""));
+        String reason = body.get("reason") != null ? String.valueOf(body.get("reason")) : null;
+        return ResponseEntity.ok(systemHealthService.updateConfig(
+                principal.getUserId(), principal.getEmail(), configKey, newValue, reason, req.getRemoteAddr()));
+    }
+
+    @PostMapping("/system-config/{configKey}/rollback")
+    public ResponseEntity<Map<String, Object>> rollbackConfig(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable String configKey,
+            @RequestBody(required = false) Map<String, Object> body,
+            HttpServletRequest req) {
+        UUID historyId = body != null && body.get("historyId") != null
+                ? UUID.fromString(String.valueOf(body.get("historyId"))) : null;
+        String reason = body != null && body.get("reason") != null ? String.valueOf(body.get("reason")) : null;
+        return ResponseEntity.ok(systemHealthService.rollbackConfig(
+                principal.getUserId(), principal.getEmail(), configKey, historyId, reason, req.getRemoteAddr()));
+    }
+
+    @GetMapping("/system-config/history")
+    public ResponseEntity<List<ConfigurationChangeHistoryEntity>> configHistory(
+            @RequestParam(required = false) String configKey) {
+        return ResponseEntity.ok(systemHealthService.getConfigHistory(configKey));
     }
 }

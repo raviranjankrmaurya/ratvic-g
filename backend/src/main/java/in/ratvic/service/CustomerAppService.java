@@ -30,6 +30,7 @@ public class CustomerAppService {
     private final ReconciliationService reconciliationService;
     private final RustEngineClient rustEngineClient;
     private final AuditService auditService;
+    private final AdminSystemHealthService systemConfigService;
 
     public CustomerAppService(
             TenantContextService tenantContext,
@@ -44,7 +45,8 @@ public class CustomerAppService {
             AuditLogRepository auditLogRepo,
             ReconciliationService reconciliationService,
             RustEngineClient rustEngineClient,
-            AuditService auditService) {
+            AuditService auditService,
+            AdminSystemHealthService systemConfigService) {
         this.tenantContext = tenantContext;
         this.agentRepo = agentRepo;
         this.automationRepo = automationRepo;
@@ -58,6 +60,7 @@ public class CustomerAppService {
         this.reconciliationService = reconciliationService;
         this.rustEngineClient = rustEngineClient;
         this.auditService = auditService;
+        this.systemConfigService = systemConfigService;
     }
 
     @Transactional
@@ -154,14 +157,20 @@ public class CustomerAppService {
         agent.setName(String.valueOf(body.getOrDefault("name", "Enterprise Agent")));
         agent.setPurpose(String.valueOf(body.getOrDefault("purpose", "Operational automation")));
         agent.setModelProvider(String.valueOf(body.getOrDefault("modelProvider", "Spring AI Gateway")));
-        agent.setRequireHumanApproval(Boolean.parseBoolean(String.valueOf(body.getOrDefault("requireHumanApproval", "true"))));
+        boolean defaultHumanApproval = systemConfigService.getBooleanConfig("require_human_approval_default", true);
+        agent.setRequireHumanApproval(body.containsKey("requireHumanApproval")
+                ? Boolean.parseBoolean(String.valueOf(body.get("requireHumanApproval")))
+                : defaultHumanApproval);
         Object toolsObj = body.get("allowedTools");
         if (toolsObj instanceof List<?> list) {
             agent.setAllowedTools(list.stream().map(String::valueOf).toList());
         }
+        BigDecimal defaultMaxSpend = systemConfigService.getDecimalConfig("default_max_agent_spend_usd", new BigDecimal("25.00"));
         Object spendObj = body.get("maxSpendPerRunUsd");
         if (spendObj != null) {
             agent.setMaxSpendPerRunUsd(new BigDecimal(String.valueOf(spendObj)));
+        } else {
+            agent.setMaxSpendPerRunUsd(defaultMaxSpend);
         }
         agent = agentRepo.save(agent);
         auditService.record(orgId, userId, "AGENT_CREATED", "AI_AGENT", agent.getId().toString(), "SUCCESS", ip,
@@ -214,7 +223,32 @@ public class CustomerAppService {
                     "executionMode", "JAVA_GOVERNANCE_GUARD"
             );
             auditService.record(orgId, userId, "AGENT_POLICY_EVALUATED", "AI_AGENT", agentId.toString(),
-                    "DENY", ip, Map.of("tool", requestedTool));
+                    "DENY", ip, Map.of("tool", requestedTool, "status", agent.getStatus()));
+            return denied;
+        }
+        boolean orgSuspended = orgRepo.findById(orgId)
+                .map(org -> "SUSPENDED".equalsIgnoreCase(org.getStatus()))
+                .orElse(false);
+        if (orgSuspended) {
+            Map<String, Object> denied = Map.of(
+                    "verdict", "DENY",
+                    "reasons", List.of("Organization workspace is SUSPENDED by platform administration"),
+                    "executionMode", "JAVA_GOVERNANCE_GUARD"
+            );
+            auditService.record(orgId, userId, "AGENT_POLICY_EVALUATED", "AI_AGENT", agentId.toString(),
+                    "DENY", ip, Map.of("tool", requestedTool, "reason", "ORG_SUSPENDED"));
+            return denied;
+        }
+        BigDecimal globalSpendCap = systemConfigService.getDecimalConfig("default_max_agent_spend_usd", new BigDecimal("25.00"));
+        boolean strictMode = systemConfigService.getBooleanConfig("ai_policy_strict_mode", true);
+        if (strictMode && estimatedSpend.compareTo(globalSpendCap) > 0 && estimatedSpend.compareTo(agent.getMaxSpendPerRunUsd()) > 0) {
+            Map<String, Object> denied = Map.of(
+                    "verdict", "DENY",
+                    "reasons", List.of("Estimated spend exceeds platform cap ($" + globalSpendCap + ") and agent limit"),
+                    "executionMode", "JAVA_GOVERNANCE_GUARD"
+            );
+            auditService.record(orgId, userId, "AGENT_POLICY_EVALUATED", "AI_AGENT", agentId.toString(),
+                    "DENY", ip, Map.of("tool", requestedTool, "estimatedSpendUsd", estimatedSpend));
             return denied;
         }
 
@@ -331,8 +365,13 @@ public class CustomerAppService {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
+        if ("PAUSED".equalsIgnoreCase(conn.getStatus()) || "DISABLED".equalsIgnoreCase(conn.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "INTEGRATION_PAUSED_BY_ADMIN",
+                    "Integration connector is paused by platform control plane.");
+        }
         conn.setLastSyncedAt(Instant.now());
         conn.setStatus("CONNECTED");
+        conn.setUpdatedAt(Instant.now());
         return integrationRepo.save(conn);
     }
 

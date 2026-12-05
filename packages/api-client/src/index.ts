@@ -1,17 +1,33 @@
 import type {
+  AdminAgentItem,
+  AdminCmsArticleItem,
   AdminCmsSummary,
+  AdminIntegrationItem,
+  AdminOrganizationDetail,
   AdminOrganizationSummary,
+  AdminOverviewSummary,
   AdminProjectItem,
+  AdminProjectMilestoneItem,
   AdminSystemConfigSummary,
+  AdminUserDetail,
   AgentConfigItem,
   ArticleItem,
   AudienceSegmentItem,
+  AuditLedgerResponse,
   AuditLogRecord,
   AuthMessageResponse,
   AuthSessionItem,
   AutomationWorkflowItem,
+  BillingInvoiceItem,
   BillingSubscriptionItem,
+  BillingWorkspaceResponse,
   CaseStudyItem,
+  CmsContentRevisionItem,
+  CmsFaqItem,
+  CmsMediaAssetItem,
+  ConfigurationChangeHistoryItem,
+  InfrastructureHealthCheckItem,
+  SecurityAlertItem,
   CrmActivityItem,
   CrmCompanyItem,
   CrmContactConsentRecordItem,
@@ -332,62 +348,164 @@ export function createRatvicApiClient(apiBaseUrl = "") {
 
     // Admin Console (/api/v1/admin/**)
     admin: {
+      getOverview: () => request<AdminOverviewSummary>("/api/v1/admin/overview"),
       getOrganizations: () => request<AdminOrganizationSummary[]>("/api/v1/admin/organizations"),
-      createOrganization: (body: { name: string; industry?: string; companySize?: string; country?: string }) =>
+      getOrganizationDetail: (id: string) => request<AdminOrganizationDetail>(`/api/v1/admin/organizations/${id}`),
+      createOrganization: (body: Record<string, unknown>) =>
         request<AdminOrganizationSummary>("/api/v1/admin/organizations", { method: "POST", body: JSON.stringify(body) }),
-      getUsers: () => request<UserProfile[]>("/api/v1/admin/users"),
-      updateUserRoleAndStatus: (id: string, body: { role?: string; accountStatus?: string }) =>
+      updateOrganization: (id: string, body: Record<string, unknown>) =>
+        request<AdminOrganizationSummary>(`/api/v1/admin/organizations/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      getUsers: () => request<Array<UserProfile & { createdAt?: string }>>("/api/v1/admin/users"),
+      getUserDetail: (id: string) => request<AdminUserDetail>(`/api/v1/admin/users/${id}`),
+      updateUserRoleAndStatus: (id: string, body: { role?: string; accountStatus?: string; fullName?: string; jobTitle?: string }) =>
         request<UserProfile>(`/api/v1/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       getProducts: () => request<PlatformProductItem[]>("/api/v1/admin/products"),
-      createProduct: (body: { code: string; name: string; category: string; version: string; releaseStatus: string; defaultMonthlyUsd: number }) =>
+      createProduct: (body: Record<string, unknown>) =>
         request<PlatformProductItem>("/api/v1/admin/products", { method: "POST", body: JSON.stringify(body) }),
+      updateProduct: (id: string, body: Record<string, unknown>) =>
+        request<PlatformProductItem>(`/api/v1/admin/products/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       updateProductStatus: (id: string, releaseStatus: string) =>
         request<PlatformProductItem>(`/api/v1/admin/products/${id}/status`, {
           method: "PATCH",
           body: JSON.stringify({ releaseStatus }),
         }),
-      getGlobalAgents: () => request<AgentConfigItem[]>("/api/v1/admin/agents"),
-      updateGlobalAgentStatus: (id: string, status: string) =>
-        request<AgentConfigItem>(`/api/v1/admin/agents/${id}/status`, {
+      getGlobalAgents: () => request<AdminAgentItem[]>("/api/v1/admin/agents"),
+      updateGlobalAgentStatus: (id: string, status: string, reason?: string) =>
+        request<AdminAgentItem>(`/api/v1/admin/agents/${id}/status`, {
           method: "PATCH",
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({ status, ...(reason ? { reason } : {}) }),
         }),
-      disableAgentGlobally: (id: string) =>
-        request<AgentConfigItem>(`/api/v1/admin/agents/${id}/emergency-disable`, { method: "POST" }),
-      getGlobalIntegrations: () => request<IntegrationConnectorItem[]>("/api/v1/admin/integrations"),
+      updateAgentGovernance: (id: string, body: Record<string, unknown>) =>
+        request<AdminAgentItem>(`/api/v1/admin/agents/${id}/governance`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      disableAgentGlobally: (id: string, reason?: string) =>
+        request<AdminAgentItem>(`/api/v1/admin/agents/${id}/emergency-disable`, {
+          method: "POST",
+          body: reason ? JSON.stringify({ reason }) : undefined,
+        }),
+      getGlobalIntegrations: () => request<AdminIntegrationItem[]>("/api/v1/admin/integrations"),
       updateGlobalIntegrationStatus: (id: string, status: string) =>
-        request<IntegrationConnectorItem>(`/api/v1/admin/integrations/${id}/status`, {
+        request<AdminIntegrationItem>(`/api/v1/admin/integrations/${id}/status`, {
           method: "PATCH",
           body: JSON.stringify({ status }),
         }),
       getProjects: () => request<AdminProjectItem[]>("/api/v1/admin/projects"),
-      createProject: (body: { organizationName: string; name: string; phase: string; status: string; ownerEmail: string }) =>
+      createProject: (body: Record<string, unknown>) =>
         request<AdminProjectItem>("/api/v1/admin/projects", { method: "POST", body: JSON.stringify(body) }),
-      updateProject: (id: string, body: { status?: string; phase?: string }) =>
+      updateProject: (id: string, body: Record<string, unknown>) =>
         request<AdminProjectItem>(`/api/v1/admin/projects/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      addProjectMilestone: (projectId: string, body: Record<string, unknown>) =>
+        request<AdminProjectMilestoneItem>(`/api/v1/admin/projects/${projectId}/milestones`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      updateMilestoneStatus: (milestoneId: string, status?: string) =>
+        request<AdminProjectMilestoneItem>(`/api/v1/admin/milestones/${milestoneId}`, {
+          method: "PATCH",
+          body: JSON.stringify(status ? { status } : {}),
+        }),
       getBillingSubscriptions: () => request<BillingSubscriptionItem[]>("/api/v1/admin/billing"),
-      createBillingSubscription: (body: { organizationName: string; planTier: string; monthlyUsd: number; seatLimit: number; billingStatus: string }) =>
+      getBillingWorkspace: () => request<BillingWorkspaceResponse>("/api/v1/admin/billing/workspace"),
+      createBillingSubscription: (body: Record<string, unknown>) =>
         request<BillingSubscriptionItem>("/api/v1/admin/billing", { method: "POST", body: JSON.stringify(body) }),
-      updateBillingSubscription: (id: string, body: { billingStatus?: string; planTier?: string }) =>
+      updateBillingSubscription: (id: string, body: Record<string, unknown>) =>
         request<BillingSubscriptionItem>(`/api/v1/admin/billing/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      invoiceAction: (invoiceId: string, body: { action: "MARK_PAID" | "CREDIT"; amount?: number; reason?: string }) =>
+        request<BillingInvoiceItem>(`/api/v1/admin/billing/invoices/${invoiceId}/action`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
       getTickets: () => request<SupportTicketItem[]>("/api/v1/admin/tickets"),
-      createTicket: (body: { organizationName: string; requesterEmail: string; subject: string; priority: string }) =>
+      createTicket: (body: Record<string, unknown>) =>
         request<SupportTicketItem>("/api/v1/admin/tickets", { method: "POST", body: JSON.stringify(body) }),
-      updateTicketStatus: (id: string, status: string) =>
+      updateTicketStatus: (id: string, bodyOrStatus: string | Record<string, unknown>) =>
         request<SupportTicketItem>(`/api/v1/admin/tickets/${id}`, {
           method: "PATCH",
-          body: JSON.stringify({ status }),
+          body: JSON.stringify(typeof bodyOrStatus === "string" ? { status: bodyOrStatus } : bodyOrStatus),
+        }),
+      addTicketMessage: (ticketId: string, body: { body: string; internalNote?: boolean }) =>
+        request<Record<string, unknown>>(`/api/v1/admin/tickets/${ticketId}/messages`, {
+          method: "POST",
+          body: JSON.stringify(body),
         }),
       getCmsSummary: () => request<AdminCmsSummary>("/api/v1/admin/cms/summary"),
-      publishArticle: (body: { title: string; category: string; excerpt: string; bodyMarkdown: string; readTimeMinutes: number }) =>
-        request<ArticleItem>("/api/v1/admin/cms/articles", { method: "POST", body: JSON.stringify(body) }),
+      publishArticle: (body: Record<string, unknown>) =>
+        request<AdminCmsArticleItem>("/api/v1/admin/cms/articles", { method: "POST", body: JSON.stringify(body) }),
+      updateArticle: (id: string, body: Record<string, unknown>) =>
+        request<AdminCmsArticleItem>(`/api/v1/admin/cms/articles/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      transitionArticleStatus: (id: string, status: string, scheduledFor?: string) =>
+        request<AdminCmsArticleItem>(`/api/v1/admin/cms/articles/${id}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status, ...(scheduledFor ? { scheduledFor } : {}) }),
+        }),
+      previewMarkdown: (bodyMarkdown: string) =>
+        request<{ sanitizedHtml: string; wordCount: number }>("/api/v1/admin/cms/preview", {
+          method: "POST",
+          body: JSON.stringify({ bodyMarkdown }),
+        }),
+      updateCmsService: (id: string, body: Record<string, unknown>) =>
+        request<ServiceItem>(`/api/v1/admin/cms/services/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      updateCmsSolution: (id: string, body: Record<string, unknown>) =>
+        request<SolutionItem>(`/api/v1/admin/cms/solutions/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      updateCmsIndustry: (id: string, body: Record<string, unknown>) =>
+        request<IndustryItem>(`/api/v1/admin/cms/industries/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      updateCmsCaseStudy: (id: string, body: Record<string, unknown>) =>
+        request<CaseStudyItem>(`/api/v1/admin/cms/case-studies/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      createFaq: (body: Record<string, unknown>) =>
+        request<CmsFaqItem>("/api/v1/admin/cms/faqs", { method: "POST", body: JSON.stringify(body) }),
+      updateFaq: (id: string, body: Record<string, unknown>) =>
+        request<CmsFaqItem>(`/api/v1/admin/cms/faqs/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      registerCmsMedia: (body: Record<string, unknown>) =>
+        request<CmsMediaAssetItem>("/api/v1/admin/cms/media", { method: "POST", body: JSON.stringify(body) }),
+      getCmsRevisions: (entityType: string, entityId: string) =>
+        request<CmsContentRevisionItem[]>(`/api/v1/admin/cms/revisions/${entityType}/${entityId}`),
       getGlobalAuditLogs: () => request<AuditLogRecord[]>("/api/v1/admin/audit-logs"),
+      queryAuditLedger: (params?: {
+        q?: string;
+        eventType?: string;
+        outcome?: string;
+        severity?: string;
+        organizationId?: string;
+        actorEmail?: string;
+        page?: number;
+        size?: number;
+      }) => {
+        const sp = new URLSearchParams();
+        if (params?.q) sp.set("q", params.q);
+        if (params?.eventType) sp.set("eventType", params.eventType);
+        if (params?.outcome) sp.set("outcome", params.outcome);
+        if (params?.severity) sp.set("severity", params.severity);
+        if (params?.organizationId) sp.set("organizationId", params.organizationId);
+        if (params?.actorEmail) sp.set("actorEmail", params.actorEmail);
+        if (params?.page !== undefined) sp.set("page", String(params.page));
+        if (params?.size !== undefined) sp.set("size", String(params.size));
+        const qs = sp.toString();
+        return request<AuditLedgerResponse>(`/api/v1/admin/audit-ledger${qs ? `?${qs}` : ""}`);
+      },
+      updateSecurityAlert: (id: string, status: string, resolutionNote?: string) =>
+        request<SecurityAlertItem>(`/api/v1/admin/security-alerts/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status, ...(resolutionNote ? { resolutionNote } : {}) }),
+        }),
       getSystemConfig: () => request<AdminSystemConfigSummary>("/api/v1/admin/system-config"),
-      updateSystemConfig: (configKey: string, configValue: string) =>
+      refreshHealthProbes: () =>
+        request<InfrastructureHealthCheckItem[]>("/api/v1/admin/system-config/health-refresh", { method: "POST" }),
+      updateSystemConfig: (configKey: string, configValue: string, reason?: string) =>
         request<SystemConfigItem>(`/api/v1/admin/system-config/${encodeURIComponent(configKey)}`, {
           method: "PUT",
-          body: JSON.stringify({ configValue }),
+          body: JSON.stringify({ configValue, ...(reason ? { reason } : {}) }),
         }),
+      rollbackSystemConfig: (configKey: string, historyId?: string, reason?: string) =>
+        request<SystemConfigItem>(`/api/v1/admin/system-config/${encodeURIComponent(configKey)}/rollback`, {
+          method: "POST",
+          body: JSON.stringify({ ...(historyId ? { historyId } : {}), ...(reason ? { reason } : {}) }),
+        }),
+      getConfigHistory: (configKey?: string) =>
+        request<ConfigurationChangeHistoryItem[]>(
+          `/api/v1/admin/system-config/history${configKey ? `?configKey=${encodeURIComponent(configKey)}` : ""}`,
+        ),
     },
 
     // CRM & Email Marketing (/api/v1/crm/**)

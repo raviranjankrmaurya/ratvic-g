@@ -22,6 +22,7 @@ public class PublicCmsService {
     private final CaseStudyRepository caseStudyRepository;
     private final ArticleRepository articleRepository;
     private final WebsiteSettingRepository settingRepository;
+    private final CmsFaqRepository faqRepository;
 
     public PublicCmsService(
             WebsitePageRepository pageRepository,
@@ -30,7 +31,8 @@ public class PublicCmsService {
             IndustryRepository industryRepository,
             CaseStudyRepository caseStudyRepository,
             ArticleRepository articleRepository,
-            WebsiteSettingRepository settingRepository) {
+            WebsiteSettingRepository settingRepository,
+            CmsFaqRepository faqRepository) {
         this.pageRepository = pageRepository;
         this.serviceRepository = serviceRepository;
         this.solutionRepository = solutionRepository;
@@ -38,6 +40,11 @@ public class PublicCmsService {
         this.caseStudyRepository = caseStudyRepository;
         this.articleRepository = articleRepository;
         this.settingRepository = settingRepository;
+        this.faqRepository = faqRepository;
+    }
+
+    public List<CmsFaqEntity> getFaqs() {
+        return faqRepository.findByPublishedTrueOrderByDisplayOrderAsc();
     }
 
     public List<WebsitePageEntity> getPages() {

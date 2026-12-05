@@ -12,6 +12,7 @@ public class RustEngineClient {
 
     private static final String LOCAL_ENGINE_URL = "http://127.0.0.1:8081";
 
+    private final String configuredBaseUrl;
     private final RestClient restClient;
     private final RestClient localFallbackClient;
 
@@ -20,26 +21,47 @@ public class RustEngineClient {
         if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
             baseUrl = "http://" + baseUrl;
         }
+        this.configuredBaseUrl = baseUrl;
         this.restClient = builder.baseUrl(baseUrl).build();
         this.localFallbackClient = (baseUrl.contains("localhost:8081") || baseUrl.contains("127.0.0.1:8081"))
                 ? null
                 : builder.baseUrl(LOCAL_ENGINE_URL).build();
     }
 
+    public record RustProbeResult(boolean healthy, String endpoint, long latencyMs, String errorMessage) {}
+
     public boolean isHealthy() {
-        return checkHealth(restClient) || (localFallbackClient != null && checkHealth(localFallbackClient));
+        return probeHealth().healthy();
     }
 
-    private boolean checkHealth(RestClient client) {
+    public RustProbeResult probeHealth() {
+        long start = System.nanoTime();
+        String primaryError = null;
         try {
-            var res = client.get()
-                    .uri("/health")
-                    .retrieve()
-                    .toBodilessEntity();
-            return res.getStatusCode().is2xxSuccessful();
+            var res = restClient.get().uri("/health").retrieve().toBodilessEntity();
+            if (res.getStatusCode().is2xxSuccessful()) {
+                return new RustProbeResult(true, configuredBaseUrl + "/health",
+                        (System.nanoTime() - start) / 1_000_000L, null);
+            }
+            primaryError = "HTTP " + res.getStatusCode().value();
         } catch (Exception ex) {
-            return false;
+            primaryError = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
         }
+
+        if (localFallbackClient != null) {
+            try {
+                var res = localFallbackClient.get().uri("/health").retrieve().toBodilessEntity();
+                if (res.getStatusCode().is2xxSuccessful()) {
+                    return new RustProbeResult(true, LOCAL_ENGINE_URL + "/health",
+                            (System.nanoTime() - start) / 1_000_000L, null);
+                }
+            } catch (Exception fallbackEx) {
+                primaryError = primaryError + " (local fallback " + LOCAL_ENGINE_URL + " also unreachable)";
+            }
+        }
+        return new RustProbeResult(false, configuredBaseUrl + "/health",
+                (System.nanoTime() - start) / 1_000_000L,
+                primaryError != null && primaryError.length() > 450 ? primaryError.substring(0, 450) : primaryError);
     }
 
     public ReconcileResponseDto reconcile(ReconcileRequestDto request) {

@@ -19,15 +19,20 @@ public class ReconciliationService {
 
     private final RustEngineClient rustEngineClient;
     private final AuditService auditService;
+    private final AdminSystemHealthService systemConfigService;
 
-    public ReconciliationService(RustEngineClient rustEngineClient, AuditService auditService) {
+    public ReconciliationService(
+            RustEngineClient rustEngineClient,
+            AuditService auditService,
+            AdminSystemHealthService systemConfigService) {
         this.rustEngineClient = rustEngineClient;
         this.auditService = auditService;
+        this.systemConfigService = systemConfigService;
     }
 
     public ReconcileResponseDto reconcileAuthenticated(UUID userId, ReconcileRequestDto request, String ipAddress) {
         try {
-            ReconcileResponseDto res = rustEngineClient.reconcile(request);
+            ReconcileResponseDto res = rustEngineClient.reconcile(resolveConfiguredDefaults(request));
             auditService.record(userId, "RECONCILIATION_EVALUATED", "INVOICE", request.invoiceNumber(),
                     res.decision(), ipAddress, Map.of("po", request.purchaseOrderNumber(), "digest", res.auditDigestSha256()));
             return res;
@@ -39,12 +44,29 @@ public class ReconciliationService {
     }
 
     public ReconcileResponseDto reconcilePreview(ReconcileRequestDto request) {
+        ReconcileRequestDto effective = resolveConfiguredDefaults(request);
         try {
-            return rustEngineClient.reconcile(request);
+            return rustEngineClient.reconcile(effective);
         } catch (Exception ex) {
             log.debug("Rust engine offline during preview; executing deterministic Java BigDecimal fallback");
-            return deterministicPreviewFallback(request);
+            return deterministicPreviewFallback(effective);
         }
+    }
+
+    private ReconcileRequestDto resolveConfiguredDefaults(ReconcileRequestDto req) {
+        BigDecimal priceTol = req.unitPriceTolerancePct() != null
+                ? req.unitPriceTolerancePct()
+                : systemConfigService.getDecimalConfig("default_price_tolerance_pct", new BigDecimal("0.50"));
+        BigDecimal qtyTol = req.quantityTolerancePct() != null
+                ? req.quantityTolerancePct()
+                : systemConfigService.getDecimalConfig("reconciliation_quantity_tolerance_pct", BigDecimal.ZERO);
+        BigDecimal taxTol = req.taxToleranceAbs() != null
+                ? req.taxToleranceAbs()
+                : systemConfigService.getDecimalConfig("reconciliation_tax_tolerance_abs", new BigDecimal("1.00"));
+        return new ReconcileRequestDto(
+                req.tenantId(), req.purchaseOrderNumber(), req.invoiceNumber(), req.currency(),
+                priceTol, qtyTol, taxTol,
+                req.poLines(), req.invoiceLines(), req.poTaxTotal(), req.invoiceTaxTotal());
     }
 
     private ReconcileResponseDto deterministicPreviewFallback(ReconcileRequestDto req) {

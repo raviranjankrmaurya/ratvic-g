@@ -311,6 +311,83 @@ export interface AuthSessionItem {
 }
 
 // Admin Console Types
+export interface InfrastructureHealthCheckItem {
+  serviceName: string;
+  status: "HEALTHY" | "DEGRADED" | "UNREACHABLE" | "UNKNOWN";
+  latencyMs?: number | null;
+  endpointOrTarget?: string | null;
+  errorMessage?: string | null;
+  lastCheckedAt: string;
+  lastSuccessAt?: string | null;
+  lastFailureAt?: string | null;
+}
+
+export interface ConfigurationChangeHistoryItem {
+  id: string;
+  configKey: string;
+  previousValue?: string | null;
+  newValue: string;
+  changedByEmail?: string | null;
+  reason: string;
+  correlationId?: string | null;
+  changedAt: string;
+}
+
+export interface SecurityAlertItem {
+  id: string;
+  auditLogId?: string | null;
+  alertType: string;
+  severity: "INFO" | "MEDIUM" | "HIGH" | "CRITICAL";
+  status: "OPEN" | "ACKNOWLEDGED" | "INVESTIGATING" | "RESOLVED";
+  organizationId?: string | null;
+  actorEmail?: string | null;
+  summary: string;
+  detailsJson: Record<string, unknown>;
+  acknowledgedByEmail?: string | null;
+  acknowledgedAt?: string | null;
+  resolvedByEmail?: string | null;
+  resolvedAt?: string | null;
+  resolutionNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminOverviewSummary {
+  totalOrganizations: number;
+  activeOrganizations: number;
+  suspendedOrganizations: number;
+  totalUsers: number;
+  verifiedUsers: number;
+  adminUsers: number;
+  activeProducts: number;
+  activeAgents: number;
+  emergencyDisabledAgents: number;
+  connectedIntegrations: number;
+  pausedOrErroredIntegrations: number;
+  activeMrrUsd: number;
+  totalInvoicedUsd: number;
+  totalCollectedUsd: number;
+  openSupportTickets: number;
+  escalatedOrCriticalTickets: number;
+  totalProjects: number;
+  projectsAtRisk: number;
+  openSecurityAlerts: number;
+  subscriptionBreakdown: Record<string, number>;
+  projectHealthBreakdown: Record<string, number>;
+  recentAdminActivity: Array<{
+    id: string;
+    eventType: string;
+    resourceType?: string | null;
+    resourceId?: string | null;
+    outcome: string;
+    severity?: string;
+    actorEmail?: string | null;
+    createdAt: string;
+  }>;
+  securityAlerts: SecurityAlertItem[];
+  runtimeHealth: InfrastructureHealthCheckItem[];
+}
+
 export interface AdminOrganizationSummary {
   id: string;
   name: string;
@@ -318,28 +395,162 @@ export interface AdminOrganizationSummary {
   industry?: string | null;
   companySize?: string | null;
   country?: string | null;
+  status?: "ACTIVE" | "SUSPENDED";
+  website?: string | null;
+  primaryContact?: string | null;
+  businessEmail?: string | null;
+  ownerEmail?: string | null;
   memberCount: number;
+  agentCount?: number;
+  integrationCount?: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AdminOrganizationDetail {
+  organization: AdminOrganizationSummary;
+  members: Array<{
+    userId: string;
+    memberRole: string;
+    joinedAt: string;
+    email?: string;
+    fullName?: string;
+    systemRole?: string;
+    accountStatus?: string;
+    lastLoginAt?: string | null;
+  }>;
+  products: PlatformProductItem[];
+  agents: AdminAgentItem[];
+  integrations: AdminIntegrationItem[];
+  projects: AdminProjectItem[];
+  billing: BillingSubscriptionItem[];
+  tickets: SupportTicketItem[];
+  documentsCount: number;
+  documents: Array<{
+    id: string;
+    documentType: string;
+    documentNumber: string;
+    vendorName: string;
+    currency: string;
+    totalAmount: number;
+    extractionStatus: string;
+    createdAt: string;
+  }>;
+  auditLogs: AuditLogRecord[];
+}
+
+export interface AdminUserDetail {
+  user: UserProfile & { createdAt?: string };
+  organizations: Array<{
+    organizationId: string;
+    organizationName?: string;
+    organizationStatus?: string;
+    memberRole: string;
+    joinedAt: string;
+  }>;
+  activeSessionsCount: number;
+  auditLogs: AuditLogRecord[];
+}
+
+export interface AdminAgentItem extends AgentConfigItem {
+  organizationName?: string;
+  monthlyBudgetUsd?: number;
+  disabledReason?: string | null;
+  disabledByEmail?: string | null;
+  disabledAt?: string | null;
+  lastRunAt?: string | null;
+  createdAt?: string;
+}
+
+export interface AdminIntegrationItem extends IntegrationConnectorItem {
+  organizationName?: string;
+  syncFrequency?: string;
+  retryCount?: number;
+  lastErrorMessage?: string | null;
+  secretRef?: string | null;
+  environment?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SupportTicketMessageItem {
+  id: string;
+  ticketId: string;
+  authorEmail: string;
+  authorRole: string;
+  internalNote: boolean;
+  body: string;
   createdAt: string;
 }
 
 export interface SupportTicketItem {
   id: string;
+  ticketCode?: string | null;
+  organizationId?: string | null;
   organizationName: string;
   requesterEmail: string;
   subject: string;
   priority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-  status: "OPEN" | "IN_PROGRESS" | "RESOLVED";
+  status: "OPEN" | "IN_PROGRESS" | "WAITING_FOR_CUSTOMER" | "ESCALATED" | "RESOLVED" | "CLOSED";
+  assignedEngineer?: string | null;
+  slaDeadline?: string | null;
+  resolutionSummary?: string | null;
+  messages?: SupportTicketMessageItem[];
   createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AdminProjectMilestoneItem {
+  id: string;
+  projectId: string;
+  title: string;
+  ownerEmail: string;
+  status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "BLOCKED";
+  dueDate?: string | null;
+  completedAt?: string | null;
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface AdminProjectHistoryItem {
+  id: string;
+  projectId: string;
+  previousPhase?: string | null;
+  newPhase: string;
+  previousStatus?: string | null;
+  newStatus: string;
+  changedByEmail?: string | null;
+  note?: string | null;
+  changedAt: string;
 }
 
 export interface AdminProjectItem {
   id: string;
+  organizationId?: string | null;
   organizationName: string;
   name: string;
   phase: string;
-  status: "ON_TRACK" | "AT_RISK" | "COMPLETED";
+  status: "ON_TRACK" | "AT_RISK" | "BLOCKED" | "COMPLETED";
+  health?: "ON_TRACK" | "AT_RISK" | "BLOCKED" | "COMPLETED";
   ownerEmail: string;
+  startDate?: string;
+  targetDate?: string | null;
+  summary?: string | null;
+  milestones?: AdminProjectMilestoneItem[];
+  history?: AdminProjectHistoryItem[];
+  createdAt?: string;
   updatedAt: string;
+}
+
+export interface PlatformProductPriceHistoryItem {
+  id: string;
+  productId: string;
+  version: string;
+  currency: string;
+  monthlyAmount: number;
+  changedByEmail?: string | null;
+  reason?: string | null;
+  changedAt: string;
 }
 
 export interface PlatformProductItem {
@@ -348,20 +559,79 @@ export interface PlatformProductItem {
   name: string;
   category: string;
   version: string;
-  releaseStatus: "GA" | "BETA" | "DEPRECATED";
+  releaseStatus: "DEVELOPMENT" | "BETA" | "GA" | "GENERAL_AVAILABILITY" | "DEPRECATED";
   defaultMonthlyUsd: number;
+  currency?: string;
+  active?: boolean;
+  archivedAt?: string | null;
+  description?: string | null;
+  entitlements?: string[];
+  linkedSubscriptionsCount?: number;
+  priceHistory?: PlatformProductPriceHistoryItem[];
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface BillingSubscriptionItem {
   id: string;
+  organizationId?: string | null;
   organizationName: string;
+  productCode?: string | null;
   planTier: string;
+  billingInterval?: string;
+  currency?: string;
   monthlyUsd: number;
+  discountPct?: number;
   seatLimit: number;
-  billingStatus: "ACTIVE" | "PENDING_INVOICE" | "PAST_DUE";
+  billingStatus: "TRIAL" | "ACTIVE" | "PENDING_INVOICE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED" | "EXPIRED";
+  startDate?: string;
   nextRenewalDate?: string | null;
+  contractValue?: number;
+  invoicedAmount?: number;
+  collectedAmount?: number;
+  notes?: string | null;
   updatedAt: string;
+}
+
+export interface BillingInvoiceItem {
+  id: string;
+  subscriptionId: string;
+  organizationName: string;
+  invoiceNumber: string;
+  currency: string;
+  subtotalAmount: number;
+  discountAmount: number;
+  totalAmount: number;
+  collectedAmount: number;
+  status: "PAID" | "UNPAID" | "OVERDUE";
+  issuedAt: string;
+  dueDate: string;
+  paidAt?: string | null;
+  adjustmentNote?: string | null;
+  createdAt: string;
+}
+
+export interface BillingAdjustmentItem {
+  id: string;
+  subscriptionId: string;
+  invoiceId?: string | null;
+  adjustmentType: string;
+  amount: number;
+  currency: string;
+  reason: string;
+  createdByEmail?: string | null;
+  createdAt: string;
+}
+
+export interface BillingWorkspaceResponse {
+  activeMrrUsd: number;
+  totalContractValueUsd: number;
+  totalInvoicedUsd: number;
+  totalCollectedUsd: number;
+  outstandingReceivableUsd: number;
+  subscriptions: BillingSubscriptionItem[];
+  invoices: BillingInvoiceItem[];
+  adjustments: BillingAdjustmentItem[];
 }
 
 export interface SystemConfigItem {
@@ -369,6 +639,11 @@ export interface SystemConfigItem {
   configValue: string;
   category: string;
   description: string;
+  dataType?: "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN" | "JSON";
+  defaultValue?: string | null;
+  allowedRange?: string | null;
+  environment?: string;
+  sensitive?: boolean;
   updatedByEmail?: string | null;
   updatedAt: string;
 }
@@ -377,14 +652,85 @@ export interface AdminSystemConfigSummary {
   rustEngineHealthy: boolean;
   rlsEnabled: boolean;
   configs: SystemConfigItem[];
+  healthChecks?: InfrastructureHealthCheckItem[];
+  changeHistory?: ConfigurationChangeHistoryItem[];
+  checkedAt?: string;
+}
+
+export interface CmsFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  category: string;
+  status: string;
+  published: boolean;
+  displayOrder: number;
+  updatedAt: string;
+}
+
+export interface CmsMediaAssetItem {
+  id: string;
+  title: string;
+  fileName: string;
+  contentType: string;
+  fileSizeBytes: number;
+  storageUrl: string;
+  altText?: string | null;
+  uploadedByEmail?: string | null;
+  createdAt: string;
+}
+
+export interface CmsContentRevisionItem {
+  id: string;
+  entityType: string;
+  entityId: string;
+  slug: string;
+  versionNumber: number;
+  status: string;
+  snapshotJson: Record<string, unknown>;
+  changedByEmail?: string | null;
+  changeNote?: string | null;
+  createdAt: string;
+}
+
+export interface AdminCmsArticleItem extends ArticleItem {
+  published?: boolean;
+  status?: "DRAFT" | "IN_REVIEW" | "PUBLISHED" | "SCHEDULED" | "ARCHIVED";
+  scheduledFor?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  ogImage?: string | null;
+  updatedAt?: string;
 }
 
 export interface AdminCmsSummary {
-  services: ServiceItem[];
-  solutions: SolutionItem[];
-  industries: IndustryItem[];
-  caseStudies: CaseStudyItem[];
-  articles: ArticleItem[];
+  services: Array<ServiceItem & { published?: boolean; status?: string; seoTitle?: string | null; seoDescription?: string | null }>;
+  solutions: Array<SolutionItem & { published?: boolean; status?: string; seoTitle?: string | null; seoDescription?: string | null }>;
+  industries: Array<IndustryItem & { published?: boolean; status?: string; seoTitle?: string | null; seoDescription?: string | null }>;
+  caseStudies: Array<CaseStudyItem & { published?: boolean; status?: string; seoTitle?: string | null; seoDescription?: string | null }>;
+  articles: AdminCmsArticleItem[];
+  faqs?: CmsFaqItem[];
+  mediaAssets?: CmsMediaAssetItem[];
+  recentRevisions?: CmsContentRevisionItem[];
+}
+
+export interface AuditLedgerRow extends AuditLogRecord {
+  organizationName?: string | null;
+  actorEmail?: string | null;
+  severity?: "INFO" | "MEDIUM" | "HIGH" | "CRITICAL";
+  correlationId?: string | null;
+}
+
+export interface AuditLedgerResponse {
+  items: AuditLedgerRow[];
+  totalCount: number;
+  page: number;
+  size: number;
+  openAlertsCount: number;
+  criticalEventsCount: number;
+  highSeverityEventsCount: number;
+  ledgerGuaranteeNote: string;
+  alerts: SecurityAlertItem[];
 }
 
 // CRM & Email Marketing Types

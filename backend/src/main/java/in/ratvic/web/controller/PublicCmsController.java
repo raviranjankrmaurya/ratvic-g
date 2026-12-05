@@ -81,4 +81,9 @@ public class PublicCmsController {
     public ResponseEntity<Map<String, Object>> settings() {
         return ResponseEntity.ok(cmsService.getSettings());
     }
+
+    @GetMapping("/faqs")
+    public ResponseEntity<List<CmsFaqEntity>> faqs() {
+        return ResponseEntity.ok(cmsService.getFaqs());
+    }
 }

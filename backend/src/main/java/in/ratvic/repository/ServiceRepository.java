@@ -9,4 +9,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ServiceRepository extends JpaRepository<ServiceEntity, UUID> {
     List<ServiceEntity> findByPublishedTrueOrderByDisplayOrderAsc();
     Optional<ServiceEntity> findBySlugAndPublishedTrue(String slug);
+    List<ServiceEntity> findAllByOrderByDisplayOrderAsc();
+    Optional<ServiceEntity> findBySlug(String slug);
 }

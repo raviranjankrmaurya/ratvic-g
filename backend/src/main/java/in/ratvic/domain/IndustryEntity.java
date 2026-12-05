@@ -1,6 +1,7 @@
 package in.ratvic.domain;
 
 import jakarta.persistence.*;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -22,29 +23,55 @@ public class IndustryEntity {
     private String operationalContext;
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "pain_points_json", nullable = false, columnDefinition = "jsonb")
-    private List<String> painPoints;
+    private List<String> painPoints = List.of();
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "automations_json", nullable = false, columnDefinition = "jsonb")
-    private List<String> automations;
+    private List<String> automations = List.of();
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "compliance_json", nullable = false, columnDefinition = "jsonb")
-    private List<String> compliance;
+    private List<String> compliance = List.of();
     @Column(name = "image_path", nullable = false, length = 255)
     private String imagePath;
     @Column(name = "display_order", nullable = false)
     private int displayOrder;
     @Column(nullable = false)
     private boolean published = true;
+    @Column(nullable = false, length = 32)
+    private String status = "PUBLISHED";
+    @Column(name = "seo_title", length = 220)
+    private String seoTitle;
+    @Column(name = "seo_description", length = 320)
+    private String seoDescription;
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt = Instant.now();
 
     public UUID getId() { return id; }
     public String getSlug() { return slug; }
+    public void setSlug(String slug) { this.slug = slug; }
     public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
     public String getSummary() { return summary; }
+    public void setSummary(String summary) { this.summary = summary; }
     public String getOperationalContext() { return operationalContext; }
+    public void setOperationalContext(String operationalContext) { this.operationalContext = operationalContext; }
     public List<String> getPainPoints() { return painPoints; }
+    public void setPainPoints(List<String> painPoints) { this.painPoints = painPoints; }
     public List<String> getAutomations() { return automations; }
+    public void setAutomations(List<String> automations) { this.automations = automations; }
     public List<String> getCompliance() { return compliance; }
+    public void setCompliance(List<String> compliance) { this.compliance = compliance; }
     public String getImagePath() { return imagePath; }
+    public void setImagePath(String imagePath) { this.imagePath = imagePath; }
     public int getDisplayOrder() { return displayOrder; }
+    public void setDisplayOrder(int displayOrder) { this.displayOrder = displayOrder; }
     public boolean isPublished() { return published; }
+    public void setPublished(boolean published) { this.published = published; }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+    public String getSeoTitle() { return seoTitle; }
+    public void setSeoTitle(String seoTitle) { this.seoTitle = seoTitle; }
+    public String getSeoDescription() { return seoDescription; }
+    public void setSeoDescription(String seoDescription) { this.seoDescription = seoDescription; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }

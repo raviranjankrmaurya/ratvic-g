@@ -1,0 +1,11 @@
+package in.ratvic.repository;
+
+import in.ratvic.domain.SecurityAlertEntity;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface SecurityAlertRepository extends JpaRepository<SecurityAlertEntity, UUID> {
+    List<SecurityAlertEntity> findAllByOrderByCreatedAtDesc();
+    long countByStatusIn(List<String> statuses);
+}

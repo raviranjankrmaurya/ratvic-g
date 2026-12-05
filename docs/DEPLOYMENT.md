@@ -33,8 +33,10 @@ Deploy the modular Spring Boot API (`api.ratvic.in`) and private Rust Engine (`r
 docker compose up --build
 ```
 Services started cleanly:
-- PostgreSQL 16 (`localhost:5432`) with Flyway migrations `V1`–`V14`
+- PostgreSQL 16 (`localhost:5432`) with Flyway migrations `V1`–`V15`
 - Redis 7 (`localhost:6379`)
-- Rust Deterministic Engine (`localhost:8081`)
+- Rust Deterministic Engine (`localhost:8081`, configured via `RUST_ENGINE_URL` on Render)
 - Spring Boot API (`localhost:8080`)
 - Vite Website Dev Server (`localhost:5173`)
+
+> **Note on Render Sidecar Probing (`System & Health`)**: If `ratvic-backend` is deployed standalone via `backend/Dockerfile` without the `ratvic-rust-engine` private service or managed Redis attached, RATVIC Console's diagnostic probe will accurately report `RUST_RECONCILIATION_ENGINE` and/or `REDIS_CACHE` as `UNREACHABLE` alongside the target URI and connection error while deterministic reconciliation previews safely use the Java `BigDecimal` fallback.

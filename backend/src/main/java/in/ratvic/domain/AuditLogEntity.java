@@ -40,6 +40,18 @@ public class AuditLogEntity {
     @Column(name = "metadata_json", nullable = false, columnDefinition = "jsonb")
     private Map<String, Object> metadataJson = Map.of();
 
+    @Column(nullable = false, length = 24)
+    private String severity = "INFO";
+
+    @Column(name = "actor_email", length = 255)
+    private String actorEmail;
+
+    @Column(name = "user_agent", length = 320)
+    private String userAgent;
+
+    @Column(name = "correlation_id", length = 80)
+    private String correlationId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -60,5 +72,13 @@ public class AuditLogEntity {
     public void setIpAddress(String ipAddress) { this.ipAddress = ipAddress; }
     public Map<String, Object> getMetadataJson() { return metadataJson; }
     public void setMetadataJson(Map<String, Object> metadataJson) { this.metadataJson = metadataJson; }
+    public String getSeverity() { return severity; }
+    public void setSeverity(String severity) { this.severity = severity; }
+    public String getActorEmail() { return actorEmail; }
+    public void setActorEmail(String actorEmail) { this.actorEmail = actorEmail; }
+    public String getUserAgent() { return userAgent; }
+    public void setUserAgent(String userAgent) { this.userAgent = userAgent; }
+    public String getCorrelationId() { return correlationId; }
+    public void setCorrelationId(String correlationId) { this.correlationId = correlationId; }
     public Instant getCreatedAt() { return createdAt; }
 }

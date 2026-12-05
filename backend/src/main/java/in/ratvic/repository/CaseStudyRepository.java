@@ -9,4 +9,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface CaseStudyRepository extends JpaRepository<CaseStudyEntity, UUID> {
     List<CaseStudyEntity> findByPublishedTrueOrderByDisplayOrderAsc();
     Optional<CaseStudyEntity> findBySlugAndPublishedTrue(String slug);
+    List<CaseStudyEntity> findAllByOrderByDisplayOrderAsc();
+    Optional<CaseStudyEntity> findBySlug(String slug);
 }

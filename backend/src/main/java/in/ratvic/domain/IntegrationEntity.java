@@ -29,8 +29,26 @@ public class IntegrationEntity {
     @Column(name = "last_synced_at")
     private Instant lastSyncedAt;
 
+    @Column(name = "sync_frequency", nullable = false, length = 40)
+    private String syncFrequency = "HOURLY";
+
+    @Column(name = "retry_count", nullable = false)
+    private int retryCount = 0;
+
+    @Column(name = "last_error_message", length = 500)
+    private String lastErrorMessage;
+
+    @Column(name = "secret_ref", length = 160)
+    private String secretRef;
+
+    @Column(nullable = false, length = 32)
+    private String environment = "PRODUCTION";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt = Instant.now();
 
     public UUID getId() { return id; }
     public UUID getOrganizationId() { return organizationId; }
@@ -45,5 +63,17 @@ public class IntegrationEntity {
     public void setEndpointUrl(String endpointUrl) { this.endpointUrl = endpointUrl; }
     public Instant getLastSyncedAt() { return lastSyncedAt; }
     public void setLastSyncedAt(Instant lastSyncedAt) { this.lastSyncedAt = lastSyncedAt; }
+    public String getSyncFrequency() { return syncFrequency; }
+    public void setSyncFrequency(String syncFrequency) { this.syncFrequency = syncFrequency; }
+    public int getRetryCount() { return retryCount; }
+    public void setRetryCount(int retryCount) { this.retryCount = retryCount; }
+    public String getLastErrorMessage() { return lastErrorMessage; }
+    public void setLastErrorMessage(String lastErrorMessage) { this.lastErrorMessage = lastErrorMessage; }
+    public String getSecretRef() { return secretRef; }
+    public void setSecretRef(String secretRef) { this.secretRef = secretRef; }
+    public String getEnvironment() { return environment; }
+    public void setEnvironment(String environment) { this.environment = environment; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }

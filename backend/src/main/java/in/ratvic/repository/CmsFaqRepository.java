@@ -1,0 +1,11 @@
+package in.ratvic.repository;
+
+import in.ratvic.domain.CmsFaqEntity;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface CmsFaqRepository extends JpaRepository<CmsFaqEntity, UUID> {
+    List<CmsFaqEntity> findByPublishedTrueOrderByDisplayOrderAsc();
+    List<CmsFaqEntity> findAllByOrderByDisplayOrderAscUpdatedAtDesc();
+}

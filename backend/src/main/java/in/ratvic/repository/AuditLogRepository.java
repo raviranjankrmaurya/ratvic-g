@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface AuditLogRepository extends JpaRepository<AuditLogEntity, UUID> {
     List<AuditLogEntity> findTop100ByOrderByCreatedAtDesc();
+    List<AuditLogEntity> findTop500ByOrderByCreatedAtDesc();
     List<AuditLogEntity> findTop100ByActorUserIdOrderByCreatedAtDesc(UUID actorUserId);
     List<AuditLogEntity> findTop100ByOrganizationIdOrderByCreatedAtDesc(UUID organizationId);
 }

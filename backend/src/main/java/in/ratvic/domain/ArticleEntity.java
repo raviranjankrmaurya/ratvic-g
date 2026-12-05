@@ -1,6 +1,7 @@
 package in.ratvic.domain;
 
 import jakarta.persistence.*;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -32,6 +33,18 @@ public class ArticleEntity {
     private String imagePath;
     @Column(nullable = false)
     private boolean published = true;
+    @Column(nullable = false, length = 32)
+    private String status = "PUBLISHED";
+    @Column(name = "scheduled_for")
+    private Instant scheduledFor;
+    @Column(name = "seo_title", length = 220)
+    private String seoTitle;
+    @Column(name = "seo_description", length = 320)
+    private String seoDescription;
+    @Column(name = "og_image", length = 255)
+    private String ogImage;
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt = Instant.now();
 
     public UUID getId() { return id; }
     public String getSlug() { return slug; }
@@ -56,4 +69,16 @@ public class ArticleEntity {
     public void setImagePath(String imagePath) { this.imagePath = imagePath; }
     public boolean isPublished() { return published; }
     public void setPublished(boolean published) { this.published = published; }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+    public Instant getScheduledFor() { return scheduledFor; }
+    public void setScheduledFor(Instant scheduledFor) { this.scheduledFor = scheduledFor; }
+    public String getSeoTitle() { return seoTitle; }
+    public void setSeoTitle(String seoTitle) { this.seoTitle = seoTitle; }
+    public String getSeoDescription() { return seoDescription; }
+    public void setSeoDescription(String seoDescription) { this.seoDescription = seoDescription; }
+    public String getOgImage() { return ogImage; }
+    public void setOgImage(String ogImage) { this.ogImage = ogImage; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }
