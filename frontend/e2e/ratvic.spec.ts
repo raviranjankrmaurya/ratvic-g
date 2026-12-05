@@ -66,27 +66,27 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(page.getByText("6-STAGE DETERMINISTIC EXECUTION PIPELINE")).toBeVisible();
     await expect(page.getByText("PO-to-Invoice Deterministic Evaluator")).toBeVisible();
     await page.getByRole("button", { name: "Exact 3-Way Match" }).click();
-    await expect(page.getByText("AUTO_APPROVE", { exact: true })).toBeVisible();
+    await expect(page.locator("span").filter({ hasText: /^AUTO_APPROVE$/ })).toBeVisible();
     await page.getByRole("button", { name: "Unapproved Surcharge Line" }).click();
-    await expect(page.getByText("HOLD_FOR_HUMAN_APPROVAL", { exact: true })).toBeVisible();
+    await expect(page.locator("span").filter({ hasText: /^HOLD_FOR_HUMAN_APPROVAL$/ })).toBeVisible();
   });
 
   test("new service, solution, and industry detail pages render custom diagrams and accuracy disclosures", async ({
     page,
   }) => {
     await page.goto("/services/artificial-intelligence");
-    await expect(page.getByRole("heading", { name: "Artificial Intelligence" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Artificial Intelligence", exact: true })).toBeVisible();
     await expect(page.getByText("CONTROLLED ENTERPRISE AI PIPELINE")).toBeVisible();
 
     await page.goto("/solutions/document-processing");
-    await expect(page.getByRole("heading", { name: "Document Processing" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Document Processing", exact: true })).toBeVisible();
     await expect(page.getByText("SCHEMA-BOUNDED DOCUMENT PROCESSING PIPELINE")).toBeVisible();
 
     await page.goto("/solutions/approval-workflows");
-    await expect(page.getByRole("heading", { name: "Approval Workflows" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Approval Workflows", exact: true })).toBeVisible();
 
     await page.goto("/solutions/enterprise-workflow-automation");
-    await expect(page.getByRole("heading", { name: "Enterprise Workflow Automation" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Enterprise Workflow Automation", exact: true })).toBeVisible();
 
     await page.goto("/industries/logistics");
     await expect(page.getByText("CARRIER FREIGHT BILL VS RATE-CARD AUDIT")).toBeVisible();

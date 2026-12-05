@@ -28,12 +28,12 @@ export interface ArchitectureDiagramSpec {
   edges: DiagramEdge[];
 }
 
-const BOX_W = 166;
-const BOX_H = 68;
+const BOX_W = 168;
+const BOX_H = 72;
 const PAD_X = 24;
-const PAD_Y = 26;
-const GAP_X = 48;
-const GAP_Y = 44;
+const PAD_Y = 28;
+const GAP_X = 88;
+const GAP_Y = 56;
 
 function nodeCoords(node: DiagramNode) {
   const row = node.row ?? 0;
@@ -47,27 +47,27 @@ function toneStyles(tone?: DiagramNode["tone"]) {
   switch (tone) {
     case "primary":
       return {
-        stroke: "#007A74",
-        fill: "#0D2424",
-        tagColor: "#3DDC97",
+        stroke: "var(--ratvic-primary, #007A74)",
+        fill: "var(--ratvic-elevated, #1B232B)",
+        tagColor: "var(--ratvic-accent, #3DDC97)",
       };
     case "accent":
       return {
-        stroke: "#3DDC97",
-        fill: "#10231C",
-        tagColor: "#3DDC97",
+        stroke: "var(--ratvic-accent, #3DDC97)",
+        fill: "var(--ratvic-elevated, #1B232B)",
+        tagColor: "var(--ratvic-accent, #3DDC97)",
       };
     case "warning":
       return {
-        stroke: "#F59E0B",
-        fill: "#231B0E",
-        tagColor: "#F59E0B",
+        stroke: "var(--ratvic-warning, #F59E0B)",
+        fill: "var(--ratvic-surface, #141A20)",
+        tagColor: "var(--ratvic-warning, #F59E0B)",
       };
     default:
       return {
-        stroke: "#26313B",
-        fill: "#0B0F14",
-        tagColor: "#94A3B8",
+        stroke: "var(--ratvic-border, #26313B)",
+        fill: "var(--ratvic-bg, #0B0F14)",
+        tagColor: "var(--ratvic-secondary, #94A3B8)",
       };
   }
 }
@@ -235,7 +235,7 @@ export function ArchitectureDiagram({
                     y={ly}
                     textAnchor={sameCol ? "start" : "middle"}
                     fill={stroke}
-                    fontSize="9.5"
+                    fontSize="9"
                     fontFamily="JetBrains Mono, ui-monospace, monospace"
                   >
                     {edge.label}
@@ -264,8 +264,8 @@ export function ArchitectureDiagram({
                   <text
                     key={line}
                     x="10"
-                    y={20 + i * 13}
-                    fill="#E8EDF2"
+                    y={22 + i * 13}
+                    fill="var(--ratvic-text, #E8EDF2)"
                     fontSize="11.5"
                     fontWeight="600"
                     fontFamily="Inter, system-ui, sans-serif"

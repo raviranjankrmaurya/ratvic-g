@@ -245,7 +245,7 @@ export const SOLUTION_DETAILS: SolutionDetailSpec[] = [
       "Available as custom engineering integration: SAP S/4HANA, Oracle NetSuite, Zoho Books, TallyPrime, or internal ERP webhooks (no turnkey pre-certified ERP claim)",
     ],
     deliverables: [
-      "Working RATVIC Reconciliation Workspace (`app.ratvic.in` + Java/Rust APIs)",
+      "Working RATVIC Reconciliation Workspace (app.ratvic.in + Java/Rust APIs)",
       "Configurable per-organization price and tax tolerance settings",
       "Custom ERP connector mapping specification & sandbox harness",
       "Audit export schemas and controller operational runbook",
@@ -266,7 +266,7 @@ export const SOLUTION_DETAILS: SolutionDetailSpec[] = [
     overview:
       "Structured extraction pipeline transforming raw PDFs, PNGs, and JPGs into schema-validated JSON records with arithmetic sanity checks and human review for low-legibility scans.",
     architectureApproach:
-      "Implemented document storage and metadata inspection in RATVIC Workspace (`app.ratvic.in`) paired with extensible parsing stages. Every extracted header and line table is cross-checked against arithmetic totals and quarantine rules before entering transactional systems.",
+      "Implemented document storage and metadata inspection in RATVIC Workspace (app.ratvic.in) paired with extensible parsing stages. Every extracted header and line table is cross-checked against arithmetic totals and quarantine rules before entering transactional systems.",
     diagram: {
       id: "sol-docproc",
       title: "SCHEMA-BOUNDED DOCUMENT PROCESSING PIPELINE",
@@ -326,7 +326,7 @@ export const SOLUTION_DETAILS: SolutionDetailSpec[] = [
     overview:
       "Policy-driven human approval queues ensuring financial commitments, exception overrides, and high-risk AI actions require explicit role-authorized sign-off.",
     architectureApproach:
-      "Implemented approval queues inside the RATVIC workspace alongside policy evaluation endpoints in the deterministic engine. No automated script or AI agent can self-approve threshold violations; all releases require authenticated operator identity recorded in `audit_logs`.",
+      "Implemented approval queues inside the RATVIC workspace alongside policy evaluation endpoints in the deterministic engine. No automated script or AI agent can self-approve threshold violations; all releases require authenticated operator identity recorded in immutable audit logs.",
     diagram: {
       id: "sol-approval",
       title: "HUMAN-CONTROLLED APPROVAL & ESCALATION GATE",
