@@ -15,6 +15,7 @@ export default function OnboardingPage() {
     title: "Workspace Onboarding",
     description: "Configure your organization profile, ERP systems, and deployment preferences before entering app.ratvic.in.",
     path: "/onboarding",
+    noindex: true,
   });
 
   const { user, isLoading: authLoading, refreshUser } = useAuth();

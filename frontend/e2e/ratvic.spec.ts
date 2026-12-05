@@ -139,4 +139,37 @@ test.describe("RATVIC Platform E2E", () => {
     await page.goto("/book-consultation");
     await expect(page.locator("#c-date")).toHaveAttribute("min", /^\d{4}-\d{2}-\d{2}$/);
   });
+
+  test("mobile responsive layout has zero horizontal overflow, visible capabilities, and clean console", async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+
+    for (const vp of [
+      { width: 320, height: 812 },
+      { width: 375, height: 812 },
+      { width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByText("Artificial Intelligence").first()).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow, `Unexpected horizontal overflow at ${vp.width}px`).toBe(false);
+    }
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    const toggle = page.getByRole("button", { name: "Toggle navigation menu" });
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    await expect(page.locator("#mobile-nav-drawer")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#mobile-nav-drawer")).toBeHidden();
+    expect(consoleErrors, "Homepage produced unexpected console errors").toEqual([]);
+  });
 });

@@ -8,6 +8,7 @@ export default function AccountPendingPage() {
     title: "Account Pending Verification",
     description: "Verify your email address to activate your RATVIC workspace session.",
     path: "/account-pending",
+    noindex: true,
   });
 
   const [params] = useSearchParams();

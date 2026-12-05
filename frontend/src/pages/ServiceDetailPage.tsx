@@ -33,6 +33,27 @@ export default function ServiceDetailPage({ fixedSlug }: { fixedSlug?: string })
     title: service ? service.title : "Service Architecture",
     description: service?.summary || "RATVIC enterprise engineering service specifications.",
     path: `/services/${slug}`,
+    image: service?.imagePath,
+    jsonLd: service
+      ? [
+          {
+            "@type": "Service",
+            name: service.title,
+            description: service.summary,
+            serviceType: service.category,
+            provider: { "@type": "Organization", name: "RATVIC", url: "https://ratvic.in" },
+            url: `https://ratvic.in/services/${service.slug}`,
+          },
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: "https://ratvic.in/" },
+              { "@type": "ListItem", position: 2, name: "Services", item: "https://ratvic.in/services" },
+              { "@type": "ListItem", position: 3, name: service.title, item: `https://ratvic.in/services/${service.slug}` },
+            ],
+          },
+        ]
+      : undefined,
   });
 
   if (isLoading && !service) {

@@ -20,6 +20,7 @@ export default function LoginPage() {
     title: "Sign In",
     description: "Sign in to your RATVIC workspace using HttpOnly session cookies or corporate SSO.",
     path: "/login",
+    noindex: true,
   });
 
   const navigate = useNavigate();

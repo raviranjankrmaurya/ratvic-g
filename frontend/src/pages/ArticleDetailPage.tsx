@@ -56,6 +56,30 @@ export default function ArticleDetailPage() {
     title: article ? article.title : "Insight Article",
     description: article?.excerpt || "RATVIC engineering insights.",
     path: `/insights/${slug}`,
+    type: "article",
+    image: article?.imagePath,
+    jsonLd: article
+      ? [
+          {
+            "@type": "Article",
+            headline: article.title,
+            description: article.excerpt,
+            datePublished: article.publishedDate,
+            author: { "@type": "Person", name: article.authorName },
+            publisher: { "@type": "Organization", name: "RATVIC", url: "https://ratvic.in" },
+            image: `https://ratvic.in${article.imagePath}`,
+            mainEntityOfPage: `https://ratvic.in/insights/${article.slug}`,
+          },
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: "https://ratvic.in/" },
+              { "@type": "ListItem", position: 2, name: "Insights", item: "https://ratvic.in/insights" },
+              { "@type": "ListItem", position: 3, name: article.title, item: `https://ratvic.in/insights/${article.slug}` },
+            ],
+          },
+        ]
+      : undefined,
   });
 
   if (isLoading && !article) {

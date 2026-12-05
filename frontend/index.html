@@ -3,11 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RATVIC — Governed AI Operations Infrastructure</title>
+    <title>RATVIC — Intelligence that moves business forward</title>
     <meta
       name="description"
       content="RATVIC builds governed AI operations infrastructure, deterministic workflow engines, and ERP-connected enterprise automation. Build. Integrate. Automate. Govern."
     />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://ratvic.in/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="RATVIC" />
     <meta property="og:title" content="RATVIC — Governed AI Operations Infrastructure" />
@@ -16,9 +18,26 @@
       content="Build. Integrate. Automate. Govern. Enterprise AI systems with deterministic verification and cryptographic audit trails."
     />
     <meta property="og:url" content="https://ratvic.in/" />
+    <meta property="og:image" content="https://ratvic.in/ratvic-logo.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="RATVIC — Governed AI Operations Infrastructure" />
+    <meta
+      name="twitter:description"
+      content="Enterprise AI systems with deterministic Rust verification, ERP integration adapters, and organization-scoped governance."
+    />
+    <meta name="twitter:image" content="https://ratvic.in/ratvic-logo.png" />
     <meta name="theme-color" content="#0B0F14" />
-    <link rel="icon" type="image/png" href="/ratvic-logo.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/ratvic-logo-64.png" />
     <link rel="apple-touch-icon" href="/ratvic-logo.png" />
+    <link
+      rel="preload"
+      as="image"
+      type="image/webp"
+      href="/assets/images/hero-enterprise-technology.webp"
+      imagesrcset="/assets/images/hero-enterprise-technology-400.webp 400w, /assets/images/hero-enterprise-technology.webp 800w"
+      imagesizes="(max-width: 1023px) 92vw, 560px"
+      fetchpriority="high"
+    />
     <script>
       (function () {
         var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
@@ -40,9 +59,37 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "name": "RATVIC",
+            "url": "https://ratvic.in",
+            "logo": "https://ratvic.in/ratvic-logo.png",
+            "email": "operations@ratvic.in",
+            "description": "Governed AI operations infrastructure, deterministic workflow engines, and enterprise software engineering."
+          },
+          {
+            "@type": "WebSite",
+            "name": "RATVIC",
+            "url": "https://ratvic.in"
+          }
+        ]
+      }
+    </script>
   </head>
   <body class="bg-[#0B0F14] text-[#E8EDF2] antialiased selection:bg-[#007A74]/40 selection:text-[#E8EDF2]">
     <div id="root"></div>

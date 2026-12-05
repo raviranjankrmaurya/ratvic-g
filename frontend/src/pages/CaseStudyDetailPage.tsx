@@ -25,6 +25,17 @@ export default function CaseStudyDetailPage() {
     title: cs ? cs.title : "Case Study",
     description: cs?.summary || "RATVIC reference architecture demonstration.",
     path: `/case-studies/${slug}`,
+    image: cs?.imagePath,
+    jsonLd: cs
+      ? {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Home", item: "https://ratvic.in/" },
+            { "@type": "ListItem", position: 2, name: "Case Studies", item: "https://ratvic.in/case-studies" },
+            { "@type": "ListItem", position: 3, name: cs.title, item: `https://ratvic.in/case-studies/${cs.slug}` },
+          ],
+        }
+      : undefined,
   });
 
   if (isLoading && !cs) {

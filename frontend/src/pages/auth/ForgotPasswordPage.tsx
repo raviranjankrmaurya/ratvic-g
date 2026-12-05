@@ -31,6 +31,7 @@ export default function ForgotPasswordPage() {
     title: "Forgot Password",
     description: "Recover your registered RATVIC account using a 6-digit email OTP or password reset link.",
     path: "/forgot-password",
+    noindex: true,
   });
 
   const navigate = useNavigate();

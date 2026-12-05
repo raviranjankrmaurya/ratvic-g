@@ -10,7 +10,7 @@ export function PrimaryButton({ children, className = "", ...rest }: ButtonProps
   return (
     <button
       {...rest}
-      className={`inline-flex items-center justify-center gap-2 border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#007A74]/85 focus:outline-none focus:ring-2 focus:ring-[#3DDC97]/50 disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`inline-flex min-h-[44px] items-center justify-center gap-2 border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
       {children}
     </button>
@@ -21,7 +21,7 @@ export function SecondaryButton({ children, className = "", ...rest }: ButtonPro
   return (
     <button
       {...rest}
-      className={`inline-flex items-center justify-center gap-2 border border-[#26313B] bg-[#141A20] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B] focus:outline-none focus:ring-2 focus:ring-[#3DDC97]/50 disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`inline-flex min-h-[44px] items-center justify-center gap-2 border border-[#26313B] bg-[#141A20] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
       {children}
     </button>

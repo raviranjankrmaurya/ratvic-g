@@ -12,6 +12,44 @@ interface AuthContextValue {
   logout: () => Promise<void>;
 }
 
+const SESSION_HINT_KEY = "ratvic_session_hint";
+const AUTH_PATHS = new Set([
+  "/login",
+  "/signup",
+  "/verify-email",
+  "/verification-success",
+  "/forgot-password",
+  "/reset-password",
+  "/account-pending",
+  "/auth-error",
+  "/onboarding",
+]);
+
+function shouldProbeSession(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (window.sessionStorage.getItem(SESSION_HINT_KEY) === "1") return true;
+  } catch {
+    // Ignore storage access restriction
+  }
+  const path = window.location.pathname.toLowerCase();
+  if (AUTH_PATHS.has(path) || path.startsWith("/dashboard")) return true;
+  return false;
+}
+
+function writeSessionHint(active: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    if (active) {
+      window.sessionStorage.setItem(SESSION_HINT_KEY, "1");
+    } else {
+      window.sessionStorage.removeItem(SESSION_HINT_KEY);
+    }
+  } catch {
+    // Ignore storage access restriction
+  }
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -19,10 +57,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const { data: user = null, isLoading } = useQuery<UserProfile | null>({
     queryKey: ["auth", "me"],
+    enabled: shouldProbeSession(),
     queryFn: async () => {
       try {
-        return await api.getMe();
+        const profile = await api.getMe();
+        writeSessionHint(true);
+        return profile;
       } catch {
+        writeSessionHint(false);
         return null;
       }
     },
@@ -32,16 +74,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const setUser = useCallback(
     (next: UserProfile | null) => {
+      writeSessionHint(Boolean(next));
       queryClient.setQueryData(["auth", "me"], next);
     },
     [queryClient]
   );
 
   const refreshUser = useCallback(async () => {
+    writeSessionHint(true);
     await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
   }, [queryClient]);
 
   const logout = useCallback(async () => {
+    writeSessionHint(false);
     try {
       await api.logout();
     } finally {
@@ -54,7 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
-        isLoading,
+        isLoading: shouldProbeSession() ? isLoading : false,
         isAuthenticated: Boolean(user),
         setUser,
         refreshUser,

@@ -1,22 +1,22 @@
 import { Component, Suspense, lazy, useEffect, type ComponentType, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MotionConfig } from "framer-motion";
 import { AuthProvider } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import { ToastContainer } from "./components/ui/ToastContainer";
 import { PageDetailSkeleton } from "./components/ui/Skeleton";
 import { DASHBOARD_URL } from "./lib/api";
+import HomePage from "./pages/HomePage";
 
-import LoginPage from "./pages/auth/LoginPage";
-import SignUpPage from "./pages/auth/SignUpPage";
-import VerifyEmailPage from "./pages/auth/VerifyEmailPage";
-import VerificationSuccessPage from "./pages/auth/VerificationSuccessPage";
-import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
-import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
-import AccountPendingPage from "./pages/auth/AccountPendingPage";
-import AuthErrorPage from "./pages/auth/AuthErrorPage";
-import OnboardingPage from "./pages/auth/OnboardingPage";
+const LoginPage = lazyWithRetry(() => import("./pages/auth/LoginPage"));
+const SignUpPage = lazyWithRetry(() => import("./pages/auth/SignUpPage"));
+const VerifyEmailPage = lazyWithRetry(() => import("./pages/auth/VerifyEmailPage"));
+const VerificationSuccessPage = lazyWithRetry(() => import("./pages/auth/VerificationSuccessPage"));
+const ForgotPasswordPage = lazyWithRetry(() => import("./pages/auth/ForgotPasswordPage"));
+const ResetPasswordPage = lazyWithRetry(() => import("./pages/auth/ResetPasswordPage"));
+const AccountPendingPage = lazyWithRetry(() => import("./pages/auth/AccountPendingPage"));
+const AuthErrorPage = lazyWithRetry(() => import("./pages/auth/AuthErrorPage"));
+const OnboardingPage = lazyWithRetry(() => import("./pages/auth/OnboardingPage"));
 
 const CHUNK_RELOAD_KEY = "ratvic_chunk_reloaded";
 
@@ -89,7 +89,6 @@ const CustomerPortalApp = lazyWithRetry(() => import("../../apps/customer-app/sr
 const AdminConsoleApp = lazyWithRetry(() => import("../../apps/admin-console/src/App"));
 const CrmPortalApp = lazyWithRetry(() => import("../../apps/crm/src/App"));
 
-const HomePage = lazyWithRetry(() => import("./pages/HomePage"));
 const AboutPage = lazyWithRetry(() => import("./pages/AboutPage"));
 const ServicesPage = lazyWithRetry(() => import("./pages/ServicesPage"));
 const ServiceDetailPage = lazyWithRetry(() => import("./pages/ServiceDetailPage"));
@@ -178,7 +177,6 @@ export default function App() {
 
   return (
     <AppErrorBoundary>
-      <MotionConfig reducedMotion="user">
         <QueryClientProvider client={queryClient}>
           <ToastProvider>
             <AuthProvider>
@@ -296,7 +294,6 @@ export default function App() {
           </AuthProvider>
         </ToastProvider>
       </QueryClientProvider>
-    </MotionConfig>
     </AppErrorBoundary>
   );
 }

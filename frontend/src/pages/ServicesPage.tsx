@@ -53,9 +53,18 @@ export default function ServicesPage() {
                     <div>
                       <img
                         src={svc.imagePath}
+                        srcSet={
+                          svc.imagePath.startsWith("/assets/images/") && svc.imagePath.endsWith(".webp")
+                            ? `${svc.imagePath.replace(/\.webp$/, "-400.webp")} 400w, ${svc.imagePath} 800w`
+                            : undefined
+                        }
+                        sizes="(max-width: 767px) 92vw, 380px"
                         alt={`${svc.title} schematic`}
-                        loading="lazy"
-                        className="mb-5 aspect-video w-full border border-[#26313B] object-cover"
+                        width={800}
+                        height={450}
+                        loading={idx < 2 ? "eager" : "lazy"}
+                        decoding={idx < 2 ? "sync" : "async"}
+                        className="mb-5 aspect-video h-auto w-full border border-[#26313B] object-cover"
                       />
                       <div className="flex items-center justify-between font-mono text-xs text-[#94A3B8]">
                         <span>{String(idx + 1).padStart(2, "0")}</span>

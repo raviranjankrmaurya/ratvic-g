@@ -16,6 +16,16 @@ export default function SolutionDetailPage({ fixedSlug }: { fixedSlug?: string }
     title: spec ? spec.title : "Applied Solution",
     description: spec?.overview || "RATVIC deterministic enterprise automation solution.",
     path: `/solutions/${slug}`,
+    jsonLd: spec
+      ? {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Home", item: "https://ratvic.in/" },
+            { "@type": "ListItem", position: 2, name: "Solutions", item: "https://ratvic.in/solutions" },
+            { "@type": "ListItem", position: 3, name: spec.title, item: `https://ratvic.in/solutions/${spec.slug}` },
+          ],
+        }
+      : undefined,
   });
 
   if (!spec) {

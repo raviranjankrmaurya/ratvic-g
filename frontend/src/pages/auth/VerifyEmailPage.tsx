@@ -21,6 +21,7 @@ export default function VerifyEmailPage() {
     title: "Verify Email",
     description: "Verify your RATVIC account with the 6-digit OTP sent to your email.",
     path: "/verify-email",
+    noindex: true,
   });
 
   const [searchParams] = useSearchParams();

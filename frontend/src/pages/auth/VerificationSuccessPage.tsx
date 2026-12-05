@@ -9,6 +9,7 @@ export default function VerificationSuccessPage() {
     title: "Email Verified",
     description: "Your RATVIC workspace email is verified and your authenticated session is active.",
     path: "/verification-success",
+    noindex: true,
   });
 
   return (

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check } from "lucide-react";
@@ -134,16 +135,27 @@ export default function HomePage() {
     path: "/",
   });
 
+  // Defer optional background CMS revalidation after initial LCP paint so initial homepage load makes zero API calls
+  const [cmsSyncReady, setCmsSyncReady] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCmsSyncReady(true), 1800);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   useQuery({
     queryKey: ["public", "services"],
     queryFn: api.getServices,
+    enabled: cmsSyncReady,
     placeholderData: FALLBACK_SERVICES,
+    staleTime: 300_000,
   });
 
   const { data: apiIndustries } = useQuery({
     queryKey: ["public", "industries"],
     queryFn: api.getIndustries,
+    enabled: cmsSyncReady,
     placeholderData: FALLBACK_INDUSTRIES,
+    staleTime: 300_000,
   });
 
   const industries =
@@ -152,13 +164,17 @@ export default function HomePage() {
   const { data: caseStudies = FALLBACK_CASE_STUDIES } = useQuery({
     queryKey: ["public", "case-studies"],
     queryFn: api.getCaseStudies,
+    enabled: cmsSyncReady,
     placeholderData: FALLBACK_CASE_STUDIES,
+    staleTime: 300_000,
   });
 
   const { data: articles = FALLBACK_ARTICLES } = useQuery({
     queryKey: ["public", "articles"],
     queryFn: () => api.getArticles(),
+    enabled: cmsSyncReady,
     placeholderData: FALLBACK_ARTICLES,
+    staleTime: 300_000,
   });
 
   return (
@@ -171,7 +187,7 @@ export default function HomePage() {
         primaryAction={
           <Link
             to="/solutions"
-            className="inline-flex items-center gap-2 border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#007A74]/85"
+            className="inline-flex min-h-[44px] items-center gap-2 border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
           >
             Explore Solutions <ArrowRight className="h-4 w-4" />
           </Link>
@@ -179,7 +195,7 @@ export default function HomePage() {
         secondaryAction={
           <Link
             to="/book-consultation"
-            className="inline-flex items-center gap-2 border border-[#26313B] bg-[#141A20] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:border-[#007A74]"
+            className="inline-flex min-h-[44px] items-center gap-2 border border-[#26313B] bg-[#141A20] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
           >
             Book a Consultation
           </Link>
@@ -191,10 +207,17 @@ export default function HomePage() {
           >
             <img
               src="/assets/images/hero-enterprise-technology.webp"
+              srcSet="/assets/images/hero-enterprise-technology-400.webp 400w, /assets/images/hero-enterprise-technology.webp 800w"
+              sizes="(max-width: 1023px) 92vw, 560px"
               alt="RATVIC enterprise AI operations dashboard and deterministic workflow pipeline"
-              className="aspect-video w-full border border-[#26313B] object-cover"
+              width={800}
+              height={450}
+              loading="eager"
+              decoding="sync"
+              fetchPriority="high"
+              className="aspect-video h-auto w-full border border-[#26313B] object-cover"
             />
-            <div className="mt-3 grid grid-cols-3 gap-2 font-mono text-[11px]">
+            <div className="mt-3 grid grid-cols-1 gap-2 font-mono text-[11px] sm:grid-cols-3">
               <div className="border border-[#26313B] bg-[#0B0F14] p-2.5">
                 <span className="text-[#94A3B8]">POLICY GATE</span>
                 <p className="mt-1 text-[#3DDC97]">ALLOWLIST ACTIVE</p>
@@ -222,7 +245,7 @@ export default function HomePage() {
             rightSlot={
               <Link
                 to="/services"
-                className="inline-flex items-center gap-1.5 font-mono text-xs text-[#3DDC97] hover:underline"
+                className="inline-flex min-h-[44px] items-center gap-1.5 font-mono text-xs text-[#3DDC97] hover:underline sm:min-h-0"
               >
                 Explore All Services <ArrowRight className="h-3.5 w-3.5" />
               </Link>
@@ -420,7 +443,7 @@ export default function HomePage() {
         primaryAction={
           <Link
             to="/contact"
-            className="border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#007A74]/85"
+            className="inline-flex min-h-[44px] items-center border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#006863]"
           >
             Start a Conversation
           </Link>
@@ -428,7 +451,7 @@ export default function HomePage() {
         secondaryAction={
           <Link
             to="/book-consultation"
-            className="border border-[#26313B] bg-[#0B0F14] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:border-[#007A74]"
+            className="inline-flex min-h-[44px] items-center border border-[#26313B] bg-[#0B0F14] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:border-[#007A74]"
           >
             Book Consultation
           </Link>

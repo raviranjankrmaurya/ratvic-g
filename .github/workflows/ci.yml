@@ -108,6 +108,23 @@ jobs:
           npx vite preview --port 5173 --host 0.0.0.0 &
           sleep 3
           PLAYWRIGHT_BASE_URL=http://localhost:5173 npm run test:e2e
+          CHROME_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")
+          for MODE in mobile desktop; do
+            PRESET_FLAG=""
+            if [ "$MODE" = "desktop" ]; then PRESET_FLAG="--preset=desktop"; fi
+            CHROME_PATH="$CHROME_PATH" npx --yes lighthouse http://localhost:5173 $PRESET_FLAG --output=json --output-path="/tmp/lh-$MODE.json" --chrome-flags="--headless --no-sandbox --disable-gpu" --quiet || true
+          done
+          python3 -c '
+          import json, os
+          for m in ["mobile", "desktop"]:
+              p = f"/tmp/lh-{m}.json"
+              if not os.path.exists(p): continue
+              d = json.load(open(p))
+              cats = {k: round((v.get("score") or 0)*100) for k, v in d.get("categories", {}).items()}
+              aud = d.get("audits", {})
+              mets = {k: aud[k].get("displayValue") for k in ["first-contentful-paint","largest-contentful-paint","speed-index","total-blocking-time","cumulative-layout-shift"] if k in aud}
+              print(f"LIGHTHOUSE {m.upper()}:", cats, mets)
+          '
       - name: Tear down stack
         if: always()
         run: docker compose down -v

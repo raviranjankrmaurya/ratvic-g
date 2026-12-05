@@ -80,14 +80,14 @@ html.light .border-\[\#3DDC97\] {
   border-color: #007A74 !important;
 }
 
-/* Preserve white text on solid primary teal buttons/badges in light mode */
-html.light .bg-\[\#007A74\],
-html.light .bg-\[\#007A74\]\/85,
-html.light .bg-\[\#007A74\]\/90,
-html.light .bg-\[\#007A74\].text-\[\#E8EDF2\],
-html.light .bg-\[\#007A74\] .text-\[\#E8EDF2\],
-html.light .bg-\[\#007A74\]\/85.text-\[\#E8EDF2\],
-html.light .bg-\[\#007A74\]\/90.text-\[\#E8EDF2\] {
+/* Ensure WCAG AA 5.20:1 contrast (#FFFFFF on #007A74) in both dark & light modes */
+.bg-\[\#007A74\],
+.bg-\[\#007A74\]\/85,
+.bg-\[\#007A74\]\/90,
+.bg-\[\#007A74\].text-\[\#E8EDF2\],
+.bg-\[\#007A74\] .text-\[\#E8EDF2\],
+.bg-\[\#007A74\]\/85.text-\[\#E8EDF2\],
+.bg-\[\#007A74\]\/90.text-\[\#E8EDF2\] {
   color: #FFFFFF !important;
 }
 

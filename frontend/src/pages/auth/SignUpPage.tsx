@@ -22,6 +22,7 @@ export default function SignUpPage() {
     title: "Create Workspace Account",
     description: "Register your organization on RATVIC and verify your work email with a 6-digit OTP.",
     path: "/signup",
+    noindex: true,
   });
 
   const navigate = useNavigate();

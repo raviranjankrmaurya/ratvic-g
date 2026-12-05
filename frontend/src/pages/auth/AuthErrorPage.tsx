@@ -8,6 +8,7 @@ export default function AuthErrorPage() {
     title: "Authentication Error",
     description: "Authentication could not be completed.",
     path: "/auth-error",
+    noindex: true,
   });
 
   const [params] = useSearchParams();

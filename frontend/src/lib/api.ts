@@ -12,7 +12,19 @@ export const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || "https://app.
 export const CONSOLE_URL = "https://console.ratvic.in";
 export const CRM_URL = "https://crm.ratvic.in";
 
-const baseApi = createRatvicApiClient(import.meta.env.VITE_API_BASE_URL || "");
+function resolveApiBaseUrl(): string {
+  const configured = (import.meta.env.VITE_API_BASE_URL || "").trim();
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname.toLowerCase();
+    // On ratvic.in / www.ratvic.in, vercel.json rewrites /api/* -> backend cleanly without external DNS/CORS overhead
+    if ((host === "ratvic.in" || host === "www.ratvic.in") && (!configured || configured.includes("api.ratvic.in"))) {
+      return "";
+    }
+  }
+  return configured;
+}
+
+const baseApi = createRatvicApiClient(resolveApiBaseUrl());
 
 export const api = {
   ...baseApi,

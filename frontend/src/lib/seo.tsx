@@ -4,13 +4,28 @@ interface SeoOptions {
   title: string;
   description: string;
   path?: string;
+  type?: "website" | "article";
+  image?: string;
+  noindex?: boolean;
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }
 
 const SITE_URL = (import.meta.env.VITE_SITE_URL || "https://ratvic.in").replace(/\/$/, "");
 
-export function useSeo({ title, description, path = "/" }: SeoOptions) {
+export function useSeo({
+  title,
+  description,
+  path = "/",
+  type = "website",
+  image = "/ratvic-logo.png",
+  noindex = false,
+  jsonLd,
+}: SeoOptions) {
   useEffect(() => {
+    const cleanPath = path === "/" ? "/" : `/${path.replace(/^\/+|\/+$/g, "")}`;
+    const canonicalUrl = `${SITE_URL}${cleanPath}`;
     const fullTitle = title.includes("RATVIC") ? title : `${title} | RATVIC`;
+    const imageUrl = image.startsWith("http") ? image : `${SITE_URL}${image}`;
     document.title = fullTitle;
 
     const setMeta = (selector: string, attr: string, value: string) => {
@@ -30,9 +45,16 @@ export function useSeo({ title, description, path = "/" }: SeoOptions) {
     };
 
     setMeta('meta[name="description"]', "content", description);
+    setMeta('meta[name="robots"]', "content", noindex ? "noindex,nofollow" : "index,follow");
+    setMeta('meta[property="og:type"]', "content", type);
     setMeta('meta[property="og:title"]', "content", fullTitle);
     setMeta('meta[property="og:description"]', "content", description);
-    setMeta('meta[property="og:url"]', "content", `${SITE_URL}${path}`);
+    setMeta('meta[property="og:url"]', "content", canonicalUrl);
+    setMeta('meta[property="og:image"]', "content", imageUrl);
+    setMeta('meta[name="twitter:card"]', "content", "summary");
+    setMeta('meta[name="twitter:title"]', "content", fullTitle);
+    setMeta('meta[name="twitter:description"]', "content", description);
+    setMeta('meta[name="twitter:image"]', "content", imageUrl);
 
     let canonical = document.querySelector('link[rel="canonical"]');
     if (!canonical) {
@@ -40,6 +62,22 @@ export function useSeo({ title, description, path = "/" }: SeoOptions) {
       canonical.setAttribute("rel", "canonical");
       document.head.appendChild(canonical);
     }
-    canonical.setAttribute("href", `${SITE_URL}${path}`);
-  }, [title, description, path]);
+    canonical.setAttribute("href", canonicalUrl);
+
+    const existingScript = document.getElementById("ratvic-route-jsonld");
+    if (jsonLd) {
+      const script = existingScript || document.createElement("script");
+      script.id = "ratvic-route-jsonld";
+      script.setAttribute("type", "application/ld+json");
+      script.textContent = JSON.stringify({
+        "@context": "https://schema.org",
+        "@graph": Array.isArray(jsonLd) ? jsonLd : [jsonLd],
+      });
+      if (!existingScript) {
+        document.head.appendChild(script);
+      }
+    } else if (existingScript) {
+      existingScript.remove();
+    }
+  }, [title, description, path, type, image, noindex, jsonLd]);
 }

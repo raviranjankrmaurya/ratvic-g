@@ -29,6 +29,17 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
     title: industry ? industry.title : "Industry Architecture",
     description: industry?.summary || "Sector-specific enterprise AI and automation blueprint.",
     path: `/industries/${slug}`,
+    image: industry?.imagePath,
+    jsonLd: industry
+      ? {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Home", item: "https://ratvic.in/" },
+            { "@type": "ListItem", position: 2, name: "Industries", item: "https://ratvic.in/industries" },
+            { "@type": "ListItem", position: 3, name: industry.title, item: `https://ratvic.in/industries/${industry.slug}` },
+          ],
+        }
+      : undefined,
   });
 
   if (isLoading && !industry) {

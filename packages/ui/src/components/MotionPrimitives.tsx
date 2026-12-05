@@ -1,25 +1,21 @@
 import React from "react";
-import { motion } from "framer-motion";
 
 export function AnimatedText({
   children,
-  delay = 0,
   className = "",
 }: {
   children: React.ReactNode;
   delay?: number;
   className?: string;
 }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div className={className}>{children}</div>;
+}
+
+function buildResponsiveSrcSet(src: string): string | undefined {
+  if (src.startsWith("/assets/images/") && src.endsWith(".webp") && !src.endsWith("-400.webp")) {
+    return `${src.replace(/\.webp$/, "-400.webp")} 400w, ${src} 800w`;
+  }
+  return undefined;
 }
 
 export function ImageReveal({
@@ -27,26 +23,38 @@ export function ImageReveal({
   alt,
   className = "",
   lazy = true,
+  priority = false,
+  width = 800,
+  height = 450,
+  sizes = "(max-width: 640px) 92vw, 400px",
 }: {
   src: string;
   alt: string;
   className?: string;
   lazy?: boolean;
+  priority?: boolean;
+  width?: number;
+  height?: number;
+  sizes?: string;
 }) {
+  const eager = priority || !lazy;
+  const srcSet = buildResponsiveSrcSet(src);
+
   return (
-    <motion.div
-      initial={{ opacity: 0.92, scale: 0.99 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.35 }}
-      className="overflow-hidden border border-[#26313B] bg-[#141A20]"
-    >
+    <div className="overflow-hidden border border-[#26313B] bg-[#141A20]">
       <img
         src={src}
+        srcSet={srcSet}
+        sizes={srcSet ? sizes : undefined}
         alt={alt}
-        loading={lazy ? "lazy" : "eager"}
-        className={`block w-full object-cover ${className}`}
+        width={width}
+        height={height}
+        loading={eager ? "eager" : "lazy"}
+        decoding={eager ? "sync" : "async"}
+        fetchPriority={priority ? "high" : undefined}
+        className={`block h-auto w-full object-cover ${className}`}
       />
-    </motion.div>
+    </div>
   );
 }
 
@@ -57,20 +65,7 @@ export function StaggerGroup({
   children: React.ReactNode;
   className?: string;
 }) {
-  return (
-    <motion.div
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true, amount: 0.1 }}
-      variants={{
-        hidden: {},
-        visible: { transition: { staggerChildren: 0.06 } },
-      }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div className={className}>{children}</div>;
 }
 
 export function StaggerItem({
@@ -80,15 +75,5 @@ export function StaggerItem({
   children: React.ReactNode;
   className?: string;
 }) {
-  return (
-    <motion.div
-      variants={{
-        hidden: { opacity: 0, y: 8 },
-        visible: { opacity: 1, y: 0, transition: { duration: 0.3 } },
-      }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div className={className}>{children}</div>;
 }

@@ -97,10 +97,12 @@ export function Navbar() {
     <SharedNavbar
       containerRef={navRef}
       brandSlot={
-        <Link to="/" className="flex items-center gap-2.5 text-[#E8EDF2]">
+        <Link to="/" className="flex min-h-[44px] items-center gap-2.5 text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]">
           <img
-            src="/ratvic-logo.png"
+            src="/ratvic-logo-64.png"
             alt="RATVIC"
+            width={28}
+            height={28}
             className="h-7 w-7 rounded-md object-contain"
           />
           <span className="text-sm font-semibold tracking-[0.14em]">RATVIC</span>
@@ -216,12 +218,12 @@ export function Navbar() {
             </span>
           ) : (
             <>
-              <Link to="/login" className="px-3 py-1.5 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
+              <Link to="/login" className="px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]">
                 Sign In
               </Link>
               <Link
                 to="/book-consultation"
-                className="border border-[#007A74] bg-[#007A74] px-4 py-1.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#007A74]/85"
+                className="border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
               >
                 Book Consultation
               </Link>
@@ -233,10 +235,12 @@ export function Navbar() {
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
+          aria-expanded={mobileOpen}
+          aria-controls="mobile-nav-drawer"
           aria-label="Toggle navigation menu"
-          className="flex h-9 w-9 items-center justify-center border border-[#26313B] bg-[#141A20] text-[#E8EDF2] lg:hidden"
+          className="flex h-11 w-11 items-center justify-center border border-[#26313B] bg-[#141A20] text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] lg:hidden"
         >
-          {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
       }
       megaMenuSlot={
@@ -259,28 +263,28 @@ export function Navbar() {
       }
       mobileNavSlot={
         <MobileNavigation open={mobileOpen}>
-          <div className="space-y-4">
-            <div className="space-y-1">
+          <div id="mobile-nav-drawer" className="space-y-4">
+            <nav aria-label="Mobile Navigation" className="space-y-1">
               <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">Practice</p>
-              <Link to="/services" className="block py-1.5 text-sm text-[#E8EDF2]">Services</Link>
-              <Link to="/solutions/invoice-po-reconciliation" className="block py-1.5 text-sm text-[#E8EDF2]">
+              <Link to="/services" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">Services</Link>
+              <Link to="/solutions/invoice-po-reconciliation" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
                 Invoice &amp; PO Reconciliation
               </Link>
-              <Link to="/industries" className="block py-1.5 text-sm text-[#E8EDF2]">Industries</Link>
-              <Link to="/industries/manufacturing" className="block py-1.5 pl-3 text-xs text-[#94A3B8]">
+              <Link to="/industries" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">Industries</Link>
+              <Link to="/industries/manufacturing" className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]">
                 Manufacturing
               </Link>
-              <Link to="/industries/export-supply-chain" className="block py-1.5 pl-3 text-xs text-[#94A3B8]">
+              <Link to="/industries/export-supply-chain" className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]">
                 Export &amp; Supply Chain
               </Link>
-              <Link to="/industries/financial-operations" className="block py-1.5 pl-3 text-xs text-[#94A3B8]">
+              <Link to="/industries/financial-operations" className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]">
                 Financial Operations
               </Link>
-              <Link to="/case-studies" className="block py-1.5 text-sm text-[#E8EDF2]">Case Studies</Link>
-              <Link to="/insights" className="block py-1.5 text-sm text-[#E8EDF2]">Insights</Link>
-              <Link to="/about" className="block py-1.5 text-sm text-[#E8EDF2]">About</Link>
-              <Link to="/contact" className="block py-1.5 text-sm text-[#E8EDF2]">Contact</Link>
-            </div>
+              <Link to="/case-studies" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">Case Studies</Link>
+              <Link to="/insights" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">Insights</Link>
+              <Link to="/about" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">About</Link>
+              <Link to="/contact" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">Contact</Link>
+            </nav>
             <div className="border-t border-[#26313B] pt-4 flex flex-col gap-2">
               {isAuthenticated && user ? (
                 <>
@@ -290,14 +294,14 @@ export function Navbar() {
                   </div>
                   <a
                     href={DASHBOARD_URL}
-                    className="border border-[#007A74] bg-[#007A74] px-4 py-2 text-center text-sm font-medium text-[#E8EDF2]"
+                    className="flex min-h-[44px] items-center justify-center border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white"
                   >
                     Go to Dashboard
                   </a>
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="border border-[#26313B] bg-[#141A20] px-4 py-2 text-sm text-[#EF4444]"
+                    className="min-h-[44px] border border-[#26313B] bg-[#141A20] px-4 py-2 text-sm text-[#EF4444]"
                   >
                     Log Out
                   </button>
@@ -306,13 +310,13 @@ export function Navbar() {
                 <>
                   <Link
                     to="/login"
-                    className="border border-[#26313B] bg-[#141A20] px-4 py-2 text-center text-sm text-[#E8EDF2]"
+                    className="flex min-h-[44px] items-center justify-center border border-[#26313B] bg-[#141A20] px-4 py-2 text-sm text-[#E8EDF2]"
                   >
                     Sign In
                   </Link>
                   <Link
                     to="/book-consultation"
-                    className="border border-[#007A74] bg-[#007A74] px-4 py-2 text-center text-sm font-medium text-[#E8EDF2]"
+                    className="flex min-h-[44px] items-center justify-center border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white"
                   >
                     Book Consultation
                   </Link>

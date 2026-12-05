@@ -7,6 +7,7 @@ export default function NotFoundPage() {
     title: "Page Not Found",
     description: "The requested RATVIC route could not be found.",
     path: "/404",
+    noindex: true,
   });
 
   return (

@@ -35,10 +35,12 @@ export function AuthSplitLayout({
       {/* Left: Architecture & Security Specifications */}
       <aside className="hidden border-r border-[#26313B] bg-[#141A20] p-10 lg:col-span-5 lg:flex lg:flex-col lg:justify-between">
         <div>
-          <Link to="/" className="inline-flex items-center gap-2.5 text-[#E8EDF2]">
+          <Link to="/" className="inline-flex min-h-[44px] items-center gap-2.5 text-[#E8EDF2]">
             <img
-              src="/ratvic-logo.png"
+              src="/ratvic-logo-64.png"
               alt="RATVIC"
+              width={28}
+              height={28}
               className="h-7 w-7 rounded-md object-contain"
             />
             <span className="text-sm font-semibold tracking-[0.14em]">RATVIC</span>
@@ -80,10 +82,12 @@ export function AuthSplitLayout({
       <main className="flex min-h-screen flex-col justify-center px-4 py-12 sm:px-8 lg:col-span-7">
         <div className="mx-auto w-full max-w-md">
           <div className="mb-8 lg:hidden">
-            <Link to="/" className="inline-flex items-center gap-2 text-[#E8EDF2]">
+            <Link to="/" className="inline-flex min-h-[44px] items-center gap-2 text-[#E8EDF2]">
               <img
-                src="/ratvic-logo.png"
+                src="/ratvic-logo-64.png"
                 alt="RATVIC"
+                width={28}
+                height={28}
                 className="h-7 w-7 rounded-md object-contain"
               />
               <span className="text-sm font-semibold tracking-[0.14em]">RATVIC</span>

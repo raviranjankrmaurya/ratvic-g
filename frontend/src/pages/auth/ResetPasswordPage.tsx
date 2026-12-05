@@ -28,6 +28,7 @@ export default function ResetPasswordPage() {
     title: "Set New Password",
     description: "Complete password recovery via email link or 6-digit OTP and revoke existing sessions.",
     path: "/reset-password",
+    noindex: true,
   });
 
   const [searchParams] = useSearchParams();
