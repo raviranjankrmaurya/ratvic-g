@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { MotionConfig } from "framer-motion";
 import {
   Activity,
   Bot,
@@ -84,9 +85,13 @@ function BrandLogo({ subtitle }: { subtitle: string }) {
   );
 }
 
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, retry: false } },
+});
+
 const FLAT_ROUTES = NAV_GROUPS.flatMap((g) => g.items);
 
-export default function App() {
+function ConsoleShell() {
   const qc = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
@@ -365,10 +370,29 @@ export default function App() {
             <Route path="/tickets" element={<SupportPage />} />
             <Route path="/cms" element={<CmsPage />} />
             <Route path="/audit-security" element={<AuditSecurityPage />} />
+            <Route path="/audit" element={<Navigate to="/audit-security" replace />} />
             <Route path="/system-config" element={<SystemConfigPage />} />
+            <Route path="/system" element={<Navigate to="/system-config" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
       </div>
     </div>
+  );
+}
+
+export default function App() {
+  useEffect(() => {
+    document.title = "RATVIC Console — Enterprise Control Plane";
+  }, []);
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <ConsoleShell />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </MotionConfig>
   );
 }
