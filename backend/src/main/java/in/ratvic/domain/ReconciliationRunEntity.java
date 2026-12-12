@@ -54,6 +54,9 @@ public class ReconciliationRunEntity {
     @Column(name = "audit_digest_sha256", nullable = false, length = 128)
     private String auditDigestSha256;
 
+    @Column(name = "execution_mode", nullable = false, length = 40)
+    private String executionMode = "RUST_ENGINE";
+
     @Column(name = "reviewed_by_user_id")
     private UUID reviewedByUserId;
 
@@ -94,6 +97,8 @@ public class ReconciliationRunEntity {
     public void setLineComparisons(List<LineComparisonDto> lineComparisons) { this.lineComparisons = lineComparisons; }
     public String getAuditDigestSha256() { return auditDigestSha256; }
     public void setAuditDigestSha256(String auditDigestSha256) { this.auditDigestSha256 = auditDigestSha256; }
+    public String getExecutionMode() { return executionMode; }
+    public void setExecutionMode(String executionMode) { this.executionMode = executionMode; }
     public UUID getReviewedByUserId() { return reviewedByUserId; }
     public void setReviewedByUserId(UUID reviewedByUserId) { this.reviewedByUserId = reviewedByUserId; }
     public String getReviewedByEmail() { return reviewedByEmail; }

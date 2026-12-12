@@ -234,6 +234,7 @@ export interface ReconciliationRunRecord {
   exceptions: string[];
   lineComparisons: LineComparison[];
   auditDigestSha256: string;
+  executionMode?: string;
   reviewedByEmail?: string | null;
   reviewNotes?: string | null;
   createdAt: string;

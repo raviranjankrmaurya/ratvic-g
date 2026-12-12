@@ -211,6 +211,7 @@ public class RatvicProperties {
     public static class RustEngine {
         private String baseUrl = "http://localhost:8081";
         private int timeoutMs = 4000;
+        private boolean localFallbackEnabled = true;
 
         public String getBaseUrl() {
             return baseUrl;
@@ -226,6 +227,14 @@ public class RatvicProperties {
 
         public void setTimeoutMs(int timeoutMs) {
             this.timeoutMs = timeoutMs;
+        }
+
+        public boolean isLocalFallbackEnabled() {
+            return localFallbackEnabled;
+        }
+
+        public void setLocalFallbackEnabled(boolean localFallbackEnabled) {
+            this.localFallbackEnabled = localFallbackEnabled;
         }
     }
 }

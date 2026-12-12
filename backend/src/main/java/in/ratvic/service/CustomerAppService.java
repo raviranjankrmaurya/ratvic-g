@@ -674,10 +674,12 @@ public class CustomerAppService {
         run.setExceptions(res.exceptions() == null ? List.of() : res.exceptions());
         run.setLineComparisons(res.lineComparisons() == null ? List.of() : res.lineComparisons());
         run.setAuditDigestSha256(res.auditDigestSha256());
+        run.setExecutionMode(res.executionMode() != null ? res.executionMode() : "JAVA_FALLBACK");
 
         run = reconciliationRepo.save(run);
         auditService.record(orgId, userId, "RECONCILIATION_RUN_SAVED", "RECONCILIATION", run.getId().toString(),
-                run.getDecision(), ip, Map.of("digest", run.getAuditDigestSha256()));
+                run.getDecision(), ip,
+                Map.of("digest", run.getAuditDigestSha256(), "executionMode", run.getExecutionMode()));
         return run;
     }
 

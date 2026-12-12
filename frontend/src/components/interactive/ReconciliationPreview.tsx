@@ -411,9 +411,24 @@ export function ReconciliationPreview() {
           </div>
 
           <div className="mt-6 border-t border-[#26313B] pt-3">
-            <p className="font-mono text-[10px] uppercase text-[#94A3B8]">
-              Audit Digest ({result.executionMode})
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-mono text-[10px] uppercase text-[#94A3B8]">
+                Audit Digest ({result.executionMode})
+              </p>
+              <span
+                className={`border px-2 py-0.5 font-mono text-[10px] uppercase ${
+                  result.executionMode === "RUST_ENGINE"
+                    ? "border-[#22C55E]/40 text-[#22C55E]"
+                    : "border-[#F59E0B]/40 text-[#F59E0B]"
+                }`}
+              >
+                {result.executionMode === "RUST_ENGINE"
+                  ? "Rust Engine"
+                  : result.executionMode === "JAVA_FALLBACK"
+                  ? "Java Fallback (Rust Offline)"
+                  : "Local Preview"}
+              </span>
+            </div>
             <p className="mt-1 break-all font-mono text-[11px] text-[#3DDC97]">
               {result.auditDigestSha256}
             </p>

@@ -200,8 +200,8 @@ export default function ReconciliationWorkbenchPage() {
       setPreviewResult(null);
       await qc.invalidateQueries({ queryKey: ["app"] });
       setToast({
-        variant: "success",
-        title: `Reconciliation saved for ${saved.invoiceNumber}`,
+        variant: saved.executionMode === "RUST_ENGINE" ? "success" : "info",
+        title: `Reconciliation saved for ${saved.invoiceNumber} (${saved.executionMode === "RUST_ENGINE" ? "Rust Engine" : "Java Fallback"})`,
         msg:
           saved.approvalStatus === "AUTO_CLEARED"
             ? "All lines matched policy tolerances."
@@ -547,6 +547,20 @@ export default function ReconciliationWorkbenchPage() {
 
         {previewResult && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs font-mono">
+              <span className="text-[#94A3B8]">
+                Execution Engine: <strong className="text-[#E8EDF2]">{previewResult.executionMode}</strong>
+              </span>
+              <span
+                className={
+                  previewResult.executionMode === "RUST_ENGINE" ? "text-[#22C55E]" : "text-[#F59E0B]"
+                }
+              >
+                {previewResult.executionMode === "RUST_ENGINE"
+                  ? "Verified by Rust rust_decimal"
+                  : "Rust Engine Unreachable — Java BigDecimal Fallback"}
+              </span>
+            </div>
             <ReconciliationSummary
               purchaseOrderNumber={previewResult.purchaseOrderNumber}
               invoiceNumber={previewResult.invoiceNumber}

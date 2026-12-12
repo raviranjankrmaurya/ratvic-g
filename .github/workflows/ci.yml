@@ -95,9 +95,19 @@ jobs:
       - name: Wait for backend health
         run: |
           for i in $(seq 1 40); do
-            if curl -sf http://localhost:8080/api/v1/health; then exit 0; fi
+            RESP=$(curl -sf http://localhost:8080/api/v1/health || true)
+            if echo "$RESP" | grep -q '"rustEngineUp":true'; then
+              echo "$RESP"
+              curl -sf -X POST http://localhost:8080/api/v1/public/reconcile-preview \
+                -H 'Content-Type: application/json' \
+                -d '{"tenantId":"ci-verify","purchaseOrderNumber":"PO-CI-1","invoiceNumber":"INV-CI-1","currency":"INR","poLines":[{"sku":"VALVE-1","description":"Valve","quantity":10,"unitPrice":100}],"invoiceLines":[{"sku":"VALVE-1","description":"Valve","quantity":10,"unitPrice":100}],"poTaxTotal":180,"invoiceTaxTotal":180}' \
+                | grep -q '"executionMode":"RUST_ENGINE"'
+              echo "Rust engine Docker verification passed"
+              exit 0
+            fi
             sleep 3
           done
+          curl -s http://localhost:8080/api/v1/health || true
           exit 1
       - name: Install frontend and run Playwright
         working-directory: frontend

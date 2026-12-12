@@ -1,0 +1,2 @@
+ALTER TABLE reconciliation_runs
+    ADD COLUMN IF NOT EXISTS execution_mode VARCHAR(40) NOT NULL DEFAULT 'RUST_ENGINE';

@@ -2,6 +2,7 @@ package in.ratvic.web.controller;
 
 import in.ratvic.service.RustEngineClient;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,10 +21,19 @@ public class HealthController {
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> health() {
-        return ResponseEntity.ok(Map.of(
-                "status", "UP",
-                "service", "ratvic-backend",
-                "rustEngineUp", rustEngineClient.isHealthy(),
-                "timestamp", Instant.now().toString()));
+        RustEngineClient.RustProbeResult rustProbe = rustEngineClient.probeHealth();
+        boolean rustUp = rustProbe.healthy();
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", rustUp ? "UP" : "DEGRADED");
+        body.put("service", "ratvic-backend");
+        body.put("rustEngineUp", rustUp);
+        body.put("rustEngineStatus", rustUp ? "HEALTHY" : "UNREACHABLE");
+        body.put("rustEngineLatencyMs", rustProbe.latencyMs());
+        if (!rustUp) {
+            body.put("degradedReason", "Deterministic Rust verification engine is unreachable.");
+        }
+        body.put("timestamp", Instant.now().toString());
+        return ResponseEntity.ok(body);
     }
 }
