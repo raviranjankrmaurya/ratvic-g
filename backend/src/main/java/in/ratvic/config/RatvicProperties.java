@@ -20,7 +20,7 @@ public class RatvicProperties {
     }
 
     public void setFrontendUrl(String frontendUrl) {
-        this.frontendUrl = frontendUrl;
+        this.frontendUrl = frontendUrl != null ? frontendUrl.replaceAll("/+$", "") : "http://localhost:5173";
     }
 
     public String getDashboardUrl() {
@@ -28,7 +28,7 @@ public class RatvicProperties {
     }
 
     public void setDashboardUrl(String dashboardUrl) {
-        this.dashboardUrl = dashboardUrl;
+        this.dashboardUrl = dashboardUrl != null ? dashboardUrl.replaceAll("/+$", "") : "https://app.ratvic.in";
     }
 
     public String getPublicApiUrl() {

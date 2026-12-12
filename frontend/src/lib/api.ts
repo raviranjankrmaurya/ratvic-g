@@ -1,4 +1,4 @@
-import { ApiError, createRatvicApiClient } from "../../../packages/api-client/src";
+import { ApiError, createRatvicApiClient, resolveBrowserApiBaseUrl } from "../../../packages/api-client/src";
 import {
   FALLBACK_ARTICLES,
   FALLBACK_CASE_STUDIES,
@@ -12,19 +12,7 @@ export const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || "https://app.
 export const CONSOLE_URL = "https://console.ratvic.in";
 export const CRM_URL = "https://crm.ratvic.in";
 
-function resolveApiBaseUrl(): string {
-  const configured = (import.meta.env.VITE_API_BASE_URL || "").trim();
-  if (typeof window !== "undefined") {
-    const host = window.location.hostname.toLowerCase();
-    // On ratvic.in / www.ratvic.in, vercel.json rewrites /api/* -> backend cleanly without external DNS/CORS overhead
-    if ((host === "ratvic.in" || host === "www.ratvic.in") && (!configured || configured.includes("api.ratvic.in"))) {
-      return "";
-    }
-  }
-  return configured;
-}
-
-const baseApi = createRatvicApiClient(resolveApiBaseUrl());
+const baseApi = createRatvicApiClient(resolveBrowserApiBaseUrl(import.meta.env.VITE_API_BASE_URL || ""));
 
 export const api = {
   ...baseApi,

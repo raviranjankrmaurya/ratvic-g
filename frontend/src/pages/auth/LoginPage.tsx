@@ -96,7 +96,7 @@ export default function LoginPage() {
           </div>
           <a
             href={DASHBOARD_URL}
-            className="block border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-center text-sm font-medium text-[#E8EDF2] hover:bg-[#007A74]/90"
+            className="flex min-h-[44px] items-center justify-center border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-[#007A74]/90"
           >
             Open Customer Dashboard
           </a>
@@ -124,16 +124,16 @@ export default function LoginPage() {
       title="Sign in to RATVIC"
       subtitle="Authenticate with your verified work credentials or corporate OAuth provider."
     >
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <a
           href={api.getOAuthUrl("google")}
-          className="border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
+          className="flex min-h-[44px] items-center justify-center border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
         >
           Continue with Google
         </a>
         <a
           href={api.getOAuthUrl("linkedin")}
-          className="border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
+          className="flex min-h-[44px] items-center justify-center border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
         >
           Continue with LinkedIn
         </a>
@@ -184,7 +184,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#007A74]/85 disabled:opacity-50"
+          className="flex min-h-[44px] w-full items-center justify-center border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#007A74]/85 disabled:opacity-50"
         >
           {isSubmitting ? "Authenticating..." : "Sign In"}
         </button>

@@ -1,0 +1,250 @@
+package in.ratvic;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import in.ratvic.config.RatvicProperties;
+import in.ratvic.domain.UserEntity;
+import in.ratvic.repository.OAuthAccountRepository;
+import in.ratvic.repository.UserRepository;
+import in.ratvic.security.ClientIpResolver;
+import in.ratvic.security.CookieUtil;
+import in.ratvic.security.HttpCookieOAuth2AuthorizationRequestRepository;
+import in.ratvic.security.OAuth2FailureHandler;
+import in.ratvic.security.OAuth2SuccessHandler;
+import jakarta.servlet.http.Cookie;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+class OAuthAndSecurityIntegrationTest extends AbstractPostgresIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private HttpCookieOAuth2AuthorizationRequestRepository authRequestRepository;
+
+    @Autowired
+    private OAuth2SuccessHandler oauth2SuccessHandler;
+
+    @Autowired
+    private OAuth2FailureHandler oauth2FailureHandler;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private OAuthAccountRepository oauthAccountRepository;
+
+    @Autowired
+    private RatvicProperties properties;
+
+    @Test
+    void oauthAuthorizationUsesFrontendUrlDespiteRenderProxyHostHeaders() throws Exception {
+        for (String provider : List.of("google", "linkedin")) {
+            MvcResult res = mockMvc.perform(get("/oauth2/authorization/" + provider)
+                            .header("Host", "ratvic-g.onrender.com")
+                            .header("X-Forwarded-Host", "ratvic-g.onrender.com")
+                            .header("X-Forwarded-Proto", "https"))
+                    .andExpect(status().isFound())
+                    .andReturn();
+
+            String location = res.getResponse().getHeader(HttpHeaders.LOCATION);
+            assertThat(location).isNotBlank();
+            String decoded = URLDecoder.decode(location, StandardCharsets.UTF_8);
+            assertThat(decoded)
+                    .contains("redirect_uri=" + properties.getFrontendUrl() + "/login/oauth2/code/" + provider)
+                    .doesNotContain("ratvic-g.onrender.com");
+
+            Cookie stateCookie = res.getResponse()
+                    .getCookie(HttpCookieOAuth2AuthorizationRequestRepository.OAUTH2_AUTH_REQUEST_COOKIE);
+            assertThat(stateCookie).isNotNull();
+            assertThat(stateCookie.isHttpOnly()).isTrue();
+            assertThat(stateCookie.getValue()).contains(".");
+        }
+    }
+
+    @Test
+    void signedOAuthRequestCookieDetectsTamperingAndRestoresValidRequest() {
+        MockHttpServletRequest saveReq = new MockHttpServletRequest();
+        MockHttpServletResponse saveRes = new MockHttpServletResponse();
+
+        OAuth2AuthorizationRequest original = OAuth2AuthorizationRequest.authorizationCode()
+                .authorizationUri("https://accounts.google.com/o/oauth2/v2/auth")
+                .clientId("client-id")
+                .redirectUri("https://ratvic.in/login/oauth2/code/google")
+                .scopes(Set.of("openid", "email", "profile"))
+                .state("state-12345")
+                .attributes(attrs -> attrs.put("registration_id", "google"))
+                .build();
+
+        authRequestRepository.saveAuthorizationRequest(original, saveReq, saveRes);
+        Cookie cookie = saveRes.getCookie(HttpCookieOAuth2AuthorizationRequestRepository.OAUTH2_AUTH_REQUEST_COOKIE);
+        assertThat(cookie).isNotNull();
+
+        MockHttpServletRequest loadReq = new MockHttpServletRequest();
+        loadReq.setCookies(cookie);
+        OAuth2AuthorizationRequest loaded = authRequestRepository.loadAuthorizationRequest(loadReq);
+        assertThat(loaded).isNotNull();
+        assertThat(loaded.getState()).isEqualTo("state-12345");
+        assertThat(loaded.getRedirectUri()).isEqualTo("https://ratvic.in/login/oauth2/code/google");
+
+        Cookie tampered = new Cookie(
+                HttpCookieOAuth2AuthorizationRequestRepository.OAUTH2_AUTH_REQUEST_COOKIE,
+                cookie.getValue() + "tamper");
+        MockHttpServletRequest tamperedReq = new MockHttpServletRequest();
+        tamperedReq.setCookies(tampered);
+        assertThat(authRequestRepository.loadAuthorizationRequest(tamperedReq)).isNull();
+    }
+
+    @Test
+    void oauthSuccessHandlerHandlesNewUserOnboardingAndBlocksSuspendedAndUnverifiedUsers() throws Exception {
+        // 1. Unverified OIDC email claim rejected cleanly
+        DefaultOAuth2User unverifiedUser = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of("sub", "sub-unverified", "email", "unverified-oauth@ratvic-test.in", "email_verified", false),
+                "sub");
+        OAuth2AuthenticationToken unverifiedToken =
+                new OAuth2AuthenticationToken(unverifiedUser, unverifiedUser.getAuthorities(), "google");
+
+        MockHttpServletResponse unverifiedRes = new MockHttpServletResponse();
+        oauth2SuccessHandler.onAuthenticationSuccess(new MockHttpServletRequest(), unverifiedRes, unverifiedToken);
+        assertThat(unverifiedRes.getRedirectedUrl())
+                .isEqualTo(properties.getFrontendUrl() + "/auth-error?reason=email_not_verified");
+
+        // 2. Missing email rejected cleanly
+        DefaultOAuth2User missingEmailUser = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of("sub", "sub-no-email"),
+                "sub");
+        OAuth2AuthenticationToken missingEmailToken =
+                new OAuth2AuthenticationToken(missingEmailUser, missingEmailUser.getAuthorities(), "linkedin");
+        MockHttpServletResponse missingEmailRes = new MockHttpServletResponse();
+        oauth2SuccessHandler.onAuthenticationSuccess(new MockHttpServletRequest(), missingEmailRes, missingEmailToken);
+        assertThat(missingEmailRes.getRedirectedUrl())
+                .isEqualTo(properties.getFrontendUrl() + "/auth-error?reason=missing_email");
+
+        // 3. Valid new OAuth user created -> cookies set -> redirected to /onboarding
+        String oauthEmail = "sso-user@ratvic-test.in";
+        DefaultOAuth2User validUser = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of(
+                        "sub", "google-sub-9001",
+                        "email", oauthEmail,
+                        "email_verified", true,
+                        "name", "Kiran Deshmukh"),
+                "sub");
+        OAuth2AuthenticationToken validToken =
+                new OAuth2AuthenticationToken(validUser, validUser.getAuthorities(), "google");
+        MockHttpServletRequest validReq = new MockHttpServletRequest("GET", "/login/oauth2/code/google");
+        validReq.addHeader("X-Forwarded-For", "198.51.100.42");
+        MockHttpServletResponse validRes = new MockHttpServletResponse();
+        oauth2SuccessHandler.onAuthenticationSuccess(validReq, validRes, validToken);
+
+        assertThat(validRes.getRedirectedUrl()).isEqualTo(properties.getFrontendUrl() + "/onboarding");
+        assertThat(validRes.getHeaders(HttpHeaders.SET_COOKIE))
+                .anySatisfy(h -> assertThat(h).contains("ratvic_access=").contains("HttpOnly"));
+        assertThat(oauthAccountRepository.findByProviderAndProviderUserId("google", "google-sub-9001")).isPresent();
+
+        // 4. Mark onboarded -> subsequent login redirects to DASHBOARD_URL
+        UserEntity persisted = userRepository.findByEmailIgnoreCase(oauthEmail).orElseThrow();
+        persisted.setOnboardingCompleted(true);
+        userRepository.save(persisted);
+
+        MockHttpServletResponse dashboardRes = new MockHttpServletResponse();
+        oauth2SuccessHandler.onAuthenticationSuccess(validReq, dashboardRes, validToken);
+        assertThat(dashboardRes.getRedirectedUrl()).isEqualTo(properties.getDashboardUrl());
+
+        // 5. Suspend account -> OAuth login blocked safely
+        persisted.setAccountStatus("SUSPENDED");
+        userRepository.save(persisted);
+
+        MockHttpServletResponse suspendedRes = new MockHttpServletResponse();
+        oauth2SuccessHandler.onAuthenticationSuccess(validReq, suspendedRes, validToken);
+        assertThat(suspendedRes.getRedirectedUrl())
+                .isEqualTo(properties.getFrontendUrl() + "/auth-error?reason=account_suspended");
+    }
+
+    @Test
+    void oauthFailureHandlerSanitizesErrorsAndOriginValidationRejectsUntrustedCrossOriginMutations() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/login/oauth2/code/google");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        oauth2FailureHandler.onAuthenticationFailure(
+                req,
+                res,
+                new OAuth2AuthenticationException(
+                        new OAuth2Error("authorization_request_not_found"),
+                        "Internal stack detail should not leak"));
+        assertThat(res.getRedirectedUrl())
+                .isEqualTo(properties.getFrontendUrl() + "/auth-error?reason=oauth_session_expired");
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Origin", "https://evil.vercel.app"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Origin", "https://app.ratvic.in"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void cookieUtilResolvesRatvicDomainBehindProxyWhileOmittingForPreviewHosts() {
+        RatvicProperties props = new RatvicProperties();
+        props.setFrontendUrl("https://ratvic.in");
+        props.getCookies().setSecure(true);
+        props.getCookies().setSameSite("Lax");
+        props.getCookies().setDomain(".ratvic.in");
+        CookieUtil util = new CookieUtil(props);
+
+        // Vercel -> Render proxy overwrites X-Forwarded-Host to onrender.com, Origin preserves ratvic.in
+        MockHttpServletRequest ratvicApiReq = new MockHttpServletRequest("POST", "/api/v1/auth/login");
+        ratvicApiReq.addHeader("X-Forwarded-Host", "ratvic-g.onrender.com");
+        ratvicApiReq.addHeader("Origin", "https://ratvic.in");
+        MockHttpServletResponse ratvicApiRes = new MockHttpServletResponse();
+        util.setAuthCookies(ratvicApiReq, ratvicApiRes, "acc-1", "ref-1");
+        assertThat(ratvicApiRes.getHeaders(HttpHeaders.SET_COOKIE))
+                .allSatisfy(h -> assertThat(h).contains("Domain=.ratvic.in").contains("SameSite=Lax"));
+
+        // OAuth callback via Vercel -> Render carries Google Referer & onrender host, but path matches frontendUrl host
+        MockHttpServletRequest oauthCbReq = new MockHttpServletRequest("GET", "/login/oauth2/code/google");
+        oauthCbReq.addHeader("X-Forwarded-Host", "ratvic-g.onrender.com");
+        oauthCbReq.addHeader("Referer", "https://accounts.google.com/");
+        MockHttpServletResponse oauthCbRes = new MockHttpServletResponse();
+        util.setAuthCookies(oauthCbReq, oauthCbRes, "acc-2", "ref-2");
+        assertThat(oauthCbRes.getHeaders(HttpHeaders.SET_COOKIE))
+                .allSatisfy(h -> assertThat(h).contains("Domain=.ratvic.in"));
+
+        // Vercel preview URL must NOT receive Domain=.ratvic.in
+        MockHttpServletRequest previewReq = new MockHttpServletRequest("POST", "/api/v1/auth/login");
+        previewReq.addHeader("X-Forwarded-Host", "ratvic-g.onrender.com");
+        previewReq.addHeader("Origin", "https://ratvic-g-mu.vercel.app");
+        MockHttpServletResponse previewRes = new MockHttpServletResponse();
+        util.setAuthCookies(previewReq, previewRes, "acc-3", "ref-3");
+        assertThat(previewRes.getHeaders(HttpHeaders.SET_COOKIE))
+                .allSatisfy(h -> assertThat(h).doesNotContain("Domain=.ratvic.in"));
+
+        MockHttpServletRequest ipReq = new MockHttpServletRequest();
+        ipReq.addHeader("X-Forwarded-For", "203.0.113.9, 10.0.0.1");
+        assertThat(ClientIpResolver.resolve(ipReq)).isEqualTo("203.0.113.9");
+    }
+}

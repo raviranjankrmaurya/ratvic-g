@@ -2,6 +2,7 @@ package in.ratvic.security;
 
 import in.ratvic.config.RatvicProperties;
 import in.ratvic.service.AuthService;
+import in.ratvic.web.exception.ApiException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,8 +33,9 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
             HttpServletResponse response,
             Authentication authentication) throws IOException, ServletException {
 
+        String frontendBase = properties.getFrontendUrl();
         if (!(authentication instanceof OAuth2AuthenticationToken oauthToken)) {
-            response.sendRedirect(properties.getFrontendUrl() + "/auth-error?reason=invalid_oauth_token");
+            response.sendRedirect(frontendBase + "/auth-error?reason=invalid_oauth_token");
             return;
         }
 
@@ -42,29 +44,43 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         String provider = oauthToken.getAuthorizedClientRegistrationId();
         String providerUserId = String.valueOf(attrs.getOrDefault("sub", oauthUser.getName()));
         String email = stringAttr(attrs, "email");
+        Object emailVerifiedClaim = attrs.get("email_verified");
         String name = stringAttr(attrs, "name");
         String picture = stringAttr(attrs, "picture");
 
         if (email == null || email.isBlank()) {
-            response.sendRedirect(properties.getFrontendUrl() + "/auth-error?reason=missing_email");
+            response.sendRedirect(frontendBase + "/auth-error?reason=missing_email");
             return;
         }
 
-        AuthService.TokenPair pair = authService.upsertOAuthLogin(
-                provider,
-                providerUserId,
-                email,
-                name,
-                picture,
-                request.getHeader("User-Agent"),
-                request.getRemoteAddr());
+        if (Boolean.FALSE.equals(emailVerifiedClaim)
+                || (emailVerifiedClaim instanceof String s && "false".equalsIgnoreCase(s.trim()))) {
+            response.sendRedirect(frontendBase + "/auth-error?reason=email_not_verified");
+            return;
+        }
+
+        AuthService.TokenPair pair;
+        try {
+            pair = authService.upsertOAuthLogin(
+                    provider,
+                    providerUserId,
+                    email,
+                    name,
+                    picture,
+                    request.getHeader("User-Agent"),
+                    ClientIpResolver.resolve(request));
+        } catch (ApiException ex) {
+            String reason = "ACCOUNT_SUSPENDED".equals(ex.getCode()) ? "account_suspended" : "oauth_failed";
+            response.sendRedirect(frontendBase + "/auth-error?reason=" + reason);
+            return;
+        }
 
         cookieUtil.setAuthCookies(request, response, pair.accessToken(), pair.refreshToken());
 
         if (pair.user().onboardingCompleted()) {
             response.sendRedirect(properties.getDashboardUrl());
         } else {
-            response.sendRedirect(properties.getFrontendUrl() + "/onboarding");
+            response.sendRedirect(frontendBase + "/onboarding");
         }
     }
 

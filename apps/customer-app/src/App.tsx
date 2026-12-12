@@ -52,13 +52,32 @@ function AuthenticatedWorkspace() {
       <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] p-4">
         <div className="w-full max-w-md border border-[#26313B] bg-[#141A20] p-8 space-y-5">
           <div className="flex items-center gap-2.5">
-            <img src="/ratvic-logo.png" alt="RATVIC" className="h-8 w-8 rounded-md object-contain" />
+            <img src="/ratvic-logo.png" alt="RATVIC" width={32} height={32} className="h-8 w-8 rounded-md object-contain" />
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">RATVIC CUSTOMER APP</p>
               <h1 className="mt-1 text-2xl font-semibold text-[#E8EDF2]">Sign in to app.ratvic.in</h1>
             </div>
           </div>
           <p className="text-xs text-[#94A3B8]">Uses HttpOnly session cookies shared across ratvic.in.</p>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <a
+              href={`${WEBSITE_URL}/oauth2/authorization/google`}
+              className="flex min-h-[44px] items-center justify-center border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
+            >
+              Continue with Google
+            </a>
+            <a
+              href={`${WEBSITE_URL}/oauth2/authorization/linkedin`}
+              className="flex min-h-[44px] items-center justify-center border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
+            >
+              Continue with LinkedIn
+            </a>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-[#26313B]" />
+            <span className="font-mono text-[10px] text-[#94A3B8]">OR WORK EMAIL</span>
+            <div className="h-px flex-1 bg-[#26313B]" />
+          </div>
           {authError && <Toast variant="error" title="Authentication failed" description={authError} />}
           <form
             className="space-y-4"

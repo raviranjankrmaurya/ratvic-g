@@ -172,4 +172,22 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(page.locator("#mobile-nav-drawer")).toBeHidden();
     expect(consoleErrors, "Homepage produced unexpected console errors").toEqual([]);
   });
+
+  test("OAuth authorization endpoints emit deterministic frontend callback redirect_uri and signed cookie", async ({
+    request,
+  }) => {
+    for (const provider of ["google", "linkedin"]) {
+      const res = await request.get(`/oauth2/authorization/${provider}`, {
+        maxRedirects: 0,
+      });
+      expect(res.status()).toBe(302);
+      const location = res.headers()["location"] || "";
+      const decoded = decodeURIComponent(location);
+      expect(decoded).toContain(`/login/oauth2/code/${provider}`);
+      expect(decoded).not.toContain("ratvic-g.onrender.com");
+      const setCookie = res.headers()["set-cookie"] || "";
+      expect(setCookie).toContain("ratvic_oauth2_auth_req=");
+      expect(setCookie).toContain("HttpOnly");
+    }
+  });
 });

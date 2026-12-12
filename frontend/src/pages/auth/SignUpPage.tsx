@@ -55,16 +55,16 @@ export default function SignUpPage() {
       title="Create your RATVIC account"
       subtitle="Verify your email via 6-digit OTP to configure your workspace and launch app.ratvic.in."
     >
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <a
           href={api.getOAuthUrl("google")}
-          className="border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
+          className="flex min-h-[44px] items-center justify-center border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
         >
           Sign up with Google
         </a>
         <a
           href={api.getOAuthUrl("linkedin")}
-          className="border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
+          className="flex min-h-[44px] items-center justify-center border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-center text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
         >
           Sign up with LinkedIn
         </a>
@@ -146,7 +146,7 @@ export default function SignUpPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#007A74]/85 disabled:opacity-50"
+          className="flex min-h-[44px] w-full items-center justify-center border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#007A74]/85 disabled:opacity-50"
         >
           {isSubmitting ? "Creating account..." : "Create Account & Send OTP"}
         </button>

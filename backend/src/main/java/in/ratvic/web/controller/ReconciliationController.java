@@ -1,5 +1,6 @@
 package in.ratvic.web.controller;
 
+import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.ReconciliationService;
 import in.ratvic.web.dto.ReconcileDtos.ReconcileRequestDto;
@@ -30,6 +31,6 @@ public class ReconciliationController {
             @Valid @RequestBody ReconcileRequestDto request,
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(reconciliationService.reconcileAuthenticated(
-                principal.getUserId(), request, httpRequest.getRemoteAddr()));
+                principal.getUserId(), request, ClientIpResolver.resolve(httpRequest)));
     }
 }

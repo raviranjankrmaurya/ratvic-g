@@ -1,6 +1,7 @@
 package in.ratvic.web.controller;
 
 import in.ratvic.domain.*;
+import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.CrmAndEmailService;
 import in.ratvic.service.CrmSupport;
@@ -256,7 +257,7 @@ public class CrmController {
                 CrmSupport.str(body.get("consentSource")),
                 CrmSupport.str(body.get("policyVersion")),
                 principal.getEmail(),
-                req.getRemoteAddr(),
+                ClientIpResolver.resolve(req),
                 CrmSupport.nullableStr(body.get("notes"))));
     }
 
@@ -543,7 +544,7 @@ public class CrmController {
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
             HttpServletRequest req) {
-        return ResponseEntity.ok(crmService.dispatchCampaign(principal.getUserId(), id, req.getRemoteAddr()));
+        return ResponseEntity.ok(crmService.dispatchCampaign(principal.getUserId(), id, ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/api/v1/crm/email/campaigns/{id}/deliveries")
@@ -558,7 +559,7 @@ public class CrmController {
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
             HttpServletRequest req) {
-        return ResponseEntity.ok(crmService.retryFailedDeliveries(principal.getUserId(), id, req.getRemoteAddr()));
+        return ResponseEntity.ok(crmService.retryFailedDeliveries(principal.getUserId(), id, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/api/v1/crm/email/deliveries/{deliveryId}/bounce")

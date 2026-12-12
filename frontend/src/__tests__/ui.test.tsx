@@ -22,6 +22,7 @@ import {
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
 import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram";
 import { INDUSTRY_EXTENSIONS, SERVICE_DIAGRAMS, SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
+import { resolveBrowserApiBaseUrl } from "../../../packages/api-client/src";
 
 describe("RATVIC Phase 2 Design System & Interactive Components", () => {
   it("renders PrimaryButton and SectionHeading", () => {
@@ -160,5 +161,28 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
       ...Object.values(INDUSTRY_EXTENSIONS).map((i) => i.diagram.id),
     ];
     expect(new Set(allIds).size).toBe(allIds.length);
+  });
+
+  it("normalizes browser API base URLs safely across ratvic.in portals and localhost", () => {
+    const origLoc = window.location;
+    try {
+      Object.defineProperty(window, "location", {
+        value: { hostname: "app.ratvic.in" },
+        configurable: true,
+      });
+      expect(resolveBrowserApiBaseUrl("https://api.ratvic.in")).toBe("");
+      expect(resolveBrowserApiBaseUrl("https://ratvic-g.onrender.com")).toBe("");
+
+      Object.defineProperty(window, "location", {
+        value: { hostname: "localhost" },
+        configurable: true,
+      });
+      expect(resolveBrowserApiBaseUrl("http://localhost:8080/")).toBe("http://localhost:8080");
+    } finally {
+      Object.defineProperty(window, "location", {
+        value: origLoc,
+        configurable: true,
+      });
+    }
   });
 });

@@ -459,6 +459,13 @@ public class AuthService {
             oauthAccountRepository.save(link);
         }
 
+        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus())) {
+            auditService.record(user.getId(), "OAUTH_LOGIN", "USER", user.getId().toString(), "BLOCKED", ipAddress,
+                    Map.of("provider", provider, "reason", "account_suspended"));
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
+                    "This account has been suspended. Contact operations@ratvic.in.");
+        }
+
         if (!user.isEmailVerified()) {
             user.setEmailVerified(true);
             user.setEmailVerifiedAt(Instant.now());

@@ -1,6 +1,7 @@
 package in.ratvic.web.controller;
 
 import in.ratvic.domain.*;
+import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.CustomerAppService;
 import in.ratvic.web.dto.ReconcileDtos.ReconcileRequestDto;
@@ -53,7 +54,7 @@ public class CustomerAppController {
             @RequestBody Map<String, String> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(appService.createOrganization(principal.getUserId(), body, req.getRemoteAddr()));
+                .body(appService.createOrganization(principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/organization")
@@ -67,7 +68,7 @@ public class CustomerAppController {
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @RequestBody Map<String, String> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(appService.updateOrganization(principal.getUserId(), body, req.getRemoteAddr()));
+        return ResponseEntity.ok(appService.updateOrganization(principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/agents")
@@ -81,7 +82,7 @@ public class CustomerAppController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(appService.createAgent(principal.getUserId(), body, req.getRemoteAddr()));
+                .body(appService.createAgent(principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/agents/{id}/status")
@@ -91,14 +92,14 @@ public class CustomerAppController {
             @RequestBody Map<String, String> body,
             HttpServletRequest req) {
         return ResponseEntity.ok(appService.updateAgentStatus(
-                principal.getUserId(), id, body.getOrDefault("status", "PAUSED"), req.getRemoteAddr()));
+                principal.getUserId(), id, body.getOrDefault("status", "PAUSED"), ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/agents/emergency-disable-all")
     public ResponseEntity<Map<String, Object>> emergencyDisableAll(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             HttpServletRequest req) {
-        return ResponseEntity.ok(appService.emergencyDisableAllAgents(principal.getUserId(), req.getRemoteAddr()));
+        return ResponseEntity.ok(appService.emergencyDisableAllAgents(principal.getUserId(), ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/agents/{id}/evaluate-policy")
@@ -107,7 +108,7 @@ public class CustomerAppController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(appService.evaluateAgentPolicy(principal.getUserId(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(appService.evaluateAgentPolicy(principal.getUserId(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/automations")
@@ -159,7 +160,7 @@ public class CustomerAppController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(appService.createDocument(principal.getUserId(), body, req.getRemoteAddr()));
+                .body(appService.createDocument(principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/documents/{id}")
@@ -168,7 +169,7 @@ public class CustomerAppController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(appService.updateDocument(principal.getUserId(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(appService.updateDocument(principal.getUserId(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping(value = "/documents/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -182,7 +183,7 @@ public class CustomerAppController {
             @RequestParam(value = "replaceDuplicate", defaultValue = "false") boolean replaceDuplicate,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED).body(appService.uploadDocument(
-                principal.getUserId(), file, documentType, documentNumber, vendorName, currency, replaceDuplicate, req.getRemoteAddr()));
+                principal.getUserId(), file, documentType, documentNumber, vendorName, currency, replaceDuplicate, ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/documents/{id}/file")
@@ -209,7 +210,7 @@ public class CustomerAppController {
             @Valid @RequestBody ReconcileRequestDto body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(appService.runAndPersistReconciliation(principal.getUserId(), body, req.getRemoteAddr()));
+                .body(appService.runAndPersistReconciliation(principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/approvals/{id}/decision")
@@ -224,7 +225,7 @@ public class CustomerAppController {
                 id,
                 body.getOrDefault("decision", ""),
                 body.getOrDefault("notes", ""),
-                req.getRemoteAddr()));
+                ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/audit-logs")
@@ -247,7 +248,7 @@ public class CustomerAppController {
                         principal.getUserId(),
                         body.getOrDefault("email", ""),
                         body.getOrDefault("role", "MEMBER"),
-                        req.getRemoteAddr()));
+                        ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/members/{userId}/role")
@@ -257,7 +258,7 @@ public class CustomerAppController {
             @RequestBody Map<String, String> body,
             HttpServletRequest req) {
         return ResponseEntity.ok(appService.updateMemberRole(
-                principal.getUserId(), userId, body.getOrDefault("role", "MEMBER"), req.getRemoteAddr()));
+                principal.getUserId(), userId, body.getOrDefault("role", "MEMBER"), ClientIpResolver.resolve(req)));
     }
 
     @DeleteMapping("/members/{userId}")
@@ -265,7 +266,7 @@ public class CustomerAppController {
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID userId,
             HttpServletRequest req) {
-        appService.removeMember(principal.getUserId(), userId, req.getRemoteAddr());
+        appService.removeMember(principal.getUserId(), userId, ClientIpResolver.resolve(req));
         return ResponseEntity.ok(Map.of("status", "REMOVED", "userId", userId));
     }
 }

@@ -81,8 +81,24 @@ export class ApiError extends Error {
 
 const RENDER_FALLBACK_URL = "https://ratvic-g.onrender.com";
 
+export function resolveBrowserApiBaseUrl(configuredUrl = ""): string {
+  const configured = configuredUrl.trim().replace(/\/$/, "");
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname.toLowerCase();
+    // On ratvic.in and *.ratvic.in portals, Vercel rewrites /api/* -> backend cleanly on same-origin.
+    // Ignore stale/unresolvable api.ratvic.in or cross-origin onrender URLs so HttpOnly cookies remain first-party.
+    if (
+      (host === "ratvic.in" || host.endsWith(".ratvic.in")) &&
+      (!configured || configured.includes("api.ratvic.in") || configured.includes("onrender.com"))
+    ) {
+      return "";
+    }
+  }
+  return configured;
+}
+
 export function createRatvicApiClient(apiBaseUrl = "") {
-  let activeBase = apiBaseUrl.replace(/\/$/, "");
+  let activeBase = resolveBrowserApiBaseUrl(apiBaseUrl);
   let refreshPromise: Promise<boolean> | null = null;
   let activeOrganizationId: string | null = null;
 

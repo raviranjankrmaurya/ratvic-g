@@ -1,5 +1,6 @@
 package in.ratvic.config;
 
+import in.ratvic.security.ClientIpResolver;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import jakarta.servlet.FilterChain;
@@ -37,7 +38,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
 
-        String clientKey = resolveClientIp(request) + ":" + bucketGroup(request.getRequestURI());
+        String clientKey = ClientIpResolver.resolve(request) + ":" + bucketGroup(request.getRequestURI());
         Bucket bucket = buckets.computeIfAbsent(clientKey, this::createBucket);
 
         if (bucket.tryConsume(1)) {
@@ -62,13 +63,5 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private String bucketGroup(String path) {
         return path.startsWith("/api/v1/public/") ? "lead" : "auth";
-    }
-
-    private String resolveClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 }

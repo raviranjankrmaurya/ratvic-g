@@ -1,5 +1,6 @@
 package in.ratvic.web.controller;
 
+import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.CookieUtil;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.AuthService;
@@ -147,10 +148,6 @@ public class AuthController {
     }
 
     private String resolveIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return ClientIpResolver.resolve(request);
     }
 }

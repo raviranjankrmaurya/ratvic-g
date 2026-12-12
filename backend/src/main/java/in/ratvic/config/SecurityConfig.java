@@ -1,8 +1,10 @@
 package in.ratvic.config;
 
+import in.ratvic.security.HttpCookieOAuth2AuthorizationRequestRepository;
 import in.ratvic.security.JwtAuthenticationFilter;
 import in.ratvic.security.OAuth2FailureHandler;
 import in.ratvic.security.OAuth2SuccessHandler;
+import in.ratvic.security.OriginValidationFilter;
 import in.ratvic.security.TenantHeaderFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -33,6 +35,8 @@ public class SecurityConfig {
     private final RateLimitFilter rateLimitFilter;
     private final OAuth2SuccessHandler oauth2SuccessHandler;
     private final OAuth2FailureHandler oauth2FailureHandler;
+    private final HttpCookieOAuth2AuthorizationRequestRepository oauth2AuthorizationRequestRepository;
+    private final OriginValidationFilter originValidationFilter;
 
     public SecurityConfig(
             RatvicProperties properties,
@@ -40,13 +44,17 @@ public class SecurityConfig {
             TenantHeaderFilter tenantHeaderFilter,
             RateLimitFilter rateLimitFilter,
             OAuth2SuccessHandler oauth2SuccessHandler,
-            OAuth2FailureHandler oauth2FailureHandler) {
+            OAuth2FailureHandler oauth2FailureHandler,
+            HttpCookieOAuth2AuthorizationRequestRepository oauth2AuthorizationRequestRepository,
+            OriginValidationFilter originValidationFilter) {
         this.properties = properties;
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.tenantHeaderFilter = tenantHeaderFilter;
         this.rateLimitFilter = rateLimitFilter;
         this.oauth2SuccessHandler = oauth2SuccessHandler;
         this.oauth2FailureHandler = oauth2FailureHandler;
+        this.oauth2AuthorizationRequestRepository = oauth2AuthorizationRequestRepository;
+        this.originValidationFilter = originValidationFilter;
     }
 
     @Bean
@@ -102,8 +110,11 @@ public class SecurityConfig {
                         ).permitAll()
                         .anyRequest().authenticated())
                 .oauth2Login(oauth -> oauth
+                        .authorizationEndpoint(endpoint -> endpoint
+                                .authorizationRequestRepository(oauth2AuthorizationRequestRepository))
                         .successHandler(oauth2SuccessHandler)
                         .failureHandler(oauth2FailureHandler))
+                .addFilterBefore(originValidationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(tenantHeaderFilter, JwtAuthenticationFilter.class);

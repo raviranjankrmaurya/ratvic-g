@@ -1,5 +1,6 @@
 package in.ratvic.web.controller;
 
+import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.OnboardingService;
 import in.ratvic.web.dto.OnboardingDtos.OnboardingResponse;
@@ -30,7 +31,7 @@ public class OnboardingController {
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @Valid @RequestBody OnboardingUpsertRequest request,
             HttpServletRequest httpRequest) {
-        return ResponseEntity.ok(onboardingService.saveForUser(principal.getUserId(), request, httpRequest.getRemoteAddr()));
+        return ResponseEntity.ok(onboardingService.saveForUser(principal.getUserId(), request, ClientIpResolver.resolve(httpRequest)));
     }
 
     @PutMapping
@@ -38,6 +39,6 @@ public class OnboardingController {
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @Valid @RequestBody OnboardingUpsertRequest request,
             HttpServletRequest httpRequest) {
-        return ResponseEntity.ok(onboardingService.saveForUser(principal.getUserId(), request, httpRequest.getRemoteAddr()));
+        return ResponseEntity.ok(onboardingService.saveForUser(principal.getUserId(), request, ClientIpResolver.resolve(httpRequest)));
     }
 }

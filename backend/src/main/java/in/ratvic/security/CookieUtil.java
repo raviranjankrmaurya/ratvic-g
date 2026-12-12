@@ -4,7 +4,10 @@ import in.ratvic.config.RatvicProperties;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.http.HttpHeaders;
@@ -33,9 +36,9 @@ public class CookieUtil {
             HttpServletResponse response,
             String accessToken,
             String refreshToken) {
-        String requestHost = resolveRequestHost(request);
-        addCookie(response, requestHost, ACCESS_COOKIE, accessToken, properties.getJwt().getAccessTtlSeconds(), "/");
-        addCookie(response, requestHost, REFRESH_COOKIE, refreshToken, properties.getJwt().getRefreshTtlSeconds(), "/api/v1/auth");
+        List<String> candidateHosts = resolveCandidateHosts(request);
+        addCookie(response, candidateHosts, ACCESS_COOKIE, accessToken, properties.getJwt().getAccessTtlSeconds(), "/");
+        addCookie(response, candidateHosts, REFRESH_COOKIE, refreshToken, properties.getJwt().getRefreshTtlSeconds(), "/api/v1/auth");
     }
 
     public void clearAuthCookies(HttpServletResponse response) {
@@ -43,9 +46,9 @@ public class CookieUtil {
     }
 
     public void clearAuthCookies(HttpServletRequest request, HttpServletResponse response) {
-        String requestHost = resolveRequestHost(request);
-        addCookie(response, requestHost, ACCESS_COOKIE, "", 0, "/");
-        addCookie(response, requestHost, REFRESH_COOKIE, "", 0, "/api/v1/auth");
+        List<String> candidateHosts = resolveCandidateHosts(request);
+        addCookie(response, candidateHosts, ACCESS_COOKIE, "", 0, "/");
+        addCookie(response, candidateHosts, REFRESH_COOKIE, "", 0, "/api/v1/auth");
     }
 
     public Optional<String> extractCookie(HttpServletRequest request, String name) {
@@ -63,7 +66,7 @@ public class CookieUtil {
 
     private void addCookie(
             HttpServletResponse response,
-            String requestHost,
+            List<String> candidateHosts,
             String name,
             String value,
             long maxAgeSeconds,
@@ -76,24 +79,65 @@ public class CookieUtil {
                 .sameSite(properties.getCookies().getSameSite());
 
         String configuredDomain = properties.getCookies().getDomain();
-        if (isCookieDomainValidForHost(configuredDomain, requestHost)) {
+        if (shouldApplyCookieDomain(configuredDomain, candidateHosts)) {
             builder.domain(configuredDomain);
         }
         response.addHeader(HttpHeaders.SET_COOKIE, builder.build().toString());
     }
 
-    private String resolveRequestHost(HttpServletRequest request) {
+    private List<String> resolveCandidateHosts(HttpServletRequest request) {
+        List<String> hosts = new ArrayList<>();
         if (request == null) {
-            return null;
+            return hosts;
         }
-        String forwardedHost = request.getHeader("X-Forwarded-Host");
-        String host = StringUtils.hasText(forwardedHost) ? forwardedHost : request.getServerName();
-        if (!StringUtils.hasText(host)) {
-            return null;
+        addNormalizedHost(hosts, request.getHeader("X-Forwarded-Host"));
+        addNormalizedHost(hosts, request.getServerName());
+        addUrlHost(hosts, request.getHeader("Origin"));
+        addUrlHost(hosts, request.getHeader("Referer"));
+        // OAuth2 callback requests proxied through Vercel -> Render carry the provider Referer and Render's X-Forwarded-Host,
+        // even though the browser URL and redirect_uri are hosted on properties.getFrontendUrl() (e.g. https://ratvic.in).
+        String uri = request.getRequestURI();
+        if (uri != null && uri.startsWith("/login/oauth2/")) {
+            addUrlHost(hosts, properties.getFrontendUrl());
         }
-        host = host.split(",")[0].trim().toLowerCase(Locale.ROOT);
+        return hosts;
+    }
+
+    private void addUrlHost(List<String> hosts, String rawUrl) {
+        if (!StringUtils.hasText(rawUrl)) {
+            return;
+        }
+        try {
+            addNormalizedHost(hosts, URI.create(rawUrl.trim()).getHost());
+        } catch (IllegalArgumentException ignored) {
+            // Ignore malformed Origin/Referer headers
+        }
+    }
+
+    private void addNormalizedHost(List<String> hosts, String rawHost) {
+        if (!StringUtils.hasText(rawHost)) {
+            return;
+        }
+        String host = rawHost.split(",")[0].trim().toLowerCase(Locale.ROOT);
         int colonIdx = host.indexOf(':');
-        return colonIdx > -1 ? host.substring(0, colonIdx) : host;
+        if (colonIdx > -1) {
+            host = host.substring(0, colonIdx);
+        }
+        if (StringUtils.hasText(host) && !hosts.contains(host)) {
+            hosts.add(host);
+        }
+    }
+
+    private boolean shouldApplyCookieDomain(String cookieDomain, List<String> candidateHosts) {
+        if (!StringUtils.hasText(cookieDomain) || candidateHosts.isEmpty()) {
+            return false;
+        }
+        for (String host : candidateHosts) {
+            if (isCookieDomainValidForHost(cookieDomain, host)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -1,6 +1,7 @@
 package in.ratvic.web.controller;
 
 import in.ratvic.domain.*;
+import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,7 +54,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(controlPlaneService.createOrganization(principal.getUserId(), body, req.getRemoteAddr()));
+                .body(controlPlaneService.createOrganization(principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/organizations/{id}")
@@ -67,7 +68,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(controlPlaneService.updateOrganization(principal.getUserId(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(controlPlaneService.updateOrganization(principal.getUserId(), id, body, ClientIpResolver.resolve(req)));
     }
 
     // ---------- Users ----------
@@ -88,7 +89,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(controlPlaneService.updateUser(principal.getUserId(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(controlPlaneService.updateUser(principal.getUserId(), id, body, ClientIpResolver.resolve(req)));
     }
 
     // ---------- Products ----------
@@ -104,7 +105,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(controlPlaneService.createProduct(principal.getUserId(), principal.getEmail(), body, req.getRemoteAddr()));
+                .body(controlPlaneService.createProduct(principal.getUserId(), principal.getEmail(), body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/products/{id}")
@@ -113,7 +114,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(controlPlaneService.updateProduct(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(controlPlaneService.updateProduct(principal.getUserId(), principal.getEmail(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/products/{id}/status")
@@ -123,7 +124,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         String status = String.valueOf(body.getOrDefault("releaseStatus", "GA"));
-        return ResponseEntity.ok(controlPlaneService.updateProductStatus(principal.getUserId(), id, status, req.getRemoteAddr()));
+        return ResponseEntity.ok(controlPlaneService.updateProductStatus(principal.getUserId(), id, status, ClientIpResolver.resolve(req)));
     }
 
     // ---------- Global Agents ----------
@@ -142,7 +143,7 @@ public class AdminConsoleController {
         String status = String.valueOf(body.getOrDefault("status", "PAUSED"));
         String reason = body.get("reason") != null ? String.valueOf(body.get("reason")) : null;
         return ResponseEntity.ok(controlPlaneService.updateAgentStatus(
-                principal.getUserId(), principal.getEmail(), id, status, reason, req.getRemoteAddr()));
+                principal.getUserId(), principal.getEmail(), id, status, reason, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/agents/{id}/governance")
@@ -151,7 +152,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(controlPlaneService.updateAgentGovernance(principal.getUserId(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(controlPlaneService.updateAgentGovernance(principal.getUserId(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/agents/{id}/emergency-disable")
@@ -162,7 +163,7 @@ public class AdminConsoleController {
             HttpServletRequest req) {
         String reason = body != null && body.get("reason") != null ? String.valueOf(body.get("reason")) : "Emergency disable from Console";
         return ResponseEntity.ok(controlPlaneService.updateAgentStatus(
-                principal.getUserId(), principal.getEmail(), id, "DISABLED_EMERGENCY", reason, req.getRemoteAddr()));
+                principal.getUserId(), principal.getEmail(), id, "DISABLED_EMERGENCY", reason, ClientIpResolver.resolve(req)));
     }
 
     // ---------- Global Integrations ----------
@@ -179,7 +180,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         String status = String.valueOf(body.getOrDefault("status", "PAUSED"));
-        return ResponseEntity.ok(controlPlaneService.updateIntegrationStatus(principal.getUserId(), id, status, req.getRemoteAddr()));
+        return ResponseEntity.ok(controlPlaneService.updateIntegrationStatus(principal.getUserId(), id, status, ClientIpResolver.resolve(req)));
     }
 
     // ---------- Delivery Projects ----------
@@ -195,7 +196,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(controlPlaneService.createProject(principal.getUserId(), principal.getEmail(), body, req.getRemoteAddr()));
+                .body(controlPlaneService.createProject(principal.getUserId(), principal.getEmail(), body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/projects/{id}")
@@ -204,7 +205,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(controlPlaneService.updateProject(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(controlPlaneService.updateProject(principal.getUserId(), principal.getEmail(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/projects/{id}/milestones")
@@ -214,7 +215,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(controlPlaneService.addProjectMilestone(principal.getUserId(), id, body, req.getRemoteAddr()));
+                .body(controlPlaneService.addProjectMilestone(principal.getUserId(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/milestones/{milestoneId}")
@@ -224,7 +225,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         String status = body.get("status") != null ? String.valueOf(body.get("status")) : null;
-        return ResponseEntity.ok(controlPlaneService.toggleMilestoneStatus(principal.getUserId(), milestoneId, status, req.getRemoteAddr()));
+        return ResponseEntity.ok(controlPlaneService.toggleMilestoneStatus(principal.getUserId(), milestoneId, status, ClientIpResolver.resolve(req)));
     }
 
     // ---------- Billing & Financial Ledger ----------
@@ -245,7 +246,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(controlPlaneService.createSubscription(principal.getUserId(), body, req.getRemoteAddr()));
+                .body(controlPlaneService.createSubscription(principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/billing/{id}")
@@ -254,7 +255,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(controlPlaneService.updateSubscription(principal.getUserId(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(controlPlaneService.updateSubscription(principal.getUserId(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/billing/invoices/{invoiceId}/action")
@@ -264,7 +265,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.ok(controlPlaneService.recordInvoicePaymentOrAdjustment(
-                principal.getUserId(), principal.getEmail(), invoiceId, body, req.getRemoteAddr()));
+                principal.getUserId(), principal.getEmail(), invoiceId, body, ClientIpResolver.resolve(req)));
     }
 
     // ---------- Support Tickets ----------
@@ -280,7 +281,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(controlPlaneService.createTicket(principal.getUserId(), principal.getEmail(), body, req.getRemoteAddr()));
+                .body(controlPlaneService.createTicket(principal.getUserId(), principal.getEmail(), body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/tickets/{id}")
@@ -289,7 +290,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(controlPlaneService.updateTicket(principal.getUserId(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(controlPlaneService.updateTicket(principal.getUserId(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/tickets/{id}/messages")
@@ -299,7 +300,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(controlPlaneService.addTicketMessage(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+                .body(controlPlaneService.addTicketMessage(principal.getUserId(), principal.getEmail(), id, body, ClientIpResolver.resolve(req)));
     }
 
     // ---------- CMS & Public Catalog ----------
@@ -315,7 +316,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(cmsService.createArticle(principal.getUserId(), principal.getEmail(), body, req.getRemoteAddr()));
+                .body(cmsService.createArticle(principal.getUserId(), principal.getEmail(), body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/cms/articles/{id}")
@@ -324,7 +325,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(cmsService.updateArticle(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(cmsService.updateArticle(principal.getUserId(), principal.getEmail(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/cms/articles/{id}/status")
@@ -336,7 +337,7 @@ public class AdminConsoleController {
         String status = String.valueOf(body.getOrDefault("status", "DRAFT"));
         String scheduledFor = body.get("scheduledFor") != null ? String.valueOf(body.get("scheduledFor")) : null;
         return ResponseEntity.ok(cmsService.transitionArticleStatus(
-                principal.getUserId(), principal.getEmail(), id, status, scheduledFor, req.getRemoteAddr()));
+                principal.getUserId(), principal.getEmail(), id, status, scheduledFor, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/cms/preview")
@@ -351,7 +352,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(cmsService.updateServiceCatalogItem(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(cmsService.updateServiceCatalogItem(principal.getUserId(), principal.getEmail(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/cms/solutions/{id}")
@@ -360,7 +361,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(cmsService.updateSolutionCatalogItem(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(cmsService.updateSolutionCatalogItem(principal.getUserId(), principal.getEmail(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/cms/industries/{id}")
@@ -369,7 +370,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(cmsService.updateIndustryCatalogItem(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(cmsService.updateIndustryCatalogItem(principal.getUserId(), principal.getEmail(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/cms/case-studies/{id}")
@@ -378,7 +379,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(cmsService.updateCaseStudyCatalogItem(principal.getUserId(), principal.getEmail(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(cmsService.updateCaseStudyCatalogItem(principal.getUserId(), principal.getEmail(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/cms/faqs")
@@ -387,7 +388,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(cmsService.upsertFaq(principal.getUserId(), null, body, req.getRemoteAddr()));
+                .body(cmsService.upsertFaq(principal.getUserId(), null, body, ClientIpResolver.resolve(req)));
     }
 
     @PatchMapping("/cms/faqs/{id}")
@@ -396,7 +397,7 @@ public class AdminConsoleController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        return ResponseEntity.ok(cmsService.upsertFaq(principal.getUserId(), id, body, req.getRemoteAddr()));
+        return ResponseEntity.ok(cmsService.upsertFaq(principal.getUserId(), id, body, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/cms/media")
@@ -405,7 +406,7 @@ public class AdminConsoleController {
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(cmsService.registerMediaAsset(principal.getUserId(), principal.getEmail(), body, req.getRemoteAddr()));
+                .body(cmsService.registerMediaAsset(principal.getUserId(), principal.getEmail(), body, ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/cms/revisions/{entityType}/{entityId}")
@@ -447,7 +448,7 @@ public class AdminConsoleController {
         String status = String.valueOf(body.getOrDefault("status", "ACKNOWLEDGED"));
         String note = body.get("resolutionNote") != null ? String.valueOf(body.get("resolutionNote")) : null;
         return ResponseEntity.ok(auditSecurityService.updateAlertStatus(
-                principal.getUserId(), principal.getEmail(), id, status, note, req.getRemoteAddr()));
+                principal.getUserId(), principal.getEmail(), id, status, note, ClientIpResolver.resolve(req)));
     }
 
     // ---------- System Configuration & Runtime Health ----------
@@ -471,7 +472,7 @@ public class AdminConsoleController {
         String newValue = String.valueOf(body.getOrDefault("configValue", ""));
         String reason = body.get("reason") != null ? String.valueOf(body.get("reason")) : null;
         return ResponseEntity.ok(systemHealthService.updateConfig(
-                principal.getUserId(), principal.getEmail(), configKey, newValue, reason, req.getRemoteAddr()));
+                principal.getUserId(), principal.getEmail(), configKey, newValue, reason, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/system-config/{configKey}/rollback")
@@ -484,7 +485,7 @@ public class AdminConsoleController {
                 ? UUID.fromString(String.valueOf(body.get("historyId"))) : null;
         String reason = body != null && body.get("reason") != null ? String.valueOf(body.get("reason")) : null;
         return ResponseEntity.ok(systemHealthService.rollbackConfig(
-                principal.getUserId(), principal.getEmail(), configKey, historyId, reason, req.getRemoteAddr()));
+                principal.getUserId(), principal.getEmail(), configKey, historyId, reason, ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/system-config/history")
