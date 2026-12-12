@@ -150,7 +150,7 @@ class RustEngineIntegrationTest extends AbstractPostgresIntegrationTest {
             u.setPasswordHash(passwordEncoder.encode("RatvicRustTest#2026"));
             u.setFullName("Rust Test Ops");
             u.setRole("MEMBER");
-            u.setStatus("ACTIVE");
+            u.setAccountStatus("ACTIVE");
             u.setEmailVerified(true);
             u.setEmailVerifiedAt(Instant.now());
             return userRepository.save(u);
