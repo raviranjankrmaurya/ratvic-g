@@ -8,13 +8,18 @@ import in.ratvic.repository.ContactEnquiryRepository;
 import in.ratvic.repository.CrmLeadRepository;
 import in.ratvic.web.dto.LeadDtos.*;
 import in.ratvic.web.exception.ApiException;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 public class LeadCaptureService {
@@ -37,14 +42,38 @@ public class LeadCaptureService {
 
     @Transactional
     public LeadSubmissionResponse submitContactEnquiry(ContactEnquiryRequest req) {
+        if (StringUtils.hasText(req.website())) {
+            // Silently ignore automated honeypot spam without storing or sending mail
+            return new LeadSubmissionResponse(
+                    UUID.randomUUID(),
+                    "NEW",
+                    "Your enquiry has been logged with the RATVIC engineering desk.",
+                    Instant.now());
+        }
+
+        String normalizedEmail = req.workEmail().trim().toLowerCase();
+        String topic = req.topic().trim();
+        String message = req.message().trim();
+
+        Optional<ContactEnquiryEntity> recentDuplicate = contactRepository
+                .findTopByWorkEmailIgnoreCaseAndTopicOrderByCreatedAtDesc(normalizedEmail, topic);
+        if (recentDuplicate.isPresent()) {
+            ContactEnquiryEntity prev = recentDuplicate.get();
+            boolean withinWindow = prev.getCreatedAt().plus(Duration.ofMinutes(10)).isAfter(Instant.now());
+            if (withinWindow && message.equalsIgnoreCase(prev.getMessage().trim())) {
+                throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_ENQUIRY",
+                        "An enquiry with these details was already logged recently.");
+            }
+        }
+
         ContactEnquiryEntity entity = new ContactEnquiryEntity();
         entity.setFullName(req.fullName().trim());
-        entity.setWorkEmail(req.workEmail().trim().toLowerCase());
+        entity.setWorkEmail(normalizedEmail);
         entity.setCompanyName(req.companyName().trim());
-        entity.setPhone(req.phone());
-        entity.setTopic(req.topic().trim());
-        entity.setMessage(req.message().trim());
-        entity.setSourcePage(req.sourcePage());
+        entity.setPhone(StringUtils.hasText(req.phone()) ? req.phone().trim() : null);
+        entity.setTopic(topic);
+        entity.setMessage(message);
+        entity.setSourcePage(StringUtils.hasText(req.sourcePage()) ? req.sourcePage().trim() : "/contact");
         entity = contactRepository.save(entity);
 
         CrmLeadEntity lead = new CrmLeadEntity();
@@ -72,11 +101,20 @@ public class LeadCaptureService {
 
     @Transactional
     public LeadSubmissionResponse submitConsultation(ConsultationBookingRequest req) {
+        if (StringUtils.hasText(req.website())) {
+            return new LeadSubmissionResponse(
+                    UUID.randomUUID(),
+                    "REQUESTED",
+                    "Consultation request recorded. A solutions architect will confirm your calendar slot.",
+                    Instant.now());
+        }
+
         ZoneId zone;
         try {
             zone = ZoneId.of(req.timezone().trim());
         } catch (Exception ex) {
-            zone = ZoneOffset.UTC;
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TIMEZONE",
+                    "Provide a valid IANA timezone identifier.");
         }
         LocalDate todayInZone = LocalDate.now(zone);
         if (req.preferredDate().isBefore(todayInZone)) {
@@ -84,18 +122,28 @@ public class LeadCaptureService {
                     "Consultation date cannot be in the past for timezone " + zone.getId() + ".");
         }
 
+        String normalizedEmail = req.workEmail().trim().toLowerCase();
+        String slot = req.preferredTimeSlot().trim();
+        Optional<ConsultationRequestEntity> duplicateSlot = consultationRepository
+                .findTopByWorkEmailIgnoreCaseAndPreferredDateAndPreferredTimeSlotOrderByCreatedAtDesc(
+                        normalizedEmail, req.preferredDate(), slot);
+        if (duplicateSlot.isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_CONSULTATION",
+                    "A consultation request for this email, date, and time slot is already queued.");
+        }
+
         ConsultationRequestEntity entity = new ConsultationRequestEntity();
         entity.setFullName(req.fullName().trim());
-        entity.setWorkEmail(req.workEmail().trim().toLowerCase());
+        entity.setWorkEmail(normalizedEmail);
         entity.setCompanyName(req.companyName().trim());
-        entity.setRoleTitle(req.roleTitle());
+        entity.setRoleTitle(StringUtils.hasText(req.roleTitle()) ? req.roleTitle().trim() : null);
         entity.setIndustry(req.industry().trim());
         entity.setPreferredDate(req.preferredDate());
-        entity.setPreferredTimeSlot(req.preferredTimeSlot().trim());
+        entity.setPreferredTimeSlot(slot);
         entity.setTimezone(zone.getId());
         entity.setFocusArea(req.focusArea().trim());
-        entity.setErpStack(req.erpStack());
-        entity.setNotes(req.notes());
+        entity.setErpStack(StringUtils.hasText(req.erpStack()) ? req.erpStack().trim() : null);
+        entity.setNotes(StringUtils.hasText(req.notes()) ? req.notes().trim() : null);
         entity = consultationRepository.save(entity);
 
         CrmLeadEntity lead = new CrmLeadEntity();

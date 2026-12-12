@@ -113,6 +113,52 @@ class PublicAndLeadsIntegrationTest extends AbstractPostgresIntegrationTest {
 
         assertThat(consultationRepo.count()).isGreaterThanOrEqualTo(1);
         assertThat(crmLeadRepo.count()).isEqualTo(leadsBefore + 2);
+
+        // Duplicate contact enquiry within window rejected (409 DUPLICATE_ENQUIRY)
+        mockMvc.perform(post("/api/v1/public/contact")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "Vikram Desai",
+                                "workEmail", "vikram@exportcorp.in",
+                                "companyName", "ExportCorp Logistics",
+                                "topic", "Invoice & PO Reconciliation",
+                                "message", "Looking to integrate deterministic 3-way invoice matching with SAP."
+                        ))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_ENQUIRY"));
+
+        // Duplicate consultation booking for same email/date/slot rejected (409 DUPLICATE_CONSULTATION)
+        mockMvc.perform(post("/api/v1/public/consultations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "Meera Nair",
+                                "workEmail", "meera@industrial.in",
+                                "companyName", "Industrial Precision Ltd",
+                                "industry", "Manufacturing",
+                                "preferredDate", LocalDate.now().plusDays(5).toString(),
+                                "preferredTimeSlot", "11:00",
+                                "timezone", "Asia/Kolkata",
+                                "focusArea", "AI Agent Development"
+                        ))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_CONSULTATION"));
+
+        // Honeypot spam submission ignored without creating records
+        long contactsBeforeBot = contactRepo.count();
+        long leadsBeforeBot = crmLeadRepo.count();
+        mockMvc.perform(post("/api/v1/public/contact")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "Spam Bot",
+                                "workEmail", "bot@spam.example",
+                                "companyName", "Bot Corp",
+                                "topic", "Invoice & PO Reconciliation",
+                                "message", "Automated spam payload filling honeypot.",
+                                "website", "https://spam.example"
+                        ))))
+                .andExpect(status().isCreated());
+        assertThat(contactRepo.count()).isEqualTo(contactsBeforeBot);
+        assertThat(crmLeadRepo.count()).isEqualTo(leadsBeforeBot);
     }
 
     @Test

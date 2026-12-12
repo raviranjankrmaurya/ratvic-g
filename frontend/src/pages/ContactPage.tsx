@@ -2,19 +2,26 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { CheckCircle2 } from "lucide-react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api, ApiError } from "../lib/api";
 import { useToast } from "../context/ToastContext";
 import { useSeo } from "../lib/seo";
 
 const contactSchema = z.object({
-  fullName: z.string().min(2, "Enter your full name"),
-  workEmail: z.string().email("Enter a valid work email"),
-  companyName: z.string().min(2, "Enter your company name"),
-  phone: z.string().optional(),
+  fullName: z.string().trim().min(2, "Enter your full name (at least 2 characters)"),
+  workEmail: z.string().trim().email("Enter a valid work email address"),
+  companyName: z.string().trim().min(2, "Enter your company name"),
+  phone: z
+    .string()
+    .trim()
+    .optional()
+    .refine((val) => !val || /^[+0-9()\s-]{6,32}$/.test(val), {
+      message: "Enter a valid phone number (digits, spaces, +, -, parentheses)",
+    }),
   topic: z.string().min(2, "Select an engineering topic"),
-  message: z.string().min(10, "Provide at least 10 characters describing your requirement"),
+  message: z.string().trim().min(10, "Provide at least 10 characters describing your requirement"),
+  website: z.string().max(160).optional(),
 });
 
 type ContactFormValues = z.infer<typeof contactSchema>;
@@ -22,12 +29,14 @@ type ContactFormValues = z.infer<typeof contactSchema>;
 export default function ContactPage() {
   useSeo({
     title: "Contact Us",
-    description: "Reach RATVIC engineering for AI agent systems, ERP integrations, and deterministic workflow automation.",
+    description:
+      "Reach RATVIC engineering for AI agent systems, ERP integrations, and deterministic workflow automation.",
     path: "/contact",
   });
 
   const { pushToast } = useToast();
   const [submittedId, setSubmittedId] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
     register,
@@ -36,14 +45,15 @@ export default function ContactPage() {
     formState: { errors, isSubmitting },
   } = useForm<ContactFormValues>({
     resolver: zodResolver(contactSchema),
-    defaultValues: { topic: "Invoice & PO Reconciliation" },
+    defaultValues: { topic: "Invoice & PO Reconciliation", website: "" },
   });
 
   const onSubmit = async (values: ContactFormValues) => {
+    setSubmitError(null);
     try {
       const res = await api.submitContact({ ...values, sourcePage: "/contact" });
       setSubmittedId(res.id);
-      reset();
+      reset({ topic: "Invoice & PO Reconciliation", website: "" });
       pushToast({
         variant: "success",
         title: "Enquiry logged",
@@ -51,6 +61,7 @@ export default function ContactPage() {
       });
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Failed to submit enquiry.";
+      setSubmitError(msg);
       pushToast({ variant: "error", title: "Submission failed", description: msg });
     }
   };
@@ -86,7 +97,7 @@ export default function ContactPage() {
           <div className="lg:col-span-7">
             <div className="border border-[#26313B] bg-[#141A20] p-6 sm:p-8">
               {submittedId ? (
-                <div className="py-6">
+                <div className="py-6" role="status" aria-live="polite">
                   <CheckCircle2 className="h-8 w-8 text-[#22C55E]" />
                   <h2 className="mt-4 text-xl font-medium text-[#E8EDF2]">
                     Enquiry logged with RATVIC
@@ -97,39 +108,75 @@ export default function ContactPage() {
                   <button
                     type="button"
                     onClick={() => setSubmittedId(null)}
-                    className="mt-6 border border-[#26313B] bg-[#0B0F14] px-4 py-2 text-xs text-[#E8EDF2]"
+                    className="mt-6 min-h-[44px] border border-[#26313B] bg-[#0B0F14] px-4 py-2 text-xs text-[#E8EDF2] hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                   >
                     Submit another enquiry
                   </button>
                 </div>
               ) : (
                 <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+                  <p className="text-xs text-[#94A3B8]">
+                    Fields marked with <span className="text-[#EF4444]">*</span> are required.
+                  </p>
+
+                  {submitError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2.5 border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#EF4444]"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{submitError}</span>
+                    </div>
+                  )}
+
+                  {/* Honeypot anti-spam trap */}
+                  <input
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    aria-hidden="true"
+                    {...register("website")}
+                    className="hidden"
+                  />
+
                   <div className="grid gap-5 sm:grid-cols-2">
                     <div>
                       <label htmlFor="fullName" className="block text-xs font-medium text-[#E8EDF2]">
-                        Full Name
+                        Full Name <span className="text-[#EF4444]" aria-hidden="true">*</span>
                       </label>
                       <input
                         id="fullName"
+                        required
+                        aria-required="true"
+                        aria-invalid={Boolean(errors.fullName)}
+                        aria-describedby={errors.fullName ? "fullName-error" : undefined}
                         {...register("fullName")}
-                        className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
+                        className="mt-1.5 min-h-[44px] w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                       />
                       {errors.fullName && (
-                        <p className="mt-1 text-xs text-[#EF4444]">{errors.fullName.message}</p>
+                        <p id="fullName-error" className="mt-1 text-xs text-[#EF4444]">
+                          {errors.fullName.message}
+                        </p>
                       )}
                     </div>
                     <div>
                       <label htmlFor="workEmail" className="block text-xs font-medium text-[#E8EDF2]">
-                        Work Email
+                        Work Email <span className="text-[#EF4444]" aria-hidden="true">*</span>
                       </label>
                       <input
                         id="workEmail"
                         type="email"
+                        required
+                        aria-required="true"
+                        aria-invalid={Boolean(errors.workEmail)}
+                        aria-describedby={errors.workEmail ? "workEmail-error" : undefined}
                         {...register("workEmail")}
-                        className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
+                        className="mt-1.5 min-h-[44px] w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                       />
                       {errors.workEmail && (
-                        <p className="mt-1 text-xs text-[#EF4444]">{errors.workEmail.message}</p>
+                        <p id="workEmail-error" className="mt-1 text-xs text-[#EF4444]">
+                          {errors.workEmail.message}
+                        </p>
                       )}
                     </div>
                   </div>
@@ -137,15 +184,21 @@ export default function ContactPage() {
                   <div className="grid gap-5 sm:grid-cols-2">
                     <div>
                       <label htmlFor="companyName" className="block text-xs font-medium text-[#E8EDF2]">
-                        Company Name
+                        Company Name <span className="text-[#EF4444]" aria-hidden="true">*</span>
                       </label>
                       <input
                         id="companyName"
+                        required
+                        aria-required="true"
+                        aria-invalid={Boolean(errors.companyName)}
+                        aria-describedby={errors.companyName ? "companyName-error" : undefined}
                         {...register("companyName")}
-                        className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
+                        className="mt-1.5 min-h-[44px] w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                       />
                       {errors.companyName && (
-                        <p className="mt-1 text-xs text-[#EF4444]">{errors.companyName.message}</p>
+                        <p id="companyName-error" className="mt-1 text-xs text-[#EF4444]">
+                          {errors.companyName.message}
+                        </p>
                       )}
                     </div>
                     <div>
@@ -154,20 +207,30 @@ export default function ContactPage() {
                       </label>
                       <input
                         id="phone"
+                        type="tel"
+                        aria-invalid={Boolean(errors.phone)}
+                        aria-describedby={errors.phone ? "phone-error" : undefined}
                         {...register("phone")}
-                        className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
+                        className="mt-1.5 min-h-[44px] w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                       />
+                      {errors.phone && (
+                        <p id="phone-error" className="mt-1 text-xs text-[#EF4444]">
+                          {errors.phone.message}
+                        </p>
+                      )}
                     </div>
                   </div>
 
                   <div>
                     <label htmlFor="topic" className="block text-xs font-medium text-[#E8EDF2]">
-                      Topic
+                      Topic <span className="text-[#EF4444]" aria-hidden="true">*</span>
                     </label>
                     <select
                       id="topic"
+                      required
+                      aria-required="true"
                       {...register("topic")}
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
+                      className="mt-1.5 min-h-[44px] w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                     >
                       <option value="Invoice & PO Reconciliation">Invoice &amp; PO Reconciliation</option>
                       <option value="AI Agent Development">AI Agent Development</option>
@@ -180,16 +243,22 @@ export default function ContactPage() {
 
                   <div>
                     <label htmlFor="message" className="block text-xs font-medium text-[#E8EDF2]">
-                      Project Context
+                      Project Context <span className="text-[#EF4444]" aria-hidden="true">*</span>
                     </label>
                     <textarea
                       id="message"
                       rows={4}
+                      required
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.message)}
+                      aria-describedby={errors.message ? "message-error" : undefined}
                       {...register("message")}
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
+                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                     />
                     {errors.message && (
-                      <p className="mt-1 text-xs text-[#EF4444]">{errors.message.message}</p>
+                      <p id="message-error" className="mt-1 text-xs text-[#EF4444]">
+                        {errors.message.message}
+                      </p>
                     )}
                   </div>
 

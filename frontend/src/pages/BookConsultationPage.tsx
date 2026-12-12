@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { CheckCircle2 } from "lucide-react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api, ApiError } from "../lib/api";
 import { useToast } from "../context/ToastContext";
@@ -42,6 +42,7 @@ export default function BookConsultationPage() {
 
   const { pushToast } = useToast();
   const [bookedId, setBookedId] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const detectedTz = useMemo(() => {
     const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
     return TIMEZONES.includes(local) ? local : "Asia/Kolkata";
@@ -53,10 +54,10 @@ export default function BookConsultationPage() {
   const schema = useMemo(
     () =>
       z.object({
-        fullName: z.string().min(2, "Full name is required"),
-        workEmail: z.string().email("Valid work email is required"),
-        companyName: z.string().min(2, "Company name is required"),
-        roleTitle: z.string().optional(),
+        fullName: z.string().trim().min(2, "Full name is required (at least 2 characters)"),
+        workEmail: z.string().trim().email("Valid work email is required"),
+        companyName: z.string().trim().min(2, "Company name is required"),
+        roleTitle: z.string().trim().optional(),
         industry: z.string().min(2, "Select an industry"),
         preferredDate: z
           .string()
@@ -67,8 +68,9 @@ export default function BookConsultationPage() {
         preferredTimeSlot: z.string().min(1, "Select a time slot"),
         timezone: z.string().min(1),
         focusArea: z.string().min(2, "Select a focus area"),
-        erpStack: z.string().optional(),
-        notes: z.string().optional(),
+        erpStack: z.string().trim().optional(),
+        notes: z.string().trim().optional(),
+        website: z.string().max(160).optional(),
       }),
     [selectedTz]
   );
@@ -79,6 +81,7 @@ export default function BookConsultationPage() {
     register,
     handleSubmit,
     setValue,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -88,13 +91,23 @@ export default function BookConsultationPage() {
       preferredTimeSlot: "11:00",
       focusArea: "Invoice & PO Reconciliation",
       preferredDate: minDate,
+      website: "",
     },
   });
 
   const onSubmit = async (values: FormValues) => {
+    setSubmitError(null);
     try {
       const res = await api.submitConsultation(values);
       setBookedId(res.id);
+      reset({
+        industry: "Manufacturing",
+        timezone: selectedTz,
+        preferredTimeSlot: "11:00",
+        focusArea: "Invoice & PO Reconciliation",
+        preferredDate: getTodayInTimezone(selectedTz),
+        website: "",
+      });
       pushToast({
         variant: "success",
         title: "Consultation requested",
@@ -102,9 +115,15 @@ export default function BookConsultationPage() {
       });
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Failed to book consultation.";
+      setSubmitError(msg);
       pushToast({ variant: "error", title: "Booking error", description: msg });
     }
   };
+
+  const fieldCls =
+    "mt-1.5 min-h-[44px] w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]";
+  const monoFieldCls =
+    "mt-1.5 min-h-[44px] w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 font-mono text-xs text-[#E8EDF2] focus:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]";
 
   return (
     <PublicLayout>
@@ -123,7 +142,7 @@ export default function BookConsultationPage() {
 
           <div className="mt-8 border border-[#26313B] bg-[#141A20] p-6 sm:p-8">
             {bookedId ? (
-              <div className="py-6">
+              <div className="py-6" role="status" aria-live="polite">
                 <CheckCircle2 className="h-8 w-8 text-[#22C55E]" />
                 <h2 className="mt-4 text-xl font-medium text-[#E8EDF2]">
                   Consultation request confirmed in queue
@@ -131,35 +150,78 @@ export default function BookConsultationPage() {
                 <p className="mt-2 text-sm text-[#94A3B8]">
                   Request ID: <span className="font-mono text-[#3DDC97]">{bookedId}</span>
                 </p>
+                <button
+                  type="button"
+                  onClick={() => setBookedId(null)}
+                  className="mt-6 min-h-[44px] border border-[#26313B] bg-[#0B0F14] px-4 py-2 text-xs text-[#E8EDF2] hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                >
+                  Schedule another consultation
+                </button>
               </div>
             ) : (
               <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+                <p className="text-xs text-[#94A3B8]">
+                  Fields marked with <span className="text-[#EF4444]">*</span> are required.
+                </p>
+
+                {submitError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#EF4444]"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{submitError}</span>
+                  </div>
+                )}
+
+                {/* Honeypot anti-spam trap */}
+                <input
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  aria-hidden="true"
+                  {...register("website")}
+                  className="hidden"
+                />
+
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div>
                     <label htmlFor="c-fullName" className="block text-xs font-medium text-[#E8EDF2]">
-                      Full Name
+                      Full Name <span className="text-[#EF4444]" aria-hidden="true">*</span>
                     </label>
                     <input
                       id="c-fullName"
+                      required
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.fullName)}
+                      aria-describedby={errors.fullName ? "c-fullName-err" : undefined}
                       {...register("fullName")}
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2]"
+                      className={fieldCls}
                     />
                     {errors.fullName && (
-                      <p className="mt-1 text-xs text-[#EF4444]">{errors.fullName.message}</p>
+                      <p id="c-fullName-err" className="mt-1 text-xs text-[#EF4444]">
+                        {errors.fullName.message}
+                      </p>
                     )}
                   </div>
                   <div>
                     <label htmlFor="c-email" className="block text-xs font-medium text-[#E8EDF2]">
-                      Work Email
+                      Work Email <span className="text-[#EF4444]" aria-hidden="true">*</span>
                     </label>
                     <input
                       id="c-email"
                       type="email"
+                      required
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.workEmail)}
+                      aria-describedby={errors.workEmail ? "c-email-err" : undefined}
                       {...register("workEmail")}
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2]"
+                      className={fieldCls}
                     />
                     {errors.workEmail && (
-                      <p className="mt-1 text-xs text-[#EF4444]">{errors.workEmail.message}</p>
+                      <p id="c-email-err" className="mt-1 text-xs text-[#EF4444]">
+                        {errors.workEmail.message}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -167,15 +229,21 @@ export default function BookConsultationPage() {
                 <div className="grid gap-5 sm:grid-cols-3">
                   <div>
                     <label htmlFor="c-company" className="block text-xs font-medium text-[#E8EDF2]">
-                      Company Name
+                      Company Name <span className="text-[#EF4444]" aria-hidden="true">*</span>
                     </label>
                     <input
                       id="c-company"
+                      required
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.companyName)}
+                      aria-describedby={errors.companyName ? "c-company-err" : undefined}
                       {...register("companyName")}
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2]"
+                      className={fieldCls}
                     />
                     {errors.companyName && (
-                      <p className="mt-1 text-xs text-[#EF4444]">{errors.companyName.message}</p>
+                      <p id="c-company-err" className="mt-1 text-xs text-[#EF4444]">
+                        {errors.companyName.message}
+                      </p>
                     )}
                   </div>
                   <div>
@@ -186,17 +254,19 @@ export default function BookConsultationPage() {
                       id="c-role"
                       {...register("roleTitle")}
                       placeholder="VP Operations"
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2]"
+                      className={fieldCls}
                     />
                   </div>
                   <div>
                     <label htmlFor="c-industry" className="block text-xs font-medium text-[#E8EDF2]">
-                      Industry
+                      Industry <span className="text-[#EF4444]" aria-hidden="true">*</span>
                     </label>
                     <select
                       id="c-industry"
+                      required
+                      aria-required="true"
                       {...register("industry")}
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2]"
+                      className={fieldCls}
                     >
                       <option value="Manufacturing">Manufacturing</option>
                       <option value="Export & Supply Chain">Export &amp; Supply Chain</option>
@@ -209,7 +279,7 @@ export default function BookConsultationPage() {
                 <div className="grid gap-5 sm:grid-cols-3">
                   <div>
                     <label htmlFor="c-tz" className="block text-xs font-medium text-[#E8EDF2]">
-                      Timezone
+                      Timezone <span className="text-[#EF4444]" aria-hidden="true">*</span>
                     </label>
                     <select
                       id="c-tz"
@@ -218,7 +288,7 @@ export default function BookConsultationPage() {
                         setSelectedTz(e.target.value);
                         setValue("timezone", e.target.value);
                       }}
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 font-mono text-xs text-[#E8EDF2]"
+                      className={monoFieldCls}
                     >
                       {TIMEZONES.map((tz) => (
                         <option key={tz} value={tz}>
@@ -229,27 +299,35 @@ export default function BookConsultationPage() {
                   </div>
                   <div>
                     <label htmlFor="c-date" className="block text-xs font-medium text-[#E8EDF2]">
-                      Preferred Date
+                      Preferred Date <span className="text-[#EF4444]" aria-hidden="true">*</span>
                     </label>
                     <input
                       id="c-date"
                       type="date"
                       min={minDate}
+                      required
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.preferredDate)}
+                      aria-describedby={errors.preferredDate ? "c-date-err" : undefined}
                       {...register("preferredDate")}
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 font-mono text-xs text-[#E8EDF2]"
+                      className={monoFieldCls}
                     />
                     {errors.preferredDate && (
-                      <p className="mt-1 text-xs text-[#EF4444]">{errors.preferredDate.message}</p>
+                      <p id="c-date-err" className="mt-1 text-xs text-[#EF4444]">
+                        {errors.preferredDate.message}
+                      </p>
                     )}
                   </div>
                   <div>
                     <label htmlFor="c-slot" className="block text-xs font-medium text-[#E8EDF2]">
-                      Time Slot ({selectedTz})
+                      Time Slot ({selectedTz}) <span className="text-[#EF4444]" aria-hidden="true">*</span>
                     </label>
                     <select
                       id="c-slot"
+                      required
+                      aria-required="true"
                       {...register("preferredTimeSlot")}
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 font-mono text-xs text-[#E8EDF2]"
+                      className={monoFieldCls}
                     >
                       {SLOTS.map((s) => (
                         <option key={s} value={s}>
@@ -263,12 +341,14 @@ export default function BookConsultationPage() {
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div>
                     <label htmlFor="c-focus" className="block text-xs font-medium text-[#E8EDF2]">
-                      Focus Area
+                      Focus Area <span className="text-[#EF4444]" aria-hidden="true">*</span>
                     </label>
                     <select
                       id="c-focus"
+                      required
+                      aria-required="true"
                       {...register("focusArea")}
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2]"
+                      className={fieldCls}
                     >
                       <option value="Invoice & PO Reconciliation">Invoice &amp; PO Reconciliation</option>
                       <option value="AI Agent Development">AI Agent Development</option>
@@ -285,7 +365,7 @@ export default function BookConsultationPage() {
                       id="c-erp"
                       {...register("erpStack")}
                       placeholder="SAP S/4HANA, Oracle NetSuite, Zoho..."
-                      className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2]"
+                      className={fieldCls}
                     />
                   </div>
                 </div>
@@ -298,7 +378,7 @@ export default function BookConsultationPage() {
                     id="c-notes"
                     rows={3}
                     {...register("notes")}
-                    className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2]"
+                    className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                   />
                 </div>
 

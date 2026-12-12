@@ -196,4 +196,46 @@ test.describe("RATVIC Platform E2E", () => {
       expect(setCookie).toContain("HttpOnly");
     }
   });
+
+  test("Backend health reports Rust UP and contact/consultation forms enforce accessible validation", async ({
+    page,
+    request,
+  }) => {
+    const health = await request.get("/api/v1/health");
+    expect(health.status()).toBe(200);
+    const healthJson = await health.json();
+    expect(healthJson.status).toBe("UP");
+    expect(healthJson.rustEngineUp).toBe(true);
+
+    const rec = await request.post("/api/v1/public/reconcile-preview", {
+      data: {
+        tenantId: "pw-e2e",
+        purchaseOrderNumber: "PO-PW-1",
+        invoiceNumber: "INV-PW-1",
+        currency: "INR",
+        poLines: [{ sku: "VALVE-1", description: "Valve", quantity: 10, unitPrice: 100 }],
+        invoiceLines: [{ sku: "VALVE-1", description: "Valve", quantity: 10, unitPrice: 100 }],
+        poTaxTotal: 180,
+        invoiceTaxTotal: 180,
+      },
+    });
+    expect(rec.status()).toBe(200);
+    const recJson = await rec.json();
+    expect(recJson.executionMode).toBe("RUST_ENGINE");
+
+    await page.setViewportSize({ width: 320, height: 812 });
+    await page.goto("/contact");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+    await expect(page.getByText("Fields marked with * are required.")).toBeVisible();
+    await expect(page.locator("#fullName")).toHaveAttribute("aria-required", "true");
+    await page.getByRole("button", { name: "Send Engineering Enquiry" }).click();
+    await expect(page.locator("#fullName-error")).toBeVisible();
+
+    await page.goto("/book-consultation");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+    await expect(page.getByText("Fields marked with * are required.")).toBeVisible();
+    await page.fill("#c-email", "not-an-email");
+    await page.getByRole("button", { name: "Confirm Consultation Request" }).click();
+    await expect(page.locator("#c-email-err")).toBeVisible();
+  });
 });
