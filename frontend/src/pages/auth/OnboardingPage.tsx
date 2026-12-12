@@ -95,7 +95,7 @@ export default function OnboardingPage() {
           </p>
           <Link
             to="/login"
-            className="block border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-center text-sm font-medium text-[#E8EDF2]"
+            className="flex min-h-[44px] items-center justify-center border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-[#006863]"
           >
             Sign In to Continue
           </Link>

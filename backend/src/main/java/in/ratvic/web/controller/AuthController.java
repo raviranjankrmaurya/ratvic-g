@@ -5,6 +5,7 @@ import in.ratvic.security.CookieUtil;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.AuthService;
 import in.ratvic.web.dto.AuthDtos.*;
+import in.ratvic.web.exception.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -119,6 +120,9 @@ public class AuthController {
 
     @GetMapping("/me")
     public ResponseEntity<UserProfileResponse> me(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
         return ResponseEntity.ok(authService.getProfile(principal.getUserId()));
     }
 

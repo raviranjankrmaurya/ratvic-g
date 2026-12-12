@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
@@ -39,7 +40,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain) throws ServletException, IOException {
 
         Optional<String> tokenOpt = cookieUtil.extractCookie(request, CookieUtil.ACCESS_COOKIE);
-        if (tokenOpt.isPresent() && SecurityContextHolder.getContext().getAuthentication() == null) {
+        Authentication currentAuth = SecurityContextHolder.getContext().getAuthentication();
+        if (tokenOpt.isPresent()
+                && (currentAuth == null || !(currentAuth.getPrincipal() instanceof RatvicUserPrincipal))) {
             try {
                 Claims claims = jwtService.parseAndValidate(tokenOpt.get());
                 UUID userId = UUID.fromString(claims.getSubject());

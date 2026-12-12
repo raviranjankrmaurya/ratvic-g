@@ -80,7 +80,38 @@ class OAuthAndSecurityIntegrationTest extends AbstractPostgresIntegrationTest {
             assertThat(stateCookie).isNotNull();
             assertThat(stateCookie.isHttpOnly()).isTrue();
             assertThat(stateCookie.getValue()).contains(".");
+            assertThat(res.getResponse().getCookie("JSESSIONID")).isNull();
         }
+    }
+
+    @Test
+    void meEndpointPrefersJwtPrincipalOverOAuthAuthenticationTokenAndNeverThrows500() throws Exception {
+        DefaultOAuth2User oauthUser = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of("sub", "jwt-override-sub", "email", "jwt-override@ratvic-test.in", "email_verified", true),
+                "sub");
+        OAuth2AuthenticationToken existingOAuth =
+                new OAuth2AuthenticationToken(oauthUser, oauthUser.getAuthorities(), "google");
+
+        // Perform OAuth login first so user + cookies are issued
+        MockHttpServletRequest oauthReq = new MockHttpServletRequest("GET", "/login/oauth2/code/google");
+        MockHttpServletResponse oauthRes = new MockHttpServletResponse();
+        oauth2SuccessHandler.onAuthenticationSuccess(oauthReq, oauthRes, existingOAuth);
+        Cookie accessCookie = oauthRes.getCookie(CookieUtil.ACCESS_COOKIE);
+        assertThat(accessCookie).isNotNull();
+
+        // Even if SecurityContext holds a non-RatvicUserPrincipal OAuth2AuthenticationToken,
+        // /api/v1/auth/me without JWT returns 401 (never 500 NPE), and with JWT returns 200.
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .authentication(existingOAuth)))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .cookie(accessCookie)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .authentication(existingOAuth)))
+                .andExpect(status().isOk());
     }
 
     @Test

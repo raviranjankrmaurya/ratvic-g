@@ -71,15 +71,21 @@ public class CookieUtil {
             String value,
             long maxAgeSeconds,
             String path) {
+        String configuredDomain = properties.getCookies().getDomain();
+        boolean applyDomain = shouldApplyCookieDomain(configuredDomain, candidateHosts);
+        String configuredSameSite = properties.getCookies().getSameSite();
+        String effectiveSameSite = applyDomain && "None".equalsIgnoreCase(configuredSameSite)
+                ? "Lax"
+                : configuredSameSite;
+
         ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(name, value)
                 .httpOnly(true)
                 .secure(properties.getCookies().isSecure())
                 .path(path)
                 .maxAge(Duration.ofSeconds(maxAgeSeconds))
-                .sameSite(properties.getCookies().getSameSite());
+                .sameSite(effectiveSameSite);
 
-        String configuredDomain = properties.getCookies().getDomain();
-        if (shouldApplyCookieDomain(configuredDomain, candidateHosts)) {
+        if (applyDomain) {
             builder.domain(configuredDomain);
         }
         response.addHeader(HttpHeaders.SET_COOKIE, builder.build().toString());

@@ -81,3 +81,16 @@ Operational log tracking inspection findings, implemented fixes, modified files,
 - Confirm LinkedIn Developer Portal Authorized Redirect URL matches `https://ratvic.in/login/oauth2/code/linkedin`.
 - Clean up Render/Vercel dashboards: set `CORS_ALLOWED_ORIGINS` without `https://*.vercel.app`, set `COOKIE_SAME_SITE=Lax`, and remove stale `VITE_API_BASE_URL=https://api.ratvic.in` from Vercel project settings (already bypassed cleanly at runtime).
 - Perform interactive end-to-end Google & LinkedIn browser sign-in with real user credentials once provider console redirect URIs are confirmed.
+
+---
+
+## Hotfix — Post-OAuth `/onboarding` "Sign in required" Fix (`2026-12-12`)
+
+### Root Cause
+After Google OAuth redirected to `https://ratvic.in/onboarding`, `SecurityConfig` (`SessionCreationPolicy.IF_REQUIRED`) still issued `JSESSIONID` containing Spring's `OAuth2AuthenticationToken` (`DefaultOAuth2User`). On `GET /api/v1/auth/me`, `SecurityContextHolderFilter` restored `OAuth2AuthenticationToken` before `JwtAuthenticationFilter` ran; because `SecurityContextHolder.getContext().getAuthentication() != null`, `JwtAuthenticationFilter` skipped parsing `ratvic_access`, causing `@AuthenticationPrincipal RatvicUserPrincipal` in `AuthController.me` to inject `null` and throw `NullPointerException` (`500`). Additionally, Render's live env still emitted `SameSite=None` cookies under Safari ITP.
+
+### Changes Applied
+- Switched `SecurityConfig.java` to `SessionCreationPolicy.STATELESS` with `NullSecurityContextRepository` and `NullRequestCache` (`JSESSIONID` no longer emitted).
+- Updated `JwtAuthenticationFilter.java` to parse `ratvic_access` whenever existing authentication is absent or not `RatvicUserPrincipal`.
+- Guarded `@AuthenticationPrincipal RatvicUserPrincipal` null check in `AuthController.me` (`401` instead of `500`), invalidated any stale `HttpSession` in `OAuth2SuccessHandler.java`, allowed `/api/v1/auth/me` silent refresh retry in `packages/api-client/src/index.ts`, added transient 5xx retry in `AuthContext.tsx`, and enforced `SameSite=Lax` when `Domain=.ratvic.in` applies in `CookieUtil.java`.
+- Expanded `OAuthAndSecurityIntegrationTest.java` to assert zero `JSESSIONID` cookies on OAuth start and verify `/api/v1/auth/me` prefers JWT `RatvicUserPrincipal` over `OAuth2AuthenticationToken`.

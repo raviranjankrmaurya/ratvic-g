@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import type { UserProfile } from "../types/api";
 
 interface AuthContextValue {
@@ -63,13 +63,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const profile = await api.getMe();
         writeSessionHint(true);
         return profile;
-      } catch {
-        writeSessionHint(false);
-        return null;
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          writeSessionHint(false);
+          return null;
+        }
+        throw err;
       }
     },
     staleTime: 60_000,
-    retry: false,
+    retry: (failureCount, err) => {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        return false;
+      }
+      return failureCount < 2;
+    },
   });
 
   const setUser = useCallback(

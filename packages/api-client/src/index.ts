@@ -152,7 +152,11 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       credentials: "include",
     });
 
-    if (res.status === 401 && retryOn401 && !path.startsWith("/api/v1/auth/")) {
+    if (
+      res.status === 401 &&
+      retryOn401 &&
+      (!path.startsWith("/api/v1/auth/") || path === "/api/v1/auth/me")
+    ) {
       const ok = await attemptRefresh();
       if (ok) return request<T>(path, options, false);
     }
