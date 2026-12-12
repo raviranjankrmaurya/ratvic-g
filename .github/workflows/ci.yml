@@ -128,7 +128,8 @@ jobs:
                   sc = a.get("score")
                   if sc is not None and sc < 0.9:
                       items = a.get("details", {}).get("items", [])[:5]
-                      print(f"  LH_{m.upper()}_ISSUE {k} ({sc}): {a.get(\"displayValue\",\"\")} items={json.dumps(items)[:400]}")
+                      dv = a.get("displayValue", "")
+                      print(f"  LH_{m.upper()}_ISSUE {k} ({sc}): {dv} items={json.dumps(items)[:400]}")
           '
       - name: Tear down stack
         if: always()
