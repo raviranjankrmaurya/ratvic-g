@@ -355,6 +355,19 @@ public class AuthService {
         UserEntity user = userRepository.findById(current.getUserId())
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "USER_NOT_FOUND", "User not found."));
 
+        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus())) {
+            refreshTokenRepository.revokeFamily(current.getFamilyId(), Instant.now());
+            auditService.record(user.getId(), "REFRESH_SESSION", "USER", user.getId().toString(),
+                    "BLOCKED", ipAddress, Map.of("reason", "account_suspended"));
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
+                    "This account has been suspended. Contact operations@ratvic.in.");
+        }
+
+        if (!user.isEmailVerified()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED",
+                    "Email verification is required before renewing session.");
+        }
+
         TokenPair nextPair = issueTokenPair(user, current.getFamilyId(), userAgent, ipAddress);
         RefreshTokenEntity nextStored = refreshTokenRepository.findByTokenHash(JwtService.sha256Hex(nextPair.refreshToken()))
                 .orElse(null);
@@ -487,6 +500,12 @@ public class AuthService {
             EmailVerificationTokenEntity token,
             String userAgent,
             String ipAddress) {
+        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus())) {
+            auditService.record(user.getId(), "EMAIL_VERIFIED", "USER", user.getId().toString(), "BLOCKED", ipAddress,
+                    Map.of("reason", "account_suspended"));
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
+                    "This account has been suspended. Contact operations@ratvic.in.");
+        }
         Instant now = Instant.now();
         token.setUsedAt(now);
         verificationTokenRepository.save(token);

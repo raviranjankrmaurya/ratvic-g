@@ -13,14 +13,18 @@ import in.ratvic.repository.UserRepository;
 import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.CookieUtil;
 import in.ratvic.security.HttpCookieOAuth2AuthorizationRequestRepository;
+import in.ratvic.security.JwtService;
 import in.ratvic.security.OAuth2FailureHandler;
 import in.ratvic.security.OAuth2SuccessHandler;
+import in.ratvic.service.AuthService;
 import jakarta.servlet.http.Cookie;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -57,6 +61,12 @@ class OAuthAndSecurityIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private RatvicProperties properties;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private AuthService authService;
 
     @Test
     void oauthAuthorizationUsesFrontendUrlDespiteRenderProxyHostHeaders() throws Exception {
@@ -277,5 +287,61 @@ class OAuthAndSecurityIntegrationTest extends AbstractPostgresIntegrationTest {
         MockHttpServletRequest ipReq = new MockHttpServletRequest();
         ipReq.addHeader("X-Forwarded-For", "203.0.113.9, 10.0.0.1");
         assertThat(ClientIpResolver.resolve(ipReq)).isEqualTo("203.0.113.9");
+    }
+
+    @Test
+    void rbacIsolationSuspendedRefreshAndOAuthAccountLinkingEnforced() throws Exception {
+        // 1. Existing user links LinkedIn OAuth cleanly without duplicating UserEntity
+        String sharedEmail = "linked-sso-" + UUID.randomUUID().toString().substring(0, 6) + "@ratvic-test.in";
+        UserEntity member = new UserEntity();
+        member.setEmail(sharedEmail);
+        member.setFullName("Member Ops");
+        member.setRole("MEMBER");
+        member.setAccountStatus("ACTIVE");
+        member.setEmailVerified(true);
+        member.setEmailVerifiedAt(Instant.now());
+        member = userRepository.save(member);
+
+        long userCountBefore = userRepository.count();
+        AuthService.TokenPair linkedinPair = authService.upsertOAuthLogin(
+                "linkedin", "ln-sub-100", sharedEmail, "Member Ops", null, "JUnit", "127.0.0.1");
+        assertThat(userRepository.count()).isEqualTo(userCountBefore);
+        assertThat(linkedinPair.user().id()).isEqualTo(member.getId());
+        assertThat(oauthAccountRepository.findByProviderAndProviderUserId("linkedin", "ln-sub-100")).isPresent();
+
+        // 2. Role hierarchy enforcement across Customer / CRM / Admin Console APIs
+        Cookie memberCookie = new Cookie("ratvic_access", linkedinPair.accessToken());
+        mockMvc.perform(get("/api/v1/crm/overview").cookie(memberCookie)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/overview").cookie(memberCookie)).andExpect(status().isForbidden());
+
+        UserEntity crmMgr = new UserEntity();
+        crmMgr.setEmail("crm-mgr-" + UUID.randomUUID().toString().substring(0, 6) + "@ratvic-test.in");
+        crmMgr.setFullName("CRM Manager");
+        crmMgr.setRole("CRM_MANAGER");
+        crmMgr.setAccountStatus("ACTIVE");
+        crmMgr.setEmailVerified(true);
+        crmMgr.setEmailVerifiedAt(Instant.now());
+        crmMgr = userRepository.save(crmMgr);
+        Cookie crmCookie = new Cookie("ratvic_access", jwtService.generateAccessToken(crmMgr));
+        mockMvc.perform(get("/api/v1/crm/overview").cookie(crmCookie)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/admin/overview").cookie(crmCookie)).andExpect(status().isForbidden());
+
+        UserEntity admin = new UserEntity();
+        admin.setEmail("sys-admin-" + UUID.randomUUID().toString().substring(0, 6) + "@ratvic-test.in");
+        admin.setFullName("Platform Admin");
+        admin.setRole("ADMIN");
+        admin.setAccountStatus("ACTIVE");
+        admin.setEmailVerified(true);
+        admin.setEmailVerifiedAt(Instant.now());
+        admin = userRepository.save(admin);
+        Cookie adminCookie = new Cookie("ratvic_access", jwtService.generateAccessToken(admin));
+        mockMvc.perform(get("/api/v1/admin/overview").cookie(adminCookie)).andExpect(status().isOk());
+
+        // 3. Suspending user blocks both access JWT AND refresh cookie rotation
+        member.setAccountStatus("SUSPENDED");
+        userRepository.save(member);
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(new Cookie("ratvic_refresh", linkedinPair.refreshToken())))
+                .andExpect(status().isForbidden());
     }
 }

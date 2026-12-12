@@ -164,7 +164,11 @@ function CrmShell() {
               <h1 className="mt-1 text-2xl font-semibold text-[#E8EDF2]">Sign in to crm.ratvic.in</h1>
             </div>
           </div>
-          {errMsg && <Toast variant="error" title="Sign in failed" description={errMsg} />}
+          {errMsg && (
+            <div role="alert">
+              <Toast variant="error" title="Sign in failed" description={errMsg} />
+            </div>
+          )}
           <form
             className="space-y-4"
             onSubmit={async (e) => {
@@ -178,12 +182,29 @@ function CrmShell() {
               }
             }}
           >
-            <TextInput id="crm-email" label="Work Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <TextInput id="crm-pass" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <PrimaryButton type="submit" className="w-full">
+            <TextInput
+              id="crm-email"
+              label="Work Email *"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <TextInput
+              id="crm-pass"
+              label="Password *"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <PrimaryButton type="submit" className="min-h-[44px] w-full">
               Sign In
             </PrimaryButton>
           </form>
+          <p className="text-center font-mono text-[11px] text-[#94A3B8]">
+            Internal commercial roles required · Authorized SSO cookies from ratvic.in apply automatically.
+          </p>
         </div>
       </div>
     );
@@ -305,8 +326,9 @@ function CrmShell() {
             <button
               type="button"
               aria-label="Toggle CRM navigation"
+              aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((v) => !v)}
-              className="border border-[#26313B] bg-[#141A20] p-1.5 lg:hidden"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-[#26313B] bg-[#141A20] lg:hidden"
             >
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>

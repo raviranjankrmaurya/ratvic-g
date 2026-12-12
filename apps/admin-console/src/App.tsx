@@ -104,7 +104,13 @@ function ConsoleShell() {
 
   const meQuery = useQuery({
     queryKey: ["admin-me"],
-    queryFn: apiClient.getMe,
+    queryFn: async () => {
+      try {
+        return await apiClient.getMe();
+      } catch {
+        return null;
+      }
+    },
     retry: false,
   });
 
@@ -164,16 +170,19 @@ function ConsoleShell() {
             </p>
           </div>
           {loginError && (
-            <div className="border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-2 text-xs text-[#EF4444]">{loginError}</div>
+            <div role="alert" className="border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-2 text-xs text-[#EF4444]">{loginError}</div>
           )}
-          <TextInput id="ad-email" label="Administrator Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <TextInput id="ad-pw" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          <PrimaryButton type="submit" disabled={loggingIn} className="w-full">
+          <TextInput id="ad-email" label="Administrator Email *" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <TextInput id="ad-pw" label="Password *" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <PrimaryButton type="submit" disabled={loggingIn} className="min-h-[44px] w-full">
             {loggingIn ? "Verifying session..." : "Sign in to RATVIC Console"}
           </PrimaryButton>
-          <p className="text-center font-mono text-[11px] text-[#94A3B8]">
-            Build. Integrate. Automate. Govern.
-          </p>
+          <div className="flex items-center justify-between font-mono text-[11px] text-[#94A3B8]">
+            <span>Build. Integrate. Automate. Govern.</span>
+            <a href="https://app.ratvic.in/" className="text-[#3DDC97] hover:underline">
+              Customer Portal &rarr;
+            </a>
+          </div>
         </form>
       </div>
     );
@@ -293,7 +302,8 @@ function ConsoleShell() {
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open navigation"
-              className="border border-[#26313B] p-1.5 text-[#E8EDF2] lg:hidden"
+              aria-expanded={sidebarOpen}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-[#26313B] text-[#E8EDF2] lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
