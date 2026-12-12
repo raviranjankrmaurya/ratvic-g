@@ -1,35 +1,31 @@
 # RATVIC Accessibility Report (WCAG 2.2 AA)
 
-**Post-Remediation Lighthouse Accessibility Score:** **`100` (Mobile & Desktop)** in CI Lighthouse (`#48994640995`).
+**Post-Remediation Lab Accessibility Score:** **`100` (Mobile & Desktop)** in CI Lighthouse (`#49000732991`).
 
 ---
 
-## Verified Issues & Implemented Fixes
+## Verified Fixes
 
-1. **Primary CTA Color Contrast (`4.42:1` -> `5.20:1`)**
-   - **File:** `packages/design-tokens/src/tokens.css`, `packages/ui/src/components/ButtonsAndHeadings.tsx`, `frontend/src/pages/HomePage.tsx`, `ContactPage.tsx`, `BookConsultationPage.tsx`, `frontend/src/pages/auth/*.tsx`
-   - **Fix:** Switched `#007A74` button foreground text from `#E8EDF2` (`4.42:1`) to `#FFFFFF` (`5.20:1`), clearing WCAG AA `4.5:1` for normal text in both dark and light modes.
+1. **Color Contrast (`4.42:1` -> `5.20:1` primary CTA; light-mode semantic overrides)**
+   - Enforced `#FFFFFF` foreground on `#007A74` (`5.20:1`) across `tokens.css`, `ButtonsAndHeadings.tsx`, marketing pages, auth pages, and portals.
+   - Added `html.light` AA overrides for semantic statuses (`#15803D` `5.02:1`, `#B45309` `5.02:1`, `#B91C1C` `6.47:1`), paired with non-color icons (`CheckCircle2`, `AlertTriangle`, `ShieldAlert`) and explicit text labels.
 
-2. **Light-Mode Semantic Status & Variance Contrast (`2.02:1–3.76:1` -> `4.71:1–6.47:1`)**
-   - **File:** `packages/design-tokens/src/tokens.css`
-   - **Fix:** Added `html.light` overrides for `.text-[#22C55E]` -> `#15803D` (`5.02:1` on `#FFFFFF`), `.text-[#F59E0B]` -> `#B45309` (`5.02:1` on `#FFFFFF`), and `.text-[#EF4444]` -> `#B91C1C` (`6.47:1` on `#FFFFFF`). Non-color status icons (`CheckCircle2`, `AlertTriangle`, `ShieldAlert`) and text labels accompany colors in `ReconciliationPreview.tsx`.
+2. **Skip Navigation & Landmark Structure**
+   - `PublicLayout.tsx` renders `<a href="#main-content">Skip to main content</a>` targeting `<main id="main-content" tabIndex={-1}>`.
 
-3. **Skip-to-Content Keyboard Navigation**
-   - **File:** `frontend/src/components/layout/PublicLayout.tsx`
-   - **Fix:** Added keyboard-focusable `<a href="#main-content">Skip to main content</a>` targeting `<main id="main-content" tabIndex={-1}>`.
+3. **Mobile Navigation, Focus Management & Touch Targets (`44px+`)**
+   - `Navbar.tsx` mobile hamburger button (`44×44px`) sets `aria-expanded`, `aria-controls="mobile-nav-drawer"`, `aria-label`, Escape dismissal, and visible `focus-visible:ring-2 focus-visible:ring-[#3DDC97]` outlines.
+   - Portal mobile drawer buttons in `apps/crm/src/App.tsx`, `apps/admin-console/src/App.tsx`, and primary auth/form CTAs enforce `min-h-[44px]` (`44px+`).
 
-4. **Mobile Navigation Accessibility & Focus Management**
-   - **File:** `frontend/src/components/layout/Navbar.tsx`, `frontend/e2e/ratvic.spec.ts`
-   - **Fix:** Set hamburger button to `h-11 w-11` (`44×44px`) with `aria-expanded`, `aria-controls="mobile-nav-drawer"`, `aria-label="Toggle navigation menu"`, Escape-key dismissal, visible `focus-visible:ring-2 focus-visible:ring-[#3DDC97]` rings, and `min-h-[44px]` drawer/auth links.
+4. **Forms, Validation & Tables**
+   - `ContactPage.tsx` and `BookConsultationPage.tsx` expose visible `*` required markers, `required`, `aria-required="true"`, `aria-invalid`, `aria-describedby` error IDs, `role="alert"` submission error regions, and `role="status"` live confirmation regions.
+   - `ReconciliationPreview.tsx` binds `<label htmlFor="tol-select">` and adds a mobile `Swipe columns ->` affordance above `.overflow-x-auto`.
 
-5. **Form Controls & Tables**
-   - Verified associated `<label htmlFor="...">` bindings across `ReconciliationPreview.tsx` (`#tol-select`), `ContactPage.tsx`, `BookConsultationPage.tsx`, and auth forms; added `Swipe columns ->` mobile affordance above `.overflow-x-auto` reconciliation table.
-
-6. **Reduced Motion Support**
-   - Preserved `@media (prefers-reduced-motion: reduce)` CSS rules in `packages/design-tokens/src/tokens.css` and eliminated `opacity: 0` viewport traps in `packages/ui/src/components/MotionPrimitives.tsx`.
+5. **Reduced Motion**
+   - `tokens.css` preserves `@media (prefers-reduced-motion: reduce)` overrides; `MotionPrimitives.tsx` avoids `opacity: 0` viewport traps; portal apps wrap routes in `<MotionConfig reducedMotion="user">`.
 
 ---
 
-## Remaining Limitations / Manual Audits
+## Remaining Limitations
 
-- Full manual screen-reader (VoiceOver / NVDA) walkthroughs across authenticated portal sub-pages (`app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`) were not performed interactively after host Chrome DevTools became inactive; Playwright and Lighthouse automated accessibility checks verified public and auth routes (`100` A11y).
+- Automated checks (Lighthouse `100` Accessibility + Playwright keyboard/ARIA assertions) do not replace manual assistive-technology testing. Interactive VoiceOver / NVDA walkthroughs across authenticated dashboards (`app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`) remain unexecuted without a live signed-in assistive-tech test session.

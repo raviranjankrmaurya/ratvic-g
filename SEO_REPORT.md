@@ -1,11 +1,11 @@
 # RATVIC Technical SEO & Indexing Report
 
 **Baseline Lighthouse SEO:** `100` (Mobile & Desktop)  
-**Post-Remediation Lighthouse SEO:** **`100`** (Mobile & Desktop, verified in CI `#48996448058`)
+**Post-Remediation Lighthouse SEO:** **`100`** (Mobile & Desktop, verified in CI `#49000732991`)
 
 ---
 
-## 1. Metadata Coverage (`frontend/src/lib/seo.tsx` + `frontend/index.html`)
+## 1. Metadata & Canonicals (`frontend/src/lib/seo.tsx` + `frontend/index.html`)
 
 | Page | `<title>` | Meta Description | Canonical / Robots |
 | :--- | :--- | :--- | :--- |
@@ -18,41 +18,35 @@
 | **Insights** (`/insights`) | `Insights & Engineering Blog \| RATVIC` | `Technical architecture notes on deterministic AI verification, HttpOnly security, and manufacturing ERP automation.` | `https://ratvic.in/insights` / `index,follow` |
 | **About** (`/about`) | `About RATVIC` | `RATVIC builds governed AI operations infrastructure with deterministic verification and enterprise software engineering.` | `https://ratvic.in/about` / `index,follow` |
 | **Contact** (`/contact`) | `Contact Us \| RATVIC` | `Reach RATVIC engineering for AI agent systems, ERP integrations, and deterministic workflow automation.` | `https://ratvic.in/contact` / `index,follow` |
-| **Auth / Onboarding / 404** | Page-specific titles | Context-specific descriptions | `noindex,nofollow` |
+| **Auth / Onboarding / Portals / 404** | Portal/page-specific titles | Context-specific descriptions | `noindex,nofollow` |
 
-- Open Graph (`og:type`, `og:site_name`, `og:title`, `og:description`, `og:url`, `og:image`) and Twitter Card (`twitter:card`, `twitter:title`, `twitter:description`, `twitter:image`) tags are emitted on every public route.
-- Canonical links resolve deterministically to `https://ratvic.in{cleanPath}` with no trailing-slash duplicates or `www.` variance.
+- Open Graph and Twitter Card tags are injected per route via `useSeo`. Canonical URLs normalize to `https://ratvic.in{cleanPath}` without `www.` or trailing-slash duplicates.
 
 ---
 
 ## 2. Structured Data (JSON-LD)
 
-- `frontend/index.html`: Global `Organization` (`name: "RATVIC"`, `url: "https://ratvic.in"`, `email: "operations@ratvic.in"`, `logo: "https://ratvic.in/ratvic-logo.png"`) and `WebSite`.
-- `HomePage.tsx`: `FAQPage` (`@type: "FAQPage"`) strictly matching the 3 visible `GOVERNANCE_FAQ` entries.
-- `ReconciliationSolutionPage.tsx`: `SoftwareApplication` (`applicationCategory: "BusinessApplication"`, `operatingSystem: "Web"`) + `BreadcrumbList` (zero fabricated ratings or prices).
+- `frontend/index.html`: Global `Organization` and `WebSite`.
+- `HomePage.tsx`: `FAQPage` (`GOVERNANCE_FAQ`, 3 visible entries).
+- `ReconciliationSolutionPage.tsx`: `SoftwareApplication` (`BusinessApplication` / `Web`, no fabricated ratings/reviews) + `BreadcrumbList`.
 - `ServiceDetailPage.tsx`: `Service` + `BreadcrumbList`.
 - `ArticleDetailPage.tsx`: `Article` + `BreadcrumbList`.
 - `SolutionDetailPage.tsx`, `IndustryDetailPage.tsx`, `CaseStudyDetailPage.tsx`: `BreadcrumbList`.
 
 ---
 
-## 3. Sitemap & Robots Configuration
+## 3. Sitemap, Robots & Indexing Isolation (Verified Live)
 
-- **`frontend/public/sitemap.xml`**: Contains `34` canonical, indexable URLs on `https://ratvic.in` with `<lastmod>2026-12-05</lastmod>`. Excludes auth, onboarding, 404, and private portal URLs.
-- **`frontend/public/robots-public.txt`** (`ratvic.in/robots.txt` via `frontend/vercel.json` rewrite): Allows `/` while disallowing `/login`, `/signup`, `/forgot-password`, `/onboarding`, `/reset-password`, `/verify-email`, `/verification-success`, `/account-pending`, `/auth-error`, `/dashboard`, and pointing to `Sitemap: https://ratvic.in/sitemap.xml`.
-- **Private Portals (`app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`)**:
-  - `frontend/vercel.json` emits `X-Robots-Tag: noindex, nofollow` HTTP response headers and rewrites `/robots.txt` -> `/robots-private.txt` (`User-agent: *\nDisallow: /`) whenever `host` matches `(app|crm|console)\.ratvic\.in` (while `ratvic.in/robots.txt` rewrites to `/robots-public.txt`).
-  - `frontend/src/App.tsx` (`PortalNoIndexEffect`) enforces `noindex, nofollow` and strips `<link rel="canonical">` when rendering portal sub-apps.
-  - Standalone `apps/*/index.html` and `apps/*/public/robots.txt` also enforce `noindex, nofollow` and `Disallow: /`.
+- **`https://ratvic.in/sitemap.xml`**: Live verified **`34`** canonical public URLs (`lastmod: 2026-12-05`); excludes auth routes and private portals.
+- **`https://ratvic.in/robots.txt`** (`robots-public.txt` via `frontend/vercel.json`): Live verified `Allow: /`, private auth/onboarding/dashboard disallows, and `Sitemap: https://ratvic.in/sitemap.xml`.
+- **Private Portals (`https://app.ratvic.in`, `https://crm.ratvic.in`, `https://console.ratvic.in`)**: Live verified `X-Robots-Tag: noindex, nofollow` HTTP headers AND live `robots.txt` returning `User-agent: *` + `Disallow: /`, backed by server-side `401`/`403` authentication on all portal APIs.
 
 ---
 
 ## 4. Google Search Console Checklist (Manual Operator Steps)
 
-1. Verify domain ownership for `ratvic.in` in Google Search Console via DNS TXT record (or URL prefix `https://ratvic.in/`).
-2. Confirm Vercel primary domain redirects `https://www.ratvic.in/*` -> `https://ratvic.in/*` cleanly (301/308).
-3. Submit `https://ratvic.in/sitemap.xml` under **Indexing -> Sitemaps** (`34` URLs).
-4. Inspect `/`, `/services/ai-agent-development`, `/solutions/invoice-po-reconciliation`, and `/contact` via **URL Inspection** and click **Request Indexing**.
-5. Monitor **Pages / Indexing** coverage to verify zero auth/portal URLs appear in the index.
-6. Review **Core Web Vitals** (Mobile & Desktop) and **Mobile Usability** once field CrUX data accumulates.
-7. Monitor **Search Results / Performance** queries and CTR.
+1. Verify `ratvic.in` domain ownership via DNS TXT record in Google Search Console.
+2. Confirm `www.ratvic.in` -> `ratvic.in` canonical redirect on Vercel.
+3. Submit `https://ratvic.in/sitemap.xml` (`34` URLs) under **Indexing -> Sitemaps**.
+4. Run **URL Inspection** & **Request Indexing** for `/`, `/services/ai-agent-development`, `/solutions/invoice-po-reconciliation`, and `/contact`.
+5. Monitor indexing coverage and CrUX field Core Web Vitals once field traffic accumulates.

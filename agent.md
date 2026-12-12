@@ -1,65 +1,45 @@
 # RATVIC Engineering Agent Log (`agent.md`)
 
-Persistent project runbook documenting architecture, verified changes, operational commands, environment contracts, and instructions for future agents.
+Persistent project runbook documenting system architecture, verified fixes, commands, test results, and deployment status.
 
 ---
 
 ## Current Project Status (`2026-12-12`)
 
-### Completed Work
-1. **OAuth2 & Session Architecture (`P0`)**
-   - Fixed Google & LinkedIn `redirect_uri_mismatch` (`application.yml` uses `${ratvic.frontend-url}/login/oauth2/code/{registrationId}`).
-   - Replaced volatile in-memory `JSESSIONID` OAuth state with HMAC-SHA256 signed JSON cookie `HttpCookieOAuth2AuthorizationRequestRepository` (`ratvic_oauth2_auth_req`).
-   - Switched `SecurityConfig` to `SessionCreationPolicy.STATELESS` + `NullSecurityContextRepository` + `NullRequestCache` and updated `JwtAuthenticationFilter` to prioritize `ratvic_access` JWTs over non-`RatvicUserPrincipal` tokens (fixing post-OAuth `/onboarding` `"Sign in required"` loop).
-   - Fixed `CookieUtil` cross-subdomain `.ratvic.in` resolution behind Vercel -> Render proxies and enforced `SameSite=Lax` when `Domain=.ratvic.in` applies.
-   - Added `/api/(.*)` same-origin rewrites across all 3 portal `vercel.json` manifests (`apps/customer-app`, `apps/crm`, `apps/admin-console`) and unified `resolveBrowserApiBaseUrl` inside `packages/api-client/src/index.ts`.
-2. **Security Hardening (`P0`/`P1`)**
-   - Removed wildcard `https://*.vercel.app` CORS from `application-prod.yml` and `backend/render.yaml`.
-   - Added `OriginValidationFilter` (`403 ORIGIN_NOT_ALLOWED`), `ClientIpResolver`, `SUSPENDED` / `email_verified=false` OAuth rejections, and sanitized `OAuth2FailureHandler` error codes.
-   - Moved inline `<script>` / `onload` font hooks to `/theme-init.js` and added strict `Content-Security-Policy` + `Strict-Transport-Security` headers in all `vercel.json` files.
-3. **SEO, Performance & Accessibility (`P1`/`P2`)**
-   - Added host-based `X-Robots-Tag: noindex, nofollow` + `/robots-private.txt` for `app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`.
-   - Added `Skip to main content` (`#main-content`), `FAQPage` & `SoftwareApplication` JSON-LD, WCAG AA button/status contrasts (`#FFFFFF` on `#007A74` `5.20:1`, light-mode semantic overrides), `44px` auth/portal CTA buttons, `/ratvic-logo-64.png`, and `400w`/`800w` WebP image compression.
+### Verified Completed Work
+1. **Rust Deterministic Engine Restoration & Stabilization (`P0`)**
+   - **Root Cause:** Production Render service (`ratvic-g.onrender.com`) ran a Java-only `backend/Dockerfile` without the Rust binary, while earlier `0.0.0.0:8081` co-located binding conflicted with Render's `$PORT` scanner. Additionally, `serde`'s `#[serde(default)]` rejected explicit JSON `null` optional fields (`taxRatePct`, tolerances) from Java Jackson with HTTP `422`, and `RestClient` lacked timeouts/bounded retries.
+   - **Fixes:** Restored multi-stage Rust build in `backend/Dockerfile` (`CARGO_BUILD_JOBS=2`), loopback co-located startup in `backend/start.sh` (`RUST_BIND_HOST=127.0.0.1`, `RUST_WORKER_THREADS=2`, JVM `-XX:MaxRAMPercentage=65.0`), configurable `RUST_BIND_HOST` & `RUST_WORKER_THREADS` + trimmed Tokio features in `backend/rust-engine/`, explicit `RustEngineClient` connect/read timeouts & bounded 2-attempt retries, truthful `UP` / `DEGRADED` status in `HealthController.java`, null-safe deserializers in `reconciler.rs` + `@JsonInclude(NON_NULL)` in `ReconcileDtos.java`, `V16__reconciliation_execution_mode.sql`, and honest `RUST_ENGINE` vs `JAVA_FALLBACK` UI disclosure in `ReconciliationPreview.tsx` and `ReconciliationWorkbenchPage.tsx`.
+   - **Live Evidence:** All 5 hosts (`ratvic.in`, `app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`, `ratvic-g.onrender.com`) return `{"status":"UP","rustEngineUp":true,"rustEngineStatus":"HEALTHY"}`, and live `POST https://ratvic.in/api/v1/public/reconcile-preview` executes with `"executionMode":"RUST_ENGINE"` for both `AUTO_APPROVE` and `HOLD_FOR_HUMAN_APPROVAL`.
+2. **OAuth2, Sessions & RBAC (`P0`/`P1`)**
+   - OAuth callbacks locked to `${ratvic.frontend-url}/login/oauth2/code/{registrationId}` (`https://ratvic.in/...` in prod), persisted in HMAC-SHA256 cookie `ratvic_oauth2_auth_req`.
+   - `SecurityConfig` runs strictly `STATELESS` (`NullSecurityContextRepository`, `NullRequestCache`); `JwtAuthenticationFilter` prioritizes `ratvic_access`; `CookieUtil` sets `Domain=.ratvic.in; Secure; HttpOnly; SameSite=Lax`; `AuthService` rejects `SUSPENDED` & unverified accounts on login, OAuth, refresh (`refreshSession`), and OTP verification (`completeEmailVerification`).
+   - Removed wildcard `https://*.vercel.app` CORS; enforced `OriginValidationFilter` (`403` on untrusted cross-origin mutations) and backend RBAC (`MEMBER`, `CRM_MANAGER`, `ADMIN`). CRM and Admin Console intentionally preserve credential/RBAC gating rather than public consumer OAuth buttons.
+3. **Contact & Consultation Forms (`P1`)**
+   - Confirmed zero `Reconcilliation` spelling typos in repo and live CMS API; added required `*` markers, `aria-required`/`aria-invalid`/`aria-describedby`, `role="alert"` error banners, `44px+` inputs/buttons, `website` honeypot anti-spam trap, and `409` duplicate submission protection.
+4. **Security Headers, SEO Isolation, Performance & Accessibility (`P1`/`P2`)**
+   - Externalized `/theme-init.js` + strict `Content-Security-Policy` (`script-src 'self'`), `HSTS`, `X-Frame-Options: DENY`.
+   - Moved `public/robots.txt` to `robots-public.txt` (with local Vite plugin + `vercel.json` rewrite) so private portals (`app`, `crm`, `console.ratvic.in`) serve `Disallow: /` + `X-Robots-Tag: noindex, nofollow`, while `ratvic.in` serves `Allow: /` + `Sitemap: https://ratvic.in/sitemap.xml` (`34` URLs).
+   - Verified `#FFFFFF` on `#007A74` (`5.20:1`), `#main-content` skip link, `FAQPage` & `SoftwareApplication` JSON-LD, `/ratvic-logo-64.png`, `400w`/`800w` WebP compression, and `display=optional` fonts.
 
-### Pending Manual Operator Actions
-1. Confirm Authorized Redirect URIs in external provider dashboards:
-   - Google Cloud Console: `https://ratvic.in/login/oauth2/code/google`
-   - LinkedIn Developer Portal: `https://ratvic.in/login/oauth2/code/linkedin`
-2. Perform interactive Google & LinkedIn login sign-off with real user credentials once provider URIs are confirmed.
-3. Update Render Dashboard (`ratvic-backend`) env vars: remove `https://*.vercel.app` from `CORS_ALLOWED_ORIGINS` and set `COOKIE_SAME_SITE=Lax`.
-4. Remove stale `VITE_API_BASE_URL=https://api.ratvic.in` in Vercel Dashboard (already neutralized at runtime).
-5. Verify `ratvic.in` in Google Search Console and submit `https://ratvic.in/sitemap.xml`.
+### Latest CI & Live Verification Results (`CI #49000732991`)
+- `static-security-audit`: Passed (`V1`–`V16` contiguous, zero `localStorage` tokens, valid JSON/XML).
+- `rust-engine`: `10` Rust unit tests passed, release build passed.
+- `backend`: `20` Maven PostgreSQL Testcontainers tests passed (`0` failed, `0` skipped — includes `RustEngineIntegrationTest` degraded/recovery/retry checks, OAuth, RBAC, and lead duplicate/honeypot tests).
+- `frontend-and-apps`: All `4` Vite TypeScript builds + `7` Vitest unit tests passed.
+- `e2e`: Live Docker Compose `rust-engine` (`rustEngineUp: true`, `executionMode: RUST_ENGINE`), `22` Playwright E2E checks passed (`320px–1920px` zero overflow, OAuth 302s, form accessibility), and Lighthouse Mobile/Desktop **`100` Perf / `100` A11y / `100` BP / `100` SEO** (Mobile LCP `1.6s`, CLS `0`, TBT `30ms`; Desktop LCP `0.4s`, CLS `0`, TBT `0ms`; field INP unavailable due to lack of CrUX traffic).
 
----
-
-## Key Commands
-
-- **CI Pipeline:** Triggered automatically on push to `main` via `.github/workflows/ci.yml` (`static-security-audit`, `backend`, `rust-engine`, `frontend-and-apps`, `e2e`).
-- **Frontend Unit Tests & Build (inside `frontend/`, `apps/customer-app/`, `apps/crm/`, `apps/admin-console/`):**
-  ```bash
-  npm install && npm test --if-present && npm run build
-  ```
-- **Rust Deterministic Engine (`backend/rust-engine/`):**
-  ```bash
-  cargo test && cargo build --release
-  ```
-- **Spring Boot + Postgres Testcontainers (`backend/`):**
-  ```bash
-  mvn -B test
-  ```
-- **Full Stack + Playwright E2E (`frontend/`):**
-  ```bash
-  docker compose up -d postgres redis rust-engine backend
-  PLAYWRIGHT_BASE_URL=http://localhost:5173 npm run test:e2e
-  ```
+### Blocked / Pending Manual Actions
+1. **Live Interactive Google & LinkedIn Sign-In**: Blocked here pending authorized test credentials and operator verification in Google Cloud Console (`https://ratvic.in/login/oauth2/code/google`) and LinkedIn Developer Portal (`https://ratvic.in/login/oauth2/code/linkedin`).
+2. **Hosting Env Hygiene**: Confirm `CORS_ALLOWED_ORIGINS` (without `https://*.vercel.app`) & `COOKIE_SAME_SITE=Lax` in Render dashboard UI; delete stale `VITE_API_BASE_URL=https://api.ratvic.in` in Vercel UI.
+3. **Google Search Console**: Verify DNS TXT ownership and submit `https://ratvic.in/sitemap.xml`.
+4. **Screen-Reader Audit**: Run manual VoiceOver / NVDA review inside signed-in portal dashboards.
 
 ---
 
-## Important Architecture & Environment Notes
+## Key Commands & Architecture Notes
 
-- **Single Multi-Portal Host Routing:** Live domains `ratvic.in`, `app.ratvic.in`, `crm.ratvic.in`, and `console.ratvic.in` are served from `frontend/` (`frontend/src/App.tsx` lazy-loads `apps/*` by `window.location.hostname`), while each `apps/*` folder also supports standalone builds/deployments. Keep `frontend/vercel.json` and `apps/*/vercel.json` synchronized!
-- **OAuth Proxy Path:** OAuth initiation and callback (`/oauth2/*`, `/login/oauth2/*`) MUST execute on `ratvic.in` (`FRONTEND_URL=https://ratvic.in`), issuing `Domain=.ratvic.in` cookies so `app.ratvic.in`, `crm.ratvic.in`, and `console.ratvic.in` share first-party authentication seamlessly.
-- **No `localStorage` Tokens:** CI `static-security-audit` fails if `localStorage` appears in source code; use `HttpOnly` cookies for credentials and `sessionStorage` strictly for non-sensitive UI hints.
-- **CSP Safety:** Never re-introduce inline `<script>` tags or `onload="..."` HTML attributes; keep initialization logic in `/theme-init.js`.
-- **Render Environment Variables (`ratvic-backend`):** `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `REDIS_URL`, `JWT_SECRET`, `FRONTEND_URL`, `DASHBOARD_URL`, `CORS_ALLOWED_ORIGINS`, `COOKIE_SECURE`, `COOKIE_SAME_SITE`, `COOKIE_DOMAIN`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `LINKEDIN_OAUTH_CLIENT_ID`, `LINKEDIN_OAUTH_CLIENT_SECRET`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`.
-- **Instructions for Future AI Agents:** Read `AUDIT_REPORT.md`, `IMPLEMENTATION_REPORT.md`, `SEO_REPORT.md`, `PERFORMANCE_REPORT.md`, and `ACCESSIBILITY_REPORT.md` before modifying auth, proxies, or tokens; preserve all design tokens, verify changes in CI + live headers, and never fabricate client metrics or unverified test scores.
+- **CI Pipeline:** `.github/workflows/ci.yml` (`static-security-audit`, `rust-engine`, `backend`, `frontend-and-apps`, `e2e`).
+- **Docker Compose Local Stack:** `docker compose up --build` sets `EMBEDDED_RUST_ENGINE="false"` on `backend` so Compose exercises standalone `http://rust-engine:8081` (`RUST_BIND_HOST=0.0.0.0`).
+- **Render Single-Container Prod (`backend/Dockerfile` + `backend/start.sh`):** Boots embedded `/app/ratvic-rust-engine` bound strictly to `127.0.0.1:8081` (`RUST_WORKER_THREADS=2`) so it never steals Render's `0.0.0.0:$PORT` port scan from Java (`-XX:MaxRAMPercentage=65.0`).
+- **No `localStorage` Tokens & CSP Rules:** CI fails on `localStorage.{getItem,setItem,removeItem}`; keep auth in `HttpOnly` `.ratvic.in` cookies and keep theme/font initialization inside `/theme-init.js`.
