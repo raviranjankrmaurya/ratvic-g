@@ -79,6 +79,15 @@ html.light .text-\[\#0B0F14\] {
 html.light .border-\[\#3DDC97\] {
   border-color: #007A74 !important;
 }
+html.light .text-\[\#22C55E\] {
+  color: #15803D !important;
+}
+html.light .text-\[\#F59E0B\] {
+  color: #B45309 !important;
+}
+html.light .text-\[\#EF4444\] {
+  color: #B91C1C !important;
+}
 
 /* Ensure WCAG AA 5.20:1 contrast (#FFFFFF on #007A74) in both dark & light modes */
 .bg-\[\#007A74\],

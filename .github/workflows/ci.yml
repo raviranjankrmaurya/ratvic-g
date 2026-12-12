@@ -124,6 +124,11 @@ jobs:
               aud = d.get("audits", {})
               mets = {k: aud[k].get("displayValue") for k in ["first-contentful-paint","largest-contentful-paint","speed-index","total-blocking-time","cumulative-layout-shift"] if k in aud}
               print(f"LIGHTHOUSE {m.upper()}:", cats, mets)
+              for k, a in aud.items():
+                  sc = a.get("score")
+                  if sc is not None and sc < 0.9:
+                      items = a.get("details", {}).get("items", [])[:5]
+                      print(f"  LH_{m.upper()}_ISSUE {k} ({sc}): {a.get(\"displayValue\",\"\")} items={json.dumps(items)[:400]}")
           '
       - name: Tear down stack
         if: always()
