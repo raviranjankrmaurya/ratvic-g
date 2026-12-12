@@ -148,21 +148,27 @@ test.describe("RATVIC Platform E2E", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    for (const vp of [
-      { width: 320, height: 812 },
-      { width: 375, height: 812 },
-      { width: 1280, height: 800 },
-    ]) {
-      await page.setViewportSize(vp);
+    for (const width of [320, 360, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 812 });
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByText("Artificial Intelligence").first()).toBeVisible();
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth,
       );
-      expect(overflow, `Unexpected horizontal overflow at ${vp.width}px`).toBe(false);
+      expect(overflow, `Unexpected horizontal overflow at ${width}px`).toBe(false);
     }
 
+    const skipLink = page.getByRole("link", { name: "Skip to main content" });
+    await expect(skipLink).toHaveAttribute("href", "#main-content");
+    const homeLd = await page.locator("#ratvic-route-jsonld").textContent();
+    expect(homeLd || "").toContain("FAQPage");
+
+    await page.goto("/solutions/invoice-po-reconciliation");
+    const solLd = await page.locator("#ratvic-route-jsonld").textContent();
+    expect(solLd || "").toContain("SoftwareApplication");
+
+    await page.goto("/");
     await page.setViewportSize({ width: 375, height: 812 });
     const toggle = page.getByRole("button", { name: "Toggle navigation menu" });
     await expect(toggle).toBeVisible();

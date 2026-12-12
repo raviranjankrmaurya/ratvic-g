@@ -195,11 +195,11 @@ function ConsoleShell() {
           <div className="flex flex-wrap gap-2">
             <a
               href="https://app.ratvic.in/"
-              className="inline-flex items-center border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2] hover:border-[#007A74]"
+              className="inline-flex min-h-[44px] items-center border border-[#26313B] bg-[#0B0F14] px-4 py-2 text-xs text-[#E8EDF2] hover:border-[#007A74]"
             >
               Open Customer Workspace
             </a>
-            <SecondaryButton onClick={handleLogout} className="px-3 py-2 text-xs">
+            <SecondaryButton onClick={handleLogout} className="min-h-[44px] px-4 py-2 text-xs">
               Sign Out
             </SecondaryButton>
           </div>

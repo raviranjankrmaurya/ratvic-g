@@ -133,6 +133,17 @@ export default function HomePage() {
     description:
       "We design, integrate, and operate intelligent systems that help businesses automate operations, connect workflows, and scale with confidence.",
     path: "/",
+    jsonLd: {
+      "@type": "FAQPage",
+      mainEntity: GOVERNANCE_FAQ.map((faq) => ({
+        "@type": "Question",
+        name: faq.title,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: faq.content,
+        },
+      })),
+    },
   });
 
   // Defer optional background CMS revalidation after initial LCP paint so initial homepage load makes zero API calls

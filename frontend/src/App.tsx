@@ -144,12 +144,24 @@ function resolvePortalMode(): "customer" | "admin" | "crm" | "website" {
   return "website";
 }
 
+function PortalNoIndexEffect() {
+  useEffect(() => {
+    const robots = document.querySelector('meta[name="robots"]');
+    if (robots) {
+      robots.setAttribute("content", "noindex, nofollow");
+    }
+    document.querySelector('link[rel="canonical"]')?.remove();
+  }, []);
+  return null;
+}
+
 export default function App() {
   const portalMode = resolvePortalMode();
 
   if (portalMode === "customer") {
     return (
       <AppErrorBoundary>
+        <PortalNoIndexEffect />
         <Suspense fallback={<RouteFallback />}>
           <CustomerPortalApp />
         </Suspense>
@@ -159,6 +171,7 @@ export default function App() {
   if (portalMode === "admin") {
     return (
       <AppErrorBoundary>
+        <PortalNoIndexEffect />
         <Suspense fallback={<RouteFallback />}>
           <AdminConsoleApp />
         </Suspense>
@@ -168,6 +181,7 @@ export default function App() {
   if (portalMode === "crm") {
     return (
       <AppErrorBoundary>
+        <PortalNoIndexEffect />
         <Suspense fallback={<RouteFallback />}>
           <CrmPortalApp />
         </Suspense>

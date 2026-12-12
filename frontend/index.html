@@ -38,31 +38,13 @@
       imagesizes="(max-width: 1023px) 92vw, 560px"
       fetchpriority="high"
     />
-    <script>
-      (function () {
-        var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
-        function applySystemTheme() {
-          var eff = !mq || mq.matches ? "dark" : "light";
-          var root = document.documentElement;
-          root.classList.remove("light", "dark");
-          root.classList.add(eff);
-          root.style.colorScheme = eff;
-          var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute("content", eff === "dark" ? "#0B0F14" : "#F6F8FA");
-        }
-        applySystemTheme();
-        if (mq && typeof mq.addEventListener === "function") {
-          mq.addEventListener("change", applySystemTheme);
-        }
-      })();
-    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      id="ratvic-fonts"
       rel="preload"
       as="style"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=optional"
-      onload="this.onload=null;this.rel='stylesheet'"
     />
     <noscript>
       <link
@@ -70,6 +52,7 @@
         rel="stylesheet"
       />
     </noscript>
+    <script src="/theme-init.js"></script>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",

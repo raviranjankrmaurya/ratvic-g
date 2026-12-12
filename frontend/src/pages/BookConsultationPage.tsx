@@ -305,7 +305,7 @@ export default function BookConsultationPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#007A74]/85 disabled:opacity-50"
+                  className="flex min-h-[44px] w-full items-center justify-center border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] disabled:opacity-50"
                 >
                   {isSubmitting ? "Scheduling..." : "Confirm Consultation Request"}
                 </button>

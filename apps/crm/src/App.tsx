@@ -158,7 +158,7 @@ function CrmShell() {
       <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] p-4">
         <div className="w-full max-w-md space-y-5 border border-[#26313B] bg-[#141A20] p-8">
           <div className="flex items-center gap-2.5">
-            <img src="/ratvic-logo.png" alt="RATVIC" className="h-8 w-8 rounded-md object-contain" />
+            <img src="/ratvic-logo.png" alt="RATVIC" width={32} height={32} className="h-8 w-8 rounded-md object-contain" />
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">RATVIC CRM</p>
               <h1 className="mt-1 text-2xl font-semibold text-[#E8EDF2]">Sign in to crm.ratvic.in</h1>
