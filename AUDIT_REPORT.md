@@ -18,14 +18,14 @@ The previously reported **Google & LinkedIn `redirect_uri_mismatch`** production
 
 | ID | Severity | Component / Exact File(s) | Status |
 | :--- | :--- | :--- | :--- |
-| **AUD-01** | **Critical** | `backend/src/main/resources/application.yml`, `frontend/vercel.json`, `docs/DEPLOYMENT.md` | **Fixed in Code** |
-| **AUD-02** | **Critical** | `backend/src/main/java/in/ratvic/security/CookieUtil.java`, `backend/src/main/resources/application-prod.yml` | **Fixed in Code** |
-| **AUD-03** | **High** | `backend/src/main/java/in/ratvic/security/HttpCookieOAuth2AuthorizationRequestRepository.java`, `SecurityConfig.java`, `application*.yml` | **Fixed in Code** |
-| **AUD-04** | **High** | `apps/customer-app/vercel.json`, `apps/crm/vercel.json`, `apps/admin-console/vercel.json`, `packages/api-client/src/index.ts`, `frontend/src/lib/api.ts` | **Fixed in Code** |
-| **AUD-05** | **High** | `backend/src/main/resources/application-prod.yml`, `backend/render.yaml`, `OAuth2SuccessHandler.java`, `OAuth2FailureHandler.java`, `AuthService.java` | **Fixed in Code** |
-| **AUD-06** | **High** | `OriginValidationFilter.java`, `ClientIpResolver.java`, `SecurityConfig.java`, controllers | **Fixed in Code** |
-| **AUD-07** | **Medium** | `frontend/src/pages/auth/LoginPage.tsx`, `SignUpPage.tsx`, `AuthErrorPage.tsx`, `apps/customer-app/src/App.tsx` | **Fixed in Code** |
-| **AUD-08** | **Medium** | `frontend/index.html`, `packages/design-tokens/src/tokens.css`, `packages/ui/src/components/MotionPrimitives.tsx`, `frontend/public/assets/images/*` | **Fixed & Verified** |
+| **AUD-01** | **Critical** | `backend/src/main/resources/application.yml`, `frontend/vercel.json`, `docs/DEPLOYMENT.md` | **Fixed & Verified Live** |
+| **AUD-02** | **Critical** | `backend/src/main/java/in/ratvic/security/CookieUtil.java`, `backend/src/main/resources/application-prod.yml` | **Fixed & Verified Live** |
+| **AUD-03** | **High** | `backend/src/main/java/in/ratvic/security/HttpCookieOAuth2AuthorizationRequestRepository.java`, `SecurityConfig.java`, `application*.yml` | **Fixed & Verified Live** |
+| **AUD-04** | **High** | `apps/customer-app/vercel.json`, `apps/crm/vercel.json`, `apps/admin-console/vercel.json`, `packages/api-client/src/index.ts`, `frontend/src/lib/api.ts` | **Fixed & Verified Live** |
+| **AUD-05** | **High** | `backend/src/main/resources/application-prod.yml`, `backend/render.yaml`, `OAuth2SuccessHandler.java`, `OAuth2FailureHandler.java`, `AuthService.java` | **Fixed & Verified in CI** |
+| **AUD-06** | **High** | `OriginValidationFilter.java`, `ClientIpResolver.java`, `SecurityConfig.java`, controllers | **Fixed & Verified Live** |
+| **AUD-07** | **Medium** | `frontend/src/pages/auth/LoginPage.tsx`, `SignUpPage.tsx`, `AuthErrorPage.tsx`, `apps/customer-app/src/App.tsx` | **Fixed & Verified in CI** |
+| **AUD-08** | **Medium** | `frontend/index.html`, `packages/design-tokens/src/tokens.css`, `packages/ui/src/components/MotionPrimitives.tsx`, `frontend/public/assets/images/*` | **Fixed & Verified in CI** |
 | **AUD-09** | **Low** | `AUDIT_REPORT.md`, `agent.md` | **Fixed** |
 
 ---

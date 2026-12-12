@@ -56,3 +56,28 @@ Operational log tracking inspection findings, implemented fixes, modified files,
 
 ### Next Steps
 - Run full CI pipeline (`backend`, `rust-engine`, `frontend-and-apps`, `static-security-audit`, `e2e`) and verify live `https://ratvic.in` / `https://ratvic-g.onrender.com` deployment.
+
+---
+
+## Phase 9 — CI & Production Verification (`2026-12-12`)
+
+### CI Results (`RATVIC CI #48992057005`, Commit `6a93cde`)
+- `static-security-audit`: Passed
+- `backend`: `17` tests run (`0` failures, `0` errors, `0` skipped)
+- `rust-engine`: `9` tests passed (`0` failed)
+- `frontend`: `7` Vitest unit tests passed (`1` file), plus clean builds for `frontend`, `apps/customer-app`, `apps/crm`, `apps/admin-console`
+- `e2e`: `20` Playwright tests passed (`desktop-chromium` + `mobile-chromium`)
+- Lighthouse CI (`http://localhost:5173`): Mobile `100` Perf / `100` A11y / `100` BP / `100` SEO (`FCP 0.8s`, `LCP 1.6s`, `CLS 0`, `TBT 30ms`); Desktop `100` Perf / `100` A11y / `100` BP / `100` SEO (`FCP 0.2s`, `LCP 0.4s`, `CLS 0`, `TBT 0ms`)
+
+### Live Production Verification (`curl` after Render & Vercel deploy)
+- `https://ratvic.in/oauth2/authorization/google` -> `302` with `redirect_uri=https://ratvic.in/login/oauth2/code/google` and `Set-Cookie: ratvic_oauth2_auth_req=...; Path=/; Max-Age=300; Secure; HttpOnly; SameSite=Lax`
+- `https://ratvic.in/oauth2/authorization/linkedin` -> `302` with `redirect_uri=https://ratvic.in/login/oauth2/code/linkedin` and `Set-Cookie: ratvic_oauth2_auth_req=...; Path=/; Max-Age=300; Secure; HttpOnly; SameSite=Lax`
+- `https://ratvic.in/`, `https://app.ratvic.in/`, `https://crm.ratvic.in/`, `https://console.ratvic.in/` -> all return `200`, and `/api/v1/health` on all four hosts returns `200`
+- `POST https://ratvic.in/api/v1/auth/logout` with `Origin: https://ratvic.in` emits `Domain=.ratvic.in`
+- `POST https://ratvic.in/api/v1/auth/logout` with `Origin: https://evil.vercel.app` returns `403`
+
+### Remaining Manual Configuration
+- Confirm Google Cloud Console Authorized Redirect URI matches `https://ratvic.in/login/oauth2/code/google`.
+- Confirm LinkedIn Developer Portal Authorized Redirect URL matches `https://ratvic.in/login/oauth2/code/linkedin`.
+- Clean up Render/Vercel dashboards: set `CORS_ALLOWED_ORIGINS` without `https://*.vercel.app`, set `COOKIE_SAME_SITE=Lax`, and remove stale `VITE_API_BASE_URL=https://api.ratvic.in` from Vercel project settings (already bypassed cleanly at runtime).
+- Perform interactive end-to-end Google & LinkedIn browser sign-in with real user credentials once provider console redirect URIs are confirmed.
