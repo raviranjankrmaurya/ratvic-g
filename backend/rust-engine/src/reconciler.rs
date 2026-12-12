@@ -1,9 +1,37 @@
 use chrono::Utc;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+
+fn de_opt_price_tol<'de, D>(deserializer: D) -> Result<Decimal, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<Decimal>::deserialize(deserializer)?.unwrap_or_else(default_price_tolerance))
+}
+
+fn de_opt_qty_tol<'de, D>(deserializer: D) -> Result<Decimal, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<Decimal>::deserialize(deserializer)?.unwrap_or_else(default_qty_tolerance))
+}
+
+fn de_opt_tax_tol<'de, D>(deserializer: D) -> Result<Decimal, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<Decimal>::deserialize(deserializer)?.unwrap_or_else(default_tax_tolerance))
+}
+
+fn de_opt_zero<'de, D>(deserializer: D) -> Result<Decimal, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<Decimal>::deserialize(deserializer)?.unwrap_or(Decimal::ZERO))
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -12,11 +40,11 @@ pub struct ReconcileRequest {
     pub purchase_order_number: String,
     pub invoice_number: String,
     pub currency: String,
-    #[serde(default = "default_price_tolerance")]
+    #[serde(default = "default_price_tolerance", deserialize_with = "de_opt_price_tol")]
     pub unit_price_tolerance_pct: Decimal,
-    #[serde(default = "default_qty_tolerance")]
+    #[serde(default = "default_qty_tolerance", deserialize_with = "de_opt_qty_tol")]
     pub quantity_tolerance_pct: Decimal,
-    #[serde(default = "default_tax_tolerance")]
+    #[serde(default = "default_tax_tolerance", deserialize_with = "de_opt_tax_tol")]
     pub tax_tolerance_abs: Decimal,
     pub po_lines: Vec<LineItem>,
     pub invoice_lines: Vec<LineItem>,
@@ -43,7 +71,7 @@ pub struct LineItem {
     pub description: String,
     pub quantity: Decimal,
     pub unit_price: Decimal,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "de_opt_zero")]
     pub tax_rate_pct: Decimal,
 }
 

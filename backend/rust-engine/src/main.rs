@@ -171,4 +171,37 @@ mod tests {
         let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(json["decision"], "AUTO_APPROVE");
     }
+
+    #[tokio::test]
+    async fn reconcile_endpoint_accepts_explicit_null_optional_fields_from_java_jackson() {
+        let body = serde_json::json!({
+            "tenantId": "t1",
+            "purchaseOrderNumber": "PO-NULL-1",
+            "invoiceNumber": "INV-NULL-1",
+            "currency": "INR",
+            "unitPriceTolerancePct": null,
+            "quantityTolerancePct": null,
+            "taxToleranceAbs": null,
+            "poLines": [{"sku": "SKU-1", "description": "Steel Bearing", "quantity": 10, "unitPrice": 100.00, "taxRatePct": null}],
+            "invoiceLines": [{"sku": "SKU-1", "description": "Steel Bearing", "quantity": 10, "unitPrice": 100.00, "taxRatePct": null}],
+            "poTaxTotal": 180.00,
+            "invoiceTaxTotal": 180.00
+        });
+
+        let response = app()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/reconcile")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(json["decision"], "AUTO_APPROVE");
+    }
 }

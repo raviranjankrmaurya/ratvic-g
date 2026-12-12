@@ -1,5 +1,6 @@
 package in.ratvic.web.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -10,6 +11,7 @@ import java.util.List;
 public final class ReconcileDtos {
     private ReconcileDtos() {}
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record LineItemDto(
             @NotBlank String sku,
             @NotBlank String description,
@@ -18,6 +20,7 @@ public final class ReconcileDtos {
             BigDecimal taxRatePct
     ) {}
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ReconcileRequestDto(
             String tenantId,
             @NotBlank String purchaseOrderNumber,
