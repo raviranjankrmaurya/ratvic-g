@@ -1,7 +1,7 @@
 # RATVIC Technical SEO & Indexing Report
 
 **Baseline Lighthouse SEO:** `100` (Mobile & Desktop)  
-**Post-Remediation Lighthouse SEO:** **`100`** (Mobile & Desktop, CI run pending push; `100` on prior CI `#48994640995`)
+**Post-Remediation Lighthouse SEO:** **`100`** (Mobile & Desktop, verified in CI `#48996448058`)
 
 ---
 
@@ -39,9 +39,9 @@
 ## 3. Sitemap & Robots Configuration
 
 - **`frontend/public/sitemap.xml`**: Contains `34` canonical, indexable URLs on `https://ratvic.in` with `<lastmod>2026-12-05</lastmod>`. Excludes auth, onboarding, 404, and private portal URLs.
-- **`frontend/public/robots.txt`** (`ratvic.in`): Allows `/` while disallowing `/login`, `/signup`, `/forgot-password`, `/onboarding`, `/reset-password`, `/verify-email`, `/verification-success`, `/account-pending`, `/auth-error`, `/dashboard`, and pointing to `Sitemap: https://ratvic.in/sitemap.xml`.
+- **`frontend/public/robots-public.txt`** (`ratvic.in/robots.txt` via `frontend/vercel.json` rewrite): Allows `/` while disallowing `/login`, `/signup`, `/forgot-password`, `/onboarding`, `/reset-password`, `/verify-email`, `/verification-success`, `/account-pending`, `/auth-error`, `/dashboard`, and pointing to `Sitemap: https://ratvic.in/sitemap.xml`.
 - **Private Portals (`app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`)**:
-  - `frontend/vercel.json` emits `X-Robots-Tag: noindex, nofollow` HTTP response headers and rewrites `/robots.txt` -> `/robots-private.txt` (`User-agent: *\nDisallow: /`) whenever `host` matches `(app|crm|console)\.ratvic\.in`.
+  - `frontend/vercel.json` emits `X-Robots-Tag: noindex, nofollow` HTTP response headers and rewrites `/robots.txt` -> `/robots-private.txt` (`User-agent: *\nDisallow: /`) whenever `host` matches `(app|crm|console)\.ratvic\.in` (while `ratvic.in/robots.txt` rewrites to `/robots-public.txt`).
   - `frontend/src/App.tsx` (`PortalNoIndexEffect`) enforces `noindex, nofollow` and strips `<link rel="canonical">` when rendering portal sub-apps.
   - Standalone `apps/*/index.html` and `apps/*/public/robots.txt` also enforce `noindex, nofollow` and `Disallow: /`.
 

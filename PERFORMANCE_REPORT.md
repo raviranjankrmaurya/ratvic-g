@@ -13,10 +13,10 @@
 | **Accessibility** | `96` | **`100`** | `96` | **`100`** |
 | **Best Practices** | `96` | **`100`** | `96` | **`100`** |
 | **SEO** | `100` | **`100`** | `100` | **`100`** |
-| **FCP** | `1.9 s` | **`0.8 s`** | `0.4 s` | **`0.2 s`** |
-| **LCP** | `3.8 s` | **`1.5–1.6 s`** | `0.9 s` | **`0.4 s`** |
-| **Speed Index** | `4.3 s` | **`0.8 s`** | `0.6 s` | **`0.2–0.3 s`** |
-| **TBT** | `70 ms` | **`30–50 ms`** | `0 ms` | **`0–40 ms`** |
+| **FCP** | `1.9 s` | **`0.9 s`** | `0.4 s` | **`0.3 s`** |
+| **LCP** | `3.8 s` | **`1.6 s`** | `0.9 s` | **`0.4 s`** |
+| **Speed Index** | `4.3 s` | **`0.9 s`** | `0.6 s` | **`0.3 s`** |
+| **TBT** | `70 ms` | **`20 ms`** | `0 ms` | **`0 ms`** |
 | **CLS** | `0.049` | **`0`** | `0.001` | **`0`** |
 | **INP** | `NOT MEASURED` (No CrUX field data) | `NOT MEASURED` (Lab Lighthouse measures TBT cleanly) | `NOT MEASURED` | `NOT MEASURED` |
 
@@ -27,9 +27,9 @@
 ### JavaScript & CSS (`frontend/vite.config.ts`)
 - `frontend/src/App.tsx`: Made `HomePage` eager (eliminating route-chunk round trip to LCP Hero image), moved all 9 auth pages (`LoginPage`–`OnboardingPage`) into lazy chunks, and removed unused `framer-motion` `<MotionConfig>` from the root entry.
 - `frontend/src/pages/HomePage.tsx`: Deferred optional CMS revalidation `useQuery` calls (`1800ms`) until after initial Hero paint.
-- Latest CI production build chunks (`frontend/dist/assets/`):
-  - Entry CSS (`index-*.css`): `37.92 kB` raw (**`7.26 kB` gzip**)
-  - Entry JS (`index-*.js`): `125.33 kB` raw (**`32.62 kB` gzip**)
+- Latest CI production build chunks (`frontend/dist/assets/`, run `#48996448058`):
+  - Entry CSS (`index-*.css`): `38.89 kB` raw (**`7.46 kB` gzip**)
+  - Entry JS (`index-*.js`): `126.24 kB` raw (**`32.95 kB` gzip**)
   - Shared React vendor (`vendor-*.js`): `165.48 kB` raw (`54.14 kB` gzip)
   - TanStack Query (`query-*.js`): `42.19 kB` raw (`12.72 kB` gzip)
   - Framer Motion (`motion-*.js`): `114.67 kB` raw (`37.88 kB` gzip — isolated to lazy sub-pages/portals)

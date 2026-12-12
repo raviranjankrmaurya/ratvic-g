@@ -11,6 +11,10 @@
       "destination": "/robots-private.txt"
     },
     {
+      "source": "/robots.txt",
+      "destination": "/robots-public.txt"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "https://ratvic-g.onrender.com/api/$1"
     },
