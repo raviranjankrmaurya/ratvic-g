@@ -282,6 +282,7 @@ test.describe("RATVIC Platform E2E", () => {
   test("system-aware light and dark themes follow OS preference, update live, and work across auth & portal routes", async ({
     browser,
     baseURL,
+    request,
   }) => {
     const resolvedBase = baseURL || "http://localhost:5173";
 
@@ -439,7 +440,7 @@ test.describe("RATVIC Platform E2E", () => {
     await appCtx.close();
 
     // 4. Verify llms.txt & public search endpoint availability
-    const llmsRes = await page.request.get(`${resolvedBase}/llms.txt`);
+    const llmsRes = await request.get(`${resolvedBase}/llms.txt`);
     expect(llmsRes.status()).toBe(200);
     expect(await llmsRes.text()).toContain("RATVIC");
   });
