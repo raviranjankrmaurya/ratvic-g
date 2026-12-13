@@ -330,105 +330,148 @@ export function Navbar() {
         }
         mobileNavSlot={
           <MobileNavigation open={mobileOpen}>
-            <div id="mobile-nav-drawer" className="space-y-4">
-              <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
+            <div id="mobile-nav-drawer" className="space-y-3.5">
+              <div className="flex items-center justify-between border-b border-[#26313B] pb-2.5">
                 <span className="font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">
                   Appearance
                 </span>
-                <ThemeSwitcher />
+                <div className="flex items-center gap-2">
+                  <ThemeSwitcher />
+                  {!isAuthenticated && (
+                    <Link
+                      to="/book-consultation"
+                      className="hidden min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#007A74] bg-[#007A74] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#006863] sm:inline-flex"
+                    >
+                      Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </Link>
+                  )}
+                </div>
               </div>
 
-              <nav aria-label="Mobile Navigation" className="space-y-1">
-                <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">Solutions</p>
-                <Link to="/solutions" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
-                  All Solutions
-                </Link>
-                <Link
-                  to="/solutions/invoice-po-reconciliation"
-                  className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]"
-                >
-                  Invoice &amp; PO Reconciliation
-                </Link>
-                <p className="pt-2 font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">Industries</p>
-                <Link to="/industries" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
-                  All Industries
-                </Link>
-                <Link
-                  to="/industries/manufacturing"
-                  className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]"
-                >
-                  Manufacturing
-                </Link>
-                <Link
-                  to="/industries/export-supply-chain"
-                  className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]"
-                >
-                  Export &amp; Supply Chain
-                </Link>
-                <Link
-                  to="/industries/financial-operations"
-                  className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]"
-                >
-                  Financial Operations
-                </Link>
-                <p className="pt-2 font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">
-                  Platform &amp; Company
-                </p>
-                <Link to="/services" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
-                  Services &amp; Capabilities
-                </Link>
-                <Link to="/case-studies" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
-                  Case Studies
-                </Link>
-                <Link to="/insights" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
-                  Insights
-                </Link>
-                <Link to="/about" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
-                  About RATVIC
-                </Link>
-                <Link to="/contact" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
-                  Contact
-                </Link>
+              <nav aria-label="Mobile Navigation" className="grid gap-3.5 sm:grid-cols-3 sm:gap-4">
+                <div>
+                  <p className="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">
+                    Solutions
+                  </p>
+                  <div className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2 sm:grid-cols-1">
+                    <Link
+                      to="/solutions"
+                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                    >
+                      All Solutions
+                    </Link>
+                    <Link
+                      to="/solutions/invoice-po-reconciliation"
+                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+                    >
+                      Invoice &amp; PO Reconciliation
+                    </Link>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">
+                    Industries
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1">
+                    <Link
+                      to="/industries"
+                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                    >
+                      All Industries
+                    </Link>
+                    <Link
+                      to="/industries/manufacturing"
+                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+                    >
+                      Manufacturing
+                    </Link>
+                    <Link
+                      to="/industries/export-supply-chain"
+                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+                    >
+                      Export &amp; Supply Chain
+                    </Link>
+                    <Link
+                      to="/industries/financial-operations"
+                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+                    >
+                      Financial Operations
+                    </Link>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">
+                    Platform &amp; Company
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1">
+                    <Link
+                      to="/services"
+                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                    >
+                      Services
+                    </Link>
+                    <Link
+                      to="/case-studies"
+                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                    >
+                      Case Studies
+                    </Link>
+                    <Link
+                      to="/insights"
+                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                    >
+                      Insights
+                    </Link>
+                    <Link
+                      to="/about"
+                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                    >
+                      About RATVIC
+                    </Link>
+                    <Link
+                      to="/contact"
+                      className="col-span-2 flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74] sm:col-span-1"
+                    >
+                      Contact Engineers
+                    </Link>
+                  </div>
+                </div>
               </nav>
 
-              <div className="border-t border-[#26313B] pt-4 flex flex-col gap-2">
-                {isAuthenticated && user ? (
-                  <>
-                    <div className="rounded-lg border border-[#26313B] bg-[#0B0F14] px-3 py-2">
-                      <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
-                      <p className="truncate font-mono text-[11px] text-[#3DDC97]">{user.email}</p>
-                    </div>
-                    <a
-                      href={DASHBOARD_URL}
-                      className="flex min-h-[44px] items-center justify-center rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white"
+              {isAuthenticated && user ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26313B] pt-3">
+                  <div className="min-w-0 rounded-lg border border-[#26313B] bg-[#0B0F14]/70 px-3 py-1.5">
+                    <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
+                    <p className="truncate font-mono text-[10px] text-[#3DDC97]">{user.email}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to="/onboarding"
+                      className="flex min-h-[40px] items-center justify-center rounded-lg border border-[#26313B] bg-[#0B0F14]/70 px-3 py-1.5 text-xs font-medium text-[#E8EDF2]"
                     >
-                      Go to Dashboard
-                    </a>
+                      Setup
+                    </Link>
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="min-h-[44px] rounded-lg border border-[#26313B] bg-[#141A20] px-4 py-2 text-sm text-[#EF4444]"
+                      className="min-h-[40px] rounded-lg border border-[#26313B] bg-[#0B0F14]/70 px-3 py-1.5 text-xs font-medium text-[#EF4444]"
                     >
                       Log Out
                     </button>
-                  </>
-                ) : (
-                  <>
-                    <Link
-                      to="/login"
-                      className="flex min-h-[44px] items-center justify-center rounded-lg border border-[#26313B] bg-[#141A20] px-4 py-2 text-sm text-[#E8EDF2]"
-                    >
-                      Sign In
-                    </Link>
-                    <Link
-                      to="/book-consultation"
-                      className="flex min-h-[44px] items-center justify-center rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white"
-                    >
-                      Book a Demo
-                    </Link>
-                  </>
-                )}
-              </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="border-t border-[#26313B] pt-3 sm:hidden">
+                  <Link
+                    to="/book-consultation"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#006863]"
+                  >
+                    Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </Link>
+                </div>
+              )}
             </div>
           </MobileNavigation>
         }

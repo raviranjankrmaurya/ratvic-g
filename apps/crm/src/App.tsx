@@ -226,8 +226,11 @@ function CrmShell() {
   const pendingProps = overviewSnap?.kpis?.pendingProposalsCount ?? 0;
   const alertCount = overdueCount + pendingProps;
 
-  const renderNav = (compact: boolean) => (
-    <nav className="space-y-4 p-3" aria-label="CRM Navigation">
+  const renderNav = (compact: boolean, mobileSheet = false) => (
+    <nav
+      className={mobileSheet ? "grid gap-4 p-3 sm:grid-cols-3" : "space-y-4 p-3"}
+      aria-label="CRM Navigation"
+    >
       {NAV_GROUPS.map((grp) => (
         <div key={grp.group}>
           {!compact && (
@@ -235,7 +238,7 @@ function CrmShell() {
               {grp.group}
             </p>
           )}
-          <div className="space-y-0.5">
+          <div className={mobileSheet ? "grid grid-cols-2 gap-1 sm:grid-cols-1" : "space-y-0.5"}>
             {grp.items.map((l) => {
               const Icon = l.icon;
               return (
@@ -405,8 +408,8 @@ function CrmShell() {
         </header>
 
         {mobileOpen && (
-          <div className="border-b border-[#26313B] bg-[#141A20] lg:hidden">
-            {renderNav(false)}
+          <div className="max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-b border-[#26313B] bg-[#141A20] shadow-xl lg:hidden">
+            {renderNav(false, true)}
             <div className="flex items-center justify-between gap-2 border-t border-[#26313B] px-4 py-3">
               <div className="min-w-0">
                 <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>

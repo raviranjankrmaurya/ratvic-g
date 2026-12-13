@@ -273,8 +273,11 @@ export function AppShell({
     onLoggedOut();
   };
 
-  const renderNavContent = (isCollapsed: boolean) => (
-    <nav className="space-y-5 p-3" aria-label="Customer App Navigation">
+  const renderNavContent = (isCollapsed: boolean, mobileSheet = false) => (
+    <nav
+      className={mobileSheet ? "grid gap-4 p-3 sm:grid-cols-3" : "space-y-5 p-3"}
+      aria-label="Customer App Navigation"
+    >
       {NAV_GROUPS.map((section) => {
         const visibleItems = section.items.filter(
           (item) => !(item.requiresAdmin && isViewerOnly)
@@ -288,7 +291,7 @@ export function AppShell({
                 {section.group}
               </p>
             )}
-            <div className="space-y-0.5">
+            <div className={mobileSheet ? "grid grid-cols-2 gap-1 sm:grid-cols-1" : "space-y-0.5"}>
               {visibleItems.map((item) => {
                 const Icon = item.icon;
                 const badge =
@@ -615,9 +618,9 @@ export function AppShell({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.16 }}
-              className="border-b border-[#26313B] bg-[#10161D] lg:hidden"
+              className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-[#26313B] bg-[#10161D] shadow-xl lg:hidden"
             >
-              {renderNavContent(false)}
+              {renderNavContent(false, true)}
               <div className="flex items-center justify-between gap-2 border-t border-[#26313B] px-4 py-3">
                 <div className="min-w-0">
                   <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>

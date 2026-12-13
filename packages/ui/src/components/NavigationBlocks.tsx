@@ -35,8 +35,10 @@ export function MobileNavigation({
 }) {
   if (!open) return null;
   return (
-    <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-[#26313B] bg-[#0B0F14]/95 px-4 py-6 backdrop-blur-xl lg:hidden">
-      {children}
+    <div className="absolute inset-x-0 top-full z-50 px-3 pt-2 sm:px-6 lg:hidden">
+      <div className="mx-auto max-h-[calc(100dvh-5.25rem)] max-w-4xl overflow-y-auto rounded-2xl border border-[#26313B] bg-[#141A20] p-4 shadow-2xl sm:p-5">
+        {children}
+      </div>
     </div>
   );
 }
