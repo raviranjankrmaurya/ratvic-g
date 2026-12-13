@@ -290,10 +290,10 @@ test.describe("RATVIC Platform E2E", () => {
     const lightPage = await lightCtx.newPage();
     await lightPage.goto(`${resolvedBase}/`);
     await expect(lightPage.locator("html")).toHaveClass(/\blight\b/);
-    await expect(lightPage.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#F5F7F9");
+    await expect(lightPage.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#F5F7FA");
     expect(
       await lightPage.evaluate(() => getComputedStyle(document.body).backgroundColor),
-    ).toBe("rgb(245, 247, 249)");
+    ).toBe("rgb(245, 247, 250)");
 
     // Login, Signup, Onboarding & Reconciliation diagrams/tables in Light mode
     for (const authRoute of ["/login", "/signup", "/onboarding"]) {
@@ -302,7 +302,7 @@ test.describe("RATVIC Platform E2E", () => {
       await expect(lightPage.locator("h1").first()).toBeVisible();
       expect(
         await lightPage.evaluate(() => getComputedStyle(document.querySelector("h1")!).color),
-      ).toBe("rgb(24, 35, 45)");
+      ).toBe("rgb(23, 33, 43)");
     }
 
     await lightPage.goto(`${resolvedBase}/solutions/invoice-po-reconciliation`);
@@ -314,10 +314,10 @@ test.describe("RATVIC Platform E2E", () => {
     // Live OS switch from Light -> Dark while open
     await lightPage.emulateMedia({ colorScheme: "dark" });
     await expect(lightPage.locator("html")).toHaveClass(/\bdark\b/);
-    await expect(lightPage.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#0B0F14");
+    await expect(lightPage.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#111820");
     expect(
       await lightPage.evaluate(() => getComputedStyle(document.body).backgroundColor),
-    ).toBe("rgb(11, 15, 20)");
+    ).toBe("rgb(17, 24, 32)");
     await lightCtx.close();
 
     // 2. Fresh browser with OS Dark preference + mobile widths 320px, 390px, 414px in both themes
@@ -327,7 +327,7 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(darkPage.locator("html")).toHaveClass(/\bdark\b/);
     expect(
       await darkPage.evaluate(() => getComputedStyle(document.body).backgroundColor),
-    ).toBe("rgb(11, 15, 20)");
+    ).toBe("rgb(17, 24, 32)");
 
     for (const scheme of ["light", "dark"] as const) {
       await darkPage.emulateMedia({ colorScheme: scheme });
