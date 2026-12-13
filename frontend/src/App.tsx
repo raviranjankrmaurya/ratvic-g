@@ -5,6 +5,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import { ToastContainer } from "./components/ui/ToastContainer";
 import { PageDetailSkeleton } from "./components/ui/Skeleton";
+import { useSystemThemeSync } from "../../packages/ui/src";
 import { DASHBOARD_URL } from "./lib/api";
 import HomePage from "./pages/HomePage";
 
@@ -156,6 +157,7 @@ function PortalNoIndexEffect() {
 }
 
 export default function App() {
+  useSystemThemeSync();
   const portalMode = resolvePortalMode();
 
   if (portalMode === "customer") {

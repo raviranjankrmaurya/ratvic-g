@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
-import { LoadingSkeleton, PrimaryButton, TextInput, Toast } from "../../../packages/ui/src";
+import { LoadingSkeleton, PrimaryButton, TextInput, Toast, useSystemThemeSync } from "../../../packages/ui/src";
 import { AppShell } from "./components/AppShell";
 import OverviewPage from "./pages/OverviewPage";
 import DocumentsPage from "./pages/DocumentsPage";
@@ -135,6 +135,7 @@ function AuthenticatedWorkspace() {
 }
 
 export default function App() {
+  useSystemThemeSync();
   useEffect(() => {
     document.title = "RATVIC Workspace — Operations Application";
   }, []);

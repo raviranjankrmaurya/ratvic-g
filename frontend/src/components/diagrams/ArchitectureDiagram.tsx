@@ -49,13 +49,13 @@ function toneStyles(tone?: DiagramNode["tone"]) {
       return {
         stroke: "var(--ratvic-primary, #007A74)",
         fill: "var(--ratvic-elevated, #1B232B)",
-        tagColor: "var(--ratvic-accent, #3DDC97)",
+        tagColor: "var(--ratvic-accent-text, #3DDC97)",
       };
     case "accent":
       return {
         stroke: "var(--ratvic-accent, #3DDC97)",
         fill: "var(--ratvic-elevated, #1B232B)",
-        tagColor: "var(--ratvic-accent, #3DDC97)",
+        tagColor: "var(--ratvic-accent-text, #3DDC97)",
       };
     case "warning":
       return {
@@ -133,7 +133,7 @@ export function ArchitectureDiagram({
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#94A3B8" />
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ratvic-secondary, #94A3B8)" />
             </marker>
             <marker
               id={`arrow-accent-${spec.id}`}
@@ -144,7 +144,7 @@ export function ArchitectureDiagram({
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#3DDC97" />
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ratvic-accent-text, #3DDC97)" />
             </marker>
             <marker
               id={`arrow-warning-${spec.id}`}
@@ -155,7 +155,7 @@ export function ArchitectureDiagram({
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#F59E0B" />
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ratvic-warning, #F59E0B)" />
             </marker>
           </defs>
 
@@ -209,10 +209,10 @@ export function ArchitectureDiagram({
 
             const stroke =
               edge.tone === "accent"
-                ? "#3DDC97"
+                ? "var(--ratvic-accent-text, #3DDC97)"
                 : edge.tone === "warning"
-                  ? "#F59E0B"
-                  : "#94A3B8";
+                  ? "var(--ratvic-warning, #F59E0B)"
+                  : "var(--ratvic-secondary, #94A3B8)";
             const markerId =
               edge.tone === "accent"
                 ? `arrow-accent-${spec.id}`

@@ -268,4 +268,164 @@ test.describe("RATVIC Platform E2E", () => {
     await page.getByRole("button", { name: "Confirm Consultation Request" }).click();
     await expect(page.locator("#c-email-err")).toBeVisible();
   });
+
+  test("system-aware light and dark themes follow OS preference, update live, and work across auth & portal routes", async ({
+    browser,
+    baseURL,
+  }) => {
+    const resolvedBase = baseURL || "http://localhost:5173";
+
+    // 1. Fresh browser with OS Light preference (0 flash, light tokens active)
+    const lightCtx = await browser.newContext({ colorScheme: "light" });
+    const lightPage = await lightCtx.newPage();
+    await lightPage.goto(`${resolvedBase}/`);
+    await expect(lightPage.locator("html")).toHaveClass(/\blight\b/);
+    await expect(lightPage.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#F5F7F9");
+    expect(
+      await lightPage.evaluate(() => getComputedStyle(document.body).backgroundColor),
+    ).toBe("rgb(245, 247, 249)");
+
+    // Login, Signup, Onboarding & Reconciliation diagrams/tables in Light mode
+    for (const authRoute of ["/login", "/signup", "/onboarding"]) {
+      await lightPage.goto(`${resolvedBase}${authRoute}`);
+      await expect(lightPage.locator("html")).toHaveClass(/\blight\b/);
+      await expect(lightPage.locator("h1").first()).toBeVisible();
+      expect(
+        await lightPage.evaluate(() => getComputedStyle(document.querySelector("h1")!).color),
+      ).toBe("rgb(24, 35, 45)");
+    }
+
+    await lightPage.goto(`${resolvedBase}/solutions/invoice-po-reconciliation`);
+    await expect(lightPage.locator("html")).toHaveClass(/\blight\b/);
+    await expect(lightPage.getByText("PO-to-Invoice Deterministic Evaluator")).toBeVisible();
+    await lightPage.reload();
+    await expect(lightPage.locator("html")).toHaveClass(/\blight\b/);
+
+    // Live OS switch from Light -> Dark while open
+    await lightPage.emulateMedia({ colorScheme: "dark" });
+    await expect(lightPage.locator("html")).toHaveClass(/\bdark\b/);
+    await expect(lightPage.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#0B0F14");
+    expect(
+      await lightPage.evaluate(() => getComputedStyle(document.body).backgroundColor),
+    ).toBe("rgb(11, 15, 20)");
+    await lightCtx.close();
+
+    // 2. Fresh browser with OS Dark preference + mobile widths 320px, 390px, 414px in both themes
+    const darkCtx = await browser.newContext({ colorScheme: "dark" });
+    const darkPage = await darkCtx.newPage();
+    await darkPage.goto(`${resolvedBase}/login`);
+    await expect(darkPage.locator("html")).toHaveClass(/\bdark\b/);
+    expect(
+      await darkPage.evaluate(() => getComputedStyle(document.body).backgroundColor),
+    ).toBe("rgb(11, 15, 20)");
+
+    for (const scheme of ["light", "dark"] as const) {
+      await darkPage.emulateMedia({ colorScheme: scheme });
+      for (const width of [320, 390, 414]) {
+        await darkPage.setViewportSize({ width, height: 844 });
+        await darkPage.goto(`${resolvedBase}/`);
+        await expect(darkPage.locator("html")).toHaveClass(new RegExp(`\\b${scheme}\\b`));
+        const overflow = await darkPage.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth,
+        );
+        expect(overflow, `Overflow at ${width}px in ${scheme} mode`).toBe(false);
+      }
+    }
+    await darkCtx.close();
+
+    // 3. Customer Portal sections across app.localhost in OS Light -> Dark + manual selector
+    const appOrigin = resolvedBase.replace("://localhost", "://app.localhost").replace("://127.0.0.1", "://app.localhost");
+    const appCtx = await browser.newContext({ colorScheme: "light", viewport: { width: 1280, height: 800 } });
+    const appPage = await appCtx.newPage();
+
+    await appPage.route("**/api/v1/**", async (route) => {
+      const url = route.request().url();
+      if (url.includes("/api/v1/auth/me")) {
+        return route.fulfill({
+          json: {
+            id: "u-1",
+            fullName: "Ananya Rao",
+            email: "ananya@precision.in",
+            role: "OWNER",
+            organizationId: "org-1",
+            organizationName: "Precision Mfg",
+            emailVerified: true,
+          },
+        });
+      }
+      if (url.includes("/api/v1/app/organizations")) {
+        return route.fulfill({
+          json: [{ id: "org-1", name: "Precision Mfg", industry: "Manufacturing", country: "India", memberRole: "OWNER" }],
+        });
+      }
+      if (url.includes("/api/v1/app/organization")) {
+        return route.fulfill({
+          json: { id: "org-1", name: "Precision Mfg", industry: "Manufacturing", companySize: "51-200", country: "India", memberRole: "OWNER" },
+        });
+      }
+      if (url.includes("/api/v1/app/overview")) {
+        return route.fulfill({
+          json: { documentsCount: 1, totalDocumentsCount: 1, pendingApprovals: 0, activeAgents: 0, automationsCount: 0, integrationsCount: 0 },
+        });
+      }
+      if (url.includes("/api/v1/app/analytics")) {
+        return route.fulfill({
+          json: {
+            totalRuns: 0,
+            autoClearedRuns: 0,
+            approvedRuns: 0,
+            rejectedRuns: 0,
+            pendingApprovals: 0,
+            autoClearanceRatePct: 0,
+            totalReconciledPoValue: 0,
+            totalReconciledInvoiceValue: 0,
+            totalAbsoluteVariance: 0,
+            documentsCount: 0,
+            activeAgentsCount: 0,
+            enabledAutomationsCount: 0,
+          },
+        });
+      }
+      return route.fulfill({ json: [] });
+    });
+
+    const portalRoutes = [
+      "/",
+      "/agents",
+      "/automations",
+      "/documents",
+      "/integrations",
+      "/reconciliation",
+      "/purchase-orders",
+      "/goods-receipts",
+      "/exceptions",
+      "/approvals",
+      "/analytics",
+      "/audit-logs",
+      "/members",
+      "/settings",
+    ];
+    for (const pRoute of portalRoutes) {
+      await appPage.goto(`${appOrigin}${pRoute}`);
+      await expect(appPage.locator("html")).toHaveClass(/\blight\b/);
+      await expect(appPage.locator("h1").first()).toBeVisible();
+    }
+
+    // Live OS toggle while Customer Portal Settings is open
+    await appPage.emulateMedia({ colorScheme: "dark" });
+    await expect(appPage.locator("html")).toHaveClass(/\bdark\b/);
+
+    // Explicit Light selection persists across refresh even under OS Dark, then System restores OS Dark
+    await appPage.getByRole("radio", { name: /Light/i }).click();
+    await expect(appPage.locator("html")).toHaveClass(/\blight\b/);
+    await appPage.goto(`${appOrigin}/`);
+    await expect(appPage.locator("html")).toHaveClass(/\blight\b/);
+    await appPage.reload();
+    await expect(appPage.locator("html")).toHaveClass(/\blight\b/);
+
+    await appPage.goto(`${appOrigin}/settings`);
+    await appPage.getByRole("radio", { name: /System/i }).click();
+    await expect(appPage.locator("html")).toHaveClass(/\bdark\b/);
+    await appCtx.close();
+  });
 });

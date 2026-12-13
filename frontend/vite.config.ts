@@ -72,6 +72,7 @@ export default defineConfig({
   },
   preview: {
     port: 4173,
+    allowedHosts: [".localhost", "localhost", "127.0.0.1"],
     proxy: {
       "/api": {
         target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8080",

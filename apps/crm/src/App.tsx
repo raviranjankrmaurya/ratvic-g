@@ -23,7 +23,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { ErrorState, LoadingSkeleton, PrimaryButton, TextInput, Toast } from "../../../packages/ui/src";
+import { ErrorState, LoadingSkeleton, PrimaryButton, TextInput, Toast, useSystemThemeSync } from "../../../packages/ui/src";
 import { apiClient, ApiError } from "./lib/api";
 import { CRM_ROLES, StatusPill } from "./components/CrmPrimitives";
 import OverviewDashboard from "./pages/OverviewDashboard";
@@ -492,6 +492,7 @@ function CrmShell() {
 }
 
 export default function App() {
+  useSystemThemeSync();
   useEffect(() => {
     document.title = "RATVIC CRM — Revenue & Growth";
   }, []);

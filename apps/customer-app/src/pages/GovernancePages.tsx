@@ -21,6 +21,8 @@ import {
   Tabs,
   TextInput,
   Toast,
+  useSystemThemeSync,
+  type ThemePreference,
 } from "../../../../packages/ui/src";
 import type {
   AuditLogRecord,
@@ -494,6 +496,7 @@ export function AuditLogsPage() {
 
 export function OrganizationSettingsPage() {
   const qc = useQueryClient();
+  const { preference, effectiveTheme, setPreference } = useSystemThemeSync();
   const { data: org, isLoading, error, refetch } = useQuery({
     queryKey: ["app", "organization"],
     queryFn: apiClient.app.getOrganization,
@@ -571,6 +574,48 @@ export function OrganizationSettingsPage() {
             Only workspace owners or admins can modify organization profile settings.
           </p>
         )}
+      </div>
+
+      <div className="max-w-2xl space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] pb-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[#E8EDF2]">Appearance</h2>
+            <p className="mt-0.5 text-xs text-[#94A3B8]">
+              Defaults to your operating system preference (currently {effectiveTheme}).
+            </p>
+          </div>
+          <span className="font-mono text-[11px] uppercase text-[#3DDC97]">
+            {preference}
+          </span>
+        </div>
+        <div role="radiogroup" aria-label="Theme Preference" className="grid gap-2.5 sm:grid-cols-3">
+          {(
+            [
+              { id: "system", label: "System", desc: "Follow OS setting" },
+              { id: "light", label: "Light", desc: "Always light surfaces" },
+              { id: "dark", label: "Dark", desc: "Always dark obsidian" },
+            ] as { id: ThemePreference; label: string; desc: string }[]
+          ).map((opt) => {
+            const active = preference === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setPreference(opt.id)}
+                className={`min-h-[44px] rounded border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
+                  active
+                    ? "border-[#007A74] bg-[#007A74]/15"
+                    : "border-[#26313B] bg-[#0B0F14] hover:border-[#007A74]"
+                }`}
+              >
+                <p className="text-xs font-medium text-[#E8EDF2]">{opt.label}</p>
+                <p className="mt-0.5 text-[11px] text-[#94A3B8]">{opt.desc}</p>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4">

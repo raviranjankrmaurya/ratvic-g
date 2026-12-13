@@ -26,6 +26,7 @@ import {
   PrimaryButton,
   SecondaryButton,
   TextInput,
+  useSystemThemeSync,
 } from "../../../packages/ui/src";
 import { apiClient, ApiError } from "./lib/api";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -392,6 +393,7 @@ function ConsoleShell() {
 }
 
 export default function App() {
+  useSystemThemeSync();
   useEffect(() => {
     document.title = "RATVIC Console — Enterprise Control Plane";
   }, []);

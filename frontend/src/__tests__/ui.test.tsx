@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
   Accordion,
   Breadcrumb,
@@ -12,7 +12,11 @@ import {
   SectionHeading,
   Tabs,
   WorkflowVisualization,
+  readThemePreference,
+  useSystemThemeSync,
+  writeThemePreference,
 } from "../../../packages/ui/src";
+import { RATVIC_DARK_COLORS, RATVIC_LIGHT_COLORS } from "../../../packages/design-tokens/src";
 import {
   agentCreateSchema,
   crmDealSchema,
@@ -183,6 +187,106 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
         value: origLoc,
         configurable: true,
       });
+    }
+  });
+
+  it("synchronizes theme automatically with OS preference and supports System/Light/Dark overrides without localStorage", () => {
+    expect(RATVIC_LIGHT_COLORS).toMatchObject({
+      bg: "#F5F7F9",
+      surface: "#FFFFFF",
+      primary: "#007A74",
+      accent: "#168B68",
+      textPrimary: "#18232D",
+      textSecondary: "#647383",
+      border: "#DCE3E9",
+    });
+    expect(RATVIC_DARK_COLORS).toMatchObject({
+      bg: "#0B0F14",
+      surface: "#141A20",
+      primary: "#007A74",
+      accent: "#3DDC97",
+      textPrimary: "#E8EDF2",
+    });
+
+    const origMatchMedia = window.matchMedia;
+    let isDark = false;
+    const listeners = new Set<(e: MediaQueryListEvent) => void>();
+
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: () => ({
+        get matches() {
+          return isDark;
+        },
+        media: "(prefers-color-scheme: dark)",
+        addEventListener: (_evt: string, fn: (e: MediaQueryListEvent) => void) => listeners.add(fn),
+        removeEventListener: (_evt: string, fn: (e: MediaQueryListEvent) => void) => listeners.delete(fn),
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+
+    const meta = document.createElement("meta");
+    meta.name = "theme-color";
+    document.head.appendChild(meta);
+    document.cookie = "ratvic_theme=; Path=/; Max-Age=0";
+
+    function ThemeHarness() {
+      const { preference, effectiveTheme, setPreference } = useSystemThemeSync();
+      return (
+        <div>
+          <span data-testid="pref">{preference}</span>
+          <span data-testid="eff">{effectiveTheme}</span>
+          <button type="button" onClick={() => setPreference("light")}>
+            Set Light
+          </button>
+          <button type="button" onClick={() => setPreference("dark")}>
+            Set Dark
+          </button>
+          <button type="button" onClick={() => setPreference("system")}>
+            Set System
+          </button>
+        </div>
+      );
+    }
+
+    try {
+      render(<ThemeHarness />);
+      expect(readThemePreference()).toBe("system");
+      expect(screen.getByTestId("eff")).toHaveTextContent("light");
+      expect(document.documentElement.classList.contains("light")).toBe(true);
+      expect(meta.getAttribute("content")).toBe("#F5F7F9");
+
+      // Live OS toggle from light -> dark while open
+      act(() => {
+        isDark = true;
+        listeners.forEach((fn) => fn({ matches: true } as MediaQueryListEvent));
+      });
+      expect(screen.getByTestId("eff")).toHaveTextContent("dark");
+      expect(document.documentElement.classList.contains("dark")).toBe(true);
+      expect(meta.getAttribute("content")).toBe("#0B0F14");
+
+      // Explicit Light override persists across OS dark mode
+      fireEvent.click(screen.getByRole("button", { name: "Set Light" }));
+      expect(readThemePreference()).toBe("light");
+      expect(screen.getByTestId("eff")).toHaveTextContent("light");
+      expect(document.documentElement.classList.contains("light")).toBe(true);
+
+      // Re-selecting System immediately resolves current OS Dark preference
+      fireEvent.click(screen.getByRole("button", { name: "Set System" }));
+      expect(readThemePreference()).toBe("system");
+      expect(screen.getByTestId("eff")).toHaveTextContent("dark");
+      expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+      writeThemePreference("system");
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: origMatchMedia,
+      });
+      meta.remove();
     }
   });
 });

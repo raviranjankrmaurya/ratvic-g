@@ -261,7 +261,7 @@ export default function HomePage() {
   return (
     <PublicLayout>
       {/* 1. Cinematic Full-Viewport Hero */}
-      <section className="relative flex min-h-[580px] items-end overflow-hidden border-b border-[#26313B] bg-[#0B0F14] md:min-h-[calc(100svh-4rem)] md:items-center">
+      <section className="ratvic-media-surface relative flex min-h-[580px] items-end overflow-hidden border-b border-[#26313B] bg-[#0B0F14] md:min-h-[calc(100svh-4rem)] md:items-center">
         {/* Background industrial photography + GPU parallax */}
         <div
           aria-hidden="true"
@@ -381,8 +381,11 @@ export default function HomePage() {
                     decoding="async"
                     className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transform-none"
                   />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#141A20] via-transparent to-transparent opacity-85" />
-                  <span className="absolute left-4 top-4 border border-white/15 bg-[#0B0F14]/80 px-2.5 py-1 font-mono text-[10px] tracking-[0.16em] text-[#94A3B8] backdrop-blur-sm">
+                  <div
+                    className="pointer-events-none absolute inset-0 opacity-90"
+                    style={{ background: "linear-gradient(to top, var(--ratvic-surface), transparent 55%)" }}
+                  />
+                  <span className="ratvic-media-chip absolute left-4 top-4 border border-white/15 bg-[#0B0F14]/80 px-2.5 py-1 font-mono text-[10px] tracking-[0.16em] text-[#94A3B8] backdrop-blur-sm">
                     {svc.index} · {svc.tag}
                   </span>
                 </div>
@@ -507,7 +510,7 @@ export default function HomePage() {
               <Link
                 key={ind.slug}
                 to={`/industries/${ind.slug}`}
-                className={`group relative flex min-h-[300px] flex-col justify-end overflow-hidden border border-[#26313B] bg-[#141A20] transition-colors duration-300 hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
+                className={`ratvic-media-surface group relative flex min-h-[300px] flex-col justify-end overflow-hidden border border-[#26313B] bg-[#141A20] transition-colors duration-300 hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
                   ind.featured ? "lg:col-span-3 lg:min-h-[360px]" : "lg:col-span-2 lg:min-h-[320px]"
                 }`}
               >
