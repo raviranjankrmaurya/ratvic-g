@@ -97,6 +97,7 @@ public class SecurityConfig {
                         }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/v1/health/ping").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/api/v1/health/ping").permitAll()
                         .requestMatchers(
                                 "/actuator/health",
                                 "/api/v1/health",
