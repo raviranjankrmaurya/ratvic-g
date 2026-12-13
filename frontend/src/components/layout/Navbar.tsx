@@ -7,7 +7,6 @@ import {
   X,
   ExternalLink,
   LogOut,
-  Search,
   User as UserIcon,
 } from "lucide-react";
 import {
@@ -205,15 +204,6 @@ export function Navbar() {
 
             {isAuthenticated && user ? (
               <div className="relative flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSearchOpen(true)}
-                  aria-label="AI Search"
-                  title="Search (⌘K)"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#26313B] bg-[#141A20]/80 text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
-                >
-                  <Search className="h-4 w-4 text-[#3DDC97]" strokeWidth={1.75} />
-                </button>
                 <a
                   href={DASHBOARD_URL}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#007A74] bg-[#007A74]/20 px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#007A74]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
@@ -272,15 +262,12 @@ export function Navbar() {
               </div>
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={() => setSearchOpen(true)}
-                  aria-label="AI Search"
-                  title="Search (⌘K)"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#26313B] bg-[#141A20]/80 text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                <Link
+                  to="/login"
+                  className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-[#26313B] bg-[#141A20]/80 px-3.5 py-2 text-sm font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                 >
-                  <Search className="h-4 w-4 text-[#3DDC97]" strokeWidth={1.75} />
-                </button>
+                  Sign In
+                </Link>
                 <Link
                   to="/book-consultation"
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
@@ -293,14 +280,21 @@ export function Navbar() {
         }
         mobileToggleSlot={
           <div className="flex items-center gap-2 lg:hidden">
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label="AI Search — open assistant"
-              className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#26313B] bg-[#141A20] text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
-            >
-              <Search className="h-4 w-4 text-[#3DDC97]" strokeWidth={1.75} />
-            </button>
+            {isAuthenticated && user ? (
+              <a
+                href={DASHBOARD_URL}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[#007A74] bg-[#007A74] px-3 py-2 text-xs font-medium text-white shadow-sm transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] sm:px-3.5 sm:text-sm"
+              >
+                Dashboard
+              </a>
+            ) : (
+              <Link
+                to="/login"
+                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-lg border border-[#26313B] bg-[#141A20]/80 px-3 py-2 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] sm:px-4 sm:text-sm"
+              >
+                Sign In
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}

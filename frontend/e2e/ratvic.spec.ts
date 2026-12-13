@@ -152,14 +152,15 @@ test.describe("RATVIC Platform E2E", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Intelligence.");
     await expect(page.getByRole("link", { name: "Explore Platform" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign In" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Book a Demo" }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Solutions/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Industries/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Platform/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Company/ })).toBeVisible();
 
-    // Open AI Search modal and verify grounded query output
-    await page.getByRole("button", { name: /^AI Search/i }).click();
+    // Open AI Search modal via shortcut and verify grounded query output
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
     await expect(page.getByRole("dialog", { name: "RATVIC AI Search" })).toBeVisible();
     await page.getByPlaceholder(/Ask a question or search/i).fill("invoice reconciliation");
     await page.getByRole("button", { name: "Ask AI" }).click();
