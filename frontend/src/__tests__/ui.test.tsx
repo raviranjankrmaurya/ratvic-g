@@ -195,20 +195,20 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
 
   it("synchronizes theme automatically with OS preference and supports System/Light/Dark overrides without localStorage", () => {
     expect(RATVIC_LIGHT_COLORS).toMatchObject({
-      bg: "#F5F7F9",
+      bg: "#F5F7FA",
       surface: "#FFFFFF",
       primary: "#007A74",
-      accent: "#168B68",
-      textPrimary: "#18232D",
-      textSecondary: "#647383",
-      border: "#DCE3E9",
+      accent: "#16A982",
+      textPrimary: "#17212B",
+      textSecondary: "#667085",
+      border: "#E1E7ED",
     });
     expect(RATVIC_DARK_COLORS).toMatchObject({
-      bg: "#0B0F14",
-      surface: "#141A20",
-      primary: "#007A74",
+      bg: "#111820",
+      surface: "#19232D",
+      primary: "#24B6A6",
       accent: "#3DDC97",
-      textPrimary: "#E8EDF2",
+      textPrimary: "#F4F7FA",
     });
 
     const origMatchMedia = window.matchMedia;
@@ -294,8 +294,8 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
   });
 
   it("renders ThemeSwitcher radiogroup and AiSearchModal grounded suggestions", async () => {
-    expect(RATVIC_DARK_COLORS.background).toBe("#111820");
-    expect(RATVIC_LIGHT_COLORS.background).toBe("#F5F7FA");
+    expect(RATVIC_DARK_COLORS.bg).toBe("#111820");
+    expect(RATVIC_LIGHT_COLORS.bg).toBe("#F5F7FA");
 
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")

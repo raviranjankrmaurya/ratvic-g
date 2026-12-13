@@ -67,7 +67,7 @@ public class EmailDomainSecurityService {
         this(properties, systemConfigService, auditService, EmailDomainSecurityService::jndiMxCheck);
     }
 
-    EmailDomainSecurityService(
+    public EmailDomainSecurityService(
             RatvicProperties properties,
             AdminSystemHealthService systemConfigService,
             AuditService auditService,
