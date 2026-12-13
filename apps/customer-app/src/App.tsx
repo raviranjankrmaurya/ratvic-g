@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
-import { LoadingSkeleton, PrimaryButton, TextInput, Toast, useSystemThemeSync } from "../../../packages/ui/src";
+import { LoadingSkeleton, PrimaryButton, TextInput, useSystemThemeSync } from "../../../packages/ui/src";
 import { AppShell } from "./components/AppShell";
 import OverviewPage from "./pages/OverviewPage";
 import DocumentsPage from "./pages/DocumentsPage";
@@ -26,7 +26,8 @@ function AuthenticatedWorkspace() {
   const qc = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<{ message: string; code?: string } | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
 
   const { data: user, isLoading } = useQuery({
     queryKey: ["auth", "me"],
@@ -78,24 +79,60 @@ function AuthenticatedWorkspace() {
             <span className="font-mono text-[10px] text-[#94A3B8]">OR WORK EMAIL</span>
             <div className="h-px flex-1 bg-[#26313B]" />
           </div>
-          {authError && <Toast variant="error" title="Authentication failed" description={authError} />}
+          {authError && (
+            <div role="alert" className="space-y-2 border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#EF4444]">
+              <p>{authError.message}</p>
+              {authError.code === "EMAIL_NOT_VERIFIED" && (
+                <a
+                  href={`${WEBSITE_URL}/verify-email?email=${encodeURIComponent(email.trim())}`}
+                  className="inline-block font-medium text-[#3DDC97] hover:underline"
+                >
+                  Verify email address &rarr;
+                </a>
+              )}
+              {authError.code === "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED" && (
+                <a
+                  href={`${WEBSITE_URL}/login`}
+                  className="inline-block font-medium text-[#3DDC97] hover:underline"
+                >
+                  Replace disposable email on ratvic.in &rarr;
+                </a>
+              )}
+            </div>
+          )}
           <form
             className="space-y-4"
+            noValidate
             onSubmit={async (e) => {
               e.preventDefault();
               setAuthError(null);
+              const trimmedEmail = email.trim();
+              if (!trimmedEmail || !trimmedEmail.includes("@")) {
+                setAuthError({ message: "Enter a valid work email address." });
+                return;
+              }
+              if (!password) {
+                setAuthError({ message: "Enter your password." });
+                return;
+              }
+              setLoggingIn(true);
               try {
-                await apiClient.login({ email, password });
+                await apiClient.login({ email: trimmedEmail, password });
                 await qc.invalidateQueries({ queryKey: ["auth", "me"] });
               } catch (err) {
-                setAuthError(err instanceof ApiError ? err.message : "Invalid credentials");
+                setAuthError({
+                  message: err instanceof ApiError ? err.message : "Invalid credentials",
+                  code: err instanceof ApiError ? err.code : undefined,
+                });
+              } finally {
+                setLoggingIn(false);
               }
             }}
           >
             <TextInput id="ca-email" label="Work Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             <TextInput id="ca-pass" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <PrimaryButton type="submit" className="w-full">
-              Sign In
+            <PrimaryButton type="submit" disabled={loggingIn} className="w-full">
+              {loggingIn ? "Signing in..." : "Sign In"}
             </PrimaryButton>
           </form>
           <div className="flex items-center justify-between text-xs">

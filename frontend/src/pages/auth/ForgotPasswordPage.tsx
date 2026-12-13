@@ -9,7 +9,7 @@ import { useToast } from "../../context/ToastContext";
 import { useSeo } from "../../lib/seo";
 
 const forgotSchema = z.object({
-  email: z.string().email("Enter a valid email address"),
+  email: z.string().trim().email("Enter a valid email address"),
 });
 
 const otpResetSchema = z
@@ -52,14 +52,15 @@ export default function ForgotPasswordPage() {
 
   const onRequestRecovery = async (values: ForgotValues) => {
     setNotRegisteredEmail(null);
+    const cleanedEmail = values.email.trim();
     try {
-      const res = await api.forgotPassword(values.email);
-      setSentEmail(values.email);
+      const res = await api.forgotPassword(cleanedEmail);
+      setSentEmail(cleanedEmail);
       setCooldown(30);
       pushToast({ variant: "success", title: "OTP & reset link sent", description: res.message });
     } catch (err) {
       if (err instanceof ApiError && (err.code === "USER_NOT_REGISTERED" || err.status === 404)) {
-        setNotRegisteredEmail(values.email);
+        setNotRegisteredEmail(cleanedEmail);
         pushToast({
           variant: "warning",
           title: "Account not registered",

@@ -1,6 +1,5 @@
 package in.ratvic.web.dto;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -16,7 +15,6 @@ public final class AuthDtos {
             String fullName,
 
             @NotBlank(message = "Work email is required")
-            @Email(message = "Valid email address is required")
             String email,
 
             @NotBlank(message = "Password is required")
@@ -31,17 +29,17 @@ public final class AuthDtos {
     ) {}
 
     public record LoginRequest(
-            @NotBlank @Email String email,
-            @NotBlank String password
+            @NotBlank(message = "Work email is required") String email,
+            @NotBlank(message = "Password is required") String password
     ) {}
 
     public record VerifyOtpRequest(
-            @NotBlank @Email String email,
+            @NotBlank(message = "Work email is required") String email,
             @NotBlank @Pattern(regexp = "^[0-9]{6}$", message = "Enter the 6-digit verification code") String otpCode
     ) {}
 
     public record ResendOtpRequest(
-            @NotBlank @Email String email
+            @NotBlank(message = "Work email is required") String email
     ) {}
 
     public record VerifyEmailTokenRequest(
@@ -49,12 +47,12 @@ public final class AuthDtos {
     ) {}
 
     public record ForgotPasswordRequest(
-            @NotBlank @Email String email
+            @NotBlank(message = "Work email is required") String email
     ) {}
 
     public record ResetPasswordRequest(
             String token,
-            @Email(message = "Valid email address is required") String email,
+            String email,
             @Pattern(regexp = "^([0-9]{6})?$", message = "Enter the 6-digit recovery code") String otpCode,
             @NotBlank(message = "New password is required")
             @Size(min = 10, max = 128, message = "Password must be at least 10 characters")
@@ -63,7 +61,6 @@ public final class AuthDtos {
 
     public record RequestEmailChangeRequest(
             @NotBlank(message = "New permanent email is required")
-            @Email(message = "Valid email address is required")
             String newEmail
     ) {}
 
@@ -74,21 +71,17 @@ public final class AuthDtos {
 
     public record DisposableEmailRemediationRequest(
             @NotBlank(message = "Current email is required")
-            @Email(message = "Valid email address is required")
             String currentEmail,
             @NotBlank(message = "Password is required")
             String password,
             @NotBlank(message = "New permanent email is required")
-            @Email(message = "Valid email address is required")
             String newEmail
     ) {}
 
     public record DisposableEmailConfirmRequest(
             @NotBlank(message = "Current email is required")
-            @Email(message = "Valid email address is required")
             String currentEmail,
             @NotBlank(message = "New permanent email is required")
-            @Email(message = "Valid email address is required")
             String newEmail,
             @NotBlank(message = "Verification code is required")
             @Pattern(regexp = "^[0-9]{6}$", message = "Enter the 6-digit verification code")

@@ -10,7 +10,7 @@ import { useToast } from "../../context/ToastContext";
 import { useSeo } from "../../lib/seo";
 
 const loginSchema = z.object({
-  email: z.string().email("Enter a valid work email"),
+  email: z.string().trim().email("Enter a valid work email"),
   password: z.string().min(1, "Enter your password"),
 });
 
@@ -28,6 +28,7 @@ export default function LoginPage() {
   const [searchParams] = useSearchParams();
   const { user, isLoading: authLoading, setUser, logout } = useAuth();
   const { pushToast } = useToast();
+  const [loginError, setLoginError] = useState<string | null>(null);
   const [remediationState, setRemediationState] = useState<{
     currentEmail: string;
     password: string;
@@ -60,8 +61,10 @@ export default function LoginPage() {
   } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
 
   const onSubmit = async (values: LoginValues) => {
+    setLoginError(null);
+    const normalizedEmail = values.email.trim();
     try {
-      const res = await api.login(values);
+      const res = await api.login({ email: normalizedEmail, password: values.password });
       if (res.user) {
         setUser(res.user);
       }
@@ -79,7 +82,7 @@ export default function LoginPage() {
     } catch (err) {
       if (err instanceof ApiError && err.code === "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED") {
         setRemediationState({
-          currentEmail: values.email.trim(),
+          currentEmail: normalizedEmail,
           password: values.password,
           newEmail: "",
           otpCode: "",
@@ -100,10 +103,11 @@ export default function LoginPage() {
           title: "Verification required",
           description: err.message,
         });
-        navigate(`/verify-email?email=${encodeURIComponent(values.email)}`);
+        navigate(`/verify-email?email=${encodeURIComponent(normalizedEmail)}`);
         return;
       }
       const msg = err instanceof ApiError ? err.message : "Unable to sign in.";
+      setLoginError(msg);
       pushToast({ variant: "error", title: "Sign in failed", description: msg });
     }
   };
@@ -315,6 +319,14 @@ export default function LoginPage() {
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
+        {loginError && (
+          <div
+            role="alert"
+            className="rounded-md border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-2 text-xs text-[#EF4444]"
+          >
+            {loginError}
+          </div>
+        )}
         <div>
           <label htmlFor="login-email" className="block text-xs font-medium text-[#E8EDF2]">
             Work Email

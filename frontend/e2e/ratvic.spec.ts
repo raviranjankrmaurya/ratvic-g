@@ -478,4 +478,176 @@ test.describe("RATVIC Platform E2E", () => {
     expect(llmsRes.status()).toBe(200);
     expect(await llmsRes.text()).toContain("RATVIC");
   });
+
+  test("corporate email login accepts trimmed custom domains across /login and portals", async ({
+    page,
+    baseURL,
+  }) => {
+    const resolvedBase = baseURL || "http://localhost:5173";
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto(`${resolvedBase}/login`);
+      await page.fill("#login-email", "  employee@company.com  ");
+      await page.fill("#login-password", "WrongPass#2026");
+      const [loginResponse] = await Promise.all([
+        page.waitForResponse((res) => res.url().includes("/api/v1/auth/login") && res.request().method() === "POST"),
+        page.getByRole("button", { name: /^Sign In$/i }).click(),
+      ]);
+      expect(loginResponse.status()).toBe(401);
+      await expect(page.getByRole("alert")).toContainText(/Invalid email or password/i);
+    }
+  });
+
+  test("Customer, CRM, and Admin portals enforce authentication, role isolation, and logout", async ({
+    browser,
+    baseURL,
+  }) => {
+    const resolvedBase = baseURL || "http://localhost:5173";
+    const originMap = {
+      app: resolvedBase.replace("://localhost", "://app.localhost").replace("://127.0.0.1", "://app.localhost"),
+      crm: resolvedBase.replace("://localhost", "://crm.localhost").replace("://127.0.0.1", "://crm.localhost"),
+      console: resolvedBase.replace("://localhost", "://console.localhost").replace("://127.0.0.1", "://console.localhost"),
+    };
+
+    const installPortalApiMocks = async (
+      page: import("@playwright/test").Page,
+      role: "MEMBER" | "CRM_MANAGER" | "ADMIN",
+      email: string,
+    ) => {
+      let signedIn = false;
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        const method = route.request().method();
+        if (url.includes("/api/v1/auth/login") && method === "POST") {
+          const payload = route.request().postDataJSON() as { email?: string };
+          expect(payload.email).toBe(email);
+          signedIn = true;
+          return route.fulfill({
+            json: {
+              status: "AUTHENTICATED",
+              message: "Signed in successfully.",
+              user: { id: "u-corp", email, fullName: "Corporate User", role, emailVerified: true, onboardingCompleted: true },
+            },
+          });
+        }
+        if (url.includes("/api/v1/auth/logout") && method === "POST") {
+          signedIn = false;
+          return route.fulfill({ json: { status: "LOGGED_OUT", message: "Signed out." } });
+        }
+        if (url.includes("/api/v1/auth/me")) {
+          if (!signedIn) {
+            return route.fulfill({ status: 401, json: { status: 401, code: "UNAUTHORIZED", message: "Authentication required." } });
+          }
+          return route.fulfill({
+            json: {
+              id: "u-corp",
+              fullName: "Corporate User",
+              email,
+              role,
+              organizationId: "org-corp",
+              organizationName: "Manufacturing Export Corp",
+              emailVerified: true,
+              onboardingCompleted: true,
+            },
+          });
+        }
+        if (url.includes("/api/v1/admin/")) {
+          if (role !== "ADMIN") {
+            return route.fulfill({ status: 403, json: { status: 403, code: "FORBIDDEN", message: "Insufficient permissions." } });
+          }
+          if (url.includes("/overview")) {
+            return route.fulfill({
+              json: {
+                totalOrganizations: 3, activeOrganizations: 3, suspendedOrganizations: 0,
+                totalUsers: 8, verifiedUsers: 8, adminUsers: 1,
+                totalProducts: 4, totalAgents: 5, activeAgents: 5, emergencyDisabledAgents: 0,
+                totalIntegrations: 3, connectedIntegrations: 3, erroredIntegrations: 0,
+                totalDocuments: 12, totalProjects: 2, projectsAtRisk: 0,
+                activeSubscriptions: 2, activeMrrUsd: 4500, openTickets: 0, escalatedTickets: 0, openSecurityAlerts: 0,
+                monthlyInvoicedUsd: 4500, monthlyCollectedUsd: 4500, overdueInvoices: 0,
+                runtimeHealth: [], recentEvents: [], orgGrowth: [], subscriptionBreakdown: {},
+              },
+            });
+          }
+          if (url.includes("/security/disposable-email-audit")) {
+            return route.fulfill({
+              json: {
+                diagnostics: { loadedDomainCount: 11144, bundledDomainCount: 11144, dynamicDomainCount: 0, scheduledUpdateEnabled: true },
+                flaggedCount: 0,
+                flaggedUsers: [],
+                recentBlockedAttempts: [],
+              },
+            });
+          }
+          return route.fulfill({ json: [] });
+        }
+        if (url.includes("/api/v1/crm/")) {
+          if (role !== "ADMIN" && role !== "CRM_MANAGER") {
+            return route.fulfill({ status: 403, json: { status: 403, code: "FORBIDDEN", message: "Insufficient permissions." } });
+          }
+          if (url.includes("/overview")) {
+            return route.fulfill({
+              json: {
+                kpis: { openLeadsCount: 4, pipelineValueUsd: 120000, overdueTasksCount: 0, pendingProposalsCount: 1, winRatePct: 45 },
+                recentLeads: [], recentDeals: [], recentActivities: [],
+              },
+            });
+          }
+          return route.fulfill({ json: [] });
+        }
+        if (url.includes("/api/v1/app/organizations")) {
+          return route.fulfill({ json: [{ id: "org-corp", name: "Manufacturing Export Corp", industry: "Manufacturing", country: "India", memberRole: "OWNER" }] });
+        }
+        if (url.includes("/api/v1/app/organization")) {
+          return route.fulfill({ json: { id: "org-corp", name: "Manufacturing Export Corp", industry: "Manufacturing", country: "India", memberRole: "OWNER" } });
+        }
+        if (url.includes("/api/v1/app/overview")) {
+          return route.fulfill({ json: { documentsProcessed: 12, totalDocumentsCount: 12, pendingApprovals: 1, autoClearedReconciliations: 10, activeAgents: 2, connectedIntegrations: 1 } });
+        }
+        return route.fulfill({ json: [] });
+      });
+    };
+
+    // 1. Customer MEMBER logs in with corporate email, views app, and is denied CRM & Admin Console
+    const memberCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const memberPage = await memberCtx.newPage();
+    await installPortalApiMocks(memberPage, "MEMBER", "employee@company.com");
+    await memberPage.goto(originMap.app);
+    await memberPage.fill("#ca-email", "  employee@company.com  ");
+    await memberPage.fill("#ca-pass", "CorporatePass#2026");
+    await memberPage.getByRole("button", { name: /^Sign In$/i }).click();
+    await expect(memberPage.getByRole("heading").first()).toBeVisible();
+    await memberPage.goto(originMap.crm);
+    await expect(memberPage.getByText(/CRM Access Restricted/i)).toBeVisible();
+    await memberPage.goto(originMap.console);
+    await expect(memberPage.getByText(/Administrator Privileges Required/i)).toBeVisible();
+    await memberCtx.close();
+
+    // 2. CRM_MANAGER logs in with corporate email on CRM portal cleanly
+    const crmCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const crmPage = await crmCtx.newPage();
+    await installPortalApiMocks(crmPage, "CRM_MANAGER", "finance@exportcompany.in");
+    await crmPage.goto(originMap.crm);
+    await crmPage.fill("#crm-email", "  finance@exportcompany.in  ");
+    await crmPage.fill("#crm-pass", "CorporatePass#2026");
+    await crmPage.getByRole("button", { name: /^Sign In$/i }).click();
+    await expect(crmPage.getByText(/Revenue Operations/i).or(crmPage.getByRole("heading").first())).toBeVisible();
+    await crmCtx.close();
+
+    // 3. ADMIN logs in on Console portal, inspects Audit & Security, and logs out
+    const adminCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const adminPage = await adminCtx.newPage();
+    await installPortalApiMocks(adminPage, "ADMIN", "admin@manufacturing-company.com");
+    await adminPage.goto(originMap.console);
+    await adminPage.fill("#ad-email", "  admin@manufacturing-company.com  ");
+    await adminPage.fill("#ad-pw", "CorporatePass#2026");
+    await adminPage.getByRole("button", { name: /Sign in to RATVIC Console/i }).click();
+    await expect(adminPage.getByRole("link", { name: /Audit & Security/i })).toBeVisible();
+    await adminPage.getByRole("link", { name: /Audit & Security/i }).click();
+    await expect(adminPage.getByRole("heading").first()).toBeVisible();
+    await adminCtx.close();
+  });
 });

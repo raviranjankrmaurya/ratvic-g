@@ -10,8 +10,8 @@ import { useToast } from "../../context/ToastContext";
 import { useSeo } from "../../lib/seo";
 
 const otpSchema = z.object({
-  email: z.string().email("Enter your registered work email"),
-  otpCode: z.string().regex(/^[0-9]{6}$/, "Enter the 6-digit numeric verification code"),
+  email: z.string().trim().email("Enter your registered work email"),
+  otpCode: z.string().trim().regex(/^[0-9]{6}$/, "Enter the 6-digit numeric verification code"),
 });
 
 type OtpValues = z.infer<typeof otpSchema>;
@@ -74,7 +74,10 @@ export default function VerifyEmailPage() {
   const onSubmit = async (values: OtpValues) => {
     setInlineError(null);
     try {
-      const res = await api.verifyOtp(values);
+      const res = await api.verifyOtp({
+        email: values.email.trim(),
+        otpCode: values.otpCode.trim(),
+      });
       if (res.user) setUser(res.user);
       pushToast({ variant: "success", title: "Email verified", description: res.message });
       navigate("/verification-success");
@@ -86,7 +89,7 @@ export default function VerifyEmailPage() {
   };
 
   const handleResend = async () => {
-    const email = getValues("email");
+    const email = getValues("email")?.trim();
     if (!email) {
       pushToast({ variant: "warning", title: "Email required", description: "Enter your email first." });
       return;

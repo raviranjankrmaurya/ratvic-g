@@ -50,7 +50,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                 if (user != null
                         && user.isEmailVerified()
-                        && !"SUSPENDED".equalsIgnoreCase(user.getAccountStatus())) {
+                        && !"SUSPENDED".equalsIgnoreCase(user.getAccountStatus())
+                        && !"DISABLED".equalsIgnoreCase(user.getAccountStatus())) {
                     RatvicUserPrincipal principal = new RatvicUserPrincipal(
                             user.getId(),
                             user.getEmail(),

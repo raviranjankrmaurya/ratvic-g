@@ -23,7 +23,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { ErrorState, LoadingSkeleton, PrimaryButton, TextInput, ThemeSwitcher, Toast, useSystemThemeSync } from "../../../packages/ui/src";
+import { ErrorState, LoadingSkeleton, PrimaryButton, TextInput, ThemeSwitcher, useSystemThemeSync } from "../../../packages/ui/src";
 import { apiClient, ApiError } from "./lib/api";
 import { CRM_ROLES, StatusPill } from "./components/CrmPrimitives";
 import OverviewDashboard from "./pages/OverviewDashboard";
@@ -88,7 +88,8 @@ function CrmShell() {
   const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<{ message: string; code?: string } | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -165,20 +166,52 @@ function CrmShell() {
             </div>
           </div>
           {errMsg && (
-            <div role="alert">
-              <Toast variant="error" title="Sign in failed" description={errMsg} />
+            <div role="alert" className="space-y-2 border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#EF4444]">
+              <p>{errMsg.message}</p>
+              {errMsg.code === "EMAIL_NOT_VERIFIED" && (
+                <a
+                  href={`https://ratvic.in/verify-email?email=${encodeURIComponent(email.trim())}`}
+                  className="inline-block font-medium text-[#3DDC97] hover:underline"
+                >
+                  Verify email address &rarr;
+                </a>
+              )}
+              {errMsg.code === "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED" && (
+                <a
+                  href="https://ratvic.in/login"
+                  className="inline-block font-medium text-[#3DDC97] hover:underline"
+                >
+                  Replace disposable email on ratvic.in &rarr;
+                </a>
+              )}
             </div>
           )}
           <form
             className="space-y-4"
+            noValidate
             onSubmit={async (e) => {
               e.preventDefault();
               setErrMsg(null);
+              const trimmedEmail = email.trim();
+              if (!trimmedEmail || !trimmedEmail.includes("@")) {
+                setErrMsg({ message: "Enter a valid work email address." });
+                return;
+              }
+              if (!password) {
+                setErrMsg({ message: "Enter your password." });
+                return;
+              }
+              setLoggingIn(true);
               try {
-                await apiClient.login({ email, password });
+                await apiClient.login({ email: trimmedEmail, password });
                 await qc.invalidateQueries({ queryKey: ["auth", "me"] });
               } catch (err) {
-                setErrMsg(err instanceof ApiError ? err.message : "Invalid credentials");
+                setErrMsg({
+                  message: err instanceof ApiError ? err.message : "Invalid credentials",
+                  code: err instanceof ApiError ? err.code : undefined,
+                });
+              } finally {
+                setLoggingIn(false);
               }
             }}
           >
@@ -198,8 +231,8 @@ function CrmShell() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-            <PrimaryButton type="submit" className="min-h-[44px] w-full">
-              Sign In
+            <PrimaryButton type="submit" disabled={loggingIn} className="min-h-[44px] w-full">
+              {loggingIn ? "Signing in..." : "Sign In"}
             </PrimaryButton>
           </form>
           <p className="text-center font-mono text-[11px] text-[#94A3B8]">

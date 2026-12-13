@@ -12,14 +12,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import in.ratvic.domain.UserEntity;
+import in.ratvic.repository.UserRepository;
 import in.ratvic.service.EmailService;
 import jakarta.servlet.http.Cookie;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -31,6 +35,12 @@ class AuthIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @MockitoSpyBean
     private EmailService emailService;
@@ -230,5 +240,120 @@ class AuthIntegrationTest extends AbstractPostgresIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/sessions/revoke-all").cookie(freshAccess))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ALL_SESSIONS_REVOKED"));
+    }
+
+    @Test
+    void businessAndEnterpriseEmailLoginMatrixAndPortalRoleIsolation() throws Exception {
+        String rawPass = "EnterprisePass#2026";
+        List<String> validLoginEmails = List.of(
+                "employee@company.com",
+                "accounts@company.in",
+                "admin@manufacturing-company.com",
+                "finance@exportcompany.in",
+                "user@custom-domain.org",
+                "qa.member@gmail.com",
+                "ops.member@outlook.com",
+                "ap.member@zoho.com"
+        );
+
+        for (String email : validLoginEmails) {
+            UserEntity entity = userRepository.findByEmailIgnoreCase(email).orElseGet(() -> {
+                UserEntity u = new UserEntity();
+                u.setEmail(email);
+                u.setFullName(email.split("@")[0]);
+                u.setPasswordHash(passwordEncoder.encode(rawPass));
+                u.setRole(email.startsWith("admin@") ? "ADMIN"
+                        : (email.startsWith("finance@") ? "CRM_MANAGER" : "MEMBER"));
+                u.setAccountStatus("ACTIVE");
+                u.setEmailVerified(true);
+                u.setEmailVerifiedAt(Instant.now());
+                return userRepository.save(u);
+            });
+            assertThat(entity.getId()).isNotNull();
+
+            // Standard login
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "email", email,
+                                    "password", rawPass
+                            ))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("AUTHENTICATED"))
+                    .andExpect(jsonPath("$.user.email").value(email));
+        }
+
+        // Mixed-case, leading/trailing whitespace, and trailing-dot business email login
+        MvcResult corpMemberRes = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "  Employee@Company.COM.  ",
+                                "password", rawPass
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.email").value("employee@company.com"))
+                .andReturn();
+        Cookie memberCookie = corpMemberRes.getResponse().getCookie("ratvic_access");
+        assertThat(memberCookie).isNotNull();
+
+        MvcResult crmRes = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "  FINANCE@ExportCompany.in ",
+                                "password", rawPass
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.role").value("CRM_MANAGER"))
+                .andReturn();
+        Cookie crmCookie = crmRes.getResponse().getCookie("ratvic_access");
+
+        MvcResult adminRes = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "ADMIN@manufacturing-company.com",
+                                "password", rawPass
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.role").value("ADMIN"))
+                .andReturn();
+        Cookie adminCookie = adminRes.getResponse().getCookie("ratvic_access");
+
+        // Role-based API isolation
+        mockMvc.perform(get("/api/v1/app/overview").cookie(memberCookie)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/crm/overview").cookie(memberCookie)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/overview").cookie(memberCookie)).andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/crm/overview").cookie(crmCookie)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/admin/overview").cookie(crmCookie)).andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/admin/overview").cookie(adminCookie)).andExpect(status().isOk());
+
+        // Wrong password and disabled account
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "accounts@company.in",
+                                "password", "WrongPass#2026"
+                        ))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+
+        UserEntity disabledUser = new UserEntity();
+        disabledUser.setEmail("disabled.corp@custom-domain.org");
+        disabledUser.setFullName("Disabled Corp");
+        disabledUser.setPasswordHash(passwordEncoder.encode(rawPass));
+        disabledUser.setRole("MEMBER");
+        disabledUser.setAccountStatus("DISABLED");
+        disabledUser.setEmailVerified(true);
+        userRepository.save(disabledUser);
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "disabled.corp@custom-domain.org",
+                                "password", rawPass
+                        ))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
     }
 }

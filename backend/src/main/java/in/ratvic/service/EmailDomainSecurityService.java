@@ -221,6 +221,15 @@ public class EmailDomainSecurityService {
     }
 
     /**
+     * Normalizes an email address for authentication and account lookup without consulting
+     * disposable-domain blocklists or live DNS/MX checks so existing corporate, personal,
+     * and internationalized accounts can always authenticate reliably.
+     */
+    public String normalizeForLookup(String rawEmail) {
+        return normalizeSyntaxOnly(rawEmail);
+    }
+
+    /**
      * Parses, normalizes (case-folding + IDN Punycode ASCII), and validates email syntax
      * without consulting disposable blocklists.
      */
@@ -607,27 +616,15 @@ public class EmailDomainSecurityService {
         DirContext ctx = null;
         try {
             ctx = new InitialDirContext(env);
-            Attributes attrs = ctx.getAttributes(asciiDomain, new String[] {"MX", "A", "AAAA"});
-            Attribute mxAttr = attrs.get("MX");
-            if (mxAttr != null && mxAttr.size() > 0) {
-                NamingEnumeration<?> records = mxAttr.getAll();
-                boolean hasRoutableMx = false;
-                while (records.hasMore()) {
-                    String val = String.valueOf(records.next()).trim();
-                    // RFC 7505 Null MX record "0 ." explicitly rejects mail
-                    if (!val.equals("0 .") && !val.endsWith(" .")) {
-                        hasRoutableMx = true;
-                        break;
-                    }
-                }
-                return hasRoutableMx ? MxStatus.VALID : MxStatus.INVALID_NO_MAILBOX;
-            }
-            if (attrs.get("A") != null || attrs.get("AAAA") != null) {
+            MxStatus mxOnly = lookupMxRecords(ctx, asciiDomain);
+            if (mxOnly == MxStatus.VALID) {
                 return MxStatus.VALID;
             }
-            return MxStatus.INVALID_NO_MAILBOX;
-        } catch (NameNotFoundException ex) {
-            return MxStatus.INVALID_NO_MAILBOX;
+            if (mxOnly == MxStatus.INVALID_NO_MAILBOX && hasAddressRecord(ctx, asciiDomain)) {
+                return MxStatus.VALID;
+            }
+            // Explicit RFC 7505 Null MX with no A/AAAA fallback, or zero MX + zero A/AAAA records
+            return hasAddressRecord(ctx, asciiDomain) ? MxStatus.VALID : MxStatus.INVALID_NO_MAILBOX;
         } catch (CommunicationException | ServiceUnavailableException ex) {
             return MxStatus.INDETERMINATE;
         } catch (NamingException ex) {
@@ -640,5 +637,40 @@ public class EmailDomainSecurityService {
                 }
             }
         }
+    }
+
+    private static MxStatus lookupMxRecords(DirContext ctx, String asciiDomain) throws NamingException {
+        try {
+            Attributes attrs = ctx.getAttributes(asciiDomain, new String[] {"MX"});
+            Attribute mxAttr = attrs.get("MX");
+            if (mxAttr != null && mxAttr.size() > 0) {
+                NamingEnumeration<?> records = mxAttr.getAll();
+                while (records.hasMore()) {
+                    String val = String.valueOf(records.next()).trim();
+                    // RFC 7505 Null MX record "0 ." explicitly rejects mail
+                    if (!val.equals("0 .") && !val.endsWith(" .")) {
+                        return MxStatus.VALID;
+                    }
+                }
+                return MxStatus.INVALID_NO_MAILBOX;
+            }
+            return MxStatus.INDETERMINATE;
+        } catch (NameNotFoundException ex) {
+            return MxStatus.INVALID_NO_MAILBOX;
+        }
+    }
+
+    private static boolean hasAddressRecord(DirContext ctx, String asciiDomain) throws NamingException {
+        for (String rrType : new String[] {"A", "AAAA"}) {
+            try {
+                Attributes attrs = ctx.getAttributes(asciiDomain, new String[] {rrType});
+                if (attrs.get(rrType) != null && attrs.get(rrType).size() > 0) {
+                    return true;
+                }
+            } catch (NameNotFoundException ignored) {
+                // Continue checking remaining address record types
+            }
+        }
+        return false;
     }
 }

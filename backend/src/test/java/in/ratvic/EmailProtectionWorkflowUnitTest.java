@@ -316,4 +316,70 @@ class EmailProtectionWorkflowUnitTest {
                 legacy.getId(), new ConfirmEmailChangeRequest(null, secondOtp), "JUnit", "127.0.0.1"))
                 .isInstanceOf(ApiException.class);
     }
+
+    @Test
+    void businessEmailLookupNormalizationAndDisabledAccountLoginChecks() {
+        assertThat(emailDomainSecurityService.normalizeForLookup("  Employee@Company.COM.  "))
+                .isEqualTo("employee@company.com");
+        assertThat(emailDomainSecurityService.normalizeForLookup("  Finance@ExportCompany.in "))
+                .isEqualTo("finance@exportcompany.in");
+        assertThat(emailDomainSecurityService.normalizeForLookup("CFO@Bücher-Operations.DE."))
+                .isEqualTo("cfo@xn--bcher-operations-jzb.de");
+        assertThat(emailDomainSecurityService.normalizeForLookup("accounts@company.in"))
+                .isEqualTo("accounts@company.in");
+        assertThat(emailDomainSecurityService.normalizeForLookup("admin@manufacturing-company.com"))
+                .isEqualTo("admin@manufacturing-company.com");
+        assertThat(emailDomainSecurityService.normalizeForLookup("user@custom-domain.org"))
+                .isEqualTo("user@custom-domain.org");
+
+        String rawPw = "CorporatePass#2026";
+        String encodedPw = passwordEncoder.encode(rawPw);
+
+        UserEntity corpUser = new UserEntity();
+        corpUser.setId(UUID.randomUUID());
+        corpUser.setEmail("finance@exportcompany.in");
+        corpUser.setFullName("Finance Controller");
+        corpUser.setPasswordHash(encodedPw);
+        corpUser.setRole("MEMBER");
+        corpUser.setAccountStatus("ACTIVE");
+        corpUser.setEmailVerified(true);
+
+        UserEntity idnUser = new UserEntity();
+        idnUser.setId(UUID.randomUUID());
+        idnUser.setEmail("cfo@xn--bcher-operations-jzb.de");
+        idnUser.setFullName("IDN Finance");
+        idnUser.setPasswordHash(encodedPw);
+        idnUser.setRole("MEMBER");
+        idnUser.setAccountStatus("ACTIVE");
+        idnUser.setEmailVerified(true);
+
+        UserEntity disabledUser = new UserEntity();
+        disabledUser.setId(UUID.randomUUID());
+        disabledUser.setEmail("disabled@custom-domain.org");
+        disabledUser.setFullName("Disabled User");
+        disabledUser.setPasswordHash(encodedPw);
+        disabledUser.setRole("MEMBER");
+        disabledUser.setAccountStatus("DISABLED");
+        disabledUser.setEmailVerified(true);
+
+        when(userRepository.findByEmailIgnoreCase("finance@exportcompany.in")).thenReturn(Optional.of(corpUser));
+        when(userRepository.findByEmailIgnoreCase("cfo@xn--bcher-operations-jzb.de")).thenReturn(Optional.of(idnUser));
+        when(userRepository.findByEmailIgnoreCase("disabled@custom-domain.org")).thenReturn(Optional.of(disabledUser));
+        when(userRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(refreshTokenRepository.save(any(RefreshTokenEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(organizationMemberRepository.findByUserIdOrderByCreatedAtAsc(any())).thenReturn(List.of());
+
+        AuthService.TokenPair corpSession = authService.login(
+                new LoginRequest("  FINANCE@ExportCompany.IN.  ", rawPw), "JUnit", "127.0.0.1");
+        assertThat(corpSession.user().email()).isEqualTo("finance@exportcompany.in");
+
+        AuthService.TokenPair idnSession = authService.login(
+                new LoginRequest("  CFO@Bücher-Operations.DE  ", rawPw), "JUnit", "127.0.0.1");
+        assertThat(idnSession.user().email()).isEqualTo("cfo@xn--bcher-operations-jzb.de");
+
+        assertThatThrownBy(() -> authService.login(
+                new LoginRequest("disabled@custom-domain.org", rawPw), "JUnit", "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("ACCOUNT_SUSPENDED"));
+    }
 }

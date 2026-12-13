@@ -110,7 +110,7 @@ public class AuthService {
 
     @Transactional
     public TokenPair login(LoginRequest req, String userAgent, String ipAddress) {
-        String email = req.email().trim().toLowerCase(Locale.ROOT);
+        String email = emailDomainSecurityService.normalizeForLookup(req.email());
         UserEntity user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
                         "Invalid email or password."));
@@ -123,7 +123,7 @@ public class AuthService {
                     "Invalid email or password.");
         }
 
-        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus())) {
+        if (isAccountBlockedStatus(user.getAccountStatus())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
                     "This account has been suspended. Contact operations@ratvic.in.");
         }
@@ -153,7 +153,7 @@ public class AuthService {
 
     @Transactional(noRollbackFor = ApiException.class)
     public TokenPair verifyOtp(VerifyOtpRequest req, String userAgent, String ipAddress) {
-        String email = req.email().trim().toLowerCase(Locale.ROOT);
+        String email = emailDomainSecurityService.normalizeForLookup(req.email());
         UserEntity user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND",
                         "No account found for that email address."));
@@ -205,7 +205,7 @@ public class AuthService {
 
     @Transactional
     public AuthMessageResponse resendOtp(ResendOtpRequest req, String ipAddress) {
-        String email = req.email().trim().toLowerCase(Locale.ROOT);
+        String email = emailDomainSecurityService.normalizeForLookup(req.email());
         UserEntity user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND",
                         "No account found for that email address."));
@@ -233,7 +233,7 @@ public class AuthService {
 
     @Transactional
     public AuthMessageResponse forgotPassword(ForgotPasswordRequest req, String ipAddress) {
-        String email = req.email().trim().toLowerCase(Locale.ROOT);
+        String email = emailDomainSecurityService.normalizeForLookup(req.email());
         UserEntity user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.NOT_FOUND,
@@ -289,7 +289,7 @@ public class AuthService {
             user = userRepository.findById(token.getUserId())
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
         } else if (StringUtils.hasText(req.email()) && StringUtils.hasText(req.otpCode())) {
-            String email = req.email().trim().toLowerCase(Locale.ROOT);
+            String email = emailDomainSecurityService.normalizeForLookup(req.email());
             user = userRepository.findByEmailIgnoreCase(email)
                     .orElseThrow(() -> new ApiException(
                             HttpStatus.NOT_FOUND,
@@ -370,7 +370,7 @@ public class AuthService {
         UserEntity user = userRepository.findById(current.getUserId())
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "USER_NOT_FOUND", "User not found."));
 
-        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus())) {
+        if (isAccountBlockedStatus(user.getAccountStatus())) {
             refreshTokenRepository.revokeFamily(current.getFamilyId(), Instant.now());
             auditService.record(user.getId(), "REFRESH_SESSION", "USER", user.getId().toString(),
                     "BLOCKED", ipAddress, Map.of("reason", "account_suspended"));
@@ -456,7 +456,7 @@ public class AuthService {
             String avatarUrl,
             String userAgent,
             String ipAddress) {
-        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        String normalizedEmail = emailDomainSecurityService.normalizeForLookup(email);
         if (emailDomainSecurityService.isAccountEmailDisposable(normalizedEmail)) {
             auditService.record(null, "OAUTH_DISPOSABLE_EMAIL_BLOCKED", "oauth_login",
                     safeDomain(normalizedEmail), "DENIED", ipAddress,
@@ -494,7 +494,7 @@ public class AuthService {
             oauthAccountRepository.save(link);
         }
 
-        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus())) {
+        if (isAccountBlockedStatus(user.getAccountStatus())) {
             auditService.record(user.getId(), "OAUTH_LOGIN", "USER", user.getId().toString(), "BLOCKED", ipAddress,
                     Map.of("provider", provider, "reason", "account_suspended"));
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
@@ -529,7 +529,7 @@ public class AuthService {
             EmailVerificationTokenEntity token,
             String userAgent,
             String ipAddress) {
-        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus())) {
+        if (isAccountBlockedStatus(user.getAccountStatus())) {
             auditService.record(user.getId(), "EMAIL_VERIFIED", "USER", user.getId().toString(), "BLOCKED", ipAddress,
                     Map.of("reason", "account_suspended"));
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
@@ -848,6 +848,10 @@ public class AuthService {
         auditService.record(user.getId(), auditEvent, "USER", user.getId().toString(), "SUCCESS", ipAddress,
                 Map.of("previousDomain", previousDomain, "newDomain", safeDomain(verifiedNewEmail)));
         return issueTokenPair(user, UUID.randomUUID(), userAgent, ipAddress);
+    }
+
+    private static boolean isAccountBlockedStatus(String status) {
+        return "SUSPENDED".equalsIgnoreCase(status) || "DISABLED".equalsIgnoreCase(status);
     }
 
     private String safeDomain(String email) {

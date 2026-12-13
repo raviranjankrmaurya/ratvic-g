@@ -9,9 +9,9 @@ import { useToast } from "../../context/ToastContext";
 import { useSeo } from "../../lib/seo";
 
 const signUpSchema = z.object({
-  fullName: z.string().min(2, "Full name is required"),
-  email: z.string().email("Valid work email is required"),
-  companyName: z.string().min(2, "Organization name is required"),
+  fullName: z.string().trim().min(2, "Full name is required"),
+  email: z.string().trim().email("Valid work email is required"),
+  companyName: z.string().trim().min(2, "Organization name is required"),
   jobTitle: z.string().optional(),
   password: z.string().min(10, "Password must be at least 10 characters"),
   acceptedTerms: z.boolean().refine((val) => val === true, {

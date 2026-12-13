@@ -27,9 +27,14 @@ import {
 import {
   agentCreateSchema,
   crmDealSchema,
+  loginSchema,
   otpSchema,
   signUpSchema,
 } from "../../../packages/validation/src";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AuthProvider } from "../context/AuthContext";
+import { ToastProvider } from "../context/ToastContext";
+import LoginPage from "../pages/auth/LoginPage";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
 import { AiSearchModal } from "../components/interactive/AiSearchModal";
 import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram";
@@ -359,6 +364,68 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
     for (const stack of Object.values(RATVIC_TYPOGRAPHY)) {
       expect(stack).not.toMatch(/\bInter\b/i);
       expect(stack).not.toMatch(/JetBrains/i);
+    }
+  });
+
+  it("accepts trimmed custom business emails in schemas and renders inline login error alert", async () => {
+    const corpAddresses = [
+      "employee@company.com",
+      "  accounts@company.in  ",
+      "admin@manufacturing-company.com",
+      "  Finance@ExportCompany.in ",
+      "user@custom-domain.org",
+    ];
+    for (const email of corpAddresses) {
+      const parsedLogin = loginSchema.safeParse({ email, password: "StrongPass#2026" });
+      expect(parsedLogin.success, `loginSchema rejected ${email}`).toBe(true);
+      const parsedSignup = signUpSchema.safeParse({
+        fullName: "Corporate Operator",
+        email,
+        companyName: "Export Corp",
+        password: "StrongPass#2026",
+      });
+      expect(parsedSignup.success, `signUpSchema rejected ${email}`).toBe(true);
+    }
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: 401,
+          code: "INVALID_CREDENTIALS",
+          message: "Invalid email or password.",
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <ToastProvider>
+            <AuthProvider>
+              <MemoryRouter initialEntries={["/login"]}>
+                <LoginPage />
+              </MemoryRouter>
+            </AuthProvider>
+          </ToastProvider>
+        </QueryClientProvider>
+      );
+
+      fireEvent.change(screen.getByLabelText(/Work Email/i), {
+        target: { value: "  Finance@ExportCompany.in  " },
+      });
+      fireEvent.change(screen.getByLabelText(/Password/i), {
+        target: { value: "WrongPass#2026" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password.");
+      const loginCall = fetchSpy.mock.calls.find(([url]) => String(url).includes("/api/v1/auth/login"));
+      expect(loginCall).toBeDefined();
+      expect(String(loginCall?.[1]?.body)).toContain('"email":"Finance@ExportCompany.in"');
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

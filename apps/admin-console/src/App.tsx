@@ -130,9 +130,18 @@ function ConsoleShell() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setLoginError(null);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setLoginError("Enter a valid work email address.");
+      return;
+    }
+    if (!password) {
+      setLoginError("Enter your password.");
+      return;
+    }
     setLoggingIn(true);
     try {
-      await apiClient.login({ email, password });
+      await apiClient.login({ email: trimmedEmail, password });
       await qc.invalidateQueries({ queryKey: ["admin-me"] });
     } catch (err) {
       setLoginError(err instanceof ApiError ? err.message : "Authentication failed.");
@@ -158,7 +167,7 @@ function ConsoleShell() {
   if (!user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] p-6 text-[#E8EDF2]">
-        <form onSubmit={handleLogin} className="w-full max-w-md space-y-5 border border-[#26313B] bg-[#141A20] p-8">
+        <form onSubmit={handleLogin} noValidate className="w-full max-w-md space-y-5 border border-[#26313B] bg-[#141A20] p-8">
           <div className="flex items-center justify-between">
             <BrandLogo subtitle="CONSOLE" />
             <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 font-mono text-[10px] text-[#3DDC97]">
