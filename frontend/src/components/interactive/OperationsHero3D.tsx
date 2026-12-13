@@ -109,12 +109,12 @@ export function OperationsHero3D() {
             transform: motionEnabled ? "translateZ(26px)" : undefined,
           }}
         >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#007A74]/40 bg-[#007A74]/15 text-[#3DDC97]">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#007A74]/40 bg-[#007A74]/15 text-[#3DDC97]">
                 <FileSpreadsheet className="h-4 w-4" strokeWidth={1.75} />
               </span>
-              <div>
+              <div className="min-w-0">
                 <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#94A3B8]">
                   01 · Document Extraction
                 </p>
@@ -123,7 +123,7 @@ export function OperationsHero3D() {
                 </p>
               </div>
             </div>
-            <span className="rounded-md border border-[#3DDC97]/30 bg-[#3DDC97]/10 px-2 py-0.5 font-mono text-[11px] font-medium text-[#3DDC97]">
+            <span className="shrink-0 whitespace-nowrap rounded-md border border-[#3DDC97]/30 bg-[#3DDC97]/10 px-2 py-0.5 font-mono text-[11px] font-medium text-[#3DDC97]">
               JSON Schema
             </span>
           </div>
@@ -151,11 +151,11 @@ export function OperationsHero3D() {
           }}
         >
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#007A74] text-white shadow-sm">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#007A74] text-white shadow-sm">
                 <Cpu className="h-4 w-4" strokeWidth={1.75} />
               </span>
-              <div>
+              <div className="min-w-0">
                 <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#3DDC97]">
                   02 · Deterministic Matching Kernel
                 </p>
@@ -164,7 +164,7 @@ export function OperationsHero3D() {
                 </p>
               </div>
             </div>
-            <Workflow className="h-4 w-4 text-[#94A3B8]" strokeWidth={1.75} />
+            <Workflow className="h-4 w-4 shrink-0 text-[#94A3B8]" strokeWidth={1.75} />
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
             <span className="inline-flex items-center gap-1 rounded-md border border-[#26313B] bg-[#0B0F14]/50 px-2 py-1">
@@ -185,21 +185,21 @@ export function OperationsHero3D() {
             transform: motionEnabled ? "translateZ(34px)" : undefined,
           }}
         >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#3DDC97]/35 bg-[#3DDC97]/15 text-[#3DDC97]">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#3DDC97]/35 bg-[#3DDC97]/15 text-[#3DDC97]">
                 <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
               </span>
-              <div>
+              <div className="min-w-0">
                 <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#94A3B8]">
                   03 · Human Policy Gate
                 </p>
-                <p className="text-sm font-semibold text-[#E8EDF2]">
+                <p className="break-words font-mono text-xs font-semibold text-[#E8EDF2] sm:text-sm sm:font-sans">
                   HOLD_FOR_HUMAN_APPROVAL
                 </p>
               </div>
             </div>
-            <span className="rounded-md border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2 py-0.5 font-mono text-[11px] font-medium text-[#F59E0B]">
+            <span className="shrink-0 whitespace-nowrap rounded-md border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2 py-0.5 font-mono text-[11px] font-medium text-[#F59E0B]">
               Exception Routed
             </span>
           </div>

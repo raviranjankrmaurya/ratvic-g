@@ -204,13 +204,16 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="AI Search — open assistant"
+              aria-label="AI Search"
               title="AI Search (⌘K)"
               className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[#26313B] bg-[#141A20]/80 px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
             >
               <Search className="h-3.5 w-3.5 text-[#3DDC97]" strokeWidth={1.75} />
               <span className="hidden xl:inline">AI Search</span>
-              <kbd className="hidden rounded border border-[#26313B] bg-[#0B0F14] px-1.5 py-0.5 font-mono text-[10px] xl:inline">
+              <kbd
+                aria-hidden="true"
+                className="hidden rounded border border-[#26313B] bg-[#0B0F14] px-1.5 py-0.5 font-mono text-[10px] xl:inline"
+              >
                 ⌘K
               </kbd>
             </button>
