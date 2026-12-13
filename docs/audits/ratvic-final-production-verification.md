@@ -2,8 +2,9 @@
 
 **Audit Date:** December 13, 2026  
 **Scope:** `https://ratvic.in/`, `https://ratvic.in/login`, `https://app.ratvic.in/`, `https://crm.ratvic.in/`, `https://console.ratvic.in/`  
-**Verified Production Commit SHA:** `6ce69b916e2d02c1ca13ed6b52f4f4263caf3fcf` (`main`)  
-**Vercel Production Deployment ID:** `dpl_5GNPoK4CeyBaTbGBdr2XZLhWczzc` (`prj_4ObMogr0OrHww1HfSXplWuP8K5Rn` / `ratvic-g`, state `READY`)
+**Verified Code Commit SHA:** `427bce249d10270c971d725f981979aa39afcb06` (`main`)  
+**Vercel Production Deployment ID:** `dpl_HjzYaj8kTifhsSdNDWvKYUWK6anK` (`prj_4ObMogr0OrHww1HfSXplWuP8K5Rn` / `ratvic-g`, state `READY`)  
+**GitHub Actions CI Run:** `49141473357` (`8/8` jobs `success`)
 
 ---
 
@@ -77,22 +78,59 @@ Tested all five production URLs post-deploy (`6ce69b9` / `dpl_5GNPoK4CeyBaTbGBdr
 
 ---
 
-## 5. Authentication & Dashboard Verification
+## 5. Business Email Login Incident, Auth Fixes & Verification
 
-- **Public & Entry Authentication Gates (Verified Live):**
-  - `https://ratvic.in/login`, `/signup`, `/forgot-password`: Form controls, validation UI, and links render cleanly across `320px–1440px`.
-  - OAuth Initiation: `GET https://ratvic.in/oauth2/authorization/google` and `/oauth2/authorization/linkedin` return `HTTP/2 302` redirecting to Google/LinkedIn with `redirect_uri=https://ratvic.in/login/oauth2/code/{google|linkedin}`.
-  - Portal Authentication Gates: `https://app.ratvic.in/`, `https://crm.ratvic.in/`, and `https://console.ratvic.in/` query `/api/v1/auth/me` -> `HTTP 401` when unauthenticated and cleanly render their respective gated sign-in screens without leaking protected data.
-  - Backend Runtime Health: `GET https://ratvic.in/api/v1/health` returned `{"status":"UP","service":"ratvic-backend","rustEngineUp":true,"rustEngineStatus":"HEALTHY"}`.
-- **Authenticated Dashboards (`app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`):** **BLOCKED** — interactive customer/CRM/admin credentials are not available in this automated session, and security controls were not bypassed.
+### Root Causes Identified & Fixed (`341411c`, `427bce2`)
+1. **Raw `@Email` DTO & Frontend Schema Rejection on Whitespace / Trailing Dots (`P0`):**
+   - *Before (reproduced live at `99dec52`):* `POST /api/v1/auth/login` with `{"email":" employee@company.com ",...}` or `"employee@company.com."` returned `HTTP 400 VALIDATION_ERROR` (`"must be a well-formed email address"`) from Hibernate `@Email` before `AuthService.login` trimmed input; Zod `z.string().email()` schemas in `frontend/src/pages/auth/*` and `packages/validation` rejected whitespace-padded work emails client-side.
+   - *Fix:* Removed raw `@Email` annotations from request DTOs in `AuthDtos.java` (preserving `@NotBlank` and pattern constraints), added `.trim()` across `packages/validation/src/index.ts`, `LoginPage.tsx`, `SignUpPage.tsx`, `VerifyEmailPage.tsx`, `ForgotPasswordPage.tsx`, and portal login forms (`apps/customer-app/src/App.tsx`, `apps/crm/src/App.tsx`, `apps/admin-console/src/App.tsx`).
+2. **Inconsistent Lookup Normalization & `DISABLED` Account Gap (`P0`):**
+   - *Before:* `AuthService.login`, `verifyOtp`, `resendOtp`, `forgotPassword`, `resetPassword`, and `upsertOAuthLogin` applied only `.trim().toLowerCase()`, unlike `signUp` / `changeEmail` / `adminCreateUser` which normalized domains via `IDN.toASCII` Punycode and stripped trailing dots. Separately, `AuthService.login`, `refreshSession`, `upsertOAuthLogin`, `completeEmailVerification`, and `JwtAuthenticationFilter` checked `"SUSPENDED"` but omitted `"DISABLED"`.
+   - *Fix:* Added `EmailDomainSecurityService.normalizeForLookup(rawEmail)` (canonical trim + lowercase + trailing dot removal + `IDN.toASCII`, intentionally **without** disposable-blocklist or MX checks during login) and wired it into all lookup/auth methods; aligned `"SUSPENDED"` + `"DISABLED"` checks in `AuthService` and `JwtAuthenticationFilter`.
+3. **DNS MX/A/AAAA Lookup Fragility & NAT Rate-Limit Contention (`P1`):**
+   - *Before:* `EmailDomainSecurityService.jndiMxCheck` queried `{"MX","A","AAAA"}` in a single JNDI call (rejecting `MX`-less domains that had an `A` record such as `company.in`), and `RateLimitFilter` charged read-only `GET /api/v1/auth/me` & `/auth/sessions` requests against the `/api/v1/auth/login` `40/min` bucket.
+   - *Fix:* Updated `jndiMxCheck` to query `MX` first then `A`/`AAAA` individually (rejecting only explicit RFC 7505 Null MX without address fallback or domains missing all records), and excluded `GET /api/v1/auth/me` and `GET /api/v1/auth/sessions` from `RateLimitFilter`.
+4. **Portal Login Inline Alert & Verification/Remediation Parity (`P1`):**
+   - *Fix:* Added inline `role="alert"` error banners to `LoginPage.tsx`, `apps/customer-app/src/App.tsx`, `apps/crm/src/App.tsx`, and `apps/admin-console/src/App.tsx`, added `noValidate` + busy states, and exposed verification/remediation links when `EMAIL_NOT_VERIFIED` or `DISPOSABLE_EMAIL_REMEDIATION_REQUIRED` is returned on portal logins.
+
+### Separated Verification Evidence (`427bce2`)
+- **Source-Code Inspection:** Verified via static security audit (`V1..V19` contiguous Flyway migrations, valid JSON/XML manifests, zero `localStorage` token usage) and full auth call-path review (`docs/audits/initial-auth-audit-findings.md`).
+- **Local Automated Tests:**
+  - Backend unit suites (`javac --release 21` + JUnit 5 `JupiterTestEngine` + ByteBuddy Mockito agent): **6/6 passed** (`EmailDomainSecurityServiceUnitTest`, `EmailProtectionWorkflowUnitTest`).
+  - Frontend Vitest (`frontend`): **11/11 passed** (including `loginSchema` / `signUpSchema` corporate emails and `LoginPage` trimmed submit + inline `role="alert"` test).
+  - Frontend TypeScript & Vite production builds: **4/4 passed** (`frontend`, `apps/customer-app`, `apps/admin-console`, `apps/crm`).
+- **GitHub Actions CI (`RATVIC CI` run `49141473357`):**
+  - `static-security-audit`: **PASS** (`5s`).
+  - `rust-engine`: **PASS** (`cargo test` **10/10 passed**, `cargo build --release`).
+  - `backend` (`mvn -B test` with Testcontainers PostgreSQL `V1..V19`): **PASS** (**33/33 passed**, `0` failures, `0` skipped — including `AuthIntegrationTest.businessAndEnterpriseEmailLoginMatrixAndPortalRoleIsolation` covering `employee@company.com`, `accounts@company.in`, `admin@manufacturing-company.com`, `finance@exportcompany.in`, `user@custom-domain.org`, `gmail.com`, `outlook.com`, `zoho.com`, whitespace/mixed-case/trailing-dot login, `MEMBER`/`CRM_MANAGER`/`ADMIN` RBAC isolation, wrong password, and `DISABLED` account rejection).
+  - `frontend-and-apps`: **PASS** across all 4 packages.
+  - `e2e` (Docker Compose PostgreSQL + Redis + Rust Engine + Spring Boot + Chromium Playwright + Lighthouse): **PASS** (**30/30 Playwright tests passed** across desktop & mobile Chromium, including mocked authenticated portal workflows & `403` RBAC gates across `app.localhost`, `crm.localhost`, `console.localhost`; **Lighthouse Mobile/Desktop `100` Perf / `100` A11y / `100` BP / `100` SEO**, Mobile `LCP 1.5s`, Desktop `LCP 0.4s`).
+- **Production HTTP & Browser Verification (Live after `427bce2` / `dpl_HjzYaj8kTifhsSdNDWvKYUWK6anK`):**
+  - `GET https://ratvic.in/api/v1/health` -> `HTTP 200`, `{"status":"UP","rustEngineUp":true,"rustEngineStatus":"HEALTHY"}`.
+  - Live browser & curl probes across `https://ratvic.in/login`, `https://app.ratvic.in/`, `https://crm.ratvic.in/`, `https://console.ratvic.in/` submitting `"  employee@company.com  "`, `"  finance@exportcompany.in  "`, `"  admin@manufacturing-company.com  "`, and `"accounts@company.in."` returned **`HTTP 401 INVALID_CREDENTIALS`** with visible inline `role="alert": "Invalid email or password."` (previously `HTTP 400 VALIDATION_ERROR`), `0` console errors, `0` horizontal overflow at `1440px` and `390px`, and `HTTP 200` on `/assets/index-CSdXNBbG.css`, `/assets/index-CnS_D5PV.js`, and WOFF2 fonts.
+  - **Live Authenticated Dashboards (`app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`):** **BLOCKED** — interactive production credentials and email-inbox OTP access are unavailable in this automated session; protected endpoints cleanly enforce `401` and are not bypassed. (Live `employee@company.com` signup returned `201 VERIFICATION_REQUIRED`, while non-existent test domains without DNS records such as `manufacturing-company.com`, `exportcompany.in`, and `custom-domain.org` continue to be rejected on signup when `AUTH_VERIFY_EMAIL_MX=true`.)
 
 ---
 
 ## 6. Files Modified
 
-- `frontend/vercel.json`
-- `apps/customer-app/vercel.json`
-- `apps/crm/vercel.json`
-- `apps/admin-console/vercel.json`
+- `backend/src/main/java/in/ratvic/web/dto/AuthDtos.java`
+- `backend/src/main/java/in/ratvic/service/EmailDomainSecurityService.java`
+- `backend/src/main/java/in/ratvic/service/AuthService.java`
+- `backend/src/main/java/in/ratvic/security/JwtAuthenticationFilter.java`
+- `backend/src/main/java/in/ratvic/config/RateLimitFilter.java`
+- `backend/src/test/java/in/ratvic/EmailProtectionWorkflowUnitTest.java`
+- `backend/src/test/java/in/ratvic/AuthIntegrationTest.java`
+- `packages/validation/src/index.ts`
+- `frontend/src/pages/auth/LoginPage.tsx`
+- `frontend/src/pages/auth/SignUpPage.tsx`
+- `frontend/src/pages/auth/VerifyEmailPage.tsx`
+- `frontend/src/pages/auth/ForgotPasswordPage.tsx`
+- `apps/customer-app/src/App.tsx`
+- `apps/crm/src/App.tsx`
+- `apps/admin-console/src/App.tsx`
+- `frontend/src/__tests__/ui.test.tsx`
+- `frontend/e2e/ratvic.spec.ts`
+- `docs/audits/initial-auth-audit-findings.md`
 - `docs/audits/ratvic-final-production-verification.md`
 - `agent.md`
