@@ -248,7 +248,9 @@ test.describe("RATVIC Platform E2E", () => {
     // Check Terms -> submits to backend disposable email guard -> inline server error
     await termsCheckbox.check();
     await page.getByRole("button", { name: /Create Account/i }).click();
-    await expect(page.getByRole("alert")).toContainText(/Disposable or temporary email/i);
+    await expect(page.getByRole("alert")).toContainText(
+      /We don't accept temporary or disposable email addresses/i,
+    );
   });
 
   test("OAuth authorization endpoints emit deterministic frontend callback redirect_uri and signed cookie", async ({
