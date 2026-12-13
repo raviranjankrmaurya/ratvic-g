@@ -96,37 +96,17 @@ export function Icon3DBadge({
     >
       {/* Isometric 3D extruded shadow plate */}
       <span
-        className="absolute inset-0 translate-x-[3px] translate-y-[3px] rounded-xl border border-[#007A74]/35 bg-[#007A74]/20 transition-transform duration-300 group-hover:translate-x-[4px] group-hover:translate-y-[4px]"
+        className="ratvic-icon-3d-plate absolute inset-0 translate-x-[3px] translate-y-[3px] rounded-xl transition-transform duration-300 group-hover:translate-x-[4px] group-hover:translate-y-[4px]"
       />
-      {/* Isometric wireframe grid facet */}
-      <svg
-        viewBox="0 0 40 40"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        fill="none"
+      {/* Isometric facet container */}
+      <span
+        className="ratvic-icon-3d-face relative z-10 flex h-full w-full items-center justify-center rounded-xl transition-transform duration-300 group-hover:-translate-x-[1px] group-hover:-translate-y-[1px]"
       >
-        <defs>
-          <linearGradient id={`ratvic-cube-${resolved}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#3DDC97" stopOpacity="0.32" />
-            <stop offset="100%" stopColor="#007A74" stopOpacity="0.16" />
-          </linearGradient>
-        </defs>
-        <rect
-          x="2"
-          y="2"
-          width="36"
-          height="36"
-          rx="10"
-          fill={`url(#ratvic-cube-${resolved})`}
-          stroke="#24B6A6"
-          strokeOpacity="0.45"
-          strokeWidth="1"
+        <Icon
+          className={`ratvic-icon-3d-glyph transition-transform duration-300 group-hover:scale-110 ${iconSize}`}
+          strokeWidth={1.75}
         />
-        <path d="M8 2L32 2" stroke="#3DDC97" strokeOpacity="0.65" strokeWidth="1" />
-      </svg>
-      <Icon
-        className={`relative z-10 text-[#3DDC97] transition-transform duration-300 group-hover:scale-110 ${iconSize}`}
-        strokeWidth={1.75}
-      />
+      </span>
     </span>
   );
 }

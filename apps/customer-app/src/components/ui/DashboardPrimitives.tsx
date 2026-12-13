@@ -164,7 +164,7 @@ export function StatCard({
             <span title={description} className="text-[#94A3B8] opacity-70 group-hover:opacity-100">
               <Info className="h-3.5 w-3.5" />
             </span>
-            <div className="ratvic-icon-3d rounded-lg border border-[#007A74]/40 bg-gradient-to-br from-[#007A74]/20 to-[#0B0F14] p-1.5 shadow-sm">
+            <div className="ratvic-icon-3d ratvic-kpi-icon rounded-lg border p-2 shadow-sm">
               <Icon className={`h-4 w-4 ${accentClass}`} />
             </div>
           </div>

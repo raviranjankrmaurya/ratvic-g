@@ -204,8 +204,8 @@ export default function ReconciliationSolutionPage() {
                 subtitle="Production approval queue and variance inspection interface"
               >
                 <ImageReveal
-                  src="/assets/images/invoice-reconciliation-dashboard.webp"
-                  alt="RATVIC Invoice and PO Reconciliation workspace preview"
+                  src="/assets/images/solution-reconciliation-photo.webp"
+                  alt="RATVIC Invoice and PO Reconciliation editorial operations workspace"
                   className="aspect-video"
                 />
                 <div className="mt-4 space-y-2 border-t border-[#26313B] pt-3 font-mono text-xs text-[#94A3B8]">

@@ -34,7 +34,7 @@ export const FALLBACK_SERVICES: ServiceItem[] = [
       "Golden evaluation benchmark and drift alerts",
       "Model risk and governance control runbook",
     ],
-    imagePath: "/assets/images/ai-document-intelligence.webp",
+    imagePath: "/assets/images/hero-operations-facility.webp",
     displayOrder: 0,
   },
   {
@@ -64,7 +64,7 @@ export const FALLBACK_SERVICES: ServiceItem[] = [
       "Evaluation dataset and regression harness",
       "Operational runbook and telemetry dashboard",
     ],
-    imagePath: "/assets/images/service-agents.webp",
+    imagePath: "/assets/images/service-agents-photo.webp",
     displayOrder: 1,
   },
   {
@@ -94,7 +94,7 @@ export const FALLBACK_SERVICES: ServiceItem[] = [
       "Exception workbench UI",
       "Alerting and SLA monitoring rules",
     ],
-    imagePath: "/assets/images/service-bpa.webp",
+    imagePath: "/assets/images/service-bpa-photo.webp",
     displayOrder: 2,
   },
   {
@@ -124,7 +124,7 @@ export const FALLBACK_SERVICES: ServiceItem[] = [
       "Secret rotation and mTLS configuration",
       "Integration load-test report",
     ],
-    imagePath: "/assets/images/service-integration.webp",
+    imagePath: "/assets/images/service-integration-photo.webp",
     displayOrder: 3,
   },
   {
@@ -154,7 +154,7 @@ export const FALLBACK_SERVICES: ServiceItem[] = [
       "API OpenAPI contract documentation",
       "Containerized staging and production builds",
     ],
-    imagePath: "/assets/images/service-engineering.webp",
+    imagePath: "/assets/images/service-engineering-photo.webp",
     displayOrder: 4,
   },
   {
@@ -184,7 +184,7 @@ export const FALLBACK_SERVICES: ServiceItem[] = [
       "Verification exception ruleset",
       "Throughput and accuracy benchmark report",
     ],
-    imagePath: "/assets/images/service-documents.webp",
+    imagePath: "/assets/images/service-documents-photo.webp",
     displayOrder: 5,
   },
   {
@@ -214,7 +214,7 @@ export const FALLBACK_SERVICES: ServiceItem[] = [
       "Operations control-plane runbooks",
       "Executive risk and readiness assessment",
     ],
-    imagePath: "/assets/images/service-governance.webp",
+    imagePath: "/assets/images/service-governance-photo.webp",
     displayOrder: 6,
   },
 ];
@@ -241,7 +241,7 @@ export const FALLBACK_SOLUTIONS: SolutionItem[] = [
       "Cryptographic SHA-256 digest attached to every reconciliation record",
     ],
     integrations: ["SAP S/4HANA", "Oracle NetSuite", "Zoho Books", "TallyPrime", "PostgreSQL Ledger"],
-    imagePath: "/assets/images/solution-reconciliation.webp",
+    imagePath: "/assets/images/solution-reconciliation-photo.webp",
     displayOrder: 1,
   },
   {
@@ -264,7 +264,7 @@ export const FALLBACK_SOLUTIONS: SolutionItem[] = [
       "Full correction history in PostgreSQL audit logs",
     ],
     integrations: ["REST Upload API", "PDF / Image Previewer", "Canonical JSON Export"],
-    imagePath: "/assets/images/service-documents.webp",
+    imagePath: "/assets/images/service-documents-photo.webp",
     displayOrder: 2,
   },
   {
@@ -287,7 +287,7 @@ export const FALLBACK_SOLUTIONS: SolutionItem[] = [
       "Immutable SHA-256 decision records",
     ],
     integrations: ["RATVIC Approval Queue", "RBAC Guardrails", "Audit Log Store"],
-    imagePath: "/assets/images/case-procurement.webp",
+    imagePath: "/assets/images/service-governance-photo.webp",
     displayOrder: 3,
   },
   {
@@ -310,7 +310,7 @@ export const FALLBACK_SOLUTIONS: SolutionItem[] = [
       "Replayable failure logs",
     ],
     integrations: ["Custom REST Adapters", "PostgreSQL", "Redis Coordination"],
-    imagePath: "/assets/images/service-bpa.webp",
+    imagePath: "/assets/images/service-bpa-photo.webp",
     displayOrder: 4,
   },
   {
@@ -334,7 +334,7 @@ export const FALLBACK_SOLUTIONS: SolutionItem[] = [
       "Broker sign-off required on any warning flag",
     ],
     integrations: ["ICEGATE EDI", "CargoWise", "SAP TM", "Custom Freight APIs"],
-    imagePath: "/assets/images/solution-export.webp",
+    imagePath: "/assets/images/industry-supply-chain-photo.webp",
     displayOrder: 2,
   },
 ];
@@ -362,7 +362,7 @@ export const FALLBACK_INDUSTRIES: IndustryItem[] = [
       "GST and e-Invoice reconciliation logs",
       "Role-based plant approval workflows",
     ],
-    imagePath: "/assets/images/industry-manufacturing.webp",
+    imagePath: "/assets/images/industry-manufacturing-photo.webp",
     displayOrder: 1,
   },
   {
@@ -387,7 +387,7 @@ export const FALLBACK_INDUSTRIES: IndustryItem[] = [
       "Sanctions and restricted-party screening hooks",
       "Immutable shipment document archiving",
     ],
-    imagePath: "/assets/images/industry-supply-chain.webp",
+    imagePath: "/assets/images/industry-supply-chain-photo.webp",
     displayOrder: 2,
   },
   {
@@ -412,7 +412,7 @@ export const FALLBACK_INDUSTRIES: IndustryItem[] = [
       "Role-based approval segregation of duties",
       "Immutable PostgreSQL audit trails",
     ],
-    imagePath: "/assets/images/industry-financial-operations.webp",
+    imagePath: "/assets/images/industry-financial-operations-photo.webp",
     displayOrder: 3,
   },
   {
@@ -437,7 +437,7 @@ export const FALLBACK_INDUSTRIES: IndustryItem[] = [
       "Tax and e-Way bill cross-checks",
       "SLA exception escalation trails",
     ],
-    imagePath: "/assets/images/industry-logistics.webp",
+    imagePath: "/assets/images/industry-logistics-photo.webp",
     displayOrder: 4,
   },
   {
@@ -462,7 +462,7 @@ export const FALLBACK_INDUSTRIES: IndustryItem[] = [
       "Signed client deliverable approvals",
       "Retention and audit export controls",
     ],
-    imagePath: "/assets/images/industry-professional-services.webp",
+    imagePath: "/assets/images/industry-professional-services-photo.webp",
     displayOrder: 5,
   },
 ];
@@ -487,7 +487,7 @@ export const FALLBACK_CASE_STUDIES: CaseStudyItem[] = [
       "Deterministic SHA-256 audit fingerprint per evaluation",
       "Sub-10ms verification latency per 100-line invoice",
     ],
-    imagePath: "/assets/images/case-reconciliation.webp",
+    imagePath: "/assets/images/solution-reconciliation-photo.webp",
     displayOrder: 1,
   },
   {
@@ -509,7 +509,7 @@ export const FALLBACK_CASE_STUDIES: CaseStudyItem[] = [
       "Structured exception report prior to customs EDI filing",
       "Full revision trail across document amendments",
     ],
-    imagePath: "/assets/images/case-export.webp",
+    imagePath: "/assets/images/industry-supply-chain-photo.webp",
     displayOrder: 2,
   },
   {
@@ -531,7 +531,7 @@ export const FALLBACK_CASE_STUDIES: CaseStudyItem[] = [
       "Role-scoped data visibility per plant and cost center",
       "Complete transcript logging for internal audit review",
     ],
-    imagePath: "/assets/images/case-procurement.webp",
+    imagePath: "/assets/images/service-governance-photo.webp",
     displayOrder: 3,
   },
 ];
@@ -549,7 +549,7 @@ export const FALLBACK_ARTICLES: ArticleItem[] = [
     authorRole: "Principal Systems Engineering",
     readTimeMinutes: 6,
     publishedDate: "2026-10-14",
-    imagePath: "/assets/images/insight-architecture.webp",
+    imagePath: "/assets/images/service-engineering-photo.webp",
   },
   {
     id: "art-2",
@@ -563,7 +563,7 @@ export const FALLBACK_ARTICLES: ArticleItem[] = [
     authorRole: "Platform Security",
     readTimeMinutes: 5,
     publishedDate: "2026-11-02",
-    imagePath: "/assets/images/insight-security.webp",
+    imagePath: "/assets/images/service-governance-photo.webp",
   },
   {
     id: "art-3",
@@ -577,6 +577,6 @@ export const FALLBACK_ARTICLES: ArticleItem[] = [
     authorRole: "Industrial Automation",
     readTimeMinutes: 7,
     publishedDate: "2026-11-19",
-    imagePath: "/assets/images/insight-operations.webp",
+    imagePath: "/assets/images/industry-manufacturing-photo.webp",
   },
 ];

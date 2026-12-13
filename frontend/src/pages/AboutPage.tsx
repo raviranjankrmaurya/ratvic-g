@@ -29,9 +29,10 @@ export default function AboutPage() {
           <div className="mt-12 grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-6">
               <ImageReveal
-                src="/assets/images/about-control-plane.webp"
-                alt="RATVIC control-plane architecture blueprint"
+                src="/assets/images/hero-operations-facility.webp"
+                alt="RATVIC governed operations facility and robotics automation"
                 className="aspect-video"
+                lazy={false}
               />
             </div>
             <div className="space-y-6 lg:col-span-6">

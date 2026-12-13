@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
-import { Icon3DBadge } from "../../../packages/ui/src";
+import { Icon3DBadge, resolveEditorialImagePath } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { CardGridSkeleton } from "../components/ui/Skeleton";
 import { api } from "../lib/api";
@@ -44,7 +44,9 @@ export default function ServicesPage() {
               <CardGridSkeleton count={6} />
             ) : (
               <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {services.map((svc, idx) => (
+                {services.map((svc, idx) => {
+                  const imageSrc = resolveEditorialImagePath(svc.imagePath);
+                  return (
                   <Link
                     key={svc.slug}
                     to={`/services/${svc.slug}`}
@@ -52,14 +54,14 @@ export default function ServicesPage() {
                   >
                     <div>
                       <img
-                        src={svc.imagePath}
+                        src={imageSrc}
                         srcSet={
-                          svc.imagePath.startsWith("/assets/images/") && svc.imagePath.endsWith(".webp")
-                            ? `${svc.imagePath.replace(/\.webp$/, "-400.webp")} 400w, ${svc.imagePath} 800w`
+                          imageSrc.startsWith("/assets/images/") && imageSrc.endsWith(".webp")
+                            ? `${imageSrc.replace(/\.webp$/, "-400.webp")} 400w, ${imageSrc} 800w`
                             : undefined
                         }
                         sizes="(max-width: 767px) 92vw, 380px"
-                        alt={`${svc.title} schematic`}
+                        alt={`${svc.title} engineering capability`}
                         width={800}
                         height={450}
                         loading={idx < 2 ? "eager" : "lazy"}
@@ -85,7 +87,8 @@ export default function ServicesPage() {
                       <ArrowRight className="h-3.5 w-3.5 text-[#3DDC97]" />
                     </div>
                   </Link>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
