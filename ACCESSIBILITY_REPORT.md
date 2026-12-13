@@ -1,6 +1,6 @@
 # RATVIC Accessibility Report (WCAG 2.2 AA)
 
-**Post-Redesign Lab Accessibility Score:** **`100` (Mobile & Desktop)** in CI Lighthouse (`#49072895551`, audited in OS Light Mode).
+**Post-Upgrade Lab Accessibility Score:** **`100` (Mobile & Desktop)** in CI Lighthouse (`#49088515814`, audited in OS Light Mode).
 
 ---
 
@@ -8,13 +8,13 @@
 
 1. **Color Contrast (`4.42:1` -> `5.20:1` primary CTA; system-aware light & dark palettes)**
    - Enforced `#FFFFFF` foreground on `#007A74` (`5.20:1`) across `tokens.css`, `ButtonsAndHeadings.tsx`, marketing pages, auth pages, and portals.
-   - Verified Light UI palette (`#F5F7F9` background, `#FFFFFF` surfaces, `#18232D` main text `13.9:1+`, `#647383` secondary text `4.52:1+`, `#DCE3E9` borders, `#168B68` accent/success with `#117054` text `5.14:1+`, `#B45309`, `#B91C1C`, `#0369A1`), paired with `.ratvic-media-surface` dark scrim protection for photography hero and industry tiles and semantic non-color icons (`CheckCircle2`, `AlertTriangle`, `ShieldAlert`).
+   - Verified Light UI palette (`#F5F7FA` background, `#FFFFFF` surfaces, `#EDF2F7` elevated surfaces, `#17212B` main text, `#667085` secondary text, `#E1E7ED` borders, `#16A982` accent with `#0D7A5E` high-contrast text token, `#B45309`, `#B91C1C`, `#0369A1`), paired with `.ratvic-media-surface` dark scrim and `.ratvic-glass-card` dark translucent protection inside hero and featured solution panels.
 
 2. **Skip Navigation & Landmark Structure**
    - `PublicLayout.tsx` renders `<a href="#main-content">Skip to main content</a>` targeting `<main id="main-content" tabIndex={-1}>`.
 
 3. **Mobile Navigation, Focus Management & Touch Targets (`44px+`)**
-   - `Navbar.tsx` mobile hamburger button (`44×44px`) sets `aria-expanded`, `aria-controls="mobile-nav-drawer"`, `aria-label`, Escape dismissal, and visible `focus-visible:ring-2 focus-visible:ring-[#3DDC97]` outlines.
+   - `Navbar.tsx` mobile hamburger button (`44×44px`) sets `aria-expanded`, `aria-controls="mobile-nav-drawer"`, `aria-label`, Escape dismissal, and visible `focus-visible:ring-2 focus-visible:ring-[#3DDC97]` outlines; navbar `<ThemeSwitcher />` uses an accessible `radiogroup` (`Light theme`, `Dark theme`, `System theme`), and `AiSearchModal` closes on `Escape`.
    - Portal mobile drawer buttons in `apps/crm/src/App.tsx`, `apps/admin-console/src/App.tsx`, and primary auth/form CTAs enforce `min-h-[44px]` (`44px+`).
 
 4. **Forms, Validation & Tables**

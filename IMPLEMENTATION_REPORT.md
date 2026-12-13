@@ -1,6 +1,6 @@
 # RATVIC Implementation Report
 
-This document summarizes every technical fix implemented across the RATVIC monorepo (`frontend`, `apps/customer-app`, `apps/crm`, `apps/admin-console`, `packages/*`, and `backend`), root causes, before/after behavior, and verified test evidence through CI `#49000732991`.
+This document summarizes every technical fix implemented across the RATVIC monorepo (`frontend`, `apps/customer-app`, `apps/crm`, `apps/admin-console`, `packages/*`, and `backend`), root causes, before/after behavior, and verified test evidence through CI `#49088515814`.
 
 ---
 
@@ -71,3 +71,18 @@ This document summarizes every technical fix implemented across the RATVIC monor
 - **Zero-Flash Boot & Live OS Tracking (`packages/ui/src/theme.ts`, all 4 `public/theme-init.js` scripts, all 4 `App.tsx` roots):** Synchronous `<head>` script reads `ratvic_theme` preference cookie (defaulting to `system`) and resolves OS `prefers-color-scheme` before body render (`0` flash), while `useSystemThemeSync()` subscribes to live `matchMedia` change events across public, auth, customer-app, admin-console, and CRM apps.
 - **Settings Selector & Theme-Aware Diagrams:** Added `System` / `Light` / `Dark` selector to `OrganizationSettingsPage` (`apps/customer-app/src/pages/GovernancePages.tsx`) persisted across `.ratvic.in` subdomains cleanly via first-party cookie (zero `localStorage` usage), and updated SVG arrow markers/edges in `ArchitectureDiagram.tsx` to CSS custom properties.
 - **Verification (`CI #49072895551`):** `8` Vitest tests, all `4` app TypeScript builds, `24` Playwright E2E tests (`OS Light`, `OS Dark`, live `emulateMedia`, mobile `320/390/414px`, auth flows, and all `14` customer portal routes on `app.localhost` with mocked portal APIs), and Lighthouse `100/100/100/100` (audited under Light Mode).
+
+---
+
+## 8. Complete Premium Experience Upgrade, AI Search & Disposable Email Guard (`CI #49088515814`)
+
+- **Centralized Tokens & Glass UI (`packages/design-tokens/src/tokens.css`, `packages/design-tokens/src/index.ts`, `ThemeSwitcher.tsx`, `FeedbackAndOverlays.tsx`):**
+  - Updated Light (`#F5F7FA` bg, `#FFFFFF` surface, `#EDF2F7` elevated, `#17212B` ink, `#667085` secondary, `#007A74` CTA, `#16A982` / `#0D7A5E` accent) and Dark (`#111820` bg, `#19232D` surface, `#202D39` elevated, `#F4F7FA` ink, `#A5B2BF` secondary, `#24B6A6` teal, `#3DDC97` emerald) palettes cleanly across shared tokens and added `.ratvic-glass` / `.ratvic-glass-card` backdrop blur depth (keeping dark glass fill inside `.ratvic-media-surface` under Light mode).
+  - Built reusable `<ThemeSwitcher />` (`Light` / `Dark` / `System`, `lucide-react` `strokeWidth={1.75}`) in the public navbar, `apps/customer-app/src/components/AppShell.tsx`, `apps/crm/src/App.tsx`, and `apps/admin-console/src/App.tsx`, alongside grouping Customer App sidebar links under **Workspace**, **Financial Operations**, and **Management**.
+- **Lazy-Loaded 3D Hero Stage (`frontend/src/components/interactive/OperationsHero3D.tsx`, `HomePage.tsx`):**
+  - Added hardware-accelerated CSS 3D floating operations panels (Document Extraction, Deterministic Matching Kernel, Human Policy Gate) guarded for reduced-motion/mobile/low-CPU, paired with `"Intelligence. Engineered for Operations."` and `"Explore Platform"` / `"Book a Demo"`.
+- **Grounded Public AI Search & `llms.txt` (`PublicSearchService.java`, `PublicCmsController.java`, `AiSearchModal.tsx`, `frontend/public/llms.txt`):**
+  - Implemented `POST`/`GET /api/v1/public/search` querying strictly published public CMS catalog entries and returning citation-backed summaries (`sourceMode: "BACKEND_GROUNDED"`), wired into a translucent `⌘K` search dialog with `sessionStorage` recent queries and published `/llms.txt` machine index.
+- **Disposable Email Signup Blocking (`EmailDomainSecurityService.java`, `disposable-email-domains.txt`, `AuthService.java`, `RateLimitFilter.java`, `SignUpPage.tsx`):**
+  - Blocked signup for disposable domains (`250+` curated domains + subdomain suffix check + `IDN.toASCII` normalization + optional MX validation + `disposable_email_domain_allowlist` admin override + audit logs returning HTTP `400 DISPOSABLE_EMAIL_NOT_ALLOWED`), added `10/min` IP rate limits for `/api/v1/auth/signup` and `/api/v1/auth/resend-otp`, and surfaced inline server validation errors in `SignUpPage.tsx`.
+- **Verification (`CI #49088515814` + Live Production):** `static-security-audit`, `rust-engine` (`10/10`), `backend` Testcontainers (`24/24`), all `4` Vite builds + Vitest (`9/9`), Playwright E2E (`24/24`), Lighthouse Mobile & Desktop (`100/100/100/100`), live `https://ratvic.in`, `app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`, `/llms.txt` (`200`), `/api/v1/health` (`rustEngineUp: true`), `POST /api/v1/public/search`, and `POST /api/v1/auth/signup` (`400 DISPOSABLE_EMAIL_NOT_ALLOWED` for `qa-check@mailinator.com`).

@@ -1,7 +1,7 @@
 # RATVIC Technical SEO & Indexing Report
 
 **Baseline Lighthouse SEO:** `100` (Mobile & Desktop)  
-**Post-Remediation Lighthouse SEO:** **`100`** (Mobile & Desktop, verified in CI `#49000732991`)
+**Post-Upgrade Lighthouse SEO:** **`100`** (Mobile & Desktop, verified in CI `#49088515814`)
 
 ---
 
@@ -38,6 +38,8 @@
 ## 3. Sitemap, Robots & Indexing Isolation (Verified Live)
 
 - **`https://ratvic.in/sitemap.xml`**: Live verified **`34`** canonical public URLs (`lastmod: 2026-12-05`); excludes auth routes and private portals.
+- **`https://ratvic.in/llms.txt`** (`frontend/public/llms.txt`): Live verified `200 OK` concise machine-readable summary covering verified RATVIC services, solutions, industries, human-approval governance model, and canonical public URLs (optional AI crawler discovery helper; never a ranking guarantee).
+- **`POST https://ratvic.in/api/v1/public/search`** (`PublicSearchService.java`): Public grounded search index backed strictly by published CMS entities with citation links to public pages and zero private tenant exposure.
 - **`https://ratvic.in/robots.txt`** (`robots-public.txt` via `frontend/vercel.json`): Live verified `Allow: /`, private auth/onboarding/dashboard disallows, and `Sitemap: https://ratvic.in/sitemap.xml`.
 - **Private Portals (`https://app.ratvic.in`, `https://crm.ratvic.in`, `https://console.ratvic.in`)**: Live verified `X-Robots-Tag: noindex, nofollow` HTTP headers AND live `robots.txt` returning `User-agent: *` + `Disallow: /`, backed by server-side `401`/`403` authentication on all portal APIs.
 

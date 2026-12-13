@@ -1,31 +1,31 @@
 # RATVIC Performance & Core Web Vitals Report
 
 **Measured Baseline:** PageSpeed Insights (Mobile `84` / Desktop `99`) reported prior to optimization.  
-**Post-Redesign Lab Benchmark:** Official Google Lighthouse CLI in GitHub Actions (`#49069475290`) against `npm run build && vite preview --port 5173`.
+**Post-Upgrade Lab Benchmark:** Official Google Lighthouse CLI in GitHub Actions (`#49088515814`) against `npm run build && vite preview --port 5173`.
 
 ---
 
 ## Core Web Vitals & Lighthouse Scores (Before vs After)
 
-| Metric | Mobile Before (PSI) | Mobile After (`CI #49069475290`) | Desktop Before (PSI) | Desktop After (`CI #49069475290`) |
+| Metric | Mobile Before (PSI) | Mobile After (`CI #49088515814`) | Desktop Before (PSI) | Desktop After (`CI #49088515814`) |
 | :--- | :--- | :--- | :--- | :--- |
 | **Performance** | `84` | **`100`** | `99` | **`100`** |
 | **Accessibility** | `96` | **`100`** | `96` | **`100`** |
 | **Best Practices** | `96` | **`100`** | `96` | **`100`** |
 | **SEO** | `100` | **`100`** | `100` | **`100`** |
-| **FCP** | `1.9 s` | **`0.9 s`** | `0.4 s` | **`0.2 s`** |
+| **FCP** | `1.9 s` | **`1.0 s`** | `0.4 s` | **`0.3 s`** |
 | **LCP** | `3.8 s` | **`1.3 s`** | `0.9 s` | **`0.4 s`** |
-| **Speed Index** | `4.3 s` | **`0.9 s`** | `0.6 s` | **`0.2 s`** |
-| **TBT** | `70 ms` | **`10 ms`** | `0 ms` | **`0 ms`** |
-| **CLS** | `0.049` | **`0`** | `0.001` | **`0`** |
-| **INP (Field CrUX)** | `Unavailable` (No CrUX field data) | `Unavailable` (Lab Lighthouse does not collect field INP; TBT is `10 ms` mobile / `0 ms` desktop) | `Unavailable` | `Unavailable` |
+| **Speed Index** | `4.3 s` | **`1.0 s`** | `0.6 s` | **`0.3 s`** |
+| **TBT** | `70 ms` | **`40 ms`** | `0 ms` | **`0 ms`** |
+| **CLS** | `0.049` | **`0`** | `0.001` | **`0.005`** |
+| **INP (Field CrUX)** | `Unavailable` (No CrUX field data) | `Unavailable` (Lab Lighthouse does not collect field INP; TBT is `40 ms` mobile / `0 ms` desktop) | `Unavailable` | `Unavailable` |
 
 ---
 
 ## Asset & Bundle Optimizations
 
 ### JavaScript & CSS (`frontend/vite.config.ts`)
-- Eager `HomePage` import in `frontend/src/App.tsx` eliminates lazy route round trips before LCP Hero paint; auth/onboarding/sub-pages load in code-split lazy chunks (`MotionConfig` & `framer-motion` isolated to lazy portal/sub-pages).
+- Eager `HomePage` import in `frontend/src/App.tsx` eliminates lazy route round trips before LCP Hero paint; `OperationsHero3D` lazy-loads in a separate CSS-3D chunk without heavy WebGL/Three.js payloads, while auth/onboarding/sub-pages load in code-split lazy chunks.
 - Optional homepage CMS background revalidation `useQuery` calls defer `1800ms` after Hero paint.
 - Verified CI (`#49000732991`) entry assets in `frontend/dist/assets/`:
   - Entry CSS (`index-AZdl126V.css`): `38.92 kB` raw (**`7.47 kB` gzip**)
