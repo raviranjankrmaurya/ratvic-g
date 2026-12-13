@@ -345,8 +345,14 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
   });
 
   it("enforces self-hosted Lexend Deca, Open Sans, and Roboto Mono typography tokens without Inter or JetBrains Mono", () => {
+    expect(RATVIC_TYPOGRAPHY.display).toContain("Lexend Deca Variable");
     expect(RATVIC_TYPOGRAPHY.heading).toContain("Lexend Deca Variable");
+    expect(RATVIC_TYPOGRAPHY.label).toContain("Lexend Deca Variable");
+    expect(RATVIC_TYPOGRAPHY.body).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.sans).toContain("Open Sans Variable");
+    expect(RATVIC_TYPOGRAPHY.caption).toContain("Open Sans Variable");
+    expect(RATVIC_TYPOGRAPHY.button).toContain("Open Sans Variable");
+    expect(RATVIC_TYPOGRAPHY.code).toContain("Roboto Mono Variable");
     expect(RATVIC_TYPOGRAPHY.tech).toContain("Roboto Mono Variable");
     expect(RATVIC_TYPOGRAPHY.mono).toContain("Roboto Mono Variable");
 

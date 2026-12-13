@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { ratvicFontPreloadPlugin } from "../packages/design-tokens/src/viteFontPreload";
 
 const nm = (pkg: string) => new URL(`./node_modules/${pkg}`, import.meta.url).pathname;
 
@@ -41,7 +42,7 @@ function localRobotsPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), localRobotsPlugin()],
+  plugins: [react(), localRobotsPlugin(), ratvicFontPreloadPlugin()],
   resolve: {
     alias: {
       react: nm("react"),

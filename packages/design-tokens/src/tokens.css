@@ -3,8 +3,13 @@ html.dark {
   color-scheme: dark;
   --ratvic-font-display: "Lexend Deca Variable", "Open Sans Variable", system-ui, -apple-system, sans-serif;
   --ratvic-font-heading: "Lexend Deca Variable", "Open Sans Variable", system-ui, -apple-system, sans-serif;
-  --ratvic-font-sans: "Open Sans Variable", system-ui, -apple-system, sans-serif;
-  --ratvic-font-tech: "Roboto Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --ratvic-font-body: "Open Sans Variable", system-ui, -apple-system, sans-serif;
+  --ratvic-font-sans: var(--ratvic-font-body);
+  --ratvic-font-label: var(--ratvic-font-heading);
+  --ratvic-font-caption: var(--ratvic-font-body);
+  --ratvic-font-button: var(--ratvic-font-body);
+  --ratvic-font-code: "Roboto Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --ratvic-font-tech: var(--ratvic-font-code);
   --ratvic-text-hero: clamp(2rem, 1.55rem + 1.8vw, 3.25rem);
   --ratvic-text-h2: clamp(1.5rem, 1.25rem + 1.05vw, 2.25rem);
   --ratvic-text-h3: clamp(1.25rem, 1.12rem + 0.5vw, 1.625rem);
@@ -76,16 +81,35 @@ html {
   font-size: 100%;
   background-color: var(--ratvic-bg);
   color: var(--ratvic-text);
-  font-family: var(--ratvic-font-sans);
+  font-family: var(--ratvic-font-body);
 }
 
 body {
   background-color: var(--ratvic-bg);
   color: var(--ratvic-text);
-  font-family: var(--ratvic-font-sans);
+  font-family: var(--ratvic-font-body);
   font-size: var(--ratvic-text-body);
   line-height: 1.6;
   transition: background-color 180ms ease, color 180ms ease;
+}
+
+button,
+[role="button"] {
+  font-family: var(--ratvic-font-button);
+}
+
+input,
+select,
+textarea,
+[role="dialog"],
+[role="menu"],
+[role="listbox"],
+[role="tooltip"] {
+  font-family: var(--ratvic-font-body);
+}
+
+label {
+  font-family: var(--ratvic-font-label);
 }
 
 h1,
@@ -120,12 +144,24 @@ table td {
 }
 
 .font-heading,
-.font-display {
+.font-display,
+.font-label {
   font-family: var(--ratvic-font-heading);
 }
 
+.font-caption,
+.font-button {
+  font-family: var(--ratvic-font-body);
+}
+
+code,
+pre,
+kbd,
+samp,
+.font-mono,
+.font-code,
 .font-tech {
-  font-family: var(--ratvic-font-tech);
+  font-family: var(--ratvic-font-code);
   font-variant-numeric: tabular-nums lining-nums;
 }
 
