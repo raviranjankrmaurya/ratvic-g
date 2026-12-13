@@ -1,14 +1,14 @@
 # RATVIC Accessibility Report (WCAG 2.2 AA)
 
-**Post-Redesign Lab Accessibility Score:** **`100` (Mobile & Desktop)** in CI Lighthouse (`#49069475290`).
+**Post-Redesign Lab Accessibility Score:** **`100` (Mobile & Desktop)** in CI Lighthouse (`#49072895551`, audited in OS Light Mode).
 
 ---
 
 ## Verified Fixes
 
-1. **Color Contrast (`4.42:1` -> `5.20:1` primary CTA; light-mode semantic overrides)**
+1. **Color Contrast (`4.42:1` -> `5.20:1` primary CTA; system-aware light & dark palettes)**
    - Enforced `#FFFFFF` foreground on `#007A74` (`5.20:1`) across `tokens.css`, `ButtonsAndHeadings.tsx`, marketing pages, auth pages, and portals.
-   - Added `html.light` AA overrides for semantic statuses (`#15803D` `5.02:1`, `#B45309` `5.02:1`, `#B91C1C` `6.47:1`), paired with non-color icons (`CheckCircle2`, `AlertTriangle`, `ShieldAlert`) and explicit text labels.
+   - Verified Light UI palette (`#F5F7F9` background, `#FFFFFF` surfaces, `#18232D` main text `13.9:1+`, `#647383` secondary text `4.52:1+`, `#DCE3E9` borders, `#168B68` accent/success with `#117054` text `5.14:1+`, `#B45309`, `#B91C1C`, `#0369A1`), paired with `.ratvic-media-surface` dark scrim protection for photography hero and industry tiles and semantic non-color icons (`CheckCircle2`, `AlertTriangle`, `ShieldAlert`).
 
 2. **Skip Navigation & Landmark Structure**
    - `PublicLayout.tsx` renders `<a href="#main-content">Skip to main content</a>` targeting `<main id="main-content" tabIndex={-1}>`.
