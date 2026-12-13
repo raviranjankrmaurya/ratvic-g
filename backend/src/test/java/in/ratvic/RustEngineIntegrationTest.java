@@ -171,6 +171,15 @@ class RustEngineIntegrationTest extends AbstractPostgresIntegrationTest {
                 "invoiceTaxTotal", 180.00
         ));
 
+        // 0. Public lightweight uptime ping succeeds unauthenticated without touching Rust/DB/Redis
+        mockMvc.perform(get("/api/v1/health/ping"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.service").value("ratvic-backend"))
+                .andExpect(jsonPath("$.timestamp").isNotEmpty());
+
         // 1. Healthy Rust engine -> UP + RUST_ENGINE executionMode
         mockMvc.perform(get("/api/v1/health"))
                 .andExpect(status().isOk())

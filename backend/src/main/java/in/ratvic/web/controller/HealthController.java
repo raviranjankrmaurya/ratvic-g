@@ -36,4 +36,17 @@ public class HealthController {
         body.put("timestamp", Instant.now().toString());
         return ResponseEntity.ok(body);
     }
+
+    /**
+     * Lightweight unauthenticated liveness endpoint for external uptime monitors (e.g. UptimeRobot).
+     * Intentionally performs zero database, Redis, or downstream HTTP calls.
+     */
+    @GetMapping("/ping")
+    public ResponseEntity<Map<String, String>> ping() {
+        Map<String, String> body = new LinkedHashMap<>();
+        body.put("status", "UP");
+        body.put("service", "ratvic-backend");
+        body.put("timestamp", Instant.now().toString());
+        return ResponseEntity.ok(body);
+    }
 }

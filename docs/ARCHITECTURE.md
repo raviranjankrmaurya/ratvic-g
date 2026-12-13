@@ -14,5 +14,5 @@
 - `packages/ui`: 32 reusable enterprise UI primitives and blocks.
 
 ## Backend & Rust Engine (`backend/`)
-- **Java 21 Spring Boot Modular Monolith**: Flyway `V1`–`V11` migrations, PostgreSQL Row-Level Security (`app.current_org_id`) on tenant tables and `audit_logs`, `X-Organization-Id` membership-validated workspace switching, org-level RBAC, BCrypt(12), HttpOnly JWT + rotating refresh token families, Bucket4j rate limiting, Google & LinkedIn OAuth2, and Resend email delivery.
+- **Java 21 Spring Boot Modular Monolith**: Flyway migrations (`V1`–`V19`), PostgreSQL Row-Level Security (`app.current_org_id`) on tenant tables and `audit_logs`, `X-Organization-Id` membership-validated workspace switching, org-level RBAC, BCrypt(12), HttpOnly JWT + rotating refresh token families, Redis/Bucket4j rate limiting, Google & LinkedIn OAuth2, Resend email delivery, lightweight unauthenticated uptime endpoint (`GET /api/v1/health/ping`), and deep Rust probe (`GET /api/v1/health`).
 - **Rust Deterministic Engine (`backend/rust-engine/`)**: Standalone Axum + Tokio + `rust_decimal` + SHA-256 microservice exposing `GET /health`, `POST /api/v1/reconcile`, and `POST /api/v1/policy-evaluate`.

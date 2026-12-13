@@ -7,6 +7,9 @@ Persistent project runbook documenting system architecture, verified fixes, comm
 ## Current Project Status (`2026-12-13`)
 
 ### Verified Completed Work
+   - **Lightweight Public Uptime Ping Endpoint (`GET /api/v1/health/ping`, `HealthController.java`, `SecurityConfig.java`):**
+     - Added unauthenticated `GET /api/v1/health/ping` (`permitAll` via `HttpMethod.GET`) returning HTTP 200 JSON (`status: "UP"`, `service: "ratvic-backend"`, `timestamp`) with zero PostgreSQL, Redis, or Rust-engine calls for 5-minute UptimeRobot monitoring.
+     - Verified via `HealthControllerUnitTest`, `RustEngineIntegrationTest`, `docs/DEPLOYMENT.md`, and `docs/ARCHITECTURE.md`.
    - **Business Email Login Repair, Auth Normalization & Live Portal Audit (`341411c`, `427bce2`, `docs/audits/initial-auth-audit-findings.md`, `docs/audits/ratvic-final-production-verification.md`):**
      - **Login & Lookup Normalization (`AuthDtos.java`, `EmailDomainSecurityService.java`, `AuthService.java`, `JwtAuthenticationFilter.java`):** Removed raw `@Email` validation on un-trimmed request DTOs (retaining `@NotBlank` + service syntax checks), added `EmailDomainSecurityService.normalizeForLookup()` (trim + lowercase + trailing-dot stripping + `IDN.toASCII`, bypassing disposable/MX checks on login), wired `normalizeForLookup()` across `login`, `verifyOtp`, `resendOtp`, `forgotPassword`, `resetPassword`, and `upsertOAuthLogin`, and blocked `"DISABLED"` accounts alongside `"SUSPENDED"` in login/refresh/OAuth/JWT checks.
      - **DNS MX Fallback & Rate-Limit Contention (`EmailDomainSecurityService.jndiMxCheck`, `RateLimitFilter.java`):** Split `{MX, A, AAAA}` JNDI queries so `MX`-less corporate domains with `A`/`AAAA` records validate cleanly while explicit RFC 7505 Null MX remains rejected, and excluded read-only `GET /api/v1/auth/me` & `/auth/sessions` calls from consuming the `/api/v1/auth/login` rate-limit bucket.

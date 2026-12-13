@@ -15,6 +15,10 @@ All four `vercel.json` manifests enforce same-origin `/api/*` rewrites to Render
 ## 2. Render Backend Blueprint (`backend/render.yaml`)
 Deploy the modular Spring Boot API (`ratvic-g.onrender.com`) and private Rust Engine (`ratvic-rust-engine`) via Render Blueprint pointing to `backend/render.yaml`.
 
+### Health & Uptime Monitoring Endpoints
+- `GET /api/v1/health/ping` (public, unauthenticated): Lightweight liveness check returning `{"status":"UP","service":"ratvic-backend","timestamp":"..."}` with zero PostgreSQL/Neon, Redis, or Rust-engine queries; intended for 5-minute external monitors such as UptimeRobot (`https://ratvic-g.onrender.com/api/v1/health/ping` or `https://ratvic.in/api/v1/health/ping`).
+- `GET /api/v1/health` (public, unauthenticated): Probes sidecar `ratvic-rust-engine` availability (`UP` vs `DEGRADED`).
+
 ### Required Render Secret Environment Variables (`ratvic-backend`)
 - `DATABASE_URL`: PostgreSQL 16 JDBC URL (`jdbc:postgresql://...` or `postgres://...`)
 - `DATABASE_USERNAME` / `DATABASE_PASSWORD`
