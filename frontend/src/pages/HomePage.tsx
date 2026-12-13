@@ -289,9 +289,9 @@ export default function HomePage() {
 
         <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:py-28">
           <div className="max-w-3xl">
-            <div className="ratvic-hero-enter inline-flex items-center gap-2.5 border border-[#26313B] bg-[#141A20]/85 px-3.5 py-1.5 backdrop-blur-sm">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#3DDC97]" aria-hidden="true" />
-              <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#3DDC97]">
+            <div className="ratvic-hero-enter inline-flex max-w-full items-center gap-2.5 border border-[#26313B] bg-[#141A20]/85 px-3.5 py-1.5 backdrop-blur-sm">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3DDC97]" aria-hidden="true" />
+              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#3DDC97] sm:text-[11px] sm:tracking-[0.18em]">
                 Applied Artificial Intelligence · Enterprise Systems
               </span>
             </div>
