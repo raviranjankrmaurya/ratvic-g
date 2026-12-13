@@ -53,7 +53,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private Bucket createBucket(String key) {
-        int capacity = key.endsWith(":lead") ? 15 : 40;
+        int capacity;
+        if (key.endsWith(":signup_otp")) {
+            capacity = 10;
+        } else if (key.endsWith(":lead")) {
+            capacity = 15;
+        } else {
+            capacity = 40;
+        }
         Bandwidth limit = Bandwidth.builder()
                 .capacity(capacity)
                 .refillGreedy(capacity, Duration.ofMinutes(1))
@@ -62,6 +69,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private String bucketGroup(String path) {
+        if ("/api/v1/auth/signup".equals(path) || "/api/v1/auth/resend-otp".equals(path)) {
+            return "signup_otp";
+        }
         return path.startsWith("/api/v1/public/") ? "lead" : "auth";
     }
 }

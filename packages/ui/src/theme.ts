@@ -37,7 +37,7 @@ export function applyThemePreference(pref: ThemePreference = readThemePreference
     root.style.colorScheme = effective;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute("content", effective === "dark" ? "#0B0F14" : "#F5F7F9");
+      meta.setAttribute("content", effective === "dark" ? "#111820" : "#F5F7FA");
     }
   }
   return effective;

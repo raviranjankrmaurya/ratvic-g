@@ -14,6 +14,7 @@ public class RatvicProperties {
     private Jwt jwt = new Jwt();
     private Resend resend = new Resend();
     private RustEngine rustEngine = new RustEngine();
+    private Auth auth = new Auth();
 
     public String getFrontendUrl() {
         return frontendUrl;
@@ -77,6 +78,14 @@ public class RatvicProperties {
 
     public void setRustEngine(RustEngine rustEngine) {
         this.rustEngine = rustEngine;
+    }
+
+    public Auth getAuth() {
+        return auth;
+    }
+
+    public void setAuth(Auth auth) {
+        this.auth = auth;
     }
 
     public static class Cors {
@@ -235,6 +244,18 @@ public class RatvicProperties {
 
         public void setLocalFallbackEnabled(boolean localFallbackEnabled) {
             this.localFallbackEnabled = localFallbackEnabled;
+        }
+    }
+
+    public static class Auth {
+        private boolean verifyEmailMx = false;
+
+        public boolean isVerifyEmailMx() {
+            return verifyEmailMx;
+        }
+
+        public void setVerifyEmailMx(boolean verifyEmailMx) {
+            this.verifyEmailMx = verifyEmailMx;
         }
     }
 }

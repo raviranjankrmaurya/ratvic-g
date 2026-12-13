@@ -15,6 +15,8 @@ ratvic:
     secure: true
     same-site: ${COOKIE_SAME_SITE:Lax}
     domain: ${COOKIE_DOMAIN:.ratvic.in}
+  auth:
+    verify-email-mx: ${AUTH_VERIFY_EMAIL_MX:true}
 
 logging:
   level:

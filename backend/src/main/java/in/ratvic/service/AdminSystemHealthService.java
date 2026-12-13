@@ -89,6 +89,15 @@ public class AdminSystemHealthService {
                 .orElse(fallback);
     }
 
+    @Transactional(readOnly = true)
+    public String getStringConfig(String key, String fallback) {
+        return configRepo.findById(key)
+                .map(SystemConfigurationEntity::getConfigValue)
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .orElse(fallback);
+    }
+
     @Transactional
     public Map<String, Object> getSystemSummary() {
         List<Map<String, Object>> checks = runHealthProbes();

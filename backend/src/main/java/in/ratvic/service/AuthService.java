@@ -37,6 +37,7 @@ public class AuthService {
     private final AuditService auditService;
     private final RatvicProperties properties;
     private final AdminSystemHealthService systemConfigService;
+    private final EmailDomainSecurityService emailDomainSecurityService;
 
     public AuthService(
             UserRepository userRepository,
@@ -51,7 +52,8 @@ public class AuthService {
             EmailService emailService,
             AuditService auditService,
             RatvicProperties properties,
-            AdminSystemHealthService systemConfigService) {
+            AdminSystemHealthService systemConfigService,
+            EmailDomainSecurityService emailDomainSecurityService) {
         this.userRepository = userRepository;
         this.organizationRepository = organizationRepository;
         this.organizationMemberRepository = organizationMemberRepository;
@@ -65,13 +67,14 @@ public class AuthService {
         this.auditService = auditService;
         this.properties = properties;
         this.systemConfigService = systemConfigService;
+        this.emailDomainSecurityService = emailDomainSecurityService;
     }
 
     public record TokenPair(String accessToken, String refreshToken, UserProfileResponse user) {}
 
     @Transactional
     public AuthMessageResponse signUp(SignUpRequest req, String ipAddress) {
-        String email = req.email().trim().toLowerCase(Locale.ROOT);
+        String email = emailDomainSecurityService.normalizeAndValidateForSignup(req.email(), ipAddress);
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_REGISTERED",
                     "An account with this email address already exists.");

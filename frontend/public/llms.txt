@@ -1,0 +1,50 @@
+# RATVIC — Governed AI Operations Infrastructure
+
+> Build. Integrate. Automate. Govern.
+> Website: https://ratvic.in/
+> Customer Control Plane: https://app.ratvic.in/
+> Contact: operations@ratvic.in
+
+RATVIC engineers intelligent, deterministic software systems for industrial, supply-chain, financial, and enterprise operations. Our architecture separates probabilistic document extraction from deterministic Rust fixed-point calculation and mandatory human approval gates.
+
+## Core Solutions
+
+- [Invoice & PO Reconciliation](https://ratvic.in/solutions/invoice-po-reconciliation): Two-way (PO + Invoice) and three-way (PO + Invoice + GRN) line-item reconciliation powered by fixed-point decimal arithmetic in Rust, variance detection, tax validation, and SHA-256 audit trails.
+- [Document Processing](https://ratvic.in/solutions/document-processing): Schema-bounded extraction and canonical normalization for commercial invoices, purchase orders, bills of lading, and packing lists.
+- [Approval Workflows](https://ratvic.in/solutions/approval-workflows): Role-scoped multi-stage sign-off routing ensuring no financial commitment executes without authorized human approval.
+- [Enterprise Workflow Automation](https://ratvic.in/solutions/enterprise-workflow-automation): Transactional state machines bridging ERP/ledger endpoints, queues, and exception desks.
+
+## Engineering Services
+
+- [Artificial Intelligence](https://ratvic.in/services/artificial-intelligence)
+- [AI Agent Development](https://ratvic.in/services/ai-agent-development)
+- [Business Process Automation](https://ratvic.in/services/business-process-automation)
+- [AI Integration](https://ratvic.in/services/ai-integration)
+- [Document Intelligence](https://ratvic.in/services/document-intelligence)
+- [Software Engineering](https://ratvic.in/services/software-engineering)
+- [AI Governance & Operations](https://ratvic.in/services/ai-governance-operations)
+
+## Industries Served
+
+- [Manufacturing](https://ratvic.in/industries/manufacturing): Procurement reconciliation, PO/GRN three-way matching, supplier variance queues.
+- [Export & Supply Chain](https://ratvic.in/industries/export-supply-chain): Commercial invoices, packing lists, customs documentation validation.
+- [Financial Operations](https://ratvic.in/industries/financial-operations): Accounts payable verification, tax rule checks, immutable audit trails.
+- [Logistics](https://ratvic.in/industries/logistics): Carrier freight bill vs. contract rate-card verification and detention disputes.
+- [Professional Services](https://ratvic.in/industries/professional-services): SOW milestone tracking, vendor compliance, operational reporting.
+
+## Company & Policies
+
+- [About RATVIC](https://ratvic.in/about)
+- [Case Studies](https://ratvic.in/case-studies)
+- [Insights](https://ratvic.in/insights)
+- [Contact](https://ratvic.in/contact)
+- [Book a Demo](https://ratvic.in/book-consultation)
+- [Privacy Policy](https://ratvic.in/legal/privacy-policy)
+- [Terms of Service](https://ratvic.in/legal/terms)
+- [Cookie Policy](https://ratvic.in/legal/cookie-policy)
+
+## Architecture & Disclosure Principles
+
+- Deterministic arithmetic in the Rust engine isolates monetary precision from floating-point rounding drift.
+- Human approval (`HOLD_FOR_HUMAN_APPROVAL`) is enforced whenever SKU, price, quantity, or tax rules diverge.
+- Public documentation distinguishes reference architectures, interactive verification sandboxes, and production-implemented services without fabricated metrics or unverified vendor partnership claims.

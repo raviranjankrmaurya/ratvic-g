@@ -16,7 +16,7 @@ export function MegaMenu({
   renderLink: (item: MegaMenuLink) => React.ReactNode;
 }) {
   return (
-    <div className="hidden border-t border-[#26313B] bg-[#141A20] lg:block">
+    <div className="hidden border-t border-[#26313B] bg-[#141A20]/95 backdrop-blur-xl lg:block">
       <div className="mx-auto max-w-7xl px-6 py-6">
         <div className={`grid gap-4 ${columns === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
           {links.map((item) => renderLink(item))}
@@ -34,7 +34,11 @@ export function MobileNavigation({
   children: React.ReactNode;
 }) {
   if (!open) return null;
-  return <div className="border-t border-[#26313B] bg-[#0B0F14] px-4 py-6 lg:hidden">{children}</div>;
+  return (
+    <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-[#26313B] bg-[#0B0F14]/95 px-4 py-6 backdrop-blur-xl lg:hidden">
+      {children}
+    </div>
+  );
 }
 
 export function Navbar({
@@ -57,10 +61,10 @@ export function Navbar({
   return (
     <header
       ref={containerRef}
-      className="sticky top-0 z-40 border-b border-[#26313B] bg-[#0B0F14]/90 backdrop-blur-md"
+      className="ratvic-glass sticky top-0 z-40 border-b border-[#26313B]"
     >
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="flex items-center gap-7">
           {brandSlot}
           {navSlot}
         </div>

@@ -34,6 +34,7 @@ import {
   PrimaryButton,
   SecondaryButton,
   TextInput,
+  ThemeSwitcher,
   Toast,
 } from "../../../../packages/ui/src";
 import type { UserProfile } from "../../../../packages/types/src";
@@ -75,15 +76,10 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    group: "Insights",
+    group: "Management",
     items: [
       { to: "/analytics", label: "Analytics", icon: Activity },
       { to: "/audit-logs", label: "Audit Logs", icon: KeyRound },
-    ],
-  },
-  {
-    group: "Administration",
-    items: [
       { to: "/members", label: "Team Members", icon: Users, requiresAdmin: true },
       { to: "/settings", label: "Organization Settings", icon: Settings },
     ],
@@ -441,7 +437,7 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#26313B] bg-[#0B0F14]/90 px-4 backdrop-blur-md lg:px-8">
+        <header className="ratvic-glass sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#26313B] px-4 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -471,6 +467,7 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2">
+            <ThemeSwitcher compact />
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}

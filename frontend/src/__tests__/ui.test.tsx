@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import {
   Accordion,
   Breadcrumb,
@@ -11,6 +12,7 @@ import {
   PrimaryButton,
   SectionHeading,
   Tabs,
+  ThemeSwitcher,
   WorkflowVisualization,
   readThemePreference,
   useSystemThemeSync,
@@ -24,6 +26,7 @@ import {
   signUpSchema,
 } from "../../../packages/validation/src";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
+import { AiSearchModal } from "../components/interactive/AiSearchModal";
 import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram";
 import { INDUSTRY_EXTENSIONS, SERVICE_DIAGRAMS, SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
 import { resolveBrowserApiBaseUrl } from "../../../packages/api-client/src";
@@ -257,7 +260,7 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
       expect(readThemePreference()).toBe("system");
       expect(screen.getByTestId("eff")).toHaveTextContent("light");
       expect(document.documentElement.classList.contains("light")).toBe(true);
-      expect(meta.getAttribute("content")).toBe("#F5F7F9");
+      expect(meta.getAttribute("content")).toBe("#F5F7FA");
 
       // Live OS toggle from light -> dark while open
       act(() => {
@@ -266,7 +269,7 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
       });
       expect(screen.getByTestId("eff")).toHaveTextContent("dark");
       expect(document.documentElement.classList.contains("dark")).toBe(true);
-      expect(meta.getAttribute("content")).toBe("#0B0F14");
+      expect(meta.getAttribute("content")).toBe("#111820");
 
       // Explicit Light override persists across OS dark mode
       fireEvent.click(screen.getByRole("button", { name: "Set Light" }));
@@ -287,6 +290,36 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
         value: origMatchMedia,
       });
       meta.remove();
+    }
+  });
+
+  it("renders ThemeSwitcher radiogroup and AiSearchModal grounded suggestions", async () => {
+    expect(RATVIC_DARK_COLORS.background).toBe("#111820");
+    expect(RATVIC_LIGHT_COLORS.background).toBe("#F5F7FA");
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new Error("offline test fallback"));
+
+    try {
+      render(
+        <MemoryRouter>
+          <ThemeSwitcher compact />
+          <AiSearchModal open={true} onClose={() => undefined} />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole("radiogroup", { name: "Theme preference" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: /Light/i })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: /Dark/i })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: /System/i })).toBeInTheDocument();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /How does RATVIC automate invoice reconciliation/i })
+      );
+      expect(await screen.findByText(/SOURCE PAGES/i)).toBeInTheDocument();
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

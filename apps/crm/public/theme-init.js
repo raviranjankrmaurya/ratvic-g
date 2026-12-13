@@ -14,7 +14,7 @@
     root.dataset.themePref = pref;
     root.style.colorScheme = eff;
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", eff === "dark" ? "#0B0F14" : "#F5F7F9");
+    if (meta) meta.setAttribute("content", eff === "dark" ? "#111820" : "#F5F7FA");
   }
   applyTheme();
   if (mq) {

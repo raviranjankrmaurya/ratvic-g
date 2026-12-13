@@ -1,10 +1,37 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Check, ChevronDown } from "lucide-react";
 import { Accordion } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
 import { useSeo } from "../lib/seo";
+
+const OperationsHero3D = lazy(() =>
+  import("../components/interactive/OperationsHero3D").then((m) => ({
+    default: m.OperationsHero3D,
+  }))
+);
+
+function HeroStaticFallback() {
+  return (
+    <div
+      aria-hidden="true"
+      className="ratvic-glass-card min-h-[312px] rounded-xl border border-[#26313B] p-5"
+    >
+      <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#3DDC97]">
+        RATVIC · Operations Control Plane
+      </p>
+      <p className="mt-2 text-sm font-medium text-[#E8EDF2]">
+        Document Extraction · Deterministic Matching · Policy Gate
+      </p>
+      <div className="mt-4 grid gap-2.5">
+        <div className="h-14 rounded-lg border border-[#26313B] bg-[#0B0F14]/60" />
+        <div className="h-14 rounded-lg border border-[#007A74]/40 bg-[#0B0F14]/70" />
+        <div className="h-14 rounded-lg border border-[#26313B] bg-[#0B0F14]/60" />
+      </div>
+    </div>
+  );
+}
 
 interface ServiceVisualCard {
   index: string;
@@ -287,38 +314,45 @@ export default function HomePage() {
           <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F14] via-[#0B0F14]/30 to-[#0B0F14]/70" />
         </div>
 
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:py-28">
-          <div className="max-w-3xl">
-            <div className="ratvic-hero-enter inline-flex max-w-full items-center gap-2.5 border border-[#26313B] bg-[#141A20]/85 px-3.5 py-1.5 backdrop-blur-sm">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3DDC97]" aria-hidden="true" />
-              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#3DDC97] sm:text-[11px] sm:tracking-[0.18em]">
-                Applied Artificial Intelligence · Enterprise Systems
-              </span>
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 md:py-20 lg:py-24">
+          <div className="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-12">
+            <div className="lg:col-span-7">
+              <div className="ratvic-hero-enter inline-flex max-w-full items-center gap-2.5 rounded-md border border-[#26313B] bg-[#141A20]/85 px-3.5 py-1.5 backdrop-blur-sm">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3DDC97]" aria-hidden="true" />
+                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#3DDC97] sm:text-[11px] sm:tracking-[0.18em]">
+                  Applied Artificial Intelligence · Enterprise Systems
+                </span>
+              </div>
+
+              <h1 className="ratvic-hero-enter mt-6 text-4xl font-semibold tracking-[-0.03em] text-[#E8EDF2] sm:text-5xl sm:leading-[1.06] lg:text-[4rem] lg:leading-[1.04]">
+                Intelligence.
+                <span className="block text-[#CBD5E1]">Engineered for Operations.</span>
+              </h1>
+
+              <p className="ratvic-hero-enter-delay mt-5 max-w-xl text-base leading-relaxed text-[#CBD5E1] sm:text-lg sm:leading-relaxed">
+                AI systems that make complex operations more reliable, connected and verifiable.
+              </p>
+
+              <div className="ratvic-hero-enter-delay mt-8 flex flex-wrap items-center gap-4">
+                <Link
+                  to="/solutions"
+                  className="inline-flex min-h-[48px] items-center gap-2.5 rounded-md border border-[#007A74] bg-[#007A74] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                >
+                  Explore Platform <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  to="/book-consultation"
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-md border border-[#334155] bg-[#141A20]/80 px-6 py-3 text-sm font-medium text-[#E8EDF2] backdrop-blur-sm transition-colors hover:border-[#3DDC97] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                >
+                  Book a Demo
+                </Link>
+              </div>
             </div>
 
-            <h1 className="ratvic-hero-enter mt-6 text-4xl font-semibold tracking-[-0.03em] text-[#E8EDF2] sm:text-6xl sm:leading-[1.05] lg:text-[4.5rem] lg:leading-[1.03]">
-              Intelligence.
-              <span className="block text-[#CBD5E1]">Engineered for Operations.</span>
-            </h1>
-
-            <p className="ratvic-hero-enter-delay mt-6 max-w-xl text-base leading-relaxed text-[#CBD5E1] sm:text-lg sm:leading-relaxed">
-              We design, integrate, and operate deterministic AI systems that connect core enterprise
-              workflows—verified at every step.
-            </p>
-
-            <div className="ratvic-hero-enter-delay mt-9 flex flex-wrap items-center gap-4">
-              <Link
-                to="/solutions"
-                className="inline-flex min-h-[48px] items-center gap-2.5 border border-[#007A74] bg-[#007A74] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
-              >
-                Explore Solutions <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                to="/book-consultation"
-                className="inline-flex min-h-[48px] items-center gap-2 border border-[#334155] bg-[#141A20]/80 px-6 py-3 text-sm font-medium text-[#E8EDF2] backdrop-blur-sm transition-colors hover:border-[#3DDC97] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
-              >
-                Book a Demo
-              </Link>
+            <div className="lg:col-span-5">
+              <Suspense fallback={<HeroStaticFallback />}>
+                <OperationsHero3D />
+              </Suspense>
             </div>
           </div>
 

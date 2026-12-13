@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -28,10 +29,12 @@ export default function SignUpPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { pushToast } = useToast();
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<SignUpValues>({
     resolver: zodResolver(signUpSchema),
@@ -39,12 +42,24 @@ export default function SignUpPage() {
   });
 
   const onSubmit = async (values: SignUpValues) => {
+    setServerError(null);
+    const cleaned = { ...values, email: values.email.trim() };
     try {
-      const res = await api.signup(values);
+      const res = await api.signup(cleaned);
       pushToast({ variant: "success", title: "Account created", description: res.message });
-      navigate(`/verify-email?email=${encodeURIComponent(values.email)}`);
+      navigate(`/verify-email?email=${encodeURIComponent(cleaned.email)}`);
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Could not create account.";
+      setServerError(msg);
+      if (
+        err instanceof ApiError &&
+        (err.code === "DISPOSABLE_EMAIL_NOT_ALLOWED" ||
+          err.code === "INVALID_EMAIL_DOMAIN" ||
+          err.code === "INVALID_EMAIL" ||
+          err.code === "EMAIL_ALREADY_REGISTERED")
+      ) {
+        setError("email", { type: "server", message: msg });
+      }
       pushToast({ variant: "error", title: "Registration error", description: msg });
     }
   };
@@ -77,6 +92,14 @@ export default function SignUpPage() {
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        {serverError && (
+          <div
+            role="alert"
+            className="rounded-md border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-2 text-xs text-[#EF4444]"
+          >
+            {serverError}
+          </div>
+        )}
         <div>
           <label htmlFor="su-name" className="block text-xs font-medium text-[#E8EDF2]">
             Full Name

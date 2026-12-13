@@ -32,11 +32,10 @@ export default function ServicesPage() {
             ENGINEERING SERVICES
           </p>
           <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-            Seven disciplined practices for governed enterprise automation.
+            Seven engineering practices for governed automation.
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#94A3B8]">
-            Choose a focused engineering sprint or full-platform delivery across your ERP,
-            document pipelines, and governance control plane.
+            Focused engineering sprints or full-platform delivery across ERPs, document pipelines, and policy control planes.
           </p>
 
           <div className="mt-12">
@@ -48,7 +47,7 @@ export default function ServicesPage() {
                   <Link
                     key={svc.slug}
                     to={`/services/${svc.slug}`}
-                    className="group flex h-full flex-col justify-between border border-[#26313B] bg-[#141A20] p-6 hover:border-[#007A74]"
+                    className="group flex h-full flex-col justify-between rounded-xl border border-[#26313B] bg-[#141A20] p-6 transition-colors hover:border-[#007A74]"
                   >
                     <div>
                       <img
@@ -64,7 +63,7 @@ export default function ServicesPage() {
                         height={450}
                         loading={idx < 2 ? "eager" : "lazy"}
                         decoding={idx < 2 ? "sync" : "async"}
-                        className="mb-5 aspect-video h-auto w-full border border-[#26313B] object-cover"
+                        className="mb-5 aspect-video h-auto w-full rounded-lg border border-[#26313B] object-cover"
                       />
                       <div className="flex items-center justify-between font-mono text-xs text-[#94A3B8]">
                         <span>{String(idx + 1).padStart(2, "0")}</span>

@@ -18,9 +18,9 @@ export function Modal({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
     >
-      <div className="w-full max-w-lg border border-[#26313B] bg-[#141A20] shadow-2xl">
+      <div className="ratvic-glass-card w-full max-w-lg rounded-xl border border-[#26313B] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#26313B] px-5 py-4">
           <h3 className="text-base font-semibold text-[#E8EDF2]">{title}</h3>
           <button
@@ -51,8 +51,8 @@ export function Drawer({
 }) {
   if (!open) return null;
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex justify-end bg-black/70">
-      <div className="flex h-full w-full max-w-md flex-col border-l border-[#26313B] bg-[#0B0F14]">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
+      <div className="ratvic-glass flex h-full w-full max-w-md flex-col border-l border-[#26313B]">
         <div className="flex items-center justify-between border-b border-[#26313B] px-5 py-4">
           <h3 className="text-base font-semibold text-[#E8EDF2]">{title}</h3>
           <button

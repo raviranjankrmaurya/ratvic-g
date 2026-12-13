@@ -151,11 +151,21 @@ test.describe("RATVIC Platform E2E", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Intelligence.");
-    await expect(page.getByRole("link", { name: "Explore Solutions" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Explore Platform" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Book a Demo" }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Solutions/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Industries/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Platform/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Company/ })).toBeVisible();
+
+    // Open AI Search modal and verify grounded query output
+    await page.getByRole("button", { name: "Open RATVIC AI Search" }).click();
+    await expect(page.getByRole("dialog", { name: "RATVIC AI Search" })).toBeVisible();
+    await page.getByPlaceholder(/Ask a question or search/i).fill("invoice reconciliation");
+    await page.getByRole("button", { name: "Ask AI" }).click();
+    await expect(page.getByText(/SOURCE PAGES/i)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "RATVIC AI Search" })).toBeHidden();
 
     for (const serviceHeading of [
       "AI Agent Development",
@@ -416,7 +426,7 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(appPage.locator("html")).toHaveClass(/\bdark\b/);
 
     // Explicit Light selection persists across refresh even under OS Dark, then System restores OS Dark
-    await appPage.getByRole("radio", { name: /Light/i }).click();
+    await appPage.getByRole("radio", { name: /Light/i }).first().click();
     await expect(appPage.locator("html")).toHaveClass(/\blight\b/);
     await appPage.goto(`${appOrigin}/`);
     await expect(appPage.locator("html")).toHaveClass(/\blight\b/);
@@ -424,8 +434,13 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(appPage.locator("html")).toHaveClass(/\blight\b/);
 
     await appPage.goto(`${appOrigin}/settings`);
-    await appPage.getByRole("radio", { name: /System/i }).click();
+    await appPage.getByRole("radio", { name: /System/i }).first().click();
     await expect(appPage.locator("html")).toHaveClass(/\bdark\b/);
     await appCtx.close();
+
+    // 4. Verify llms.txt & public search endpoint availability
+    const llmsRes = await page.request.get(`${resolvedBase}/llms.txt`);
+    expect(llmsRes.status()).toBe(200);
+    expect(await llmsRes.text()).toContain("RATVIC");
   });
 });

@@ -26,6 +26,7 @@ import {
   PrimaryButton,
   SecondaryButton,
   TextInput,
+  ThemeSwitcher,
   useSystemThemeSync,
 } from "../../../packages/ui/src";
 import { apiClient, ApiError } from "./lib/api";
@@ -297,7 +298,7 @@ function ConsoleShell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-[#26313B] bg-[#141A20]/95 px-5 py-3 backdrop-blur">
+        <header className="ratvic-glass sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-[#26313B] px-5 py-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -319,6 +320,7 @@ function ConsoleShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <ThemeSwitcher compact />
             <div className="relative hidden md:block">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
               <input

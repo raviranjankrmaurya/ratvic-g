@@ -2,6 +2,7 @@ package in.ratvic.web.controller;
 
 import in.ratvic.domain.*;
 import in.ratvic.service.PublicCmsService;
+import in.ratvic.service.PublicSearchService;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
@@ -12,9 +13,28 @@ import org.springframework.web.bind.annotation.*;
 public class PublicCmsController {
 
     private final PublicCmsService cmsService;
+    private final PublicSearchService publicSearchService;
 
-    public PublicCmsController(PublicCmsService cmsService) {
+    public PublicCmsController(
+            PublicCmsService cmsService,
+            PublicSearchService publicSearchService) {
         this.cmsService = cmsService;
+        this.publicSearchService = publicSearchService;
+    }
+
+    public record PublicSearchRequest(String query) {}
+
+    @PostMapping("/search")
+    public ResponseEntity<PublicSearchService.PublicSearchResponse> searchPost(
+            @RequestBody(required = false) PublicSearchRequest request) {
+        String q = request != null ? request.query() : "";
+        return ResponseEntity.ok(publicSearchService.search(q));
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<PublicSearchService.PublicSearchResponse> searchGet(
+            @RequestParam(name = "q", required = false) String query) {
+        return ResponseEntity.ok(publicSearchService.search(query));
     }
 
     @GetMapping("/pages")

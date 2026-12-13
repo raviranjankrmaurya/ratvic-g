@@ -20,11 +20,10 @@ export default function AboutPage() {
           />
           <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">ABOUT RATVIC</p>
           <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-            Built for operations teams that require inspectable, deterministic software.
+            Inspectable, deterministic software built for enterprise operations.
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#94A3B8]">
-            Technology should not just generate outputs. It should improve business operations through
-            intelligent, integrated, measurable, and governed execution.
+            Probabilistic AI handles messy inputs. Fixed-point code and human approval gates govern financial execution.
           </p>
 
           <div className="mt-12 grid gap-10 lg:grid-cols-12">
@@ -36,7 +35,7 @@ export default function AboutPage() {
               />
             </div>
             <div className="space-y-6 lg:col-span-6">
-              <div className="border border-[#26313B] bg-[#141A20] p-6">
+              <div className="rounded-xl border border-[#26313B] bg-[#141A20] p-6">
                 <p className="font-mono text-xs text-[#3DDC97]">01 // DETERMINISM FIRST</p>
                 <h2 className="mt-2 text-lg font-medium text-[#E8EDF2]">
                   No probabilistic guesswork in financial math
@@ -46,7 +45,7 @@ export default function AboutPage() {
                   tolerance enforcement, and approval gates execute in deterministic Rust code.
                 </p>
               </div>
-              <div className="border border-[#26313B] bg-[#141A20] p-6">
+              <div className="rounded-xl border border-[#26313B] bg-[#141A20] p-6">
                 <p className="font-mono text-xs text-[#3DDC97]">02 // ZERO-TRUST SESSIONS</p>
                 <h2 className="mt-2 text-lg font-medium text-[#E8EDF2]">
                   Enterprise security without friction
@@ -73,7 +72,7 @@ export default function AboutPage() {
               { t: "Human Escalation", d: "Exceptions above tolerance pause automatically with line-level variance explanations." },
               { t: "Maintainable Handoff", d: "Containerized deployments, Flyway migrations, and Testcontainers coverage included." },
             ].map((item) => (
-              <div key={item.t} className="border border-[#26313B] bg-[#141A20] p-6">
+              <div key={item.t} className="rounded-xl border border-[#26313B] bg-[#141A20] p-6">
                 <h3 className="text-base font-medium text-[#E8EDF2]">{item.t}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">{item.d}</p>
               </div>
