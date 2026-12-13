@@ -219,6 +219,37 @@ test.describe("RATVIC Platform E2E", () => {
     expect(consoleErrors, "Homepage produced unexpected console errors").toEqual([]);
   });
 
+  test("minimized Login & SignUp windows enforce Terms & Conditions and disposable email guard", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/login");
+    await expect(page.getByText(/By signing in, you agree to RATVIC/i)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Terms & Conditions" })).toHaveAttribute(
+      "href",
+      "/legal/terms",
+    );
+
+    await page.goto("/signup");
+    const termsCheckbox = page.locator("#su-terms");
+    await expect(termsCheckbox).toBeVisible();
+    await page.fill("#su-name", "Verification Tester");
+    await page.fill("#su-email", "tester@mailinator.com");
+    await page.fill("#su-company", "RATVIC QA");
+    await page.fill("#su-password", "StrongPass#2026");
+
+    // Submit without Terms checked -> client validation blocks submit cleanly
+    await page.getByRole("button", { name: /Create Account/i }).click();
+    await expect(
+      page.getByText(/Please accept the Terms & Conditions and Privacy Policy/i),
+    ).toBeVisible();
+
+    // Check Terms -> submits to backend disposable email guard -> inline server error
+    await termsCheckbox.check();
+    await page.getByRole("button", { name: /Create Account/i }).click();
+    await expect(page.getByRole("alert")).toContainText(/Disposable or temporary email/i);
+  });
+
   test("OAuth authorization endpoints emit deterministic frontend callback redirect_uri and signed cookie", async ({
     request,
   }) => {

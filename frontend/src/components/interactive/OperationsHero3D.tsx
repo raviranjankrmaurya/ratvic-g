@@ -1,14 +1,23 @@
-import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Cpu, FileSpreadsheet, ShieldCheck, Workflow } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { CheckCircle2, Workflow } from "lucide-react";
+import { Icon3DBadge } from "../../../../packages/ui/src";
+
+const OperationsHero3DCanvas = lazy(() =>
+  import("./OperationsHero3DCanvas").then((m) => ({
+    default: m.OperationsHero3DCanvas,
+  }))
+);
 
 /**
- * Interactive hardware-accelerated CSS 3D operations environment stage.
- * Lazy-loaded from HomePage so mobile/low-power devices receive static hero
- * photography first while desktop/capable viewports layer 3D glass panels.
+ * Interactive 3D operations environment stage.
+ * Pairs a lightweight CSS 3D glass workflow stack with a dynamically lazy-loaded
+ * Three.js WebGL scene on capable desktop viewports (skipping WebGL on mobile,
+ * low-power CPUs, and prefers-reduced-motion).
  */
 export function OperationsHero3D() {
   const stageRef = useRef<HTMLDivElement>(null);
   const [tilt, setTilt] = useState({ rx: 4, ry: -6 });
+  const [scrollProgress, setScrollProgress] = useState(0);
   const [motionEnabled, setMotionEnabled] = useState(false);
 
   useEffect(() => {
@@ -25,6 +34,19 @@ export function OperationsHero3D() {
 
     if (!reduced && wideViewport && !lowPower) {
       setMotionEnabled(true);
+      let rafId = 0;
+      const onScroll = () => {
+        if (rafId) return;
+        rafId = window.requestAnimationFrame(() => {
+          setScrollProgress(Math.min(window.scrollY / 600, 1));
+          rafId = 0;
+        });
+      };
+      window.addEventListener("scroll", onScroll, { passive: true });
+      return () => {
+        window.removeEventListener("scroll", onScroll);
+        if (rafId) window.cancelAnimationFrame(rafId);
+      };
     }
   }, []);
 
@@ -62,6 +84,16 @@ export function OperationsHero3D() {
             "radial-gradient(circle at 60% 35%, rgba(61, 220, 151, 0.16), transparent 55%), radial-gradient(circle at 25% 75%, rgba(0, 122, 116, 0.18), transparent 60%)",
         }}
       />
+
+      {motionEnabled && (
+        <Suspense fallback={null}>
+          <OperationsHero3DCanvas
+            tiltX={tilt.rx}
+            tiltY={tilt.ry}
+            scrollProgress={scrollProgress}
+          />
+        </Suspense>
+      )}
 
       {/* Connected SVG signal rails behind floating layers */}
       <svg
@@ -104,16 +136,14 @@ export function OperationsHero3D() {
       >
         {/* Layer 1: Document Ingestion */}
         <div
-          className="ratvic-glass-card min-w-0 rounded-xl border border-[#26313B] p-4 shadow-lg sm:mr-10"
+          className="ratvic-glass-card ratvic-card-3d group min-w-0 rounded-xl border border-[#26313B] p-4 shadow-lg sm:mr-10"
           style={{
             transform: motionEnabled ? "translateZ(26px)" : undefined,
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#007A74]/40 bg-[#007A74]/15 text-[#3DDC97]">
-                <FileSpreadsheet className="h-4 w-4" strokeWidth={1.75} />
-              </span>
+              <Icon3DBadge variant="documents" size="sm" />
               <div className="min-w-0">
                 <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#94A3B8]">
                   01 · Document Extraction
@@ -145,16 +175,14 @@ export function OperationsHero3D() {
 
         {/* Layer 2: Central Operations Intelligence Prism */}
         <div
-          className="ratvic-glass-card relative min-w-0 rounded-xl border border-[#007A74]/50 p-4 shadow-xl sm:mx-4"
+          className="ratvic-glass-card ratvic-card-3d group relative min-w-0 rounded-xl border border-[#007A74]/50 p-4 shadow-xl sm:mx-4"
           style={{
             transform: motionEnabled ? "translateZ(54px)" : undefined,
           }}
         >
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#007A74] text-white shadow-sm">
-                <Cpu className="h-4 w-4" strokeWidth={1.75} />
-              </span>
+              <Icon3DBadge variant="reconciliation" size="sm" />
               <div className="min-w-0">
                 <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#3DDC97]">
                   02 · Deterministic Matching Kernel
@@ -180,16 +208,14 @@ export function OperationsHero3D() {
 
         {/* Layer 3: Governance Approval & Audit Trail */}
         <div
-          className="ratvic-glass-card min-w-0 rounded-xl border border-[#26313B] p-4 shadow-lg sm:ml-10"
+          className="ratvic-glass-card ratvic-card-3d group min-w-0 rounded-xl border border-[#26313B] p-4 shadow-lg sm:ml-10"
           style={{
             transform: motionEnabled ? "translateZ(34px)" : undefined,
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#3DDC97]/35 bg-[#3DDC97]/15 text-[#3DDC97]">
-                <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
-              </span>
+              <Icon3DBadge variant="governance" size="sm" />
               <div className="min-w-0">
                 <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#94A3B8]">
                   03 · Human Policy Gate

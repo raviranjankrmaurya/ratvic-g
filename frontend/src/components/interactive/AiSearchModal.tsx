@@ -201,7 +201,11 @@ export function AiSearchModal({
           citations: data.citations?.length ? data.citations : localFallback.citations,
           sourceMode: "BACKEND_GROUNDED",
         });
+      } else if (res.status === 429) {
+        setErrorMsg("Search rate limit reached. Showing local public catalog summary instead.");
+        setResult(localFallback);
       } else {
+        setErrorMsg("Live AI search is temporarily unavailable. Showing verified local catalog results.");
         setResult(localFallback);
       }
     } catch {
@@ -209,6 +213,12 @@ export function AiSearchModal({
     } finally {
       setLoading(false);
     }
+  };
+
+  const resetSearch = () => {
+    setQuery("");
+    setResult(null);
+    setErrorMsg(null);
   };
 
   if (!open) return null;
@@ -331,14 +341,25 @@ export function AiSearchModal({
                       ? "Verified Public Knowledge Answer"
                       : "Grounded Public Catalog Summary"}
                   </span>
-                  <span className="font-mono text-[10px] text-[#94A3B8]">
-                    Public docs only · Zero private data
-                  </span>
+                    <span className="font-mono text-[10px] text-[#94A3B8]">
+                      Public docs only · Zero private data
+                    </span>
+                  </div>
+                  <p className="mt-2.5 text-sm leading-relaxed text-[#E8EDF2]">{result.answer}</p>
+                  <button
+                    type="button"
+                    onClick={resetSearch}
+                    className="mt-3 font-mono text-[11px] text-[#3DDC97] hover:underline"
+                  >
+                    Clear search &amp; ask another question
+                  </button>
                 </div>
-                <p className="mt-2.5 text-sm leading-relaxed text-[#E8EDF2]">{result.answer}</p>
-              </div>
 
-              {result.citations.length > 0 && (
+                {result.citations.length === 0 ? (
+                  <div className="rounded-lg border border-[#26313B] bg-[#141A20]/80 p-4 text-xs text-[#94A3B8]">
+                    No direct matches found for <span className="text-[#E8EDF2]">&ldquo;{result.query}&rdquo;</span> in published public RATVIC docs. Try asking about invoice reconciliation, manufacturing, or ERP integration.
+                  </div>
+                ) : (
                 <div className="space-y-2">
                   <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#94A3B8]">
                     SOURCE PAGES ({result.citations.length})
@@ -367,7 +388,7 @@ export function AiSearchModal({
                     ))}
                   </div>
                 </div>
-              )}
+                )}
             </div>
           )}
         </div>

@@ -8,6 +8,7 @@ import {
   Drawer,
   EmptyState,
   ErrorState,
+  Icon3DBadge,
   Modal,
   PrimaryButton,
   SectionHeading,
@@ -299,12 +300,13 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
 
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
-      .mockRejectedValueOnce(new Error("offline test fallback"));
+      .mockRejectedValue(new Error("offline test fallback"));
 
     try {
       render(
         <MemoryRouter>
           <ThemeSwitcher compact />
+          <Icon3DBadge variant="reconciliation" />
           <AiSearchModal open={true} onClose={() => undefined} />
         </MemoryRouter>
       );
@@ -318,6 +320,17 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
         screen.getByRole("button", { name: /How does RATVIC automate invoice reconciliation/i })
       );
       expect(await screen.findByText(/SOURCE PAGES/i)).toBeInTheDocument();
+
+      // Clear search resets back to suggested prompts
+      fireEvent.click(screen.getByRole("button", { name: /Clear search/i }));
+      expect(screen.getByText(/SUGGESTED QUESTIONS/i)).toBeInTheDocument();
+
+      // Unmatched query enters clean zero-citation empty state without inventing sources
+      fireEvent.change(screen.getByPlaceholderText(/Ask a question or search/i), {
+        target: { value: "zzzzunmatched9912xyz" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /Ask AI/i }));
+      expect(await screen.findByText(/No direct matches found for/i)).toBeInTheDocument();
     } finally {
       fetchSpy.mockRestore();
     }

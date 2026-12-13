@@ -153,9 +153,9 @@ export function StatCard({
 }) {
   const inner = (
     <motion.div
-      whileHover={{ y: -2 }}
-      transition={{ duration: 0.15 }}
-      className="group flex h-full flex-col justify-between rounded-md border border-[#26313B] bg-[#141A20] p-5 transition-colors hover:border-[#007A74]"
+      whileHover={{ y: -3 }}
+      transition={{ duration: 0.2 }}
+      className="ratvic-card-3d group flex h-full flex-col justify-between rounded-xl border border-[#26313B] bg-[#141A20] p-5 transition-colors hover:border-[#007A74]"
     >
       <div>
         <div className="flex items-center justify-between gap-2">
@@ -164,7 +164,7 @@ export function StatCard({
             <span title={description} className="text-[#94A3B8] opacity-70 group-hover:opacity-100">
               <Info className="h-3.5 w-3.5" />
             </span>
-            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-1.5">
+            <div className="ratvic-icon-3d rounded-lg border border-[#007A74]/40 bg-gradient-to-br from-[#007A74]/20 to-[#0B0F14] p-1.5 shadow-sm">
               <Icon className={`h-4 w-4 ${accentClass}`} />
             </div>
           </div>

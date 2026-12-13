@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Breadcrumb, CTASection, ImageReveal, SectionHeading, TestimonialCard } from "../../../packages/ui/src";
+import { Breadcrumb, CTASection, Icon3DBadge, ImageReveal, SectionHeading, TestimonialCard } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { useSeo } from "../lib/seo";
 
@@ -35,8 +35,11 @@ export default function AboutPage() {
               />
             </div>
             <div className="space-y-6 lg:col-span-6">
-              <div className="rounded-xl border border-[#26313B] bg-[#141A20] p-6">
-                <p className="font-mono text-xs text-[#3DDC97]">01 // DETERMINISM FIRST</p>
+              <div className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-mono text-xs text-[#3DDC97]">01 // DETERMINISM FIRST</p>
+                  <Icon3DBadge variant="reconciliation" size="sm" />
+                </div>
                 <h2 className="mt-2 text-lg font-medium text-[#E8EDF2]">
                   No probabilistic guesswork in financial math
                 </h2>
@@ -45,8 +48,11 @@ export default function AboutPage() {
                   tolerance enforcement, and approval gates execute in deterministic Rust code.
                 </p>
               </div>
-              <div className="rounded-xl border border-[#26313B] bg-[#141A20] p-6">
-                <p className="font-mono text-xs text-[#3DDC97]">02 // ZERO-TRUST SESSIONS</p>
+              <div className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-mono text-xs text-[#3DDC97]">02 // ZERO-TRUST SESSIONS</p>
+                  <Icon3DBadge variant="security" size="sm" />
+                </div>
                 <h2 className="mt-2 text-lg font-medium text-[#E8EDF2]">
                   Enterprise security without friction
                 </h2>
@@ -72,8 +78,11 @@ export default function AboutPage() {
               { t: "Human Escalation", d: "Exceptions above tolerance pause automatically with line-level variance explanations." },
               { t: "Maintainable Handoff", d: "Containerized deployments, Flyway migrations, and Testcontainers coverage included." },
             ].map((item) => (
-              <div key={item.t} className="rounded-xl border border-[#26313B] bg-[#141A20] p-6">
-                <h3 className="text-base font-medium text-[#E8EDF2]">{item.t}</h3>
+              <div key={item.t} className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">{item.t}</h3>
+                  <Icon3DBadge hint={item.t} size="sm" />
+                </div>
                 <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">{item.d}</p>
               </div>
             ))}

@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
+import { Icon3DBadge } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { CardGridSkeleton } from "../components/ui/Skeleton";
 import { api } from "../lib/api";
@@ -47,7 +48,7 @@ export default function ServicesPage() {
                   <Link
                     key={svc.slug}
                     to={`/services/${svc.slug}`}
-                    className="group flex h-full flex-col justify-between rounded-xl border border-[#26313B] bg-[#141A20] p-6 transition-colors hover:border-[#007A74]"
+                    className="ratvic-card-3d group flex h-full flex-col justify-between rounded-xl border border-[#26313B] bg-[#141A20] p-6 transition-colors hover:border-[#007A74]"
                   >
                     <div>
                       <img
@@ -65,8 +66,11 @@ export default function ServicesPage() {
                         decoding={idx < 2 ? "sync" : "async"}
                         className="mb-5 aspect-video h-auto w-full rounded-lg border border-[#26313B] object-cover"
                       />
-                      <div className="flex items-center justify-between font-mono text-xs text-[#94A3B8]">
-                        <span>{String(idx + 1).padStart(2, "0")}</span>
+                      <div className="flex items-center justify-between gap-2 font-mono text-xs text-[#94A3B8]">
+                        <div className="flex items-center gap-2">
+                          <Icon3DBadge hint={`${svc.title} ${svc.category}`} size="sm" />
+                          <span>{String(idx + 1).padStart(2, "0")}</span>
+                        </div>
                         <span>{svc.category}</span>
                       </div>
                       <h2 className="mt-2 line-clamp-1 text-lg font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">

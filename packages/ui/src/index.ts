@@ -1,4 +1,5 @@
 export * from "./components/ButtonsAndHeadings";
+export * from "./components/Cards3D";
 export * from "./components/FeedbackAndOverlays";
 export * from "./components/MotionPrimitives";
 export * from "./components/FormFields";

@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { Breadcrumb, CTASection, ImageReveal } from "../../../packages/ui/src";
+import { Breadcrumb, CTASection, Icon3DBadge, ImageReveal } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
@@ -98,8 +98,11 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
                 {industry.operationalContext}
               </p>
               {ext && (
-                <div className="mt-6 border border-[#26313B] bg-[#141A20] p-5">
-                  <p className="font-mono text-xs uppercase text-[#3DDC97]">ARCHITECTURE APPROACH</p>
+                <div className="ratvic-card-3d mt-6 rounded-xl border border-[#26313B] bg-[#141A20] p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-mono text-xs uppercase text-[#3DDC97]">ARCHITECTURE APPROACH</p>
+                    <Icon3DBadge hint={industry.title} size="sm" />
+                  </div>
                   <p className="mt-2 text-sm leading-relaxed text-[#E8EDF2]">
                     {ext.architectureApproach}
                   </p>
@@ -122,10 +125,13 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
           </div>
 
           <div className="mt-12 grid gap-6 md:grid-cols-3">
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#F59E0B]">
-                Operational Challenges
-              </h2>
+            <div className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#F59E0B]">
+                  Operational Challenges
+                </h2>
+                <Icon3DBadge variant="documents" size="sm" />
+              </div>
               <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
                 {industry.painPoints.map((p) => (
                   <li key={p}>• {p}</li>
@@ -133,10 +139,13 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
               </ul>
             </div>
 
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                Automation Opportunities
-              </h2>
+            <div className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+                  Automation Opportunities
+                </h2>
+                <Icon3DBadge variant="automation" size="sm" />
+              </div>
               <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
                 {industry.automations.map((a) => (
                   <li key={a} className="flex items-start gap-2.5">
@@ -147,10 +156,13 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
               </ul>
             </div>
 
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                Governance &amp; Controls
-              </h2>
+            <div className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+                  Governance &amp; Controls
+                </h2>
+                <Icon3DBadge variant="governance" size="sm" />
+              </div>
               <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
                 {industry.compliance.map((c) => (
                   <li key={c} className="flex items-start gap-2.5">
@@ -165,10 +177,13 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
           {ext && (
             <>
               <div className="mt-6 grid gap-6 md:grid-cols-2">
-                <div className="border border-[#26313B] bg-[#141A20] p-6">
-                  <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                    Relevant RATVIC Capabilities
-                  </h2>
+                <div className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+                      Relevant RATVIC Capabilities
+                    </h2>
+                    <Icon3DBadge hint={industry.title} size="sm" />
+                  </div>
                   <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
                     {ext.relevantCapabilities.map((cap) => (
                       <li key={cap} className="flex items-start gap-2.5">
@@ -179,10 +194,13 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
                   </ul>
                 </div>
 
-                <div className="border border-[#26313B] bg-[#141A20] p-6">
-                  <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                    Potential Deliverables
-                  </h2>
+                <div className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+                      Potential Deliverables
+                    </h2>
+                    <Icon3DBadge variant="engineering" size="sm" />
+                  </div>
                   <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
                     {ext.deliverables.map((deliv) => (
                       <li key={deliv} className="flex items-start gap-2.5">

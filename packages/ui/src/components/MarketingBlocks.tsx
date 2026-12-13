@@ -1,5 +1,6 @@
 import React from "react";
 import { ArrowRight } from "lucide-react";
+import { Icon3DBadge } from "./Cards3D";
 import { AnimatedText, ImageReveal } from "./MotionPrimitives";
 
 export function Hero({
@@ -61,17 +62,20 @@ export function ServiceCard({
   footerSlot?: React.ReactNode;
 }) {
   return (
-    <div className="group flex h-full flex-col justify-between border border-[#26313B] bg-[#141A20] p-6 transition-colors hover:border-[#007A74]">
+    <div className="ratvic-card-3d group flex h-full flex-col justify-between rounded-xl border border-[#26313B] bg-[#141A20] p-6 hover:border-[#007A74]">
       <div>
         {imagePath && (
           <ImageReveal
             src={imagePath}
             alt={`${title} engineering capability`}
-            className="mb-5 aspect-video"
+            className="mb-5 aspect-video rounded-lg"
           />
         )}
-        <div className="flex items-center justify-between font-mono text-xs text-[#94A3B8]">
-          <span>{index}</span>
+        <div className="flex items-center justify-between gap-2 font-mono text-xs text-[#94A3B8]">
+          <div className="flex items-center gap-2.5">
+            <Icon3DBadge hint={`${title} ${category}`} size="sm" />
+            <span>{index}</span>
+          </div>
           <span>{category}</span>
         </div>
         <h3 className="mt-3 line-clamp-1 text-lg font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">
@@ -101,16 +105,19 @@ export function SolutionCard({
   ctaLabel: string;
 }) {
   return (
-    <div className="flex h-full flex-col justify-between border border-[#26313B] bg-[#141A20] p-6 hover:border-[#007A74]">
+    <div className="ratvic-card-3d group flex h-full flex-col justify-between rounded-xl border border-[#26313B] bg-[#141A20] p-6 hover:border-[#007A74]">
       <div>
-        <ImageReveal src={imagePath} alt={`${title} visual`} className="mb-5 aspect-video" />
-        <p className="font-mono text-xs text-[#3DDC97]">{domain}</p>
-        <h3 className="mt-2 line-clamp-1 text-xl font-medium text-[#E8EDF2]">{title}</h3>
+        <ImageReveal src={imagePath} alt={`${title} visual`} className="mb-5 aspect-video rounded-lg" />
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-mono text-xs text-[#3DDC97]">{domain}</p>
+          <Icon3DBadge hint={`${title} ${domain}`} size="sm" />
+        </div>
+        <h3 className="mt-2 line-clamp-1 text-xl font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">{title}</h3>
         <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#94A3B8]">{summary}</p>
       </div>
       <div className="mt-6 flex items-center justify-between border-t border-[#26313B] pt-4 font-mono text-xs text-[#3DDC97]">
         <span>{ctaLabel}</span>
-        <ArrowRight className="h-3.5 w-3.5" />
+        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
       </div>
     </div>
   );
@@ -128,15 +135,18 @@ export function IndustryCard({
   footerLabel?: string;
 }) {
   return (
-    <div className="flex h-full flex-col justify-between border border-[#26313B] bg-[#141A20] p-6 hover:border-[#007A74]">
+    <div className="ratvic-card-3d group flex h-full flex-col justify-between rounded-xl border border-[#26313B] bg-[#141A20] p-6 hover:border-[#007A74]">
       <div>
-        <ImageReveal src={imagePath} alt={`${title} operations`} className="mb-5 aspect-video" />
-        <h3 className="line-clamp-1 text-lg font-medium text-[#E8EDF2]">{title}</h3>
+        <ImageReveal src={imagePath} alt={`${title} operations`} className="mb-5 aspect-video rounded-lg" />
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="line-clamp-1 text-lg font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">{title}</h3>
+          <Icon3DBadge hint={title} size="sm" />
+        </div>
         <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#94A3B8]">{summary}</p>
       </div>
       <div className="mt-6 flex items-center justify-between border-t border-[#26313B] pt-4 font-mono text-xs text-[#3DDC97]">
         <span>{footerLabel}</span>
-        <ArrowRight className="h-3.5 w-3.5" />
+        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
       </div>
     </div>
   );
@@ -158,21 +168,21 @@ export function CaseStudyCard({
   imagePath: string;
 }) {
   return (
-    <div className="flex h-full flex-col justify-between border border-[#26313B] bg-[#141A20] p-6 hover:border-[#007A74]">
+    <div className="ratvic-card-3d group flex h-full flex-col justify-between rounded-xl border border-[#26313B] bg-[#141A20] p-6 hover:border-[#007A74]">
       <div>
-        <ImageReveal src={imagePath} alt={`${title} visual`} className="mb-5 aspect-video" />
+        <ImageReveal src={imagePath} alt={`${title} visual`} className="mb-5 aspect-video rounded-lg" />
         <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
           <span className="border border-[#007A74]/60 bg-[#0B0F14] px-2.5 py-0.5 uppercase text-[#3DDC97]">
             {classificationLabel}
           </span>
-          <span className="uppercase text-[#94A3B8]">{industrySlug}</span>
+          <Icon3DBadge hint={`${industrySlug} ${title}`} size="sm" />
         </div>
-        <h3 className="mt-3 line-clamp-1 text-base font-medium text-[#E8EDF2]">{title}</h3>
+        <h3 className="mt-3 line-clamp-1 text-base font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">{title}</h3>
         <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#94A3B8]">{summary}</p>
       </div>
       <div className="mt-6 flex items-center justify-between border-t border-[#26313B] pt-4 font-mono text-xs text-[#94A3B8]">
         <span>{stack.slice(0, 3).join(" · ")}</span>
-        <ArrowRight className="h-3.5 w-3.5 text-[#3DDC97]" />
+        <ArrowRight className="h-3.5 w-3.5 text-[#3DDC97] transition-transform duration-200 group-hover:translate-x-1" />
       </div>
     </div>
   );
@@ -194,11 +204,14 @@ export function ArticleCard({
   imagePath: string;
 }) {
   return (
-    <div className="flex h-full flex-col justify-between border border-[#26313B] bg-[#141A20] p-6 hover:border-[#007A74]">
+    <div className="ratvic-card-3d group flex h-full flex-col justify-between rounded-xl border border-[#26313B] bg-[#141A20] p-6 hover:border-[#007A74]">
       <div>
-        <ImageReveal src={imagePath} alt={`${title} cover`} className="mb-5 aspect-video" />
+        <ImageReveal src={imagePath} alt={`${title} cover`} className="mb-5 aspect-video rounded-lg" />
         <div className="flex items-center justify-between font-mono text-[11px] text-[#94A3B8]">
-          <span className="text-[#3DDC97]">{category}</span>
+          <div className="flex items-center gap-2">
+            <Icon3DBadge hint={category} size="sm" />
+            <span className="text-[#3DDC97]">{category}</span>
+          </div>
           <span>{readTimeMinutes} MIN READ</span>
         </div>
         <h3 className="mt-2 line-clamp-1 text-base font-medium text-[#E8EDF2]">{title}</h3>
@@ -224,8 +237,11 @@ export function TestimonialCard({
   label?: string;
 }) {
   return (
-    <div className="border border-[#26313B] bg-[#141A20] p-6">
-      <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">{label}</p>
+    <div className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">{label}</p>
+        <Icon3DBadge hint={role} size="sm" />
+      </div>
       <p className="mt-3 text-sm leading-relaxed text-[#E8EDF2]">&ldquo;{quote}&rdquo;</p>
       <div className="mt-4 border-t border-[#26313B] pt-3 font-mono text-xs text-[#94A3B8]">
         <span className="text-[#E8EDF2]">{author}</span> — {role}
@@ -311,12 +327,12 @@ export function WorkflowVisualization({ steps }: { steps: { id: string; label: s
   return (
     <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
       {steps.map((step, idx) => (
-        <div key={step.id} className="relative border border-[#26313B] bg-[#141A20] p-4">
+        <div key={step.id} className="ratvic-card-3d group relative rounded-xl border border-[#26313B] bg-[#141A20] p-4 hover:border-[#007A74]">
           <div className="flex items-center justify-between font-mono text-[10px] text-[#3DDC97]">
-            <span>0{idx + 1}</span>
-            {idx < steps.length - 1 && <span className="text-[#94A3B8]">&rarr;</span>}
+            <Icon3DBadge hint={step.label} size="sm" />
+            <span>0{idx + 1} {idx < steps.length - 1 ? "→" : ""}</span>
           </div>
-          <p className="mt-2 text-xs font-semibold text-[#E8EDF2]">{step.label}</p>
+          <p className="mt-2.5 text-xs font-semibold text-[#E8EDF2] group-hover:text-[#3DDC97]">{step.label}</p>
           <p className="mt-1 text-[11px] leading-relaxed text-[#94A3B8]">{step.detail}</p>
         </div>
       ))}

@@ -330,7 +330,32 @@ html.light .shadow-2xl {
   box-shadow: 0 14px 36px -10px rgba(23, 33, 43, 0.14), 0 2px 8px -2px rgba(23, 33, 43, 0.06) !important;
 }
 
-/* Reusable Premium Glassmorphism Surfaces */
+/* Reusable Premium Glassmorphism & Animated 3D Cards */
+.ratvic-card-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transition:
+    transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease,
+    box-shadow 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+.ratvic-card-3d:hover {
+  transform: perspective(900px) translate3d(0, -4px, 0) rotateX(1.5deg) rotateY(-1.2deg);
+  box-shadow: 0 22px 42px -18px rgba(0, 122, 116, 0.25), 0 8px 20px -10px rgba(4, 9, 15, 0.45);
+}
+html.light .ratvic-card-3d:hover {
+  box-shadow: 0 20px 38px -16px rgba(0, 122, 116, 0.2), 0 8px 18px -10px rgba(23, 33, 43, 0.14);
+}
+.ratvic-icon-3d {
+  transform-style: preserve-3d;
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.group:hover .ratvic-icon-3d,
+.ratvic-card-3d:hover .ratvic-icon-3d {
+  transform: translate3d(0, -2px, 12px) rotateZ(-3deg);
+}
+
 .ratvic-glass {
   background-color: var(--ratvic-glass-bg);
   border-color: var(--ratvic-glass-border);

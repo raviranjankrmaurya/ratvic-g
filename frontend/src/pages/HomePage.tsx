@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Check, ChevronDown } from "lucide-react";
-import { Accordion } from "../../../packages/ui/src";
+import { Accordion, Icon3DBadge } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
 import { useSeo } from "../lib/seo";
@@ -407,7 +407,7 @@ export default function HomePage() {
               <Link
                 key={svc.title}
                 to={svc.to}
-                className="group flex h-full flex-col overflow-hidden border border-[#26313B] bg-[#141A20] transition-colors duration-300 hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                className="ratvic-card-3d group flex h-full flex-col overflow-hidden rounded-xl border border-[#26313B] bg-[#141A20] transition-colors duration-300 hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
               >
                 <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0B0F14]">
                   <img
@@ -432,9 +432,12 @@ export default function HomePage() {
 
                 <div className="flex flex-1 flex-col justify-between p-6 pt-3">
                   <div>
-                    <h3 className="text-xl font-medium tracking-tight text-[#E8EDF2] transition-colors group-hover:text-[#3DDC97]">
-                      {svc.title}
-                    </h3>
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="text-xl font-medium tracking-tight text-[#E8EDF2] transition-colors group-hover:text-[#3DDC97]">
+                        {svc.title}
+                      </h3>
+                      <Icon3DBadge hint={svc.title} size="sm" />
+                    </div>
                     <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8]">{svc.summary}</p>
                   </div>
                   <div className="mt-6 flex items-center justify-between border-t border-[#26313B] pt-4 font-mono text-xs text-[#3DDC97]">
@@ -501,13 +504,18 @@ export default function HomePage() {
                 {RECONCILIATION_STAGES.map((item) => (
                   <div
                     key={item.step}
-                    className="flex items-start gap-4 border border-[#26313B] bg-[#0B0F14]/90 px-4 py-3.5 transition-colors hover:border-[#007A74]"
+                    className="ratvic-card-3d group flex items-start gap-3.5 rounded-xl border border-[#26313B] bg-[#0B0F14]/90 px-4 py-3.5 transition-colors hover:border-[#007A74]"
                   >
-                    <span className="mt-0.5 font-mono text-xs font-medium text-[#3DDC97]">
-                      {item.step}
-                    </span>
+                    <Icon3DBadge hint={item.title} size="sm" />
                     <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
-                      <h3 className="text-sm font-medium text-[#E8EDF2]">{item.title}</h3>
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-mono text-[11px] font-medium text-[#3DDC97]">
+                          {item.step}
+                        </span>
+                        <h3 className="text-sm font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">
+                          {item.title}
+                        </h3>
+                      </div>
                       <p className="mt-1 text-xs text-[#94A3B8] sm:mt-0 sm:text-right">
                         {item.detail}
                       </p>
@@ -559,7 +567,7 @@ export default function HomePage() {
               <Link
                 key={ind.slug}
                 to={`/industries/${ind.slug}`}
-                className={`ratvic-media-surface group relative flex min-h-[300px] flex-col justify-end overflow-hidden border border-[#26313B] bg-[#141A20] transition-colors duration-300 hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
+                className={`ratvic-media-surface ratvic-card-3d group relative flex min-h-[300px] flex-col justify-end overflow-hidden rounded-xl border border-[#26313B] bg-[#141A20] transition-colors duration-300 hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
                   ind.featured ? "lg:col-span-3 lg:min-h-[360px]" : "lg:col-span-2 lg:min-h-[320px]"
                 }`}
               >
@@ -589,9 +597,12 @@ export default function HomePage() {
 
                 <div className="relative z-10 p-6 sm:p-7">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xl font-medium tracking-tight text-[#E8EDF2] transition-colors group-hover:text-[#3DDC97] sm:text-2xl">
-                      {ind.title}
-                    </h3>
+                    <div className="flex items-center gap-2.5">
+                      <Icon3DBadge hint={ind.title} size="sm" />
+                      <h3 className="text-xl font-medium tracking-tight text-[#E8EDF2] transition-colors group-hover:text-[#3DDC97] sm:text-2xl">
+                        {ind.title}
+                      </h3>
+                    </div>
                     <ArrowUpRight className="h-4 w-4 shrink-0 text-[#3DDC97] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transform-none" />
                   </div>
                   <p className="mt-2 max-w-md text-sm leading-relaxed text-[#CBD5E1]">
@@ -648,24 +659,30 @@ export default function HomePage() {
               <div className="mt-6 grid gap-4 sm:grid-cols-2">
                 <Link
                   to="/case-studies"
-                  className="group border border-[#26313B] bg-[#0B0F14] p-5 transition-colors hover:border-[#007A74]"
+                  className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#0B0F14] p-5 transition-colors hover:border-[#007A74]"
                 >
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#3DDC97]">
-                    REFERENCE BLUEPRINTS
-                  </p>
-                  <p className="mt-1.5 flex items-center justify-between text-sm font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#3DDC97]">
+                      REFERENCE BLUEPRINTS
+                    </p>
+                    <Icon3DBadge variant="engineering" size="sm" />
+                  </div>
+                  <p className="mt-2 flex items-center justify-between text-sm font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">
                     <span>View Case Studies</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </p>
                 </Link>
                 <Link
                   to="/insights"
-                  className="group border border-[#26313B] bg-[#0B0F14] p-5 transition-colors hover:border-[#007A74]"
+                  className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#0B0F14] p-5 transition-colors hover:border-[#007A74]"
                 >
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#3DDC97]">
-                    ARCHITECTURE NOTES
-                  </p>
-                  <p className="mt-1.5 flex items-center justify-between text-sm font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#3DDC97]">
+                      ARCHITECTURE NOTES
+                    </p>
+                    <Icon3DBadge variant="documents" size="sm" />
+                  </div>
+                  <p className="mt-2 flex items-center justify-between text-sm font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">
                     <span>Read Engineering Insights</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </p>

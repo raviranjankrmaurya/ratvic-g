@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { Breadcrumb, CTASection, ImageReveal, Tabs } from "../../../packages/ui/src";
+import { Breadcrumb, CTASection, Icon3DBadge, ImageReveal, Tabs } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
@@ -112,8 +112,11 @@ export default function ServiceDetailPage({ fixedSlug }: { fixedSlug?: string })
                 {service.title}
               </h1>
               <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">{service.summary}</p>
-              <div className="mt-6 border border-[#26313B] bg-[#141A20] p-5">
-                <p className="font-mono text-xs uppercase text-[#3DDC97]">ARCHITECTURE APPROACH</p>
+              <div className="ratvic-card-3d mt-6 rounded-xl border border-[#26313B] bg-[#141A20] p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-mono text-xs uppercase text-[#3DDC97]">ARCHITECTURE APPROACH</p>
+                  <Icon3DBadge hint={service.title} size="sm" />
+                </div>
                 <p className="mt-2 text-sm leading-relaxed text-[#E8EDF2]">
                   {service.architectureNotes}
                 </p>
@@ -143,10 +146,10 @@ export default function ServiceDetailPage({ fixedSlug }: { fixedSlug?: string })
               activeId={activeTab}
               onChange={setActiveTab}
             />
-            <div className="border border-t-0 border-[#26313B] bg-[#141A20] p-6">
+            <div className="rounded-b-xl border border-t-0 border-[#26313B] bg-[#141A20] p-6">
               <ul className="grid gap-4 text-sm text-[#E8EDF2] sm:grid-cols-2">
                 {activeItems.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5 border border-[#26313B] bg-[#0B0F14] p-4">
+                  <li key={item} className="ratvic-card-3d group flex items-start gap-2.5 rounded-lg border border-[#26313B] bg-[#0B0F14] p-4">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#3DDC97]" />
                     <span>{item}</span>
                   </li>
@@ -164,10 +167,13 @@ export default function ServiceDetailPage({ fixedSlug }: { fixedSlug?: string })
                 <Link
                   key={rel.slug}
                   to={`/services/${rel.slug}`}
-                  className="flex flex-col justify-between border border-[#26313B] bg-[#141A20] p-4 hover:border-[#007A74]"
+                  className="ratvic-card-3d group flex flex-col justify-between rounded-xl border border-[#26313B] bg-[#141A20] p-4 hover:border-[#007A74]"
                 >
                   <div>
-                    <p className="font-mono text-[10px] text-[#94A3B8]">{rel.category}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-mono text-[10px] text-[#94A3B8]">{rel.category}</p>
+                      <Icon3DBadge hint={rel.title} size="sm" />
+                    </div>
                     <p className="mt-1 text-sm font-medium text-[#E8EDF2]">{rel.title}</p>
                     <p className="mt-1 line-clamp-2 text-xs text-[#94A3B8]">{rel.summary}</p>
                   </div>
