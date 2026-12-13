@@ -465,6 +465,14 @@ public class AdminConsoleController {
         return ResponseEntity.ok(controlPlaneService.getDisposableEmailAuditReport());
     }
 
+    @PostMapping("/security/disposable-email-blocklist/refresh")
+    public ResponseEntity<Map<String, Object>> refreshDisposableBlocklist(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(controlPlaneService.refreshDisposableBlocklist(
+                principal.getUserId(), ClientIpResolver.resolve(req)));
+    }
+
     // ---------- System Configuration & Runtime Health ----------
 
     @GetMapping("/system-config")

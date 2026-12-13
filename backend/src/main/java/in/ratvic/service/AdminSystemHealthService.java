@@ -99,6 +99,24 @@ public class AdminSystemHealthService {
     }
 
     @Transactional
+    public void upsertSystemConfigValue(String key, String value, String category, String description) {
+        SystemConfigurationEntity cfg = configRepo.findById(key).orElseGet(() -> {
+            SystemConfigurationEntity created = new SystemConfigurationEntity();
+            created.setConfigKey(key);
+            created.setCategory(category);
+            created.setDescription(description);
+            created.setDataType("STRING");
+            created.setDefaultValue(value != null ? value : "");
+            created.setEnvironment("ALL");
+            return created;
+        });
+        cfg.setConfigValue(value != null ? value : "");
+        cfg.setUpdatedByEmail("system@ratvic.in");
+        cfg.setUpdatedAt(Instant.now());
+        configRepo.save(cfg);
+    }
+
+    @Transactional
     public Map<String, Object> getSystemSummary() {
         List<Map<String, Object>> checks = runHealthProbes();
         boolean rustHealthy = checks.stream()

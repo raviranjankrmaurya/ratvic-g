@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Eye, ShieldCheck } from "lucide-react";
+import { Download, Eye, RefreshCw, ShieldCheck } from "lucide-react";
 import { Drawer, LoadingSkeleton, PrimaryButton, SecondaryButton, Tabs } from "../../../../packages/ui/src";
 import { apiClient } from "../lib/api";
 import type { AuditLedgerRow, SecurityAlertItem } from "../../../../packages/types/src";
@@ -43,6 +43,13 @@ export function AuditSecurityPage() {
     queryKey: ["admin-disposable-email-audit"],
     queryFn: apiClient.admin.getDisposableEmailAudit,
     enabled: subTab === "disposable-emails",
+  });
+
+  const refreshBlocklist = useMutation({
+    mutationFn: apiClient.admin.refreshDisposableBlocklist,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin-disposable-email-audit"] });
+    },
   });
 
   const updateAlert = useMutation({
@@ -261,9 +268,18 @@ export function AuditSecurityPage() {
                   hint="Recent denied registrations/updates"
                 />
               </div>
-              <div className="border border-[#26313B] bg-[#141A20] p-4 text-xs text-[#94A3B8]">
-                {disposableAuditQuery.data.policyNote}
+              <div className="flex flex-wrap items-center justify-between gap-3 border border-[#26313B] bg-[#141A20] p-4 text-xs text-[#94A3B8]">
+                <p className="min-w-0 flex-1">{disposableAuditQuery.data.policyNote}</p>
+                <SecondaryButton
+                  onClick={() => refreshBlocklist.mutate()}
+                  disabled={refreshBlocklist.isPending}
+                  className="shrink-0 px-3 py-1.5 text-xs"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshBlocklist.isPending ? "animate-spin" : ""}`} />
+                  {refreshBlocklist.isPending ? "Refreshing..." : "Refresh Blocklist Now"}
+                </SecondaryButton>
               </div>
+              {refreshBlocklist.isError && <QueryErrorBanner error={refreshBlocklist.error} />}
               {disposableAuditQuery.data.flaggedUsers.length === 0 ? (
                 <EmptyStateBox
                   title="No existing disposable accounts detected"

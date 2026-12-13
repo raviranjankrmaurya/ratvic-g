@@ -9,17 +9,42 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/**
+ * Shared Redis-backed sliding/fixed window rate limiter with transparent in-memory Bucket4j fallback
+ * when Redis is unavailable (single-node deployments or test profiles without Redis).
+ */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
+    private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
+    private static final long WINDOW_MILLIS = 60_000L;
+    private static final DefaultRedisScript<Long> INCREMENT_WITH_TTL_SCRIPT = createRateLimitScript();
+
+    private final Map<String, Bucket> fallbackBuckets = new ConcurrentHashMap<>();
+    private final StringRedisTemplate redisTemplate;
+
+    @Autowired
+    public RateLimitFilter(ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
+        this.redisTemplate = redisTemplateProvider != null ? redisTemplateProvider.getIfAvailable() : null;
+    }
+
+    public RateLimitFilter() {
+        this.redisTemplate = null;
+    }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -38,10 +63,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
 
-        String clientKey = ClientIpResolver.resolve(request) + ":" + bucketGroup(request.getRequestURI());
-        Bucket bucket = buckets.computeIfAbsent(clientKey, this::createBucket);
+        String group = bucketGroup(request.getRequestURI());
+        String clientKey = ClientIpResolver.resolve(request) + ":" + group;
+        int capacity = capacityForGroup(group);
 
-        if (bucket.tryConsume(1)) {
+        if (isRequestAllowed(clientKey, capacity)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -52,22 +78,44 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 "{\"status\":429,\"code\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many requests. Please wait before retrying.\"}");
     }
 
-    private Bucket createBucket(String key) {
-        int capacity;
-        if (key.endsWith(":signup_otp")) {
-            capacity = 10;
-        } else if (key.endsWith(":verify_challenge")) {
-            capacity = 20;
-        } else if (key.endsWith(":lead")) {
-            capacity = 15;
-        } else {
-            capacity = 40;
+    public boolean isDistributedRedisActive() {
+        return redisTemplate != null;
+    }
+
+    protected boolean isRequestAllowed(String clientKey, int capacity) {
+        if (redisTemplate != null) {
+            try {
+                String redisKey = "ratvic:rl:" + clientKey;
+                Long count = redisTemplate.execute(
+                        INCREMENT_WITH_TTL_SCRIPT,
+                        List.of(redisKey),
+                        String.valueOf(WINDOW_MILLIS));
+                if (count != null) {
+                    return count <= capacity;
+                }
+            } catch (Exception ex) {
+                log.warn("Redis distributed rate limit unavailable; falling back to local Bucket4j ({})", ex.getMessage());
+            }
         }
+        Bucket bucket = fallbackBuckets.computeIfAbsent(clientKey, k -> createBucket(capacity));
+        return bucket.tryConsume(1);
+    }
+
+    private Bucket createBucket(int capacity) {
         Bandwidth limit = Bandwidth.builder()
                 .capacity(capacity)
                 .refillGreedy(capacity, Duration.ofMinutes(1))
                 .build();
         return Bucket.builder().addLimit(limit).build();
+    }
+
+    private int capacityForGroup(String group) {
+        return switch (group) {
+            case "signup_otp" -> 10;
+            case "verify_challenge" -> 20;
+            case "lead" -> 15;
+            default -> 40;
+        };
     }
 
     private String bucketGroup(String path) {
@@ -84,5 +132,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return "verify_challenge";
         }
         return path.startsWith("/api/v1/public/") ? "lead" : "auth";
+    }
+
+    private static DefaultRedisScript<Long> createRateLimitScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setResultType(Long.class);
+        script.setScriptText(
+                "local c = redis.call('INCR', KEYS[1])\n"
+                        + "if c == 1 then redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1])) end\n"
+                        + "return c");
+        return script;
     }
 }

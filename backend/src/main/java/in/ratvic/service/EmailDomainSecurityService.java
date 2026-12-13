@@ -45,11 +45,14 @@ public class EmailDomainSecurityService {
     private static final Logger log = LoggerFactory.getLogger(EmailDomainSecurityService.class);
 
     public static final String ALLOWLIST_CONFIG_KEY = "disposable_email_domain_allowlist";
+    public static final String LAST_REFRESHED_AT_CONFIG_KEY = "disposable_blocklist_last_refreshed_at";
+    public static final String LAST_REFRESH_STATUS_CONFIG_KEY = "disposable_blocklist_last_refresh_status";
     public static final String DISPOSABLE_EMAIL_MESSAGE =
             "We don't accept temporary or disposable email addresses. Please use a permanent email address to create your RATVIC account.";
 
     private static final int MIN_REFRESH_DOMAINS = 100;
     private static final int MAX_BLOCKLIST_LINES = 250_000;
+    private static final int MAX_BLOCKLIST_BYTES = 2 * 1024 * 1024;
 
     private static final Pattern STRICT_EMAIL_PATTERN =
             Pattern.compile("^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9.-]+\\.[A-Za-z]{2,63}$");
@@ -233,7 +236,7 @@ public class EmailDomainSecurityService {
         }
 
         String localPart = trimmed.substring(0, atIndex).trim().toLowerCase(Locale.ROOT);
-        if (localPart.contains("..")) {
+        if (localPart.startsWith(".") || localPart.endsWith(".") || localPart.contains("..")) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EMAIL", "A valid email address is required.");
         }
         String rawDomain = trimmed.substring(atIndex + 1).trim();
@@ -334,35 +337,53 @@ public class EmailDomainSecurityService {
             uri = URI.create(targetUrl.trim());
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
             if (!"https".equals(scheme) && !isLocalLoopbackHttp(uri)) {
-                this.lastRefreshStatus = "REJECTED_INSECURE_URL";
-                return new RefreshOutcome(false, loadedDomainCount(), this.lastRefreshStatus, Instant.now());
+                return finishRefresh(false, "REJECTED_INSECURE_URL", null);
             }
         } catch (IllegalArgumentException ex) {
-            this.lastRefreshStatus = "INVALID_URL";
-            return new RefreshOutcome(false, loadedDomainCount(), this.lastRefreshStatus, Instant.now());
+            return finishRefresh(false, "INVALID_URL", null);
         }
 
         try {
             String rawContent = blocklistFetcher.fetch(uri.toString());
             if (!StringUtils.hasText(rawContent)) {
-                this.lastRefreshStatus = "EMPTY_RESPONSE_FALLBACK";
-                return new RefreshOutcome(false, loadedDomainCount(), this.lastRefreshStatus, Instant.now());
+                return finishRefresh(false, "EMPTY_RESPONSE_FALLBACK", null);
+            }
+            if (rawContent.getBytes(StandardCharsets.UTF_8).length > MAX_BLOCKLIST_BYTES) {
+                log.warn("Rejected disposable blocklist refresh exceeding {} bytes", MAX_BLOCKLIST_BYTES);
+                return finishRefresh(false, "OVERSIZED_RESPONSE_FALLBACK", null);
             }
             Set<String> parsed = parseDomainStream(new BufferedReader(new StringReader(rawContent)), MAX_BLOCKLIST_LINES);
             if (parsed.size() < MIN_REFRESH_DOMAINS) {
-                this.lastRefreshStatus = "INSUFFICIENT_DOMAINS_FALLBACK";
                 log.warn("Ignored disposable blocklist refresh with only {} valid domains", parsed.size());
-                return new RefreshOutcome(false, loadedDomainCount(), this.lastRefreshStatus, Instant.now());
+                return finishRefresh(false, "INSUFFICIENT_DOMAINS_FALLBACK", null);
             }
             this.dynamicDisposableDomains = Collections.unmodifiableSet(parsed);
-            this.lastRefreshedAt = Instant.now();
-            this.lastRefreshStatus = "UPDATED";
+            Instant now = Instant.now();
             log.info("Refreshed dynamic disposable domain blocklist count={}", parsed.size());
-            return new RefreshOutcome(true, loadedDomainCount(), this.lastRefreshStatus, this.lastRefreshedAt);
+            return finishRefresh(true, "UPDATED", now);
         } catch (Exception ex) {
-            this.lastRefreshStatus = "FETCH_ERROR_FALLBACK";
             log.warn("Disposable email blocklist refresh failed; retaining bundled list ({})", ex.getMessage());
-            return new RefreshOutcome(false, loadedDomainCount(), this.lastRefreshStatus, Instant.now());
+            return finishRefresh(false, "FETCH_ERROR_FALLBACK", null);
+        }
+    }
+
+    private RefreshOutcome finishRefresh(boolean updated, String status, Instant refreshedAt) {
+        this.lastRefreshStatus = status;
+        if (refreshedAt != null) {
+            this.lastRefreshedAt = refreshedAt;
+            persistRefreshMetadata(LAST_REFRESHED_AT_CONFIG_KEY, refreshedAt.toString(),
+                    "ISO-8601 timestamp of the latest successful disposable-domain blocklist refresh.");
+        }
+        persistRefreshMetadata(LAST_REFRESH_STATUS_CONFIG_KEY, status,
+                "Latest disposable-domain blocklist refresh outcome status.");
+        return new RefreshOutcome(updated, loadedDomainCount(), status, refreshedAt != null ? refreshedAt : Instant.now());
+    }
+
+    private void persistRefreshMetadata(String key, String value, String description) {
+        try {
+            systemConfigService.upsertSystemConfigValue(key, value, "SECURITY", description);
+        } catch (Exception ex) {
+            log.debug("Could not persist blocklist metadata key={}: {}", key, ex.getMessage());
         }
     }
 
@@ -373,16 +394,38 @@ public class EmailDomainSecurityService {
     }
 
     public Map<String, Object> getDiagnosticsSummary() {
+        Instant effectiveRefreshedAt = this.lastRefreshedAt;
+        if (effectiveRefreshedAt == null) {
+            String persistedTs = safeReadConfig(LAST_REFRESHED_AT_CONFIG_KEY, "");
+            if (StringUtils.hasText(persistedTs)) {
+                try {
+                    effectiveRefreshedAt = Instant.parse(persistedTs);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        String effectiveStatus = this.lastRefreshedAt != null
+                ? this.lastRefreshStatus
+                : safeReadConfig(LAST_REFRESH_STATUS_CONFIG_KEY, this.lastRefreshStatus);
+
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("loadedDomainCount", loadedDomainCount());
         summary.put("bundledDomainCount", bundledDisposableDomains.size());
         summary.put("dynamicDomainCount", dynamicDisposableDomains.size());
-        summary.put("lastRefreshedAt", lastRefreshedAt);
-        summary.put("lastRefreshStatus", lastRefreshStatus);
+        summary.put("lastRefreshedAt", effectiveRefreshedAt);
+        summary.put("lastRefreshStatus", effectiveStatus);
         summary.put("scheduledUpdateEnabled", properties.getAuth().isBlocklistUpdateEnabled());
         summary.put("reputationApiEnabled", properties.getAuth().isReputationApiEnabled());
         summary.put("mxVerificationEnabled", properties.getAuth().isVerifyEmailMx());
         return summary;
+    }
+
+    private String safeReadConfig(String key, String fallback) {
+        try {
+            return systemConfigService.getStringConfig(key, fallback);
+        } catch (Exception ex) {
+            return fallback;
+        }
     }
 
     private ReputationVerdict evaluateReputationSafely(String canonicalEmail, String normalizedDomain) {
@@ -504,8 +547,18 @@ public class EmailDomainSecurityService {
         return url -> buildBoundedClient(properties.getAuth().getBlocklistTimeoutMs())
                 .get()
                 .uri(url)
-                .retrieve()
-                .body(String.class);
+                .exchange((req, res) -> {
+                    if (res.getStatusCode().isError()) {
+                        throw new IOException("HTTP " + res.getStatusCode().value());
+                    }
+                    try (var in = res.getBody()) {
+                        byte[] bytes = in.readNBytes(MAX_BLOCKLIST_BYTES + 1);
+                        if (bytes.length > MAX_BLOCKLIST_BYTES) {
+                            throw new IOException("Blocklist response exceeds " + MAX_BLOCKLIST_BYTES + " byte limit");
+                        }
+                        return new String(bytes, StandardCharsets.UTF_8);
+                    }
+                });
     }
 
     private static EmailReputationStrategy defaultReputationStrategy(RatvicProperties properties) {

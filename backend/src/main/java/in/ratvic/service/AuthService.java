@@ -10,6 +10,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -707,8 +708,8 @@ public class AuthService {
                 req.newEmail(), "disposable_email_remediation_confirm", null, ipAddress);
 
         UserEntity user = userRepository.findByEmailIgnoreCase(currentEmail)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND",
-                        "No account found for that email address."));
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "EMAIL_CHANGE_NOT_FOUND",
+                        "No active email update verification request found."));
 
         EmailChangeRequestEntity challenge = emailChangeRequestRepository
                 .findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(user.getId())
@@ -737,6 +738,7 @@ public class AuthService {
 
     private IssuedVerificationChallenge issueEmailChangeChallenge(UserEntity user, String newEmail, String purpose) {
         Instant now = Instant.now();
+        emailChangeRequestRepository.expireActiveForUser(user.getId(), now);
         emailChangeRequestRepository.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(user.getId())
                 .ifPresent(existing -> {
                     existing.setUsedAt(now);
@@ -780,7 +782,11 @@ public class AuthService {
     }
 
     private void verifyEmailChangeChallengeSecret(EmailChangeRequestEntity challenge, String rawToken, String otpCode) {
-        if (challenge.getUsedAt() != null || challenge.getExpiresAt().isBefore(Instant.now())) {
+        if (challenge.getUsedAt() != null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP_ALREADY_USED",
+                    "Verification code has already been used or superseded. Request a new code.");
+        }
+        if (challenge.getExpiresAt().isBefore(Instant.now())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "OTP_EXPIRED",
                     "Verification code expired. Please request a new code.");
         }
@@ -831,7 +837,12 @@ public class AuthService {
             user.setAccountStatus("ACTIVE");
         }
         user.setLastLoginAt(now);
-        user = userRepository.save(user);
+        try {
+            user = userRepository.save(user);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_REGISTERED",
+                    "An account with this email address already exists.");
+        }
 
         refreshTokenRepository.revokeAllForUser(user.getId(), now);
         auditService.record(user.getId(), auditEvent, "USER", user.getId().toString(), "SUCCESS", ipAddress,

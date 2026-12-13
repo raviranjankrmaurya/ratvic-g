@@ -1240,6 +1240,26 @@ public class AdminControlPlaneService {
         return report;
     }
 
+    @Transactional
+    public Map<String, Object> refreshDisposableBlocklist(UUID actorUserId, String ip) {
+        EmailDomainSecurityService.RefreshOutcome outcome = emailDomainSecurityService.refreshBlocklistNow();
+        auditService.record(
+                actorUserId,
+                "ADMIN_DISPOSABLE_BLOCKLIST_REFRESH",
+                "SECURITY_BLOCKLIST",
+                "disposable-email-domains",
+                outcome.updated() ? "SUCCESS" : "FALLBACK",
+                ip,
+                Map.of(
+                        "updated", outcome.updated(),
+                        "status", outcome.status(),
+                        "loadedDomains", outcome.loadedDomains()));
+        Map<String, Object> response = new LinkedHashMap<>(emailDomainSecurityService.getDiagnosticsSummary());
+        response.put("refreshUpdated", outcome.updated());
+        response.put("refreshStatus", outcome.status());
+        return response;
+    }
+
     private String generateSecureTempPassword() {
         byte[] bytes = new byte[24];
         RANDOM.nextBytes(bytes);

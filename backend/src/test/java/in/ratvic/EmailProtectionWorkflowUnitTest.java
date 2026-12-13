@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -141,28 +142,49 @@ class EmailProtectionWorkflowUnitTest {
     }
 
     @Test
-    void signupInviteAdminCreateAndEmailChangeBlockDisposableWhileExistingLoginWorks() {
-        // Signup rejects disposable email before saving user
+    void signupOAuthInviteAdminCreateAndEmailChangeBlockDisposableWhileExistingLoginWorks() {
+        // 1. Signup rejects disposable email before saving user
         assertThatThrownBy(() -> authService.signUp(
                 new SignUpRequest("Temp User", "test@mailinator.com", "StrongPass#2026", "Acme", "Ops"), "127.0.0.1"))
                 .isInstanceOf(ApiException.class)
                 .hasMessage(EmailDomainSecurityService.DISPOSABLE_EMAIL_MESSAGE);
 
-        // Org invite rejects disposable email
+        // 2. OAuth rejects disposable provider address and allows new & linked legitimate OAuth logins
+        assertThatThrownBy(() -> authService.upsertOAuthLogin(
+                "google", "sub-disp", "burner@yopmail.com", "Burner", null, "JUnit", "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("DISPOSABLE_EMAIL_NOT_ALLOWED"));
+
+        when(oauthAccountRepository.findByProviderAndProviderUserId("google", "sub-legit")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("oauth@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(UserEntity.class))).thenAnswer(inv -> {
+            UserEntity u = inv.getArgument(0);
+            if (u.getId() == null) u.setId(UUID.randomUUID());
+            return u;
+        });
+        AuthService.TokenPair oauthPair = authService.upsertOAuthLogin(
+                "google", "sub-legit", "oauth@gmail.com", "OAuth User", null, "JUnit", "127.0.0.1");
+        assertThat(oauthPair.user().email()).isEqualTo("oauth@gmail.com");
+        assertThat(oauthPair.user().emailVerified()).isTrue();
+        verify(oauthAccountRepository).save(any(OAuthAccountEntity.class));
+
+        // 3. Org invite rejects disposable email
         UUID actorId = UUID.randomUUID();
         assertThatThrownBy(() -> customerAppService.inviteMember(actorId, "invitee@yopmail.com", "MEMBER", "127.0.0.1"))
                 .isInstanceOf(ApiException.class)
                 .hasMessage(EmailDomainSecurityService.DISPOSABLE_EMAIL_MESSAGE);
 
-        // Admin user creation rejects disposable email
+        // 4. Admin user creation rejects disposable email & admin manual blocklist refresh succeeds safely
         assertThatThrownBy(() -> adminControlPlaneService.createUser(
                 actorId,
                 Map.of("fullName", "Admin Created", "email", "tmp@temp-mail.org", "role", "MEMBER"),
                 "127.0.0.1"))
                 .isInstanceOf(ApiException.class)
                 .hasMessage(EmailDomainSecurityService.DISPOSABLE_EMAIL_MESSAGE);
+        Map<String, Object> refreshResult = adminControlPlaneService.refreshDisposableBlocklist(actorId, "127.0.0.1");
+        assertThat(refreshResult).containsKey("refreshStatus");
 
-        // Authenticated email change rejects disposable email
+        // 5. Authenticated email change rejects disposable email
         UserEntity legitUser = new UserEntity();
         legitUser.setId(UUID.randomUUID());
         legitUser.setEmail("ops@gmail.com");
@@ -180,14 +202,14 @@ class EmailProtectionWorkflowUnitTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessage(EmailDomainSecurityService.DISPOSABLE_EMAIL_MESSAGE);
 
-        // Existing legitimate verified user login succeeds
+        // 6. Existing legitimate verified user login succeeds
         AuthService.TokenPair pair = authService.login(
                 new LoginRequest("ops@gmail.com", "StrongPass#2026"), "JUnit", "127.0.0.1");
         assertThat(pair.user().email()).isEqualTo("ops@gmail.com");
     }
 
     @Test
-    void existingDisposableAccountAuditAndControlledRemediationWorkflow() {
+    void existingDisposableAccountRemediationAndOtpFailureExpiryReplayAndConcurrency() {
         UserEntity legacy = new UserEntity();
         legacy.setId(UUID.randomUUID());
         legacy.setEmail("legacy@yopmail.com");
@@ -198,6 +220,7 @@ class EmailProtectionWorkflowUnitTest {
         legacy.setEmailVerified(true);
 
         when(userRepository.findAll()).thenReturn(List.of(legacy));
+        when(userRepository.findById(legacy.getId())).thenReturn(Optional.of(legacy));
         when(userRepository.findByEmailIgnoreCase("legacy@yopmail.com")).thenReturn(Optional.of(legacy));
         when(userRepository.existsByEmailIgnoreCase("permanent@ratvic-corp.in")).thenReturn(false);
         when(organizationMemberRepository.findByUserIdOrderByCreatedAtAsc(legacy.getId())).thenReturn(List.of());
@@ -214,30 +237,83 @@ class EmailProtectionWorkflowUnitTest {
                 .isInstanceOf(ApiException.class)
                 .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("DISPOSABLE_EMAIL_REMEDIATION_REQUIRED"));
 
-        // Store and capture remediation challenge
-        AtomicReference<EmailChangeRequestEntity> savedReq = new AtomicReference<>();
+        AtomicReference<EmailChangeRequestEntity> activeChallenge = new AtomicReference<>();
         when(emailChangeRequestRepository.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(legacy.getId()))
-                .thenAnswer(inv -> Optional.ofNullable(savedReq.get()));
+                .thenAnswer(inv -> Optional.ofNullable(activeChallenge.get()).filter(c -> c.getUsedAt() == null));
+        when(emailChangeRequestRepository.expireActiveForUser(eq(legacy.getId()), any(Instant.class)))
+                .thenAnswer(inv -> {
+                    EmailChangeRequestEntity cur = activeChallenge.get();
+                    if (cur != null && cur.getUsedAt() == null) {
+                        cur.setUsedAt(inv.getArgument(1));
+                        return 1;
+                    }
+                    return 0;
+                });
         when(emailChangeRequestRepository.save(any(EmailChangeRequestEntity.class))).thenAnswer(inv -> {
             EmailChangeRequestEntity entity = inv.getArgument(0);
-            savedReq.set(entity);
+            if (entity.getUsedAt() == null) {
+                activeChallenge.set(entity);
+            }
             return entity;
         });
 
-        AuthMessageResponse reqRes = authService.requestDisposableEmailRemediation(
+        // First remediation request
+        authService.requestDisposableEmailRemediation(
                 new DisposableEmailRemediationRequest("legacy@yopmail.com", "StrongPass#2026", "permanent@ratvic-corp.in"),
                 "127.0.0.1");
-        assertThat(reqRes.status()).isEqualTo("EMAIL_CHANGE_OTP_SENT");
-
         ArgumentCaptor<String> otpCaptor = ArgumentCaptor.forClass(String.class);
-        verify(emailService).sendEmailChangeOtpAndLink(
+        verify(emailService, atLeastOnce()).sendEmailChangeOtpAndLink(
                 eq("permanent@ratvic-corp.in"), anyString(), otpCaptor.capture(), anyString());
+        String firstOtp = otpCaptor.getValue();
 
+        // Concurrent / second remediation request invalidates first OTP
+        authService.requestDisposableEmailRemediation(
+                new DisposableEmailRemediationRequest("legacy@yopmail.com", "StrongPass#2026", "permanent@ratvic-corp.in"),
+                "127.0.0.1");
+        verify(emailService, atLeastOnce()).sendEmailChangeOtpAndLink(
+                eq("permanent@ratvic-corp.in"), anyString(), otpCaptor.capture(), anyString());
+        String secondOtp = otpCaptor.getValue();
+
+        if (!firstOtp.equals(secondOtp)) {
+            assertThatThrownBy(() -> authService.confirmDisposableEmailRemediation(
+                    new DisposableEmailConfirmRequest("legacy@yopmail.com", "permanent@ratvic-corp.in", firstOtp),
+                    "JUnit",
+                    "127.0.0.1"))
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("INVALID_OTP"));
+        }
+
+        // Expired OTP fails cleanly
+        activeChallenge.get().setExpiresAt(Instant.now().minusSeconds(60));
+        assertThatThrownBy(() -> authService.confirmDisposableEmailRemediation(
+                new DisposableEmailConfirmRequest("legacy@yopmail.com", "permanent@ratvic-corp.in", secondOtp),
+                "JUnit",
+                "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("OTP_EXPIRED"));
+
+        // Restore expiry, exhaust max attempts -> OTP_MAX_ATTEMPTS
+        activeChallenge.get().setExpiresAt(Instant.now().plusSeconds(300));
+        activeChallenge.get().setAttempts(5);
+        assertThatThrownBy(() -> authService.confirmDisposableEmailRemediation(
+                new DisposableEmailConfirmRequest("legacy@yopmail.com", "permanent@ratvic-corp.in", secondOtp),
+                "JUnit",
+                "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("OTP_MAX_ATTEMPTS"));
+
+        // Reset attempts & confirm successfully
+        activeChallenge.get().setAttempts(0);
         AuthService.TokenPair restored = authService.confirmDisposableEmailRemediation(
-                new DisposableEmailConfirmRequest("legacy@yopmail.com", "permanent@ratvic-corp.in", otpCaptor.getValue()),
+                new DisposableEmailConfirmRequest("legacy@yopmail.com", "permanent@ratvic-corp.in", secondOtp),
                 "JUnit",
                 "127.0.0.1");
         assertThat(restored.user().email()).isEqualTo("permanent@ratvic-corp.in");
         assertThat(restored.user().emailVerified()).isTrue();
+
+        // Replay of used OTP cannot succeed
+        assertThatThrownBy(() -> authService.confirmEmailChange(
+                legacy.getId(), new ConfirmEmailChangeRequest(null, secondOtp), "JUnit", "127.0.0.1"))
+                .isInstanceOf(ApiException.class);
     }
 }

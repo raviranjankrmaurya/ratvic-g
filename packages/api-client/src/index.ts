@@ -536,6 +536,11 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           body: JSON.stringify({ status, ...(resolutionNote ? { resolutionNote } : {}) }),
         }),
       getDisposableEmailAudit: () => request<DisposableEmailAuditReport>("/api/v1/admin/security/disposable-email-audit"),
+      refreshDisposableBlocklist: () =>
+        request<DisposableEmailAuditReport["blocklistStatus"] & { refreshUpdated: boolean; refreshStatus: string }>(
+          "/api/v1/admin/security/disposable-email-blocklist/refresh",
+          { method: "POST" }
+        ),
       getSystemConfig: () => request<AdminSystemConfigSummary>("/api/v1/admin/system-config"),
       refreshHealthProbes: () =>
         request<InfrastructureHealthCheckItem[]>("/api/v1/admin/system-config/health-refresh", { method: "POST" }),

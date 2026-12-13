@@ -271,6 +271,29 @@ class DisposableEmailProtectionIntegrationTest extends AbstractPostgresIntegrati
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DISPOSABLE_EMAIL_REMEDIATED"))
                 .andExpect(jsonPath("$.user.email").value(permanentEmail));
+
+        // Replay of consumed OTP fails cleanly
+        mockMvc.perform(post("/api/v1/auth/remediate-disposable-email/confirm")
+                        .header("X-Forwarded-For", "198.51.100.91")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "currentEmail", permanentEmail,
+                                "newEmail", "another@permanent-enterprise.in",
+                                "otpCode", otp))))
+                .andExpect(status().isBadRequest());
+
+        // Manual blocklist refresh endpoint is restricted strictly to ADMIN role
+        Cookie recoveredUserCookie = new Cookie("ratvic_access", jwtService.generateAccessToken(
+                userRepository.findByEmailIgnoreCase(permanentEmail).orElseThrow()));
+        mockMvc.perform(post("/api/v1/admin/security/disposable-email-blocklist/refresh")
+                        .cookie(recoveredUserCookie))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/admin/security/disposable-email-blocklist/refresh")
+                        .cookie(adminCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refreshStatus").exists())
+                .andExpect(jsonPath("$.loadedDomainCount").isNumber());
     }
 
     @Test
@@ -287,8 +310,8 @@ class DisposableEmailProtectionIntegrationTest extends AbstractPostgresIntegrati
                     "Sandbox@Mailinator.com", "198.51.100.40");
             assertThat(normalized).isEqualTo("sandbox@mailinator.com");
         } finally {
-            configRepository.deleteById(EmailDomainSecurityService.ALLOWLIST_CONFIG_KEY);
-            configRepository.flush();
+            override.setConfigValue("");
+            configRepository.saveAndFlush(override);
         }
 
         // External reputation service timeout follows fail-open fallback policy for legitimate domains

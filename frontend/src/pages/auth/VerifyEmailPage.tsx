@@ -34,6 +34,7 @@ export default function VerifyEmailPage() {
   const mode = searchParams.get("mode");
   const [cooldown, setCooldown] = useState(0);
   const [resending, setResending] = useState(false);
+  const [inlineError, setInlineError] = useState<string | null>(null);
 
   const {
     register,
@@ -59,6 +60,7 @@ export default function VerifyEmailPage() {
       })
       .catch((err) => {
         const msg = err instanceof ApiError ? err.message : "Verification link invalid or expired.";
+        setInlineError(msg);
         pushToast({ variant: "error", title: "Verification failed", description: msg });
       });
   }, [urlToken, mode, navigate, setUser, pushToast]);
@@ -70,6 +72,7 @@ export default function VerifyEmailPage() {
   }, [cooldown]);
 
   const onSubmit = async (values: OtpValues) => {
+    setInlineError(null);
     try {
       const res = await api.verifyOtp(values);
       if (res.user) setUser(res.user);
@@ -77,6 +80,7 @@ export default function VerifyEmailPage() {
       navigate("/verification-success");
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Verification failed.";
+      setInlineError(msg);
       pushToast({ variant: "error", title: "Invalid code", description: msg });
     }
   };
@@ -107,6 +111,14 @@ export default function VerifyEmailPage() {
       subtitle="Codes expire after 15 minutes and allow up to 5 attempts. A 30-second cooldown applies between resends."
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        {inlineError && (
+          <div
+            role="alert"
+            className="rounded-md border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-2 text-xs text-[#EF4444]"
+          >
+            {inlineError}
+          </div>
+        )}
         <div>
           <label htmlFor="v-email" className="block text-xs font-medium text-[#E8EDF2]">
             Work Email

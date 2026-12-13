@@ -20,18 +20,18 @@ The implementation reuses RATVIC's existing Spring Boot security stack (`AuthSer
    - **Customer Signup (`POST /api/v1/auth/signup`)**: Validates email before persisting `users` rows or issuing OTPs.
    - **Organization Team Invitations (`POST /api/v1/app/members/invite`)**: Validates invited email prior to member lookup/grant.
    - **Admin User Provisioning & Updates (`POST /api/v1/admin/users`, `PATCH /api/v1/admin/users/{id}`)**: Validates email when admins provision or modify accounts.
-   - **Authenticated Email Change (`POST /api/v1/auth/change-email`, `POST /api/v1/auth/confirm-email-change`)**: Validates new email through `EmailDomainSecurityService`, stores a hashed 6-digit OTP challenge in `email_change_requests` (Flyway `V18__disposable_email_remediation.sql`), and verifies ownership of the new permanent inbox before updating `users.email`.
+   - **Authenticated Email Change (`POST /api/v1/auth/change-email`, `POST /api/v1/auth/confirm-email-change`)**: Validates new email through `EmailDomainSecurityService`, atomically expires any prior unused challenge for that user (`EmailChangeRequestRepository.expireActiveForUser`), stores a hashed 6-digit OTP challenge in `email_change_requests` guarded by Flyway `V18__disposable_email_remediation.sql` and partial unique active index `uq_email_change_active_user` (`V19__email_change_concurrency_and_blocklist_state.sql`), and verifies ownership of the new permanent inbox before updating `users.email`.
    - **OAuth Login (`AuthService.upsertOAuthLogin` / `OAuth2SuccessHandler`)**: Rejects disposable addresses at OAuth account linking/creation cleanly (`/auth-error?reason=disposable_email_not_allowed`) while permitting privacy relays.
 
-3. **Rate Limiting & Safe Auditing**
-   - `RateLimitFilter` enforces Token-Bucket limits (Bucket4j) across `/api/v1/auth/signup`, `/api/v1/auth/resend-otp`, `/api/v1/auth/verify-otp`, `/api/v1/auth/verify-email`, `/api/v1/auth/change-email`, `/api/v1/auth/confirm-email-change`, and remediation endpoints.
+3. **Distributed Rate Limiting & Safe Auditing**
+   - `RateLimitFilter` enforces Token-Bucket limits across `/api/v1/auth/signup`, `/api/v1/auth/resend-otp`, `/api/v1/auth/verify-otp`, `/api/v1/auth/verify-email`, `/api/v1/auth/change-email`, `/api/v1/auth/confirm-email-change`, `/api/v1/auth/remediate-disposable-email/request`, and `/api/v1/auth/remediate-disposable-email/confirm` using an atomic Redis Lua `INCR`/`PEXPIRE` counter (`StringRedisTemplate`) with transparent fallback to in-memory Bucket4j buckets when Redis is absent or degraded.
    - Blocked attempts are recorded in `audit_logs` (`DISPOSABLE` / `SIGNUP_DISPOSABLE_EMAIL_BLOCKED`, redacted via `AuditService.redactMetadata`). Passwords, raw OTP codes, and verification tokens are never logged.
 
 ## Blocklist Source & Automated Update Mechanism
 
 - **Bundled Source**: `disposable-email-domains/disposable-email-domains` (`disposable_email_blocklist.conf`), normalized and filtered to exclude legitimate email providers and privacy forwarding relays (`11,144` domains).
-- **Scheduled Updates (`@Scheduled`)**: `EmailDomainSecurityService.scheduledBlocklistRefresh()` executes daily at `03:00` UTC (`ratvic.auth.blocklist-update-cron`, default `0 0 3 * * *`) using a bounded-timeout `RestClient` (`4000ms`), strictly outside user request paths (never per-signup).
-- **Resilience & Integrity Guards**: Enforces HTTPS URL validation (except loopback tests), reads at most 250,000 lines, rejects payloads with fewer than 100 valid domains, strips protected providers/relays, and retains the bundled dataset on any network failure.
+- **Scheduled & Manual Updates (`@Scheduled` + Admin Control Plane)**: `EmailDomainSecurityService.scheduledBlocklistRefresh()` executes daily at `03:00` UTC (`ratvic.auth.blocklist-update-cron`, default `0 0 3 * * *`) using a bounded-timeout `RestClient` (`4000ms`), strictly outside user request paths (never per-signup). Authorized `ADMIN` operators can also trigger an on-demand refresh via `POST /api/v1/admin/security/disposable-email-blocklist/refresh` (RATVIC Console → Audit & Security → **Disposable Email Audit** → **Refresh Blocklist Now**), audited as `ADMIN_DISPOSABLE_BLOCKLIST_REFRESH`.
+- **Resilience, Persistence & Integrity Guards**: Enforces HTTPS URL validation (except loopback tests), caps response body reads at **2 MiB** (`2 * 1024 * 1024` bytes) and 250,000 lines, rejects payloads with fewer than 100 valid domains, strips protected providers/relays, retains the bundled/active dataset on any network or validation failure, and persists refresh timestamp/status into `system_configurations` (`disposable_blocklist_last_refreshed_at`, `disposable_blocklist_last_refresh_status`, seeded in `V19`).
 
 ## Configuration & Environment Variables
 
@@ -66,12 +66,12 @@ Existing accounts using disposable domains are **never auto-deleted or auto-susp
 
 ## Verification Status
 
-Automated test suites covering syntax normalization, blocklist enforcement, legitimate/relay provider preservation, organizational invites, admin provisioning, email change, non-destructive existing-account audit, controlled login remediation, and external reputation timeout fallback:
+Automated test suites covering canonical & IDN/Punycode normalization, major legitimate providers (`gmail.com`, `outlook.com`, `yahoo.com`, `icloud.com`, `proton.me`, `zoho.com`, `fastmail.com`) and 6 privacy-forwarding relays, allowlist overrides, oversized/malformed feed rejection, persisted refresh metadata, distributed Redis + Bucket4j `RateLimitFilter` fallback, OAuth linking, organizational invites, admin provisioning, email change, non-destructive existing-account audit, OTP failure/expiry/replay/concurrency guards, controlled login remediation, and external reputation timeout fallback:
 
-- `backend/src/test/java/in/ratvic/EmailDomainSecurityServiceUnitTest.java`: **2/2 passed** (`javac --release 21` + direct JUnit test execution with Temurin JDK & Mockito agent against bundled `disposable-email-domains.txt`).
-- `backend/src/test/java/in/ratvic/EmailProtectionWorkflowUnitTest.java`: **2/2 passed** (Mockito unit coverage across `AuthService`, `CustomerAppService`, and `AdminControlPlaneService`).
-- `backend/src/test/java/in/ratvic/DisposableEmailProtectionIntegrationTest.java`: **Compiled cleanly (`javac --release 21`)**; full Testcontainers PostgreSQL/MockMvc integration execution (`mvn -B test`) requires Docker/Maven (not installed on local host; executes in GitHub Actions `backend` workflow).
+- `backend/src/test/java/in/ratvic/EmailDomainSecurityServiceUnitTest.java`: **3/3 passed** (`javac --release 21` + direct JUnit 5 `JupiterTestEngine` execution with Temurin JDK & ByteBuddy Mockito agent).
+- `backend/src/test/java/in/ratvic/EmailProtectionWorkflowUnitTest.java`: **2/2 passed** (Mockito JUnit 5 unit coverage across `AuthService`, `CustomerAppService`, and `AdminControlPlaneService`).
+- `backend/src/test/java/in/ratvic/DisposableEmailProtectionIntegrationTest.java`: **Compiled cleanly (`javac --release 21`)** locally including PostgreSQL `V19` replay and `ADMIN` RBAC manual refresh assertions; full Testcontainers PostgreSQL/MockMvc integration execution (`mvn -B test`) requires Docker/Maven (executes in GitHub Actions `backend` workflow).
 - Frontends & static audit:
   - `frontend`: `vitest run` **10/10 passed**; `tsc && vite build` passed.
   - `apps/customer-app`, `apps/admin-console`, `apps/crm`: `tsc && vite build` passed.
-  - Static security audit: contiguous Flyway `V1..V18`, valid JSON/XML manifests, zero `localStorage` usage.
+  - Static security audit: contiguous Flyway `V1..V19`, zero `localStorage` token usage.

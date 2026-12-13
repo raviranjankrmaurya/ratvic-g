@@ -229,36 +229,50 @@ export default function LoginPage() {
                 {remediationState.busy ? "Sending Code..." : "Send Verification Code"}
               </button>
             ) : (
-              <button
-                type="button"
-                disabled={remediationState.busy || remediationState.otpCode.trim().length !== 6}
-                onClick={async () => {
-                  setRemediationState((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
-                  try {
-                    const res = await api.confirmDisposableEmailRemediation({
-                      currentEmail: remediationState.currentEmail,
-                      newEmail: remediationState.newEmail.trim(),
-                      otpCode: remediationState.otpCode.trim(),
-                    });
-                    if (res.user) {
-                      setUser(res.user);
+              <>
+                <button
+                  type="button"
+                  disabled={remediationState.busy || remediationState.otpCode.trim().length !== 6}
+                  onClick={async () => {
+                    setRemediationState((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
+                    try {
+                      const res = await api.confirmDisposableEmailRemediation({
+                        currentEmail: remediationState.currentEmail,
+                        newEmail: remediationState.newEmail.trim(),
+                        otpCode: remediationState.otpCode.trim(),
+                      });
+                      if (res.user) {
+                        setUser(res.user);
+                      }
+                      pushToast({ variant: "success", title: "Email updated", description: res.message });
+                      setRemediationState(null);
+                      if (res.user && !res.user.onboardingCompleted) {
+                        navigate("/onboarding");
+                      } else {
+                        window.location.href = resolveSafeRedirect() || DASHBOARD_URL;
+                      }
+                    } catch (err) {
+                      const msg = err instanceof ApiError ? err.message : "Verification failed.";
+                      setRemediationState((prev) => (prev ? { ...prev, busy: false, error: msg } : prev));
                     }
-                    pushToast({ variant: "success", title: "Email updated", description: res.message });
-                    setRemediationState(null);
-                    if (res.user && !res.user.onboardingCompleted) {
-                      navigate("/onboarding");
-                    } else {
-                      window.location.href = resolveSafeRedirect() || DASHBOARD_URL;
-                    }
-                  } catch (err) {
-                    const msg = err instanceof ApiError ? err.message : "Verification failed.";
-                    setRemediationState((prev) => (prev ? { ...prev, busy: false, error: msg } : prev));
+                  }}
+                  className="flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white hover:bg-[#007A74]/90 disabled:opacity-50"
+                >
+                  {remediationState.busy ? "Verifying..." : "Verify & Sign In"}
+                </button>
+                <button
+                  type="button"
+                  disabled={remediationState.busy}
+                  onClick={() =>
+                    setRemediationState((prev) =>
+                      prev ? { ...prev, otpSent: false, otpCode: "", error: null } : prev
+                    )
                   }
-                }}
-                className="flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white hover:bg-[#007A74]/90 disabled:opacity-50"
-              >
-                {remediationState.busy ? "Verifying..." : "Verify & Sign In"}
-              </button>
+                  className="min-h-[44px] rounded-lg border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs font-medium text-[#3DDC97] hover:border-[#007A74]"
+                >
+                  Request New Code
+                </button>
+              </>
             )}
             <button
               type="button"
