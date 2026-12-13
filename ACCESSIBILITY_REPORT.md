@@ -1,6 +1,6 @@
 # RATVIC Accessibility Report (WCAG 2.2 AA)
 
-**Post-Remediation Lab Accessibility Score:** **`100` (Mobile & Desktop)** in CI Lighthouse (`#49000732991`).
+**Post-Redesign Lab Accessibility Score:** **`100` (Mobile & Desktop)** in CI Lighthouse (`#49069475290`).
 
 ---
 

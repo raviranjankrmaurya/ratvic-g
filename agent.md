@@ -4,9 +4,17 @@ Persistent project runbook documenting system architecture, verified fixes, comm
 
 ---
 
-## Current Project Status (`2026-12-12`)
+## Current Project Status (`2026-12-13`)
 
 ### Verified Completed Work
+5. **Public Website Visual & Navigation Redesign (`https://ratvic.in`)**
+   - **Hero & Brand Enforcement:** Replaced text-heavy/dashboard hero in `frontend/src/pages/HomePage.tsx` with a full-viewport (`~100svh` desktop) industrial automation photography hero (`hero-operations-facility.webp`), directional obsidian scrims, subtle GPU scroll parallax (`prefers-reduced-motion` guarded), headline `"Intelligence. Engineered for Operations."`, dual CTAs (`Explore Solutions`, `Book a Demo`), and dark-scheme enforcement in `frontend/public/theme-init.js` so light-OS visitors retain crisp dark contrast.
+   - **Visual Service, Reconciliation & Industry Storytelling:** Replaced dense schematic cards with 6 original dark photographic Service cards, image-led 5-stage Invoice & PO Reconciliation showcase paired directly with the live Rust-backed `<ReconciliationPreview />` sandbox, 5-card asymmetric Industries bento grid (`Manufacturing`, `Export & Supply Chain`, `Financial Operations`, `Logistics`, `Professional Services`), concise architectural trust/stack band, and governance FAQ accordion.
+   - **Minimal Top Navigation:** Simplified `frontend/src/components/layout/Navbar.tsx` desktop navigation to `Solutions`, `Industries`, and `Company` dropdown menus plus `Sign In` / `Book a Demo` (and authenticated `Dashboard` / account dropdown), preserving mobile `44×44px` toggle (`#mobile-nav-drawer`), Escape close, and auth state handling.
+   - **Visual Assets & Preload:** Exported 28 compressed WebP image variants across 13 original photography visuals (`546.8 KB` total; 44.4 KB `1440×810` hero, 6.9–41.3 KB responsive variants) documented in `assets/IMAGE_MANIFEST.md` and preloaded hero LCP image in `frontend/index.html`.
+   - **Latest CI & Live Verification (`CI #49069475290`):** `22` Playwright E2E checks passed (all 39 routes, `320px–1920px` zero overflow, OAuth, Rust reconciliation preview), and Lighthouse Mobile/Desktop **`100` Perf / `100` A11y / `100` BP / `100` SEO** (Mobile FCP `0.9s`, LCP `1.3s`, TBT `10ms`, CLS `0`; Desktop FCP `0.2s`, LCP `0.4s`, TBT `0ms`, CLS `0`).
+
+### Previous Production Stabilization (`2026-12-12`)
 1. **Rust Deterministic Engine Restoration & Stabilization (`P0`)**
    - **Root Cause:** Production Render service (`ratvic-g.onrender.com`) ran a Java-only `backend/Dockerfile` without the Rust binary, while earlier `0.0.0.0:8081` co-located binding conflicted with Render's `$PORT` scanner. Additionally, `serde`'s `#[serde(default)]` rejected explicit JSON `null` optional fields (`taxRatePct`, tolerances) from Java Jackson with HTTP `422`, and `RestClient` lacked timeouts/bounded retries.
    - **Fixes:** Restored multi-stage Rust build in `backend/Dockerfile` (`CARGO_BUILD_JOBS=2`), loopback co-located startup in `backend/start.sh` (`RUST_BIND_HOST=127.0.0.1`, `RUST_WORKER_THREADS=2`, JVM `-XX:MaxRAMPercentage=65.0`), configurable `RUST_BIND_HOST` & `RUST_WORKER_THREADS` + trimmed Tokio features in `backend/rust-engine/`, explicit `RustEngineClient` connect/read timeouts & bounded 2-attempt retries, truthful `UP` / `DEGRADED` status in `HealthController.java`, null-safe deserializers in `reconciler.rs` + `@JsonInclude(NON_NULL)` in `ReconcileDtos.java`, `V16__reconciliation_execution_mode.sql`, and honest `RUST_ENGINE` vs `JAVA_FALLBACK` UI disclosure in `ReconciliationPreview.tsx` and `ReconciliationWorkbenchPage.tsx`.

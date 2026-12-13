@@ -53,3 +53,14 @@ This document summarizes every technical fix implemented across the RATVIC monor
 | **Frontend Vitest (`npm test`)** | Design system, `ReconciliationPreview`, SVG diagram, Zod, `resolveBrowserApiBaseUrl` | **`7` passed (`1` file)** |
 | **TypeScript + Vite Builds** | `frontend`, `apps/customer-app`, `apps/crm`, `apps/admin-console` | **All `4` passed** |
 | **Docker + Playwright + Lighthouse (`e2e`)** | Live `rust-engine` Docker `/health` + `RUST_ENGINE` preview, 30+ routes, `320px–1920px`, OAuth, forms, Lighthouse | **`22` Playwright passed; Mobile & Desktop Lighthouse `100/100/100/100`** |
+
+## 6. Visual Homepage & Navigation Redesign (`CI #49069475290`)
+
+- **Cinematic Hero & Obsidian Palette (`frontend/src/pages/HomePage.tsx`, `frontend/public/theme-init.js`, `frontend/index.html`):**
+  - Replaced text-dense layout and hero dashboard card with a near-full-screen photography hero (`hero-operations-facility.webp`), directional scrims, headline `"Intelligence. Engineered for Operations."`, two CTAs (`Explore Solutions`, `Book a Demo`), and eager `fetchpriority="high"` preload.
+  - Enforced the dark obsidian corporate theme (`#0B0F14` background, `#141A20` surface, `#007A74` primary teal, `#3DDC97` emerald accent, `#E8EDF2` ink) inside `frontend/public/theme-init.js` and kept scroll reveals (`ratvic-reveal-section` in `frontend/src/index.css`) at full opacity with `@media (prefers-reduced-motion: reduce)` fallbacks so WCAG contrast hits `100` across both OS light and dark preferences.
+- **Photographic Services, Reconciliation & Industry Storytelling (`HomePage.tsx`, `assets/IMAGE_MANIFEST.md`):**
+  - Replaced schematic list boxes with 6 large photography-led Service cards, an editorial Reconciliation split + 5 visual workflow stages paired with `<ReconciliationPreview />` (still calling Rust `RUST_ENGINE`), an asymmetric 5-card photographic Industry bento grid, clean runtime stack & governance pillars grid, FAQ accordion, and final CTA.
+- **Streamlined Top Navbar (`frontend/src/components/layout/Navbar.tsx`):**
+  - Consolidated desktop primary navigation into `Solutions`, `Industries`, and `Company` dropdowns plus `Sign In` / `Book a Demo` (and authenticated `Dashboard` / account menu), keeping all routes and mobile drawer targets (`44×44px`) intact.
+- **Latest Verification (`CI #49069475290`):** `static-security-audit`, `rust-engine`, `backend` (`20` tests), all `4` app builds + Vitest, `22` Playwright E2E checks across `320px–1920px` and 39 routes, and Lighthouse Mobile/Desktop **`100` Perf / `100` A11y / `100` BP / `100` SEO** (Mobile LCP `1.3s`, CLS `0`, TBT `10ms`; Desktop LCP `0.4s`, CLS `0`, TBT `0ms`).
