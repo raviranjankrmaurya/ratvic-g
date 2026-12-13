@@ -10,6 +10,7 @@ import {
   Landmark,
   Layers,
   Lock,
+  type LucideIcon,
   Scale,
   ShieldCheck,
   Ship,
@@ -34,7 +35,7 @@ export type Ratvic3DIconVariant =
   | "analytics"
   | "default";
 
-const ICON_MAP: Record<Ratvic3DIconVariant, React.ComponentType<{ className?: string; strokeWidth?: number }>> = {
+const ICON_MAP: Record<Ratvic3DIconVariant, LucideIcon> = {
   agents: Bot,
   automation: Workflow,
   integration: GitBranch,
