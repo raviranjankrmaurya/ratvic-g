@@ -1,6 +1,14 @@
 :root,
 html.dark {
   color-scheme: dark;
+  --ratvic-font-display: "Lexend Deca Variable", "Lexend Deca", "Open Sans Variable", system-ui, -apple-system, sans-serif;
+  --ratvic-font-heading: "Lexend Deca Variable", "Lexend Deca", "Open Sans Variable", system-ui, -apple-system, sans-serif;
+  --ratvic-font-sans: "Open Sans Variable", "Open Sans", system-ui, -apple-system, sans-serif;
+  --ratvic-font-tech: "Roboto Variable", "Roboto", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ratvic-text-hero: clamp(2rem, 1.55rem + 1.8vw, 3.25rem);
+  --ratvic-text-h2: clamp(1.5rem, 1.25rem + 1.05vw, 2.25rem);
+  --ratvic-text-h3: clamp(1.25rem, 1.12rem + 0.5vw, 1.625rem);
+  --ratvic-text-body: clamp(0.9375rem, 0.91rem + 0.12vw, 1rem);
   --ratvic-bg: #111820;
   --ratvic-sidebar: #141C25;
   --ratvic-surface: #19232D;
@@ -68,7 +76,51 @@ html,
 body {
   background-color: var(--ratvic-bg);
   color: var(--ratvic-text);
+  font-family: var(--ratvic-font-sans);
+  font-size: var(--ratvic-text-body);
+  line-height: 1.6;
   transition: background-color 180ms ease, color 180ms ease;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--ratvic-font-heading);
+  text-wrap: balance;
+}
+
+h1 {
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+h2 {
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+}
+
+h3,
+h4 {
+  letter-spacing: -0.015em;
+  line-height: 1.28;
+}
+
+table th,
+table td {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.font-heading,
+.font-display {
+  font-family: var(--ratvic-font-heading);
+}
+
+.font-tech {
+  font-family: var(--ratvic-font-tech);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /* Dark theme unified mapping from foundational navy/slate hex classes */

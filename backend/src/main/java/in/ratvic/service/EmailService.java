@@ -27,7 +27,7 @@ public class EmailService {
         String verifyUrl = properties.getFrontendUrl() + "/verify-email?token=" + rawToken;
         String subject = "Verify your RATVIC workspace email";
         String html = """
-                <div style="font-family:Inter,system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:32px;border:1px solid #26313B;">
+                <div style="font-family:"Open Sans","Segoe UI",system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:32px;border:1px solid #26313B;">
                   <p style="font-size:12px;letter-spacing:0.12em;color:#3DDC97;margin:0 0 12px;">RATVIC SECURITY VERIFICATION</p>
                   <h2 style="margin:0 0 16px;font-weight:600;">Confirm your email address</h2>
                   <p style="color:#94A3B8;line-height:1.6;">Hello %s, enter this 6-digit verification code on the verification screen (expires in 15 minutes):</p>
@@ -43,7 +43,7 @@ public class EmailService {
         String resetUrl = properties.getFrontendUrl() + "/reset-password?token=" + rawToken;
         String subject = "Reset your RATVIC password";
         String html = """
-                <div style="font-family:Inter,system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:32px;border:1px solid #26313B;">
+                <div style="font-family:"Open Sans","Segoe UI",system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:32px;border:1px solid #26313B;">
                   <p style="font-size:12px;letter-spacing:0.12em;color:#3DDC97;margin:0 0 12px;">RATVIC ACCOUNT RECOVERY</p>
                   <h2 style="margin:0 0 16px;font-weight:600;">Reset your password</h2>
                   <p style="color:#94A3B8;line-height:1.6;">Hello %s, enter this 6-digit password recovery code on the Forgot Password screen (expires in 30 minutes):</p>
@@ -61,7 +61,7 @@ public class EmailService {
         String resetUrl = properties.getFrontendUrl() + "/reset-password?token=" + rawToken;
         String subject = "Reset your RATVIC password";
         String html = """
-                <div style="font-family:Inter,system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:32px;border:1px solid #26313B;">
+                <div style="font-family:"Open Sans","Segoe UI",system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:32px;border:1px solid #26313B;">
                   <p style="font-size:12px;letter-spacing:0.12em;color:#3DDC97;margin:0 0 12px;">RATVIC ACCOUNT RECOVERY</p>
                   <h2 style="margin:0 0 16px;font-weight:600;">Password reset requested</h2>
                   <p style="color:#94A3B8;line-height:1.6;">Hello %s, use the link below within 30 minutes to set a new password:</p>
@@ -76,7 +76,7 @@ public class EmailService {
     public void sendLeadNotification(String subject, String summaryBody) {
         String notifyTo = properties.getResend().getNotifyEmail();
         String html = """
-                <div style="font-family:Inter,system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:24px;border:1px solid #26313B;">
+                <div style="font-family:"Open Sans","Segoe UI",system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:24px;border:1px solid #26313B;">
                   <p style="font-size:12px;letter-spacing:0.12em;color:#3DDC97;margin:0 0 10px;">RATVIC INBOUND LEAD</p>
                   <pre style="font-family:monospace;color:#E8EDF2;white-space:pre-wrap;line-height:1.5;">%s</pre>
                 </div>

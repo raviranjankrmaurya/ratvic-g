@@ -35,8 +35,11 @@ export const RATVIC_LIGHT_COLORS = {
 export const RATVIC_COLORS = RATVIC_DARK_COLORS;
 
 export const RATVIC_TYPOGRAPHY = {
-  sans: '"Inter", "Geist Sans", system-ui, -apple-system, sans-serif',
-  mono: '"JetBrains Mono", "Geist Mono", ui-monospace, SFMono-Regular, monospace',
+  display: '"Lexend Deca Variable", "Lexend Deca", "Open Sans Variable", system-ui, -apple-system, sans-serif',
+  heading: '"Lexend Deca Variable", "Lexend Deca", "Open Sans Variable", system-ui, -apple-system, sans-serif',
+  sans: '"Open Sans Variable", "Open Sans", system-ui, -apple-system, sans-serif',
+  tech: '"Roboto Variable", "Roboto", system-ui, -apple-system, sans-serif',
+  mono: '"Roboto Variable", "Roboto", ui-monospace, SFMono-Regular, Menlo, monospace',
 } as const;
 
 export const RATVIC_BRAND = {

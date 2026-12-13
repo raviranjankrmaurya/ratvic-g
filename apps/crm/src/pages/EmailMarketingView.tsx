@@ -23,7 +23,7 @@ export default function EmailMarketingView() {
   const [name, setName] = useState("");
   const [subject, setSubject] = useState("");
   const [htmlBody, setHtmlBody] = useState(
-    '<div style="font-family:Inter,sans-serif;background:#0B0F14;color:#E8EDF2;padding:24px;"><h2>RATVIC Engineering Update</h2><p>Read our deterministic verification guide.</p></div>',
+    '<div style="font-family:&quot;Open Sans&quot;,system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:24px;"><h2>RATVIC Engineering Update</h2><p>Read our deterministic verification guide.</p></div>',
   );
   const [plainTextBody, setPlainTextBody] = useState("RATVIC Engineering Update — Deterministic verification guide.");
   const [fromName, setFromName] = useState("RATVIC Engineering");

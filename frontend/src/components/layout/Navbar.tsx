@@ -201,27 +201,19 @@ export function Navbar() {
         }
         actionsSlot={
           <div className="hidden lg:flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label="AI Search"
-              title="AI Search (⌘K)"
-              className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[#26313B] bg-[#141A20]/80 px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
-            >
-              <Search className="h-3.5 w-3.5 text-[#3DDC97]" strokeWidth={1.75} />
-              <span className="hidden xl:inline">AI Search</span>
-              <kbd
-                aria-hidden="true"
-                className="hidden rounded border border-[#26313B] bg-[#0B0F14] px-1.5 py-0.5 font-mono text-[10px] xl:inline"
-              >
-                ⌘K
-              </kbd>
-            </button>
-
             <ThemeSwitcher compact />
 
             {isAuthenticated && user ? (
               <div className="relative flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label="AI Search"
+                  title="Search (⌘K)"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#26313B] bg-[#141A20]/80 text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                >
+                  <Search className="h-4 w-4 text-[#3DDC97]" strokeWidth={1.75} />
+                </button>
                 <a
                   href={DASHBOARD_URL}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#007A74] bg-[#007A74]/20 px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#007A74]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
@@ -280,12 +272,15 @@ export function Navbar() {
               </div>
             ) : (
               <>
-                <Link
-                  to="/login"
-                  className="px-2.5 py-2 text-sm text-[#94A3B8] transition-colors hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label="AI Search"
+                  title="Search (⌘K)"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#26313B] bg-[#141A20]/80 text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                 >
-                  Sign In
-                </Link>
+                  <Search className="h-4 w-4 text-[#3DDC97]" strokeWidth={1.75} />
+                </button>
                 <Link
                   to="/book-consultation"
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"

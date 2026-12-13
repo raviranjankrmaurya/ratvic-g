@@ -39,7 +39,7 @@ public class CrmController {
             String html = """
                     <!doctype html>
                     <html lang="en"><head><meta charset="utf-8"><title>Unsubscribed | RATVIC</title>
-                    <style>body{background:#0B0F14;color:#E8EDF2;font-family:Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
+                    <style>body{background:#0B0F14;color:#E8EDF2;font-family:"Open Sans","Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
                     .card{max-width:460px;background:#141A20;border:1px solid #26313B;padding:32px}
                     .tag{color:#3DDC97;font-size:11px;letter-spacing:0.14em;font-family:monospace;margin:0 0 12px}</style></head>
                     <body><div class="card"><p class="tag">RATVIC PREFERENCE CENTER</p>

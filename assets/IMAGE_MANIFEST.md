@@ -4,7 +4,7 @@ All visual assets in `frontend/public/assets/images/` are original architectural
 
 | Filename | Format | Dimensions | Context & Alt Purpose | License |
 | --- | --- | --- | --- | --- |
-| `hero-operations-facility.webp` | WebP | 1440x810 | Homepage full-bleed dark industrial automation robotics hero visual (plus `-800` and `-400` variants) | Original RATVIC Asset (In-Repo) |
+| `hero-operations-facility.webp` | WebP | 1440x810 | Homepage full-bleed daylight-lit architectural robotics & operations gallery hero visual (plus `-800` and `-400` variants) | Original RATVIC Asset (In-Repo) |
 | `solution-reconciliation-photo.webp` | WebP | 1200x675 | Featured Invoice & PO Reconciliation architectural editorial visual (plus `-800` and `-400` variants) | Original RATVIC Asset (In-Repo) |
 | `service-agents-photo.webp` | WebP | 800x450 | AI Agent Development editorial precision prism convergence visual (plus `-400` variant) | Original RATVIC Asset (In-Repo) |
 | `service-bpa-photo.webp` | WebP | 800x450 | Business Process Automation precision steel roller line visual (plus `-400` variant) | Original RATVIC Asset (In-Repo) |

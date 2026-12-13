@@ -19,7 +19,11 @@ import {
   useSystemThemeSync,
   writeThemePreference,
 } from "../../../packages/ui/src";
-import { RATVIC_DARK_COLORS, RATVIC_LIGHT_COLORS } from "../../../packages/design-tokens/src";
+import {
+  RATVIC_DARK_COLORS,
+  RATVIC_LIGHT_COLORS,
+  RATVIC_TYPOGRAPHY,
+} from "../../../packages/design-tokens/src";
 import {
   agentCreateSchema,
   crmDealSchema,
@@ -311,10 +315,14 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
         </MemoryRouter>
       );
 
-      expect(screen.getByRole("radiogroup", { name: "Theme mode" })).toBeInTheDocument();
-      expect(screen.getByRole("radio", { name: /Light/i })).toBeInTheDocument();
-      expect(screen.getByRole("radio", { name: /Dark/i })).toBeInTheDocument();
-      expect(screen.getByRole("radio", { name: /System/i })).toBeInTheDocument();
+      const themeBtn = screen.getByRole("button", { name: /Theme:/i });
+      expect(themeBtn).toHaveAttribute("data-theme-pref", "system");
+      fireEvent.click(themeBtn);
+      expect(themeBtn).toHaveAttribute("data-theme-pref", "light");
+      fireEvent.click(themeBtn);
+      expect(themeBtn).toHaveAttribute("data-theme-pref", "dark");
+      fireEvent.click(themeBtn);
+      expect(themeBtn).toHaveAttribute("data-theme-pref", "system");
 
       fireEvent.click(
         screen.getByRole("button", { name: /How does RATVIC automate invoice reconciliation/i })
@@ -333,6 +341,18 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
       expect(await screen.findByText(/No direct matches found for/i)).toBeInTheDocument();
     } finally {
       fetchSpy.mockRestore();
+    }
+  });
+
+  it("enforces self-hosted Lexend Deca, Open Sans, and Roboto typography tokens without Inter or JetBrains Mono", () => {
+    expect(RATVIC_TYPOGRAPHY.heading).toContain("Lexend Deca Variable");
+    expect(RATVIC_TYPOGRAPHY.sans).toContain("Open Sans Variable");
+    expect(RATVIC_TYPOGRAPHY.tech).toContain("Roboto Variable");
+    expect(RATVIC_TYPOGRAPHY.mono).toContain("Roboto Variable");
+
+    for (const stack of Object.values(RATVIC_TYPOGRAPHY)) {
+      expect(stack).not.toMatch(/\bInter\b/i);
+      expect(stack).not.toMatch(/JetBrains/i);
     }
   });
 });

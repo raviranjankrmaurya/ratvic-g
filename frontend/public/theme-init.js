@@ -24,23 +24,4 @@
       mq.addListener(applyTheme);
     }
   }
-  var fontLink = document.getElementById("ratvic-fonts");
-  if (fontLink) {
-    if (fontLink.sheet) {
-      fontLink.rel = "stylesheet";
-    } else {
-      fontLink.addEventListener(
-        "load",
-        function () {
-          fontLink.rel = "stylesheet";
-        },
-        { once: true }
-      );
-      window.setTimeout(function () {
-        if (fontLink.rel !== "stylesheet") {
-          fontLink.rel = "stylesheet";
-        }
-      }, 1500);
-    }
-  }
 })();

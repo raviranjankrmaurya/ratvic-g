@@ -294,7 +294,7 @@ export default function HomePage() {
   return (
     <PublicLayout>
       {/* 1. Cinematic Full-Viewport Hero */}
-      <section className="ratvic-media-surface relative flex min-h-[580px] items-end overflow-hidden border-b border-[#26313B] bg-[#0B0F14] md:min-h-[calc(100svh-4rem)] md:items-center">
+      <section className="ratvic-media-surface relative flex min-h-[580px] items-end overflow-hidden border-b border-[#26313B] bg-[#16222E] md:min-h-[calc(100svh-4rem)] md:items-center">
         {/* Background industrial photography + GPU parallax */}
         <div
           aria-hidden="true"
@@ -308,16 +308,16 @@ export default function HomePage() {
             src="/assets/images/hero-operations-facility.webp"
             srcSet="/assets/images/hero-operations-facility-400.webp 400w, /assets/images/hero-operations-facility-800.webp 800w, /assets/images/hero-operations-facility.webp 1440w"
             sizes="100vw"
-            alt="Autonomous robotics cells inside a dark enterprise manufacturing operations facility"
+            alt="Architectural daylight-lit industrial robotics and logistics operations gallery with slate-blue steelwork and glass skylights"
             width={1440}
             height={810}
             loading="eager"
             decoding="sync"
             fetchPriority="high"
-            className="h-full w-full object-cover object-center opacity-70"
+            className="h-full w-full object-cover object-[78%_68%] opacity-95 md:object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0B0F14]/95 via-[#0B0F14]/75 to-[#0B0F14]/35" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F14] via-[#0B0F14]/30 to-[#0B0F14]/70" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#111820]/88 via-[#111820]/70 to-[#111820]/24 md:bg-gradient-to-r md:from-[#111820]/76 md:via-[#111820]/34 md:to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#111820]/84 via-transparent to-[#111820]/35" />
         </div>
 
         <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 md:py-20 lg:py-24">
@@ -330,7 +330,7 @@ export default function HomePage() {
                 </span>
               </div>
 
-              <h1 className="ratvic-hero-enter mt-6 text-[2.15rem] font-semibold leading-[1.08] tracking-[-0.03em] text-[#E8EDF2] sm:text-5xl sm:leading-[1.06] lg:text-[4rem] lg:leading-[1.04]">
+              <h1 className="ratvic-hero-enter mt-6 max-w-[18ch] text-[2rem] font-medium leading-[1.08] tracking-[-0.025em] text-[#E8EDF2] sm:text-[2.75rem] sm:leading-[1.06] lg:text-[3.35rem] lg:leading-[1.05]">
                 Intelligence.
                 <span className="block text-[#CBD5E1]">Engineered for Operations.</span>
               </h1>
@@ -363,8 +363,8 @@ export default function HomePage() {
           </div>
 
           {/* Quiet architectural baseline strip on tablet/desktop */}
-          <div className="mt-14 hidden items-center justify-between border-t border-white/10 pt-6 md:flex">
-            <div className="flex flex-wrap items-center gap-x-8 gap-y-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#94A3B8]">
+          <div className="mt-14 hidden items-center justify-between rounded-xl border border-white/10 bg-[#111820]/72 px-5 py-3 backdrop-blur-md md:flex">
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#CBD5E1]">
               <span>01 Deterministic Verification</span>
               <span>02 ERP &amp; Ledger Adapters</span>
               <span>03 Human Approval Gates</span>
@@ -707,7 +707,7 @@ export default function HomePage() {
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-[#3DDC97]">
             START AN ENGAGEMENT
           </p>
-          <h2 className="mt-4 text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-5xl">
+          <h2 className="mt-4 text-2xl font-medium tracking-tight text-[#E8EDF2] sm:text-4xl">
             Build intelligence your operations can verify.
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#94A3B8]">

@@ -4,6 +4,31 @@
 @tailwind utilities;
 
 @layer base {
-  html { background-color: var(--ratvic-bg); color: var(--ratvic-text); font-family: "Inter", system-ui, sans-serif; }
-  .font-mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  html {
+    background-color: var(--ratvic-bg);
+    color: var(--ratvic-text);
+    font-family: var(--ratvic-font-sans);
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  nav a,
+  nav button {
+    font-family: var(--ratvic-font-heading);
+  }
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .font-mono,
+  .font-tech {
+    font-family: var(--ratvic-font-tech);
+    font-variant-numeric: tabular-nums lining-nums;
+  }
 }

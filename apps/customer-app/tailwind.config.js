@@ -16,6 +16,13 @@ export default {
         warning: "#F59E0B",
         error: "#EF4444",
       },
+      fontFamily: {
+        display: ["Lexend Deca Variable", "Lexend Deca", "Open Sans Variable", "system-ui", "-apple-system", "sans-serif"],
+        heading: ["Lexend Deca Variable", "Lexend Deca", "Open Sans Variable", "system-ui", "-apple-system", "sans-serif"],
+        sans: ["Open Sans Variable", "Open Sans", "system-ui", "-apple-system", "sans-serif"],
+        tech: ["Roboto Variable", "Roboto", "system-ui", "-apple-system", "sans-serif"],
+        mono: ["Roboto Variable", "Roboto", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+      },
     },
   },
   plugins: [],
