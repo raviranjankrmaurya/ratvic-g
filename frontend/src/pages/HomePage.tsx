@@ -16,18 +16,24 @@ function HeroStaticFallback() {
   return (
     <div
       aria-hidden="true"
-      className="ratvic-glass-card min-h-[312px] rounded-xl border border-[#26313B] p-5"
+      className="ratvic-glass-card min-h-[312px] min-w-0 rounded-xl border border-[#26313B] p-5"
     >
       <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#3DDC97]">
         RATVIC · Operations Control Plane
       </p>
-      <p className="mt-2 text-sm font-medium text-[#E8EDF2]">
-        Document Extraction · Deterministic Matching · Policy Gate
-      </p>
-      <div className="mt-4 grid gap-2.5">
-        <div className="h-14 rounded-lg border border-[#26313B] bg-[#0B0F14]/60" />
-        <div className="h-14 rounded-lg border border-[#007A74]/40 bg-[#0B0F14]/70" />
-        <div className="h-14 rounded-lg border border-[#26313B] bg-[#0B0F14]/60" />
+      <div className="mt-3.5 grid gap-2.5 text-xs text-[#E8EDF2]">
+        <div className="flex items-center justify-between rounded-lg border border-[#26313B] bg-[#0B0F14]/60 px-3.5 py-3">
+          <span>01 · Document Extraction</span>
+          <span className="font-mono text-[11px] text-[#3DDC97]">JSON Schema</span>
+        </div>
+        <div className="flex items-center justify-between rounded-lg border border-[#007A74]/45 bg-[#0B0F14]/70 px-3.5 py-3">
+          <span>02 · Deterministic Matching Kernel</span>
+          <span className="font-mono text-[11px] text-[#3DDC97]">Rust Core</span>
+        </div>
+        <div className="flex items-center justify-between rounded-lg border border-[#26313B] bg-[#0B0F14]/60 px-3.5 py-3">
+          <span>03 · Human Policy Gate</span>
+          <span className="font-mono text-[11px] text-[#F59E0B]">Exception Routed</span>
+        </div>
       </div>
     </div>
   );
@@ -316,15 +322,15 @@ export default function HomePage() {
 
         <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 md:py-20 lg:py-24">
           <div className="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-12">
-            <div className="lg:col-span-7">
-              <div className="ratvic-hero-enter inline-flex max-w-full items-center gap-2.5 rounded-md border border-[#26313B] bg-[#141A20]/85 px-3.5 py-1.5 backdrop-blur-sm">
+            <div className="min-w-0 lg:col-span-7">
+              <div className="ratvic-hero-enter inline-flex max-w-full items-center gap-2 rounded-md border border-[#26313B] bg-[#141A20]/85 px-3 py-1.5 backdrop-blur-sm sm:gap-2.5 sm:px-3.5">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3DDC97]" aria-hidden="true" />
-                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#3DDC97] sm:text-[11px] sm:tracking-[0.18em]">
+                <span className="font-mono text-[10px] uppercase leading-snug tracking-[0.08em] text-[#3DDC97] sm:text-[11px] sm:tracking-[0.16em]">
                   Applied Artificial Intelligence · Enterprise Systems
                 </span>
               </div>
 
-              <h1 className="ratvic-hero-enter mt-6 text-4xl font-semibold tracking-[-0.03em] text-[#E8EDF2] sm:text-5xl sm:leading-[1.06] lg:text-[4rem] lg:leading-[1.04]">
+              <h1 className="ratvic-hero-enter mt-6 text-[2.15rem] font-semibold leading-[1.08] tracking-[-0.03em] text-[#E8EDF2] sm:text-5xl sm:leading-[1.06] lg:text-[4rem] lg:leading-[1.04]">
                 Intelligence.
                 <span className="block text-[#CBD5E1]">Engineered for Operations.</span>
               </h1>
@@ -349,7 +355,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="lg:col-span-5">
+            <div className="min-w-0 lg:col-span-5">
               <Suspense fallback={<HeroStaticFallback />}>
                 <OperationsHero3D />
               </Suspense>
@@ -447,23 +453,32 @@ export default function HomePage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="grid items-center gap-12 lg:grid-cols-12">
             {/* Editorial Visual */}
-            <div className="lg:col-span-6">
-              <div className="relative overflow-hidden border border-[#26313B] bg-[#0B0F14]">
-                <img
-                  src="/assets/images/solution-reconciliation-photo.webp"
-                  srcSet="/assets/images/solution-reconciliation-photo-400.webp 400w, /assets/images/solution-reconciliation-photo-800.webp 800w, /assets/images/solution-reconciliation-photo.webp 1200w"
-                  sizes="(max-width: 1023px) 92vw, 48vw"
-                  alt="Dark marble financial reconciliation desk with indexed purchase order and invoice ledgers"
-                  width={1200}
-                  height={675}
-                  loading="lazy"
-                  decoding="async"
-                  className="aspect-[16/10] h-auto w-full object-cover"
-                />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0F14]/90 via-transparent to-transparent" />
-                <div className="flex items-center justify-between border-t border-[#26313B] bg-[#0B0F14] px-5 py-3.5 font-mono text-[11px]">
+            <div className="min-w-0 lg:col-span-6">
+              <div className="ratvic-media-surface overflow-hidden rounded-xl border border-[#26313B] bg-[#0B0F14]">
+                <div className="relative overflow-hidden">
+                  <img
+                    src="/assets/images/solution-reconciliation-photo.webp"
+                    srcSet="/assets/images/solution-reconciliation-photo-400.webp 400w, /assets/images/solution-reconciliation-photo-800.webp 800w, /assets/images/solution-reconciliation-photo.webp 1200w"
+                    sizes="(max-width: 1023px) 92vw, 48vw"
+                    alt="Dark marble financial reconciliation desk with indexed purchase order and invoice ledgers"
+                    width={1200}
+                    height={675}
+                    loading="lazy"
+                    decoding="async"
+                    className="aspect-[16/10] h-auto w-full object-cover"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background:
+                        "linear-gradient(to top, rgba(17, 24, 32, 0.85), rgba(17, 24, 32, 0.15) 55%, transparent)",
+                    }}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26313B] bg-[#0B0F14] px-5 py-3.5 font-mono text-[11px]">
                   <span className="text-[#3DDC97]">THREE-WAY DETERMINISTIC MATCH</span>
-                  <span className="text-[#94A3B8]">RUST FIXED-POINT DECIMAL</span>
+                  <span className="text-[#CBD5E1]">RUST FIXED-POINT DECIMAL</span>
                 </div>
               </div>
             </div>
@@ -563,7 +578,14 @@ export default function HomePage() {
                   decoding="async"
                   className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.05] motion-reduce:transform-none"
                 />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0F14] via-[#0B0F14]/70 to-[#0B0F14]/15" />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background:
+                      "linear-gradient(to top, rgba(11, 15, 20, 0.92), rgba(11, 15, 20, 0.45) 55%, rgba(11, 15, 20, 0.08))",
+                  }}
+                />
 
                 <div className="relative z-10 p-6 sm:p-7">
                   <div className="flex items-center justify-between gap-2">

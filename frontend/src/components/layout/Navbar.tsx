@@ -204,7 +204,7 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="Open RATVIC AI Search"
+              aria-label="AI Search — open assistant"
               title="AI Search (⌘K)"
               className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[#26313B] bg-[#141A20]/80 px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
             >
@@ -298,7 +298,7 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="Open RATVIC AI Search"
+              aria-label="AI Search — open assistant"
               className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#26313B] bg-[#141A20] text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
             >
               <Search className="h-4 w-4 text-[#3DDC97]" strokeWidth={1.75} />

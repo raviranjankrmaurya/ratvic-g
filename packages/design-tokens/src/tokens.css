@@ -384,6 +384,17 @@ html.light .ratvic-media-surface .text-\[\#A5B2BF\] {
 html.light .ratvic-media-surface .text-\[\#3DDC97\] {
   color: #3DDC97 !important;
 }
+html.light .ratvic-media-surface .ratvic-glass-card {
+  background: linear-gradient(155deg, rgba(25, 35, 45, 0.88), rgba(17, 24, 32, 0.82)) !important;
+  border: 1px solid rgba(244, 247, 250, 0.16) !important;
+  box-shadow: 0 24px 48px -18px rgba(4, 9, 15, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+html.light .ratvic-media-surface .bg-\[\#0B0F14\]\/50,
+html.light .ratvic-media-surface .bg-\[\#0B0F14\]\/60,
+html.light .ratvic-media-surface .bg-\[\#0B0F14\]\/70,
+html.light .ratvic-media-surface .bg-\[\#0B0F14\] {
+  background-color: rgba(17, 24, 32, 0.78) !important;
+}
 html.light .ratvic-media-surface .bg-\[\#141A20\]\/80,
 html.light .ratvic-media-surface .bg-\[\#141A20\]\/85 {
   background-color: rgba(17, 24, 32, 0.82) !important;

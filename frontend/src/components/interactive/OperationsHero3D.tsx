@@ -51,7 +51,7 @@ export function OperationsHero3D() {
       onPointerMove={handlePointerMove}
       onPointerLeave={resetTilt}
       aria-label="Interactive RATVIC governed operations workflow stage"
-      className="relative mx-auto w-full max-w-xl select-none"
+      className="relative mx-auto w-full min-w-0 max-w-xl select-none"
       style={{ perspective: "1400px" }}
     >
       {/* Subtle layered architectural grid backdrop */}
@@ -94,7 +94,7 @@ export function OperationsHero3D() {
 
       {/* 3D preserved-depth card stack */}
       <div
-        className="relative grid gap-3.5 transition-transform duration-300 ease-out"
+        className="relative grid min-w-0 gap-3.5 transition-transform duration-300 ease-out"
         style={{
           transformStyle: motionEnabled ? "preserve-3d" : undefined,
           transform: motionEnabled
@@ -104,7 +104,7 @@ export function OperationsHero3D() {
       >
         {/* Layer 1: Document Ingestion */}
         <div
-          className="ratvic-glass-card rounded-xl border border-[#26313B] p-4 shadow-lg sm:mr-14"
+          className="ratvic-glass-card min-w-0 rounded-xl border border-[#26313B] p-4 shadow-lg sm:mr-10"
           style={{
             transform: motionEnabled ? "translateZ(26px)" : undefined,
           }}
@@ -145,7 +145,7 @@ export function OperationsHero3D() {
 
         {/* Layer 2: Central Operations Intelligence Prism */}
         <div
-          className="ratvic-glass-card relative rounded-xl border border-[#007A74]/50 p-4 shadow-xl sm:mx-6"
+          className="ratvic-glass-card relative min-w-0 rounded-xl border border-[#007A74]/50 p-4 shadow-xl sm:mx-4"
           style={{
             transform: motionEnabled ? "translateZ(54px)" : undefined,
           }}
@@ -180,7 +180,7 @@ export function OperationsHero3D() {
 
         {/* Layer 3: Governance Approval & Audit Trail */}
         <div
-          className="ratvic-glass-card rounded-xl border border-[#26313B] p-4 shadow-lg sm:ml-14"
+          className="ratvic-glass-card min-w-0 rounded-xl border border-[#26313B] p-4 shadow-lg sm:ml-10"
           style={{
             transform: motionEnabled ? "translateZ(34px)" : undefined,
           }}
