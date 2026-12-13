@@ -1,37 +1,37 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ChevronDown, Menu, X, ExternalLink, LogOut, User as UserIcon } from "lucide-react";
+import { ArrowRight, ChevronDown, Menu, X, ExternalLink, LogOut, User as UserIcon } from "lucide-react";
 import { MegaMenu, MobileNavigation, Navbar as SharedNavbar } from "../../../../packages/ui/src";
 import { useAuth } from "../../context/AuthContext";
 import { DASHBOARD_URL } from "../../lib/api";
 
-type MenuKey = "services" | "solutions" | "industries" | null;
-
-const SERVICE_LINKS = [
-  { to: "/services/artificial-intelligence", title: "Artificial Intelligence", desc: "Schema-constrained reasoning with verification gates." },
-  { to: "/services/ai-agent-development", title: "AI Agent Development", desc: "Task-bounded agents with typed tool schemas." },
-  { to: "/services/business-process-automation", title: "Business Process Automation", desc: "Transactional workflows replacing manual sheets." },
-  { to: "/services/ai-integration", title: "AI Integration", desc: "ERP, WMS, and internal API adapter pipelines." },
-  { to: "/services/software-engineering", title: "Software Engineering", desc: "Java 21, Rust, and TypeScript production platforms." },
-  { to: "/services/document-intelligence", title: "Document Intelligence", desc: "Invoices, packing lists, and PO extraction." },
-  { to: "/services/ai-governance-operations", title: "AI Governance & Operations", desc: "Policy enforcement, telemetry, and audit logs." },
-];
+type MenuKey = "solutions" | "industries" | "company" | null;
 
 const SOLUTION_LINKS = [
-  { to: "/solutions", title: "All Applied Solutions", desc: "Reference systems built for operational verification." },
-  { to: "/solutions/invoice-po-reconciliation", title: "Invoice & PO Reconciliation", desc: "3-way matching backed by Rust decimal verification." },
-  { to: "/solutions/document-processing", title: "Document Processing", desc: "Structured extraction with checksum validation." },
-  { to: "/solutions/approval-workflows", title: "Approval Workflows", desc: "Human-in-the-loop thresholds and audit trails." },
-  { to: "/solutions/enterprise-workflow-automation", title: "Enterprise Workflow Automation", desc: "Idempotent state machines and SLA queues." },
+  { to: "/solutions", title: "All Applied Solutions", desc: "Production blueprints engineered for deterministic verification." },
+  { to: "/solutions/invoice-po-reconciliation", title: "Invoice & PO Reconciliation", desc: "3-way matching backed by Rust fixed-point arithmetic." },
+  { to: "/solutions/document-processing", title: "Document Processing", desc: "Schema-bounded extraction with checksum validation." },
+  { to: "/solutions/approval-workflows", title: "Approval Workflows", desc: "Human-in-the-loop thresholds and signed audit trails." },
+  { to: "/solutions/enterprise-workflow-automation", title: "Enterprise Workflow Automation", desc: "Idempotent transactional state machines and SLA queues." },
+  { to: "/services", title: "Engineering Practices (All 7)", desc: "AI Agents, BPA, Integration, Document Intelligence & Governance." },
 ];
 
 const INDUSTRY_LINKS = [
-  { to: "/industries", title: "All Industry Blueprints", desc: "Sector architectures built around real operations." },
-  { to: "/industries/manufacturing", title: "Manufacturing", desc: "Procurement matching and plant QA verification." },
-  { to: "/industries/export-supply-chain", title: "Export & Supply Chain", desc: "Pre-customs document parity and freight audit." },
-  { to: "/industries/financial-operations", title: "Financial Operations", desc: "AP tolerance gates and audit-ready approvals." },
-  { to: "/industries/logistics", title: "Logistics", desc: "Freight bill vs rate-card audit automation." },
-  { to: "/industries/professional-services", title: "Professional Services", desc: "SOW verification and milestone governance." },
+  { to: "/industries", title: "All Industry Blueprints", desc: "Sector architectures designed around physical operations." },
+  { to: "/industries/manufacturing", title: "Manufacturing", desc: "Procurement matching, mill certificates, and plant QA." },
+  { to: "/industries/export-supply-chain", title: "Export & Supply Chain", desc: "Pre-customs document parity and shipment audit gates." },
+  { to: "/industries/financial-operations", title: "Financial Operations", desc: "AP tolerance gates, tax verification, and controller sign-off." },
+  { to: "/industries/logistics", title: "Logistics", desc: "Carrier freight bill vs contracted lane rate-card audit." },
+  { to: "/industries/professional-services", title: "Professional Services", desc: "Vendor SOW verification and milestone approval governance." },
+];
+
+const COMPANY_LINKS = [
+  { to: "/services", title: "Services & Capabilities", desc: "Applied AI, Automation, ERP Integration, Software & Governance." },
+  { to: "/case-studies", title: "Case Studies", desc: "Reference implementations and verified concept blueprints." },
+  { to: "/insights", title: "Engineering Insights", desc: "Architecture briefs from RATVIC systems engineering teams." },
+  { to: "/about", title: "About RATVIC", desc: "Engineering-first principles and operational discipline." },
+  { to: "/contact", title: "Contact Engineers", desc: "Scope a system integration, pilot, or operational audit." },
+  { to: "/book-consultation", title: "Book a Demo", desc: "Schedule a live technical walkthrough with RATVIC." },
 ];
 
 export function Navbar() {
@@ -41,7 +41,7 @@ export function Navbar() {
   const navRef = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, isLoading, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
 
   useEffect(() => {
     setOpenMenu(null);
@@ -85,19 +85,22 @@ export function Navbar() {
     : "RV";
 
   const activeLinks =
-    openMenu === "services"
-      ? SERVICE_LINKS
-      : openMenu === "solutions"
-        ? SOLUTION_LINKS
-        : openMenu === "industries"
-          ? INDUSTRY_LINKS
+    openMenu === "solutions"
+      ? SOLUTION_LINKS
+      : openMenu === "industries"
+        ? INDUSTRY_LINKS
+        : openMenu === "company"
+          ? COMPANY_LINKS
           : null;
 
   return (
     <SharedNavbar
       containerRef={navRef}
       brandSlot={
-        <Link to="/" className="flex min-h-[44px] items-center gap-2.5 text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]">
+        <Link
+          to="/"
+          className="flex min-h-[44px] items-center gap-2.5 text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+        >
           <img
             src="/ratvic-logo-64.png"
             alt="RATVIC"
@@ -105,84 +108,83 @@ export function Navbar() {
             height={28}
             className="h-7 w-7 rounded-md object-contain"
           />
-          <span className="text-sm font-semibold tracking-[0.14em]">RATVIC</span>
+          <span className="text-sm font-semibold tracking-[0.16em]">RATVIC</span>
         </Link>
       }
       navSlot={
-        <nav className="hidden lg:flex items-center gap-1" aria-label="Primary Navigation">
-          <button
-            type="button"
-            onClick={() => setOpenMenu(openMenu === "services" ? null : "services")}
-            aria-expanded={openMenu === "services"}
-            className="flex items-center gap-1 px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]"
-          >
-            Services <ChevronDown className="h-3.5 w-3.5" />
-          </button>
+        <nav className="hidden lg:flex items-center gap-2" aria-label="Primary Navigation">
           <button
             type="button"
             onClick={() => setOpenMenu(openMenu === "solutions" ? null : "solutions")}
             aria-expanded={openMenu === "solutions"}
-            className="flex items-center gap-1 px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]"
+            className={`flex min-h-[40px] items-center gap-1.5 px-3.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
+              openMenu === "solutions" ? "text-[#3DDC97]" : "text-[#94A3B8] hover:text-[#E8EDF2]"
+            }`}
           >
-            Solutions <ChevronDown className="h-3.5 w-3.5" />
+            Solutions{" "}
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform duration-200 ${openMenu === "solutions" ? "rotate-180" : ""}`}
+            />
           </button>
           <button
             type="button"
             onClick={() => setOpenMenu(openMenu === "industries" ? null : "industries")}
             aria-expanded={openMenu === "industries"}
-            className="flex items-center gap-1 px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]"
+            className={`flex min-h-[40px] items-center gap-1.5 px-3.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
+              openMenu === "industries" ? "text-[#3DDC97]" : "text-[#94A3B8] hover:text-[#E8EDF2]"
+            }`}
           >
-            Industries <ChevronDown className="h-3.5 w-3.5" />
+            Industries{" "}
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform duration-200 ${openMenu === "industries" ? "rotate-180" : ""}`}
+            />
           </button>
-          <Link to="/case-studies" className="px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
-            Case Studies
-          </Link>
-          <Link to="/insights" className="px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
-            Insights
-          </Link>
-          <Link to="/about" className="px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]">
-            About
-          </Link>
+          <button
+            type="button"
+            onClick={() => setOpenMenu(openMenu === "company" ? null : "company")}
+            aria-expanded={openMenu === "company"}
+            className={`flex min-h-[40px] items-center gap-1.5 px-3.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
+              openMenu === "company" ? "text-[#3DDC97]" : "text-[#94A3B8] hover:text-[#E8EDF2]"
+            }`}
+          >
+            Company{" "}
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform duration-200 ${openMenu === "company" ? "rotate-180" : ""}`}
+            />
+          </button>
         </nav>
       }
       actionsSlot={
-        <div className="hidden lg:flex items-center gap-2.5">
+        <div className="hidden lg:flex items-center gap-3">
           {isAuthenticated && user ? (
-            <div className="relative flex items-center gap-2">
+            <div className="relative flex items-center gap-2.5">
               <a
                 href={DASHBOARD_URL}
-                className="inline-flex items-center gap-1.5 border border-[#007A74] bg-[#007A74]/20 px-3 py-1.5 text-xs font-medium text-[#E8EDF2] hover:bg-[#007A74]/35"
+                className="inline-flex min-h-[38px] items-center gap-1.5 border border-[#007A74] bg-[#007A74]/20 px-3.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#007A74]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
               >
                 Dashboard <ExternalLink className="h-3.5 w-3.5 text-[#3DDC97]" />
               </a>
               <button
                 type="button"
                 onClick={() => setAccountMenuOpen((v) => !v)}
-                className="flex items-center gap-2 border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-left text-sm text-[#E8EDF2] hover:bg-[#1B232B]"
+                aria-expanded={accountMenuOpen}
+                className="flex min-h-[38px] items-center gap-2 border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-left text-sm text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
               >
                 {user.avatarUrl ? (
                   <img src={user.avatarUrl} alt={user.fullName} className="h-6 w-6 object-cover" />
                 ) : (
-                  <span className="flex h-6 w-6 items-center justify-center bg-[#007A74] font-mono text-xs font-medium text-[#E8EDF2]">
+                  <span className="flex h-6 w-6 items-center justify-center bg-[#007A74] font-mono text-xs font-medium text-white">
                     {initials}
                   </span>
                 )}
-                <span className="flex flex-col leading-tight">
-                  <span className="max-w-[130px] truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</span>
-                  <span className="max-w-[130px] truncate font-mono text-[10px] text-[#3DDC97]">{user.email}</span>
+                <span className="max-w-[120px] truncate text-xs font-medium text-[#E8EDF2]">
+                  {user.fullName}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 text-[#94A3B8]" />
               </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs font-medium text-[#EF4444] hover:border-[#EF4444]/60 hover:bg-[#1B232B]"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Log Out
-              </button>
 
               {accountMenuOpen && (
-                <div className="absolute right-0 top-12 z-50 w-64 border border-[#26313B] bg-[#141A20] p-2 shadow-xl">
+                <div className="absolute right-0 top-12 z-50 w-64 border border-[#26313B] bg-[#141A20] p-2 shadow-2xl">
                   <div className="border-b border-[#26313B] px-3 py-2">
                     <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
                     <p className="truncate font-mono text-[11px] text-[#94A3B8]">{user.email}</p>
@@ -212,20 +214,19 @@ export function Navbar() {
                 </div>
               )}
             </div>
-          ) : isLoading ? (
-            <span className="border border-[#26313B] bg-[#141A20] px-3 py-1.5 font-mono text-xs text-[#94A3B8]">
-              Checking session...
-            </span>
           ) : (
             <>
-              <Link to="/login" className="px-3 py-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]">
+              <Link
+                to="/login"
+                className="px-3 py-2 text-sm text-[#94A3B8] transition-colors hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+              >
                 Sign In
               </Link>
               <Link
                 to="/book-consultation"
-                className="border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                className="inline-flex min-h-[40px] items-center gap-1.5 border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
               >
-                Book Consultation
+                Book a Demo <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </>
           )}
@@ -247,15 +248,18 @@ export function Navbar() {
         activeLinks ? (
           <MegaMenu
             links={activeLinks}
-            columns={openMenu === "solutions" ? 2 : 3}
+            columns={3}
             renderLink={(item) => (
               <Link
-                key={item.to}
+                key={item.to + item.title}
                 to={item.to}
-                className="border border-[#26313B] bg-[#0B0F14] p-4 hover:border-[#007A74]"
+                className="group border border-[#26313B] bg-[#0B0F14] p-4 transition-colors hover:border-[#007A74]"
               >
-                <p className="text-sm font-medium text-[#E8EDF2]">{item.title}</p>
-                <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">{item.desc}</p>
+                <p className="flex items-center justify-between text-sm font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">
+                  <span>{item.title}</span>
+                  <ArrowRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
+                </p>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">{item.desc}</p>
               </Link>
             )}
           />
@@ -265,25 +269,53 @@ export function Navbar() {
         <MobileNavigation open={mobileOpen}>
           <div id="mobile-nav-drawer" className="space-y-4">
             <nav aria-label="Mobile Navigation" className="space-y-1">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">Practice</p>
-              <Link to="/services" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">Services</Link>
-              <Link to="/solutions/invoice-po-reconciliation" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">Solutions</p>
+              <Link to="/solutions" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
+                All Solutions
+              </Link>
+              <Link
+                to="/solutions/invoice-po-reconciliation"
+                className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]"
+              >
                 Invoice &amp; PO Reconciliation
               </Link>
-              <Link to="/industries" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">Industries</Link>
-              <Link to="/industries/manufacturing" className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]">
+              <Link to="/industries" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
+                Industries
+              </Link>
+              <Link
+                to="/industries/manufacturing"
+                className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]"
+              >
                 Manufacturing
               </Link>
-              <Link to="/industries/export-supply-chain" className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]">
+              <Link
+                to="/industries/export-supply-chain"
+                className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]"
+              >
                 Export &amp; Supply Chain
               </Link>
-              <Link to="/industries/financial-operations" className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]">
+              <Link
+                to="/industries/financial-operations"
+                className="flex min-h-[44px] items-center pl-3 text-xs text-[#94A3B8]"
+              >
                 Financial Operations
               </Link>
-              <Link to="/case-studies" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">Case Studies</Link>
-              <Link to="/insights" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">Insights</Link>
-              <Link to="/about" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">About</Link>
-              <Link to="/contact" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">Contact</Link>
+              <p className="pt-2 font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">Company</p>
+              <Link to="/services" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
+                Services &amp; Capabilities
+              </Link>
+              <Link to="/case-studies" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
+                Case Studies
+              </Link>
+              <Link to="/insights" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
+                Insights
+              </Link>
+              <Link to="/about" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
+                About RATVIC
+              </Link>
+              <Link to="/contact" className="flex min-h-[44px] items-center text-sm text-[#E8EDF2]">
+                Contact
+              </Link>
             </nav>
             <div className="border-t border-[#26313B] pt-4 flex flex-col gap-2">
               {isAuthenticated && user ? (
@@ -318,7 +350,7 @@ export function Navbar() {
                     to="/book-consultation"
                     className="flex min-h-[44px] items-center justify-center border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white"
                   >
-                    Book Consultation
+                    Book a Demo
                   </Link>
                 </>
               )}

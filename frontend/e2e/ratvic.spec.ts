@@ -148,6 +148,36 @@ test.describe("RATVIC Platform E2E", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Intelligence.");
+    await expect(page.getByRole("link", { name: "Explore Solutions" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Book a Demo" }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /Solutions/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Industries/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Company/ })).toBeVisible();
+
+    for (const serviceHeading of [
+      "AI Agent Development",
+      "Business Process Automation",
+      "AI Integration",
+      "Document Intelligence",
+      "Enterprise Software Engineering",
+      "AI Governance & Operations",
+    ]) {
+      await expect(page.getByRole("heading", { name: serviceHeading })).toBeVisible();
+    }
+
+    for (const industryHeading of [
+      "Manufacturing",
+      "Export & Supply Chain",
+      "Financial Operations",
+      "Logistics",
+      "Professional Services",
+    ]) {
+      await expect(page.getByRole("heading", { name: industryHeading })).toBeVisible();
+    }
+
     for (const width of [320, 360, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
       await page.setViewportSize({ width, height: 812 });
       await page.goto("/");
