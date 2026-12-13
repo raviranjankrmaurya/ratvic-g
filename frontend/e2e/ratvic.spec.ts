@@ -291,9 +291,9 @@ test.describe("RATVIC Platform E2E", () => {
     await lightPage.goto(`${resolvedBase}/`);
     await expect(lightPage.locator("html")).toHaveClass(/\blight\b/);
     await expect(lightPage.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#F5F7FA");
-    expect(
-      await lightPage.evaluate(() => getComputedStyle(document.body).backgroundColor),
-    ).toBe("rgb(245, 247, 250)");
+    await expect
+      .poll(() => lightPage.evaluate(() => getComputedStyle(document.body).backgroundColor))
+      .toBe("rgb(245, 247, 250)");
 
     // Login, Signup, Onboarding & Reconciliation diagrams/tables in Light mode
     for (const authRoute of ["/login", "/signup", "/onboarding"]) {
@@ -315,9 +315,9 @@ test.describe("RATVIC Platform E2E", () => {
     await lightPage.emulateMedia({ colorScheme: "dark" });
     await expect(lightPage.locator("html")).toHaveClass(/\bdark\b/);
     await expect(lightPage.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#111820");
-    expect(
-      await lightPage.evaluate(() => getComputedStyle(document.body).backgroundColor),
-    ).toBe("rgb(17, 24, 32)");
+    await expect
+      .poll(() => lightPage.evaluate(() => getComputedStyle(document.body).backgroundColor))
+      .toBe("rgb(17, 24, 32)");
     await lightCtx.close();
 
     // 2. Fresh browser with OS Dark preference + mobile widths 320px, 390px, 414px in both themes
@@ -325,9 +325,9 @@ test.describe("RATVIC Platform E2E", () => {
     const darkPage = await darkCtx.newPage();
     await darkPage.goto(`${resolvedBase}/login`);
     await expect(darkPage.locator("html")).toHaveClass(/\bdark\b/);
-    expect(
-      await darkPage.evaluate(() => getComputedStyle(document.body).backgroundColor),
-    ).toBe("rgb(17, 24, 32)");
+    await expect
+      .poll(() => darkPage.evaluate(() => getComputedStyle(document.body).backgroundColor))
+      .toBe("rgb(17, 24, 32)");
 
     for (const scheme of ["light", "dark"] as const) {
       await darkPage.emulateMedia({ colorScheme: scheme });
