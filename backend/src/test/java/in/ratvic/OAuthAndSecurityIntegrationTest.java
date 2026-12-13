@@ -2,6 +2,7 @@ package in.ratvic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -67,6 +68,18 @@ class OAuthAndSecurityIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private AuthService authService;
+
+    @Test
+    void healthPingAllowsAnonymousGetAndHeadButProtectedAuthEndpointRemainsUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/v1/health/ping"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(head("/api/v1/health/ping"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/auth/me"))
+                .andExpect(status().isUnauthorized());
+    }
 
     @Test
     void oauthAuthorizationUsesFrontendUrlDespiteRenderProxyHostHeaders() throws Exception {
