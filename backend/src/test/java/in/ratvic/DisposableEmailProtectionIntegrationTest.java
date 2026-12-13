@@ -76,14 +76,17 @@ class DisposableEmailProtectionIntegrationTest extends AbstractPostgresIntegrati
                 .andExpect(status().isCreated());
         assertThat(userRepository.existsByEmailIgnoreCase(gmail)).isTrue();
 
-        // Business domain with uppercase & trailing spaces is normalized and accepted
-        String corpMixed = "  OpsLead@Acme-Industrial-Systems.IN  ";
+        // Business domain with mixed case is normalized and accepted
+        String corpMixed = "OpsLead@Acme-Industrial-Systems.IN";
         mockMvc.perform(post("/api/v1/auth/signup")
                         .header("X-Forwarded-For", "198.51.100.31")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(signUpPayload(corpMixed)))
                 .andExpect(status().isCreated());
         assertThat(userRepository.existsByEmailIgnoreCase("opslead@acme-industrial-systems.in")).isTrue();
+        assertThat(emailDomainSecurityService.normalizeAndValidateForSignup(
+                "  OpsLead@Acme-Industrial-Systems.IN.  ", "198.51.100.31"))
+                .isEqualTo("opslead@acme-industrial-systems.in");
 
         // Duplicate registration returns 409 Conflict
         mockMvc.perform(post("/api/v1/auth/signup")

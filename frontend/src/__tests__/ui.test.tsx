@@ -309,7 +309,7 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
         </MemoryRouter>
       );
 
-      expect(screen.getByRole("radiogroup", { name: "Theme preference" })).toBeInTheDocument();
+      expect(screen.getByRole("radiogroup", { name: "Theme mode" })).toBeInTheDocument();
       expect(screen.getByRole("radio", { name: /Light/i })).toBeInTheDocument();
       expect(screen.getByRole("radio", { name: /Dark/i })).toBeInTheDocument();
       expect(screen.getByRole("radio", { name: /System/i })).toBeInTheDocument();
