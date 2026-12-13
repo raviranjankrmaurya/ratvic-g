@@ -93,22 +93,48 @@ Tested all five production URLs post-deploy (`6ce69b9` / `dpl_5GNPoK4CeyBaTbGBdr
 4. **Portal Login Inline Alert & Verification/Remediation Parity (`P1`):**
    - *Fix:* Added inline `role="alert"` error banners to `LoginPage.tsx`, `apps/customer-app/src/App.tsx`, `apps/crm/src/App.tsx`, and `apps/admin-console/src/App.tsx`, added `noValidate` + busy states, and exposed verification/remediation links when `EMAIL_NOT_VERIFIED` or `DISPOSABLE_EMAIL_REMEDIATION_REQUIRED` is returned on portal logins.
 
-### Separated Verification Evidence (`427bce2`)
-- **Source-Code Inspection:** Verified via static security audit (`V1..V19` contiguous Flyway migrations, valid JSON/XML manifests, zero `localStorage` token usage) and full auth call-path review (`docs/audits/initial-auth-audit-findings.md`).
-- **Local Automated Tests:**
-  - Backend unit suites (`javac --release 21` + JUnit 5 `JupiterTestEngine` + ByteBuddy Mockito agent): **6/6 passed** (`EmailDomainSecurityServiceUnitTest`, `EmailProtectionWorkflowUnitTest`).
-  - Frontend Vitest (`frontend`): **11/11 passed** (including `loginSchema` / `signUpSchema` corporate emails and `LoginPage` trimmed submit + inline `role="alert"` test).
-  - Frontend TypeScript & Vite production builds: **4/4 passed** (`frontend`, `apps/customer-app`, `apps/admin-console`, `apps/crm`).
-- **GitHub Actions CI (`RATVIC CI` run `49141473357`):**
-  - `static-security-audit`: **PASS** (`5s`).
-  - `rust-engine`: **PASS** (`cargo test` **10/10 passed**, `cargo build --release`).
-  - `backend` (`mvn -B test` with Testcontainers PostgreSQL `V1..V19`): **PASS** (**33/33 passed**, `0` failures, `0` skipped — including `AuthIntegrationTest.businessAndEnterpriseEmailLoginMatrixAndPortalRoleIsolation` covering `employee@company.com`, `accounts@company.in`, `admin@manufacturing-company.com`, `finance@exportcompany.in`, `user@custom-domain.org`, `gmail.com`, `outlook.com`, `zoho.com`, whitespace/mixed-case/trailing-dot login, `MEMBER`/`CRM_MANAGER`/`ADMIN` RBAC isolation, wrong password, and `DISABLED` account rejection).
-  - `frontend-and-apps`: **PASS** across all 4 packages.
-  - `e2e` (Docker Compose PostgreSQL + Redis + Rust Engine + Spring Boot + Chromium Playwright + Lighthouse): **PASS** (**30/30 Playwright tests passed** across desktop & mobile Chromium, including mocked authenticated portal workflows & `403` RBAC gates across `app.localhost`, `crm.localhost`, `console.localhost`; **Lighthouse Mobile/Desktop `100` Perf / `100` A11y / `100` BP / `100` SEO**, Mobile `LCP 1.5s`, Desktop `LCP 0.4s`).
-- **Production HTTP & Browser Verification (Live after `427bce2` / `dpl_HjzYaj8kTifhsSdNDWvKYUWK6anK`):**
-  - `GET https://ratvic.in/api/v1/health` -> `HTTP 200`, `{"status":"UP","rustEngineUp":true,"rustEngineStatus":"HEALTHY"}`.
-  - Live browser & curl probes across `https://ratvic.in/login`, `https://app.ratvic.in/`, `https://crm.ratvic.in/`, `https://console.ratvic.in/` submitting `"  employee@company.com  "`, `"  finance@exportcompany.in  "`, `"  admin@manufacturing-company.com  "`, and `"accounts@company.in."` returned **`HTTP 401 INVALID_CREDENTIALS`** with visible inline `role="alert": "Invalid email or password."` (previously `HTTP 400 VALIDATION_ERROR`), `0` console errors, `0` horizontal overflow at `1440px` and `390px`, and `HTTP 200` on `/assets/index-CSdXNBbG.css`, `/assets/index-CnS_D5PV.js`, and WOFF2 fonts.
-  - **Live Authenticated Dashboards (`app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`):** **BLOCKED** — interactive production credentials and email-inbox OTP access are unavailable in this automated session; protected endpoints cleanly enforce `401` and are not bypassed. (Live `employee@company.com` signup returned `201 VERIFICATION_REQUIRED`, while non-existent test domains without DNS records such as `manufacturing-company.com`, `exportcompany.in`, and `custom-domain.org` continue to be rejected on signup when `AUTH_VERIFY_EMAIL_MX=true`.)
+### Separated Verification Evidence (`427bce2` / `808da74`)
+
+1. **Source-Code & Static Security Inspection:** **PASS**
+   - Contiguous Flyway migrations `V1..V19`, valid JSON/XML manifests, zero `localStorage` token usage, and full auth call-path inspection recorded in `docs/audits/initial-auth-audit-findings.md`.
+2. **CI Verification (`RATVIC CI` run `49141473357` on `427bce2` & `49142719940` on `808da74`):** **PASS**
+   - `static-security-audit`: **PASS** (`5s`).
+   - `rust-engine`: **PASS** (`cargo test` **10/10 passed**, `cargo build --release`).
+   - `backend` (`mvn -B test` against real Testcontainers PostgreSQL `V1..V19`, Spring Security, JWT, and MockMvc): **PASS** (**33/33 passed**, `0` failures, `0` skipped), including `AuthIntegrationTest.businessAndEnterpriseEmailLoginMatrixAndPortalRoleIsolation`, `AdminControlPlaneIntegrationTest`, `CrmRevenueOperationsIntegrationTest`, and `TenantIsolationAndWorkflowIntegrationTest`.
+   - `frontend-and-apps` (`vitest run` **11/11 passed** + `tsc && vite build` across `frontend`, `apps/customer-app`, `apps/admin-console`, `apps/crm`): **PASS**.
+   - `e2e` (Docker Compose PostgreSQL + Redis + Rust Engine + Spring Boot + Chromium Playwright): **PASS** (**30/30 Playwright tests passed** across `desktop-chromium` and `mobile-chromium`; Lighthouse Mobile/Desktop **100** Perf / **100** A11y / **100** BP / **100** SEO).
+   - *Important distinction:* Inside `e2e`, unauthenticated `/login` checks and public routes hit the real Docker Compose backend, whereas post-login dashboard navigation (`app.localhost`, `crm.localhost`, `console.localhost`) uses **CI-mocked Playwright `page.route` responses** and does **not** prove live production authentication or post-login live API execution.
+3. **Live Unauthenticated Verification (`https://ratvic.in/`, `/login`, `app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`):** **PASS**
+   - `GET https://ratvic.in/api/v1/health` -> `HTTP 200`, `{"status":"UP","rustEngineUp":true,"rustEngineStatus":"HEALTHY"}`.
+   - Unauthenticated `GET` to `/api/v1/auth/me`, `/api/v1/app/overview`, `/api/v1/crm/overview`, and `/api/v1/admin/overview` across all three portal hosts returns `HTTP 401`.
+   - Trimmed corporate login entry probes (`"  employee@company.com  "`, `"  finance@exportcompany.in  "`, `"  admin@manufacturing-company.com  "`, `"accounts@company.in."`) submit cleanly to `/api/v1/auth/login` -> `HTTP 401 INVALID_CREDENTIALS` with inline `role="alert"` (`"Invalid email or password."`). Notice: returning `401` proves entry validation/routing is unblocked, **not** successful authenticated login.
+   - All five live entry URLs render their gated views with `/assets/index-CSdXNBbG.css`, `/assets/index-CnS_D5PV.js`, and WOFF2 fonts returning `HTTP 200`, `0` console errors, and `0` horizontal overflow at `1440px` and `390px`.
+4. **Live Authenticated Verification (`app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`):** **BLOCKED**
+   - **Customer Portal Results (`https://app.ratvic.in/`):** Unauthenticated login gate & responsive UI **PASS**; authenticated post-login dashboard, settings, organization switcher, and workspace API workflows **BLOCKED / NOT VERIFIED**. (CI-mocked Playwright portal suite and CI `AuthIntegrationTest` / `TenantIsolationAndWorkflowIntegrationTest` passed against test DB.)
+   - **CRM Portal Results (`https://crm.ratvic.in/`):** Unauthenticated login gate & responsive UI **PASS**; authenticated post-login pipeline, leads, contacts, companies, deals, tasks, activities, proposals, reports, and email campaigns **BLOCKED / NOT VERIFIED**. (CI-mocked Playwright CRM view and CI `CrmRevenueOperationsIntegrationTest` passed against test DB.)
+   - **Admin Console Results (`https://console.ratvic.in/`):** Unauthenticated login gate & responsive UI **PASS**; authenticated post-login user provisioning, org management, audit logs, disposable-domain allowlist updates, and system configuration **BLOCKED / NOT VERIFIED**. (CI-mocked Playwright Admin Console view and CI `AdminControlPlaneIntegrationTest` passed against test DB.)
+   - **Role and Tenant Isolation:** Live unauthenticated `401` enforcement **PASS**; real PostgreSQL/Spring Security RBAC & tenant isolation verified **PASS** in CI integration tests (`AuthIntegrationTest`, `AdminControlPlaneIntegrationTest`, `TenantIsolationAndWorkflowIntegrationTest`, `CrmRevenueOperationsIntegrationTest`); **live authenticated cross-role and multi-tenant isolation checks on production** remain **BLOCKED / NOT VERIFIED**.
+   - **Desktop / Mobile Results:** Live unauthenticated entry pages (`1440x900` desktop and `390x844` mobile) verified **PASS** (`0` console errors, `0` horizontal overflow); **live authenticated dashboard desktop/mobile layouts** remain **NOT VERIFIED**.
+
+### Outstanding Blockers & Pending Live Test Scenarios
+
+- **Exact Blocker:** Dedicated owner-approved test account credentials (email + password) and/or OTP email-inbox access are not available in this session for `https://ratvic.in`, `https://app.ratvic.in/`, `https://crm.ratvic.in/`, and `https://console.ratvic.in/`. Authentication, tenant isolation, and production customer records were strictly preserved without bypass.
+- **Required Test Account Roles:**
+  1. **Customer Tenant A (`MEMBER` / workspace `OWNER`, email-verified `ACTIVE`)** — plus a second **Customer Tenant B (`MEMBER` / workspace `OWNER`)** to verify live cross-tenant isolation (`X-Organization-Id` / data scoping).
+  2. **Commercial Staff (`CRM_MANAGER`)** — email-verified `ACTIVE` account for `https://crm.ratvic.in/`.
+  3. **Platform Administrator (`ADMIN`)** — email-verified `ACTIVE` account for `https://console.ratvic.in/`.
+- **OTP Inbox Access Needed?** **No** if the owner provisions pre-verified `ACTIVE` dedicated test accounts with known passwords (via Admin Console or backend). **Yes** if testing live self-service `/signup` + `/verify-email` 6-digit OTP verification, forgot-password OTP recovery, or `/auth/change-email` OTP confirmation via Resend in production.
+- **Pending Live Post-Login Scenarios (1–10):**
+  1. Live `MEMBER` login on `https://app.ratvic.in/` and authenticated Customer dashboard loading (`NOT VERIFIED` / `BLOCKED`).
+  2. Live `CRM_MANAGER` login on `https://crm.ratvic.in/` and authenticated CRM dashboard loading (`NOT VERIFIED` / `BLOCKED`).
+  3. Live `ADMIN` login on `https://console.ratvic.in/` and authenticated Admin Console loading (`NOT VERIFIED` / `BLOCKED`).
+  4. Live navigation, authenticated API requests, loading states, empty states, and error handling across all three portals (`NOT VERIFIED` / `BLOCKED`).
+  5. Live authenticated role restrictions (`MEMBER` blocked `403` on CRM/Admin; `CRM_MANAGER` blocked `403` on Admin Console) (`NOT VERIFIED` / `BLOCKED`).
+  6. Live logout session invalidation and refresh/session expiry (`POST /api/v1/auth/logout`, `/api/v1/auth/refresh`, post-logout `401` check) (`NOT VERIFIED` / `BLOCKED`).
+  7. Live hard browser refresh and direct deep-link navigation to protected routes across all three portals (`NOT VERIFIED` / `BLOCKED`).
+  8. Live authenticated desktop (`1440px`) and mobile (`390px`) portal layout verification (`NOT VERIFIED` / `BLOCKED`).
+  9. Live authenticated browser console errors, failed network requests, and horizontal overflow checks (`NOT VERIFIED` / `BLOCKED`).
+  10. Live multi-tenant organization isolation verification using Tenant A and Tenant B test accounts (`NOT VERIFIED` / `BLOCKED`).
 
 ---
 
