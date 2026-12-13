@@ -484,10 +484,11 @@ test.describe("RATVIC Platform E2E", () => {
     baseURL,
   }) => {
     const resolvedBase = baseURL || "http://localhost:5173";
-    for (const vp of [
+    for (const [idx, vp] of [
       { width: 390, height: 844 },
       { width: 1280, height: 800 },
-    ]) {
+    ].entries()) {
+      await page.setExtraHTTPHeaders({ "X-Forwarded-For": `203.0.113.${50 + idx}` });
       await page.setViewportSize(vp);
       await page.goto(`${resolvedBase}/login`);
       await page.fill("#login-email", "  employee@company.com  ");

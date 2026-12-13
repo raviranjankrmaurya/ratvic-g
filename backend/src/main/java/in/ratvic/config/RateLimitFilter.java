@@ -52,6 +52,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
+        if ("GET".equalsIgnoreCase(request.getMethod())
+                && ("/api/v1/auth/me".equals(path) || "/api/v1/auth/sessions".equals(path))) {
+            return true;
+        }
         return !(path.startsWith("/api/v1/auth/")
                 || path.equals("/api/v1/public/contact")
                 || path.equals("/api/v1/public/consultations"));
