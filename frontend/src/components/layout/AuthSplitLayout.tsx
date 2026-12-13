@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Icon3DBadge } from "../../../packages/ui/src";
+import { Icon3DBadge } from "../../../../packages/ui/src";
 
 const ARCH_SPECS = [
   {
