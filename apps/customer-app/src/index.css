@@ -22,10 +22,7 @@
   code,
   pre,
   kbd,
-  samp {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-variant-numeric: tabular-nums;
-  }
+  samp,
   .font-mono,
   .font-tech {
     font-family: var(--ratvic-font-tech);

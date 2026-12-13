@@ -236,7 +236,7 @@ export function ArchitectureDiagram({
                     textAnchor={sameCol ? "start" : "middle"}
                     fill={stroke}
                     fontSize="9"
-                    fontFamily="Roboto Variable, Roboto, ui-monospace, monospace"
+                    fontFamily="Roboto Mono Variable, ui-monospace, SFMono-Regular, Menlo, monospace"
                   >
                     {edge.label}
                   </text>
@@ -268,7 +268,7 @@ export function ArchitectureDiagram({
                     fill="var(--ratvic-text, #E8EDF2)"
                     fontSize="11.5"
                     fontWeight="600"
-                    fontFamily="Lexend Deca Variable, Lexend Deca, Open Sans Variable, sans-serif"
+                    fontFamily="Lexend Deca Variable, Open Sans Variable, sans-serif"
                   >
                     {line}
                   </text>
@@ -280,7 +280,7 @@ export function ArchitectureDiagram({
                     y={titleLines.length > 1 ? 47 + i * 11 : 40 + i * 11}
                     fill={styles.tagColor}
                     fontSize="9"
-                    fontFamily="Roboto Variable, Roboto, ui-monospace, monospace"
+                    fontFamily="Roboto Mono Variable, ui-monospace, SFMono-Regular, Menlo, monospace"
                   >
                     {line}
                   </text>

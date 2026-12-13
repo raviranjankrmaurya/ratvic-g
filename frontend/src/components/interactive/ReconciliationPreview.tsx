@@ -240,7 +240,7 @@ export function ReconciliationPreview() {
               key={preset.id}
               type="button"
               onClick={() => handleSelectScenario(preset)}
-              className={`min-h-[40px] border px-3.5 py-2 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
+              className={`min-h-[40px] border px-3.5 py-2 font-sans text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
                 selectedId === preset.id
                   ? "border-[#007A74] bg-[#007A74]/25 text-[#E8EDF2]"
                   : "border-[#26313B] bg-[#0B0F14] text-[#94A3B8] hover:text-[#E8EDF2]"
@@ -280,7 +280,7 @@ export function ReconciliationPreview() {
                   setTolerancePct(val);
                   void runCheck(activePreset, val);
                 }}
-                className="min-h-[40px] border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 font-mono text-xs text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                className="min-h-[40px] border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 font-sans text-xs font-medium text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
               >
                 <option value={0}>0.00%</option>
                 <option value={0.5}>0.50%</option>
@@ -291,7 +291,7 @@ export function ReconciliationPreview() {
                 type="button"
                 disabled={loading}
                 onClick={() => void runCheck(activePreset, tolerancePct)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 border border-[#007A74] bg-[#007A74] px-4 py-1.5 font-mono text-xs font-medium text-white hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-1.5 border border-[#007A74] bg-[#007A74] px-4 py-1.5 font-sans text-xs font-medium text-white hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] disabled:opacity-50"
               >
                 <Play className="h-3.5 w-3.5" /> {loading ? "Evaluating..." : "Evaluate"}
               </button>

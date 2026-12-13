@@ -1,7 +1,6 @@
 import "@fontsource-variable/lexend-deca";
 import "@fontsource-variable/open-sans";
-import "@fontsource-variable/open-sans/wght-italic.css";
-import "@fontsource-variable/roboto";
+import "@fontsource-variable/roboto-mono";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
