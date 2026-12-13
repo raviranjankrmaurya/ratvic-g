@@ -195,8 +195,9 @@ export function OperationsHero3DCanvas({
 
     let rafId = 0;
     const start = performance.now();
+    const clamp01 = (v: number) => Math.max(0, Math.min(1, ((v % 1) + 1) % 1));
     const tick = (now: number) => {
-      const t = (now - start) * 0.001;
+      const t = Math.max(0, (now - start) * 0.001);
       const { tiltX: tx, tiltY: ty, scrollProgress: sp } = stateRef.current;
 
       root.rotation.x += ((tx * 0.022 + sp * 0.14) - root.rotation.x) * 0.08;
@@ -210,8 +211,8 @@ export function OperationsHero3DCanvas({
       coreGroup.rotation.z = Math.sin(t * 0.6) * 0.12;
       innerRing.rotation.z = -t * 0.55;
 
-      const uA = (t * 0.35) % 1;
-      const uB = (t * 0.35 + 0.5) % 1;
+      const uA = clamp01(t * 0.35);
+      const uB = clamp01(t * 0.35 + 0.5);
       curveLeft.getPointAt(uA, pulseA.position);
       curveRight.getPointAt(uB, pulseB.position);
 

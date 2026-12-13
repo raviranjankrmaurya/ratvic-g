@@ -147,12 +147,18 @@ html.light .bg-\[\#111820\] {
 html.light .bg-\[\#0B0F14\]\/60 {
   background-color: rgba(245, 247, 250, 0.72) !important;
 }
+html.light .bg-\[\#0B0F14\]\/70,
+html.light .bg-\[\#0B0F14\]\/75,
 html.light .bg-\[\#0B0F14\]\/80,
 html.light .bg-\[\#0B0F14\]\/85 {
   background-color: rgba(245, 247, 250, 0.9) !important;
 }
 html.light .bg-\[\#0B0F14\]\/90 {
   background-color: rgba(245, 247, 250, 0.92) !important;
+}
+html.light .bg-\[\#141A20\]\/90,
+html.light .bg-\[\#141A20\]\/95 {
+  background-color: rgba(255, 255, 255, 0.94) !important;
 }
 html.light .bg-\[\#141A20\],
 html.light .hover\:bg-\[\#141A20\]:hover,

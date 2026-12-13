@@ -32,9 +32,9 @@ export function AuthSplitLayout({
 }) {
   return (
     <div className="hairline-grid flex min-h-[100dvh] items-center justify-center bg-[#0B0F14] px-3 py-5 text-[#E8EDF2] sm:px-6">
-      <div className="ratvic-glass-card w-full max-w-[820px] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] shadow-2xl lg:grid lg:grid-cols-12">
+      <div className="ratvic-glass-card w-full max-w-[820px] overflow-hidden rounded-2xl border border-[#26313B] shadow-2xl lg:grid lg:grid-cols-12">
         {/* Left: Compact Architecture & Security Specs */}
-        <aside className="hidden border-r border-[#26313B] bg-[#141A20]/90 p-6 lg:col-span-5 lg:flex lg:flex-col lg:justify-between">
+        <aside className="hidden border-r border-[#26313B] bg-[#141A20] p-6 lg:col-span-5 lg:flex lg:flex-col lg:justify-between">
           <div>
             <Link to="/" className="inline-flex min-h-[40px] items-center gap-2 text-[#E8EDF2]">
               <img
@@ -79,7 +79,7 @@ export function AuthSplitLayout({
         </aside>
 
         {/* Right: Minimized Focused Window */}
-        <main className="flex flex-col justify-center bg-[#0B0F14]/70 p-5 sm:p-6 lg:col-span-7">
+        <main className="flex flex-col justify-center bg-[#0B0F14] p-5 sm:p-6 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between lg:hidden">
             <Link to="/" className="inline-flex min-h-[40px] items-center gap-2 text-[#E8EDF2]">
               <img
