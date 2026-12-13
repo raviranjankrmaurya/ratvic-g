@@ -249,6 +249,15 @@ public class RatvicProperties {
 
     public static class Auth {
         private boolean verifyEmailMx = false;
+        private boolean blocklistUpdateEnabled = true;
+        private String blocklistUpdateUrl =
+                "https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf";
+        private String blocklistUpdateCron = "0 0 3 * * *";
+        private int blocklistTimeoutMs = 4000;
+        private boolean reputationApiEnabled = false;
+        private String reputationApiUrl = "";
+        private String reputationApiKey = "";
+        private int reputationApiTimeoutMs = 1500;
 
         public boolean isVerifyEmailMx() {
             return verifyEmailMx;
@@ -256,6 +265,70 @@ public class RatvicProperties {
 
         public void setVerifyEmailMx(boolean verifyEmailMx) {
             this.verifyEmailMx = verifyEmailMx;
+        }
+
+        public boolean isBlocklistUpdateEnabled() {
+            return blocklistUpdateEnabled;
+        }
+
+        public void setBlocklistUpdateEnabled(boolean blocklistUpdateEnabled) {
+            this.blocklistUpdateEnabled = blocklistUpdateEnabled;
+        }
+
+        public String getBlocklistUpdateUrl() {
+            return blocklistUpdateUrl;
+        }
+
+        public void setBlocklistUpdateUrl(String blocklistUpdateUrl) {
+            this.blocklistUpdateUrl = blocklistUpdateUrl;
+        }
+
+        public String getBlocklistUpdateCron() {
+            return blocklistUpdateCron;
+        }
+
+        public void setBlocklistUpdateCron(String blocklistUpdateCron) {
+            this.blocklistUpdateCron = blocklistUpdateCron;
+        }
+
+        public int getBlocklistTimeoutMs() {
+            return blocklistTimeoutMs;
+        }
+
+        public void setBlocklistTimeoutMs(int blocklistTimeoutMs) {
+            this.blocklistTimeoutMs = blocklistTimeoutMs;
+        }
+
+        public boolean isReputationApiEnabled() {
+            return reputationApiEnabled;
+        }
+
+        public void setReputationApiEnabled(boolean reputationApiEnabled) {
+            this.reputationApiEnabled = reputationApiEnabled;
+        }
+
+        public String getReputationApiUrl() {
+            return reputationApiUrl;
+        }
+
+        public void setReputationApiUrl(String reputationApiUrl) {
+            this.reputationApiUrl = reputationApiUrl;
+        }
+
+        public String getReputationApiKey() {
+            return reputationApiKey;
+        }
+
+        public void setReputationApiKey(String reputationApiKey) {
+            this.reputationApiKey = reputationApiKey;
+        }
+
+        public int getReputationApiTimeoutMs() {
+            return reputationApiTimeoutMs;
+        }
+
+        public void setReputationApiTimeoutMs(int reputationApiTimeoutMs) {
+            this.reputationApiTimeoutMs = reputationApiTimeoutMs;
         }
     }
 }

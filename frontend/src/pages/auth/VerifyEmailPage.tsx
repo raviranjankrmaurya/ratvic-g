@@ -31,6 +31,7 @@ export default function VerifyEmailPage() {
 
   const initialEmail = searchParams.get("email") || "";
   const urlToken = searchParams.get("token");
+  const mode = searchParams.get("mode");
   const [cooldown, setCooldown] = useState(0);
   const [resending, setResending] = useState(false);
 
@@ -46,8 +47,11 @@ export default function VerifyEmailPage() {
 
   useEffect(() => {
     if (!urlToken) return;
-    api
-      .verifyEmailToken(urlToken)
+    const req =
+      mode === "email-change"
+        ? api.confirmEmailChange({ token: urlToken })
+        : api.verifyEmailToken(urlToken);
+    req
       .then((res) => {
         if (res.user) setUser(res.user);
         pushToast({ variant: "success", title: "Email verified", description: res.message });
@@ -57,7 +61,7 @@ export default function VerifyEmailPage() {
         const msg = err instanceof ApiError ? err.message : "Verification link invalid or expired.";
         pushToast({ variant: "error", title: "Verification failed", description: msg });
       });
-  }, [urlToken, navigate, setUser, pushToast]);
+  }, [urlToken, mode, navigate, setUser, pushToast]);
 
   useEffect(() => {
     if (cooldown <= 0) return;

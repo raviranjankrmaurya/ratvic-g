@@ -8,6 +8,7 @@ export interface UserProfile {
   accountStatus: string;
   emailVerified: boolean;
   onboardingCompleted: boolean;
+  disposableDomainFlagged?: boolean;
   organizationId?: string | null;
   organizationName?: string | null;
   lastLoginAt?: string | null;
@@ -451,6 +452,35 @@ export interface AdminUserDetail {
   }>;
   activeSessionsCount: number;
   auditLogs: AuditLogRecord[];
+}
+
+export interface DisposableEmailAuditReport {
+  totalUsersScanned: number;
+  flaggedCount: number;
+  flaggedUsers: Array<{
+    userId: string;
+    email: string;
+    domain?: string | null;
+    fullName: string;
+    role: string;
+    accountStatus: string;
+    emailVerified: boolean;
+    lastLoginAt?: string | null;
+    createdAt: string;
+    remediationRequired: boolean;
+  }>;
+  blocklistStatus: {
+    loadedDomainCount: number;
+    bundledDomainCount: number;
+    dynamicDomainCount: number;
+    lastRefreshedAt?: string | null;
+    lastRefreshStatus: string;
+    scheduledUpdateEnabled: boolean;
+    reputationApiEnabled: boolean;
+    mxVerificationEnabled: boolean;
+  };
+  recentBlockedAttempts: AuditLogRecord[];
+  policyNote: string;
 }
 
 export interface AdminAgentItem extends AgentConfigItem {

@@ -94,6 +94,58 @@ public class AuthController {
         return ResponseEntity.ok(authService.resetPassword(request, resolveIp(httpRequest)));
     }
 
+    @PostMapping("/change-email")
+    public ResponseEntity<AuthMessageResponse> requestEmailChange(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody RequestEmailChangeRequest request,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(authService.requestEmailChange(principal.getUserId(), request, resolveIp(httpRequest)));
+    }
+
+    @PostMapping("/confirm-email-change")
+    public ResponseEntity<AuthMessageResponse> confirmEmailChange(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody ConfirmEmailChangeRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        AuthService.TokenPair pair = authService.confirmEmailChange(
+                principal.getUserId(),
+                request,
+                httpRequest.getHeader("User-Agent"),
+                resolveIp(httpRequest));
+        cookieUtil.setAuthCookies(httpRequest, httpResponse, pair.accessToken(), pair.refreshToken());
+        return ResponseEntity.ok(new AuthMessageResponse("EMAIL_CHANGED", "Account email updated and verified.", pair.user()));
+    }
+
+    @PostMapping("/remediate-disposable-email/request")
+    public ResponseEntity<AuthMessageResponse> requestDisposableEmailRemediation(
+            @Valid @RequestBody DisposableEmailRemediationRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(authService.requestDisposableEmailRemediation(request, resolveIp(httpRequest)));
+    }
+
+    @PostMapping("/remediate-disposable-email/confirm")
+    public ResponseEntity<AuthMessageResponse> confirmDisposableEmailRemediation(
+            @Valid @RequestBody DisposableEmailConfirmRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        AuthService.TokenPair pair = authService.confirmDisposableEmailRemediation(
+                request,
+                httpRequest.getHeader("User-Agent"),
+                resolveIp(httpRequest));
+        cookieUtil.setAuthCookies(httpRequest, httpResponse, pair.accessToken(), pair.refreshToken());
+        return ResponseEntity.ok(new AuthMessageResponse(
+                "DISPOSABLE_EMAIL_REMEDIATED",
+                "Permanent email verified and account access restored.",
+                pair.user()));
+    }
+
     @PostMapping("/refresh")
     public ResponseEntity<AuthMessageResponse> refresh(
             HttpServletRequest httpRequest,

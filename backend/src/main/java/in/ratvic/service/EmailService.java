@@ -39,6 +39,22 @@ public class EmailService {
         dispatch(toEmail, subject, html, "OTP_DISPATCH");
     }
 
+    public void sendEmailChangeOtpAndLink(String toEmail, String fullName, String otpCode, String rawToken) {
+        String confirmUrl = properties.getFrontendUrl() + "/verify-email?mode=email-change&token=" + rawToken;
+        String subject = "Confirm your new RATVIC account email";
+        String html = """
+                <div style="font-family:"Open Sans","Segoe UI",system-ui,sans-serif;background:#0B0F14;color:#E8EDF2;padding:32px;border:1px solid #26313B;">
+                  <p style="font-size:12px;letter-spacing:0.12em;color:#3DDC97;margin:0 0 12px;">RATVIC EMAIL UPDATE VERIFICATION</p>
+                  <h2 style="margin:0 0 16px;font-weight:600;">Confirm your permanent email address</h2>
+                  <p style="color:#94A3B8;line-height:1.6;">Hello %s, enter this 6-digit verification code to bind your new email address to your RATVIC account (expires in 15 minutes):</p>
+                  <div style="font-family:monospace;font-size:28px;letter-spacing:0.25em;background:#141A20;border:1px solid #26313B;padding:16px 24px;display:inline-block;margin:16px 0;color:#E8EDF2;">%s</div>
+                  <p style="color:#94A3B8;line-height:1.6;">Or confirm directly via: <a href="%s" style="color:#3DDC97;">Confirm Email Update</a></p>
+                </div>
+                """.formatted(escapeHtml(fullName), otpCode, confirmUrl);
+
+        dispatch(toEmail, subject, html, "EMAIL_CHANGE_OTP_DISPATCH");
+    }
+
     public void sendPasswordResetOtpAndLink(String toEmail, String fullName, String otpCode, String rawToken) {
         String resetUrl = properties.getFrontendUrl() + "/reset-password?token=" + rawToken;
         String subject = "Reset your RATVIC password";

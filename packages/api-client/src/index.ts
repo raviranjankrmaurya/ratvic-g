@@ -26,6 +26,7 @@ import type {
   CmsFaqItem,
   CmsMediaAssetItem,
   ConfigurationChangeHistoryItem,
+  DisposableEmailAuditReport,
   InfrastructureHealthCheckItem,
   SecurityAlertItem,
   CrmActivityItem,
@@ -207,6 +208,20 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       request<AuthMessageResponse>("/api/v1/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }),
     resetPassword: (body: { token?: string; email?: string; otpCode?: string; newPassword: string }) =>
       request<AuthMessageResponse>("/api/v1/auth/reset-password", { method: "POST", body: JSON.stringify(body) }),
+    requestEmailChange: (newEmail: string) =>
+      request<AuthMessageResponse>("/api/v1/auth/change-email", { method: "POST", body: JSON.stringify({ newEmail }) }),
+    confirmEmailChange: (body: { token?: string; otpCode?: string }) =>
+      request<AuthMessageResponse>("/api/v1/auth/confirm-email-change", { method: "POST", body: JSON.stringify(body) }),
+    requestDisposableEmailRemediation: (body: { currentEmail: string; password: string; newEmail: string }) =>
+      request<AuthMessageResponse>("/api/v1/auth/remediate-disposable-email/request", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    confirmDisposableEmailRemediation: (body: { currentEmail: string; newEmail: string; otpCode: string }) =>
+      request<AuthMessageResponse>("/api/v1/auth/remediate-disposable-email/confirm", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
     logout: () => request<AuthMessageResponse>("/api/v1/auth/logout", { method: "POST" }),
 
     // Onboarding
@@ -376,8 +391,19 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       updateOrganization: (id: string, body: Record<string, unknown>) =>
         request<AdminOrganizationSummary>(`/api/v1/admin/organizations/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       getUsers: () => request<Array<UserProfile & { createdAt?: string }>>("/api/v1/admin/users"),
+      createUser: (body: {
+        fullName: string;
+        email: string;
+        password?: string;
+        role?: string;
+        accountStatus?: string;
+        jobTitle?: string;
+      }) => request<UserProfile & { createdAt?: string }>("/api/v1/admin/users", { method: "POST", body: JSON.stringify(body) }),
       getUserDetail: (id: string) => request<AdminUserDetail>(`/api/v1/admin/users/${id}`),
-      updateUserRoleAndStatus: (id: string, body: { role?: string; accountStatus?: string; fullName?: string; jobTitle?: string }) =>
+      updateUserRoleAndStatus: (
+        id: string,
+        body: { role?: string; accountStatus?: string; fullName?: string; jobTitle?: string; email?: string }
+      ) =>
         request<UserProfile>(`/api/v1/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       getProducts: () => request<PlatformProductItem[]>("/api/v1/admin/products"),
       createProduct: (body: Record<string, unknown>) =>
@@ -509,6 +535,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "PATCH",
           body: JSON.stringify({ status, ...(resolutionNote ? { resolutionNote } : {}) }),
         }),
+      getDisposableEmailAudit: () => request<DisposableEmailAuditReport>("/api/v1/admin/security/disposable-email-audit"),
       getSystemConfig: () => request<AdminSystemConfigSummary>("/api/v1/admin/system-config"),
       refreshHealthProbes: () =>
         request<InfrastructureHealthCheckItem[]>("/api/v1/admin/system-config/health-refresh", { method: "POST" }),

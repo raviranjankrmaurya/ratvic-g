@@ -1,0 +1,243 @@
+package in.ratvic;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import in.ratvic.config.RatvicProperties;
+import in.ratvic.domain.*;
+import in.ratvic.repository.*;
+import in.ratvic.security.JwtService;
+import in.ratvic.service.*;
+import in.ratvic.web.dto.AuthDtos.*;
+import in.ratvic.web.exception.ApiException;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+class EmailProtectionWorkflowUnitTest {
+
+    private UserRepository userRepository;
+    private OrganizationRepository organizationRepository;
+    private OrganizationMemberRepository organizationMemberRepository;
+    private EmailVerificationTokenRepository verificationTokenRepository;
+    private EmailChangeRequestRepository emailChangeRequestRepository;
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+    private RefreshTokenRepository refreshTokenRepository;
+    private OAuthAccountRepository oauthAccountRepository;
+    private PasswordEncoder passwordEncoder;
+    private JwtService jwtService;
+    private EmailService emailService;
+    private AuditService auditService;
+    private AdminSystemHealthService systemConfigService;
+    private EmailDomainSecurityService emailDomainSecurityService;
+    private AuthService authService;
+    private CustomerAppService customerAppService;
+    private AdminControlPlaneService adminControlPlaneService;
+
+    @BeforeEach
+    void setUp() {
+        userRepository = mock(UserRepository.class);
+        organizationRepository = mock(OrganizationRepository.class);
+        organizationMemberRepository = mock(OrganizationMemberRepository.class);
+        verificationTokenRepository = mock(EmailVerificationTokenRepository.class);
+        emailChangeRequestRepository = mock(EmailChangeRequestRepository.class);
+        passwordResetTokenRepository = mock(PasswordResetTokenRepository.class);
+        refreshTokenRepository = mock(RefreshTokenRepository.class);
+        oauthAccountRepository = mock(OAuthAccountRepository.class);
+        passwordEncoder = new BCryptPasswordEncoder(4);
+
+        RatvicProperties props = new RatvicProperties();
+        props.getJwt().setSecret("unit-test-secret-signing-key-at-least-256-bits-long-2026");
+        props.getAuth().setVerifyEmailMx(false);
+        props.getAuth().setReputationApiEnabled(false);
+
+        jwtService = new JwtService(props);
+        emailService = mock(EmailService.class);
+        auditService = mock(AuditService.class);
+        systemConfigService = mock(AdminSystemHealthService.class);
+        when(systemConfigService.getStringConfig(anyString(), anyString())).thenReturn("");
+        when(systemConfigService.getIntConfig("otp_expiry_minutes", 15)).thenReturn(15);
+        when(systemConfigService.getIntConfig("otp_max_verification_attempts", 5)).thenReturn(5);
+
+        emailDomainSecurityService = new EmailDomainSecurityService(
+                props,
+                systemConfigService,
+                auditService,
+                domain -> EmailDomainSecurityService.MxStatus.VALID,
+                (email, domain) -> EmailDomainSecurityService.ReputationVerdict.INDETERMINATE,
+                url -> "");
+
+        authService = new AuthService(
+                userRepository,
+                organizationRepository,
+                organizationMemberRepository,
+                verificationTokenRepository,
+                emailChangeRequestRepository,
+                passwordResetTokenRepository,
+                refreshTokenRepository,
+                oauthAccountRepository,
+                passwordEncoder,
+                jwtService,
+                emailService,
+                auditService,
+                props,
+                systemConfigService,
+                emailDomainSecurityService);
+
+        TenantContextService tenantContext = mock(TenantContextService.class);
+        when(tenantContext.resolveAndBindOrganization(any())).thenReturn(UUID.fromString("00000000-0000-0000-0000-000000000010"));
+        customerAppService = new CustomerAppService(
+                tenantContext,
+                mock(AiAgentRepository.class),
+                mock(AutomationRepository.class),
+                mock(IntegrationRepository.class),
+                mock(DocumentRepository.class),
+                mock(ReconciliationRunRepository.class),
+                organizationRepository,
+                organizationMemberRepository,
+                userRepository,
+                mock(AuditLogRepository.class),
+                mock(ReconciliationService.class),
+                mock(RustEngineClient.class),
+                auditService,
+                systemConfigService,
+                emailDomainSecurityService);
+
+        adminControlPlaneService = new AdminControlPlaneService(
+                organizationRepository,
+                organizationMemberRepository,
+                userRepository,
+                refreshTokenRepository,
+                mock(PlatformProductRepository.class),
+                mock(PlatformProductPriceHistoryRepository.class),
+                mock(AiAgentRepository.class),
+                mock(IntegrationRepository.class),
+                mock(DocumentRepository.class),
+                mock(AdminProjectRepository.class),
+                mock(AdminProjectMilestoneRepository.class),
+                mock(AdminProjectHistoryRepository.class),
+                mock(OrganizationSubscriptionRepository.class),
+                mock(BillingInvoiceRepository.class),
+                mock(BillingAdjustmentRepository.class),
+                mock(SupportTicketRepository.class),
+                mock(SupportTicketMessageRepository.class),
+                mock(AuditLogRepository.class),
+                mock(SecurityAlertRepository.class),
+                systemConfigService,
+                auditService,
+                emailDomainSecurityService,
+                passwordEncoder);
+    }
+
+    @Test
+    void signupInviteAdminCreateAndEmailChangeBlockDisposableWhileExistingLoginWorks() {
+        // Signup rejects disposable email before saving user
+        assertThatThrownBy(() -> authService.signUp(
+                new SignUpRequest("Temp User", "test@mailinator.com", "StrongPass#2026", "Acme", "Ops"), "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .hasMessage(EmailDomainSecurityService.DISPOSABLE_EMAIL_MESSAGE);
+
+        // Org invite rejects disposable email
+        UUID actorId = UUID.randomUUID();
+        assertThatThrownBy(() -> customerAppService.inviteMember(actorId, "invitee@yopmail.com", "MEMBER", "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .hasMessage(EmailDomainSecurityService.DISPOSABLE_EMAIL_MESSAGE);
+
+        // Admin user creation rejects disposable email
+        assertThatThrownBy(() -> adminControlPlaneService.createUser(
+                actorId,
+                Map.of("fullName", "Admin Created", "email", "tmp@temp-mail.org", "role", "MEMBER"),
+                "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .hasMessage(EmailDomainSecurityService.DISPOSABLE_EMAIL_MESSAGE);
+
+        // Authenticated email change rejects disposable email
+        UserEntity legitUser = new UserEntity();
+        legitUser.setId(UUID.randomUUID());
+        legitUser.setEmail("ops@gmail.com");
+        legitUser.setFullName("Legit User");
+        legitUser.setPasswordHash(passwordEncoder.encode("StrongPass#2026"));
+        legitUser.setRole("MEMBER");
+        legitUser.setAccountStatus("ACTIVE");
+        legitUser.setEmailVerified(true);
+        when(userRepository.findById(legitUser.getId())).thenReturn(Optional.of(legitUser));
+        when(userRepository.findByEmailIgnoreCase("ops@gmail.com")).thenReturn(Optional.of(legitUser));
+        when(organizationMemberRepository.findByUserIdOrderByCreatedAtAsc(legitUser.getId())).thenReturn(List.of());
+
+        assertThatThrownBy(() -> authService.requestEmailChange(
+                legitUser.getId(), new RequestEmailChangeRequest("swap@mailinator.com"), "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .hasMessage(EmailDomainSecurityService.DISPOSABLE_EMAIL_MESSAGE);
+
+        // Existing legitimate verified user login succeeds
+        AuthService.TokenPair pair = authService.login(
+                new LoginRequest("ops@gmail.com", "StrongPass#2026"), "JUnit", "127.0.0.1");
+        assertThat(pair.user().email()).isEqualTo("ops@gmail.com");
+    }
+
+    @Test
+    void existingDisposableAccountAuditAndControlledRemediationWorkflow() {
+        UserEntity legacy = new UserEntity();
+        legacy.setId(UUID.randomUUID());
+        legacy.setEmail("legacy@yopmail.com");
+        legacy.setFullName("Legacy Account");
+        legacy.setPasswordHash(passwordEncoder.encode("StrongPass#2026"));
+        legacy.setRole("MEMBER");
+        legacy.setAccountStatus("ACTIVE");
+        legacy.setEmailVerified(true);
+
+        when(userRepository.findAll()).thenReturn(List.of(legacy));
+        when(userRepository.findByEmailIgnoreCase("legacy@yopmail.com")).thenReturn(Optional.of(legacy));
+        when(userRepository.existsByEmailIgnoreCase("permanent@ratvic-corp.in")).thenReturn(false);
+        when(organizationMemberRepository.findByUserIdOrderByCreatedAtAsc(legacy.getId())).thenReturn(List.of());
+        when(userRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // Non-destructive admin audit report identifies existing disposable account
+        Map<String, Object> report = adminControlPlaneService.getDisposableEmailAuditReport();
+        assertThat(report.get("flaggedCount")).isEqualTo(1);
+        assertThat(legacy.getAccountStatus()).isEqualTo("ACTIVE");
+
+        // Login prompts remediation rather than deleting or suspending
+        assertThatThrownBy(() -> authService.login(
+                new LoginRequest("legacy@yopmail.com", "StrongPass#2026"), "JUnit", "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("DISPOSABLE_EMAIL_REMEDIATION_REQUIRED"));
+
+        // Store and capture remediation challenge
+        AtomicReference<EmailChangeRequestEntity> savedReq = new AtomicReference<>();
+        when(emailChangeRequestRepository.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(legacy.getId()))
+                .thenAnswer(inv -> Optional.ofNullable(savedReq.get()));
+        when(emailChangeRequestRepository.save(any(EmailChangeRequestEntity.class))).thenAnswer(inv -> {
+            EmailChangeRequestEntity entity = inv.getArgument(0);
+            savedReq.set(entity);
+            return entity;
+        });
+
+        AuthMessageResponse reqRes = authService.requestDisposableEmailRemediation(
+                new DisposableEmailRemediationRequest("legacy@yopmail.com", "StrongPass#2026", "permanent@ratvic-corp.in"),
+                "127.0.0.1");
+        assertThat(reqRes.status()).isEqualTo("EMAIL_CHANGE_OTP_SENT");
+
+        ArgumentCaptor<String> otpCaptor = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendEmailChangeOtpAndLink(
+                eq("permanent@ratvic-corp.in"), anyString(), otpCaptor.capture(), anyString());
+
+        AuthService.TokenPair restored = authService.confirmDisposableEmailRemediation(
+                new DisposableEmailConfirmRequest("legacy@yopmail.com", "permanent@ratvic-corp.in", otpCaptor.getValue()),
+                "JUnit",
+                "127.0.0.1");
+        assertThat(restored.user().email()).isEqualTo("permanent@ratvic-corp.in");
+        assertThat(restored.user().emailVerified()).isTrue();
+    }
+}

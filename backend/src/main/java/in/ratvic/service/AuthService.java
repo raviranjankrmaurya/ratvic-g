@@ -28,6 +28,7 @@ public class AuthService {
     private final OrganizationRepository organizationRepository;
     private final OrganizationMemberRepository organizationMemberRepository;
     private final EmailVerificationTokenRepository verificationTokenRepository;
+    private final EmailChangeRequestRepository emailChangeRequestRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final OAuthAccountRepository oauthAccountRepository;
@@ -44,6 +45,7 @@ public class AuthService {
             OrganizationRepository organizationRepository,
             OrganizationMemberRepository organizationMemberRepository,
             EmailVerificationTokenRepository verificationTokenRepository,
+            EmailChangeRequestRepository emailChangeRequestRepository,
             PasswordResetTokenRepository passwordResetTokenRepository,
             RefreshTokenRepository refreshTokenRepository,
             OAuthAccountRepository oauthAccountRepository,
@@ -58,6 +60,7 @@ public class AuthService {
         this.organizationRepository = organizationRepository;
         this.organizationMemberRepository = organizationMemberRepository;
         this.verificationTokenRepository = verificationTokenRepository;
+        this.emailChangeRequestRepository = emailChangeRequestRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.oauthAccountRepository = oauthAccountRepository;
@@ -119,16 +122,24 @@ public class AuthService {
                     "Invalid email or password.");
         }
 
+        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
+                    "This account has been suspended. Contact operations@ratvic.in.");
+        }
+
+        if (emailDomainSecurityService.isAccountEmailDisposable(user.getEmail())) {
+            auditService.record(user.getId(), "LOGIN_DISPOSABLE_EMAIL_REMEDIATION_REQUIRED", "USER",
+                    user.getId().toString(), "BLOCKED", ipAddress,
+                    Map.of("domain", safeDomain(user.getEmail())));
+            throw new ApiException(HttpStatus.FORBIDDEN, "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED",
+                    "Your account email uses a temporary or disposable domain. Replace it with a permanent email address and verify to sign in.");
+        }
+
         if (!user.isEmailVerified()) {
             auditService.record(user.getId(), "USER_LOGIN", "USER", user.getId().toString(), "BLOCKED", ipAddress,
                     Map.of("reason", "email_not_verified"));
             throw new ApiException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED",
                     "Please verify your email address with the 6-digit OTP before signing in.");
-        }
-
-        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
-                    "This account has been suspended. Contact operations@ratvic.in.");
         }
 
         user.setLastLoginAt(Instant.now());
@@ -445,6 +456,13 @@ public class AuthService {
             String userAgent,
             String ipAddress) {
         String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        if (emailDomainSecurityService.isAccountEmailDisposable(normalizedEmail)) {
+            auditService.record(null, "OAUTH_DISPOSABLE_EMAIL_BLOCKED", "oauth_login",
+                    safeDomain(normalizedEmail), "DENIED", ipAddress,
+                    Map.of("provider", provider, "domain", safeDomain(normalizedEmail)));
+            throw new ApiException(HttpStatus.BAD_REQUEST, "DISPOSABLE_EMAIL_NOT_ALLOWED",
+                    EmailDomainSecurityService.DISPOSABLE_EMAIL_MESSAGE);
+        }
         Optional<OAuthAccountEntity> existingLink = oauthAccountRepository
                 .findByProviderAndProviderUserId(provider, providerUserId);
 
@@ -480,6 +498,13 @@ public class AuthService {
                     Map.of("provider", provider, "reason", "account_suspended"));
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
                     "This account has been suspended. Contact operations@ratvic.in.");
+        }
+        if (emailDomainSecurityService.isAccountEmailDisposable(user.getEmail())) {
+            auditService.record(user.getId(), "LOGIN_DISPOSABLE_EMAIL_REMEDIATION_REQUIRED", "USER",
+                    user.getId().toString(), "BLOCKED", ipAddress,
+                    Map.of("provider", provider, "domain", safeDomain(user.getEmail())));
+            throw new ApiException(HttpStatus.FORBIDDEN, "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED",
+                    "Your account email uses a temporary or disposable domain. Replace it with a permanent email address and verify to sign in.");
         }
 
         if (!user.isEmailVerified()) {
@@ -605,6 +630,218 @@ public class AuthService {
                 org != null ? org.getId() : null,
                 org != null ? org.getName() : null,
                 user.getLastLoginAt());
+    }
+
+    @Transactional
+    public AuthMessageResponse requestEmailChange(UUID userId, RequestEmailChangeRequest req, String ipAddress) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+        String normalizedNewEmail = emailDomainSecurityService.normalizeAndValidateEmail(
+                req.newEmail(), "email_change", userId, ipAddress);
+        validateAvailableNewEmail(user, normalizedNewEmail);
+
+        issueEmailChangeChallenge(user, normalizedNewEmail, "EMAIL_CHANGE");
+        auditService.record(user.getId(), "EMAIL_CHANGE_REQUESTED", "USER", user.getId().toString(),
+                "SUCCESS", ipAddress, Map.of("newDomain", safeDomain(normalizedNewEmail)));
+        return new AuthMessageResponse(
+                "EMAIL_CHANGE_OTP_SENT",
+                "Enter the 6-digit verification code sent to your new email address to confirm the change.",
+                toProfile(user));
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public TokenPair confirmEmailChange(
+            UUID userId,
+            ConfirmEmailChangeRequest req,
+            String userAgent,
+            String ipAddress) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        EmailChangeRequestEntity challenge = resolveEmailChangeChallenge(user.getId(), req.token());
+        verifyEmailChangeChallengeSecret(challenge, req.token(), req.otpCode());
+        return completeEmailChange(user, challenge, "EMAIL_CHANGED", userAgent, ipAddress);
+    }
+
+    @Transactional
+    public AuthMessageResponse requestDisposableEmailRemediation(
+            DisposableEmailRemediationRequest req,
+            String ipAddress) {
+        String currentEmail = emailDomainSecurityService.normalizeSyntaxOnly(req.currentEmail());
+        UserEntity user = userRepository.findByEmailIgnoreCase(currentEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
+                        "Invalid email or password."));
+
+        if (!StringUtils.hasText(user.getPasswordHash())
+                || !passwordEncoder.matches(req.password(), user.getPasswordHash())) {
+            auditService.record(user.getId(), "DISPOSABLE_EMAIL_REMEDIATION_AUTH_FAILED", "USER",
+                    user.getId().toString(), "FAILURE", ipAddress, Map.of("reason", "bad_credentials"));
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password.");
+        }
+
+        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus()) || "DISABLED".equalsIgnoreCase(user.getAccountStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
+                    "This account has been suspended. Contact operations@ratvic.in.");
+        }
+
+        String normalizedNewEmail = emailDomainSecurityService.normalizeAndValidateEmail(
+                req.newEmail(), "disposable_email_remediation", user.getId(), ipAddress);
+        validateAvailableNewEmail(user, normalizedNewEmail);
+
+        issueEmailChangeChallenge(user, normalizedNewEmail, "DISPOSABLE_REMEDIATION");
+        auditService.record(user.getId(), "DISPOSABLE_EMAIL_REMEDIATION_REQUESTED", "USER",
+                user.getId().toString(), "SUCCESS", ipAddress, Map.of("newDomain", safeDomain(normalizedNewEmail)));
+        return new AuthMessageResponse(
+                "EMAIL_CHANGE_OTP_SENT",
+                "Enter the 6-digit verification code sent to your new permanent email address to restore access.",
+                null);
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public TokenPair confirmDisposableEmailRemediation(
+            DisposableEmailConfirmRequest req,
+            String userAgent,
+            String ipAddress) {
+        String currentEmail = emailDomainSecurityService.normalizeSyntaxOnly(req.currentEmail());
+        String normalizedNewEmail = emailDomainSecurityService.normalizeAndValidateEmail(
+                req.newEmail(), "disposable_email_remediation_confirm", null, ipAddress);
+
+        UserEntity user = userRepository.findByEmailIgnoreCase(currentEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND",
+                        "No account found for that email address."));
+
+        EmailChangeRequestEntity challenge = emailChangeRequestRepository
+                .findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(user.getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "EMAIL_CHANGE_NOT_FOUND",
+                        "No active email update verification request found."));
+
+        if (!challenge.getNewEmail().equalsIgnoreCase(normalizedNewEmail)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "EMAIL_CHANGE_MISMATCH",
+                    "New email address does not match the active verification request.");
+        }
+
+        verifyEmailChangeChallengeSecret(challenge, null, req.otpCode());
+        return completeEmailChange(user, challenge, "DISPOSABLE_EMAIL_REMEDIATED", userAgent, ipAddress);
+    }
+
+    private void validateAvailableNewEmail(UserEntity user, String normalizedNewEmail) {
+        if (normalizedNewEmail.equalsIgnoreCase(user.getEmail())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "EMAIL_UNCHANGED",
+                    "Enter a different permanent email address.");
+        }
+        if (userRepository.existsByEmailIgnoreCase(normalizedNewEmail)) {
+            throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_REGISTERED",
+                    "An account with this email address already exists.");
+        }
+    }
+
+    private IssuedVerificationChallenge issueEmailChangeChallenge(UserEntity user, String newEmail, String purpose) {
+        Instant now = Instant.now();
+        emailChangeRequestRepository.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(user.getId())
+                .ifPresent(existing -> {
+                    existing.setUsedAt(now);
+                    emailChangeRequestRepository.save(existing);
+                });
+
+        String otpCode = String.format("%06d", RANDOM.nextInt(1_000_000));
+        String rawToken = generateOpaqueToken();
+        int otpExpiryMins = Math.max(5, Math.min(60, systemConfigService.getIntConfig("otp_expiry_minutes", 15)));
+        int otpMaxAttempts = Math.max(3, Math.min(10, systemConfigService.getIntConfig("otp_max_verification_attempts", 5)));
+
+        EmailChangeRequestEntity challenge = new EmailChangeRequestEntity();
+        challenge.setUserId(user.getId());
+        challenge.setNewEmail(newEmail);
+        challenge.setTokenHash(JwtService.sha256Hex(rawToken));
+        challenge.setOtpCodeHash(JwtService.sha256Hex(otpCode));
+        challenge.setAttempts(0);
+        challenge.setMaxAttempts(otpMaxAttempts);
+        challenge.setPurpose(purpose);
+        challenge.setExpiresAt(now.plus(Duration.ofMinutes(otpExpiryMins)));
+        emailChangeRequestRepository.save(challenge);
+
+        emailService.sendEmailChangeOtpAndLink(newEmail, user.getFullName(), otpCode, rawToken);
+        return new IssuedVerificationChallenge(otpCode, rawToken);
+    }
+
+    private EmailChangeRequestEntity resolveEmailChangeChallenge(UUID userId, String rawToken) {
+        if (StringUtils.hasText(rawToken)) {
+            EmailChangeRequestEntity byToken = emailChangeRequestRepository
+                    .findByTokenHash(JwtService.sha256Hex(rawToken.trim()))
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_VERIFICATION_TOKEN",
+                            "Email change confirmation token is invalid."));
+            if (!userId.equals(byToken.getUserId())) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Token does not belong to current account.");
+            }
+            return byToken;
+        }
+        return emailChangeRequestRepository.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "EMAIL_CHANGE_NOT_FOUND",
+                        "No active email change request found."));
+    }
+
+    private void verifyEmailChangeChallengeSecret(EmailChangeRequestEntity challenge, String rawToken, String otpCode) {
+        if (challenge.getUsedAt() != null || challenge.getExpiresAt().isBefore(Instant.now())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP_EXPIRED",
+                    "Verification code expired. Please request a new code.");
+        }
+        if (StringUtils.hasText(rawToken)) {
+            if (!JwtService.sha256Hex(rawToken.trim()).equals(challenge.getTokenHash())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_VERIFICATION_TOKEN",
+                        "Email change confirmation token is invalid.");
+            }
+            return;
+        }
+        if (!StringUtils.hasText(otpCode)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_OTP",
+                    "Enter the 6-digit verification code sent to your new email.");
+        }
+        if (challenge.getAttempts() >= challenge.getMaxAttempts()) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "OTP_MAX_ATTEMPTS",
+                    "Maximum verification attempts reached. Request a new code.");
+        }
+        String submittedHash = JwtService.sha256Hex(otpCode.trim());
+        if (!submittedHash.equals(challenge.getOtpCodeHash())) {
+            challenge.setAttempts(challenge.getAttempts() + 1);
+            emailChangeRequestRepository.save(challenge);
+            int remaining = Math.max(0, challenge.getMaxAttempts() - challenge.getAttempts());
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_OTP",
+                    "Invalid verification code. " + remaining + " attempt(s) remaining.");
+        }
+    }
+
+    private TokenPair completeEmailChange(
+            UserEntity user,
+            EmailChangeRequestEntity challenge,
+            String auditEvent,
+            String userAgent,
+            String ipAddress) {
+        String verifiedNewEmail = emailDomainSecurityService.normalizeAndValidateEmail(
+                challenge.getNewEmail(), "email_change_confirm", user.getId(), ipAddress);
+        validateAvailableNewEmail(user, verifiedNewEmail);
+
+        Instant now = Instant.now();
+        String previousDomain = safeDomain(user.getEmail());
+        challenge.setUsedAt(now);
+        emailChangeRequestRepository.save(challenge);
+
+        user.setEmail(verifiedNewEmail);
+        user.setEmailVerified(true);
+        user.setEmailVerifiedAt(now);
+        if ("PENDING_VERIFICATION".equalsIgnoreCase(user.getAccountStatus())) {
+            user.setAccountStatus("ACTIVE");
+        }
+        user.setLastLoginAt(now);
+        user = userRepository.save(user);
+
+        refreshTokenRepository.revokeAllForUser(user.getId(), now);
+        auditService.record(user.getId(), auditEvent, "USER", user.getId().toString(), "SUCCESS", ipAddress,
+                Map.of("previousDomain", previousDomain, "newDomain", safeDomain(verifiedNewEmail)));
+        return issueTokenPair(user, UUID.randomUUID(), userAgent, ipAddress);
+    }
+
+    private String safeDomain(String email) {
+        String extracted = emailDomainSecurityService.extractDomainSafe(email);
+        return extracted != null ? extracted : "unknown";
     }
 
     private String generateOpaqueToken() {

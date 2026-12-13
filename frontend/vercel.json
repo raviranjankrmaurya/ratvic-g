@@ -27,7 +27,7 @@
       "destination": "https://ratvic-g.onrender.com/login/oauth2/$1"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
   ],

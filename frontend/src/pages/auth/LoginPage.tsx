@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -27,6 +28,15 @@ export default function LoginPage() {
   const [searchParams] = useSearchParams();
   const { user, isLoading: authLoading, setUser, logout } = useAuth();
   const { pushToast } = useToast();
+  const [remediationState, setRemediationState] = useState<{
+    currentEmail: string;
+    password: string;
+    newEmail: string;
+    otpCode: string;
+    otpSent: boolean;
+    error: string | null;
+    busy: boolean;
+  } | null>(null);
 
   const resolveSafeRedirect = () => {
     const target = searchParams.get("redirect");
@@ -67,6 +77,23 @@ export default function LoginPage() {
         }
       }
     } catch (err) {
+      if (err instanceof ApiError && err.code === "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED") {
+        setRemediationState({
+          currentEmail: values.email.trim(),
+          password: values.password,
+          newEmail: "",
+          otpCode: "",
+          otpSent: false,
+          error: err.message,
+          busy: false,
+        });
+        pushToast({
+          variant: "warning",
+          title: "Permanent email required",
+          description: err.message,
+        });
+        return;
+      }
       if (err instanceof ApiError && err.code === "EMAIL_NOT_VERIFIED") {
         pushToast({
           variant: "warning",
@@ -113,6 +140,134 @@ export default function LoginPage() {
           >
             Log Out
           </button>
+        </div>
+      </AuthSplitLayout>
+    );
+  }
+
+  if (remediationState) {
+    return (
+      <AuthSplitLayout
+        eyebrow="ACCOUNT EMAIL UPDATE"
+        title="Replace disposable email address"
+        subtitle="Update your account to a permanent email address and complete 6-digit OTP verification to restore access."
+      >
+        <div className="space-y-4">
+          {remediationState.error && (
+            <div
+              role="alert"
+              className="rounded-md border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-2 text-xs text-[#F59E0B]"
+            >
+              {remediationState.error}
+            </div>
+          )}
+          <div>
+            <label htmlFor="rem-current" className="block text-xs font-medium text-[#94A3B8]">
+              Current Account Email
+            </label>
+            <input
+              id="rem-current"
+              type="email"
+              readOnly
+              value={remediationState.currentEmail}
+              className="mt-1 w-full rounded-lg border border-[#26313B] bg-[#0B0F14] px-3 py-2 font-mono text-xs text-[#94A3B8]"
+            />
+          </div>
+          <div>
+            <label htmlFor="rem-new-email" className="block text-xs font-medium text-[#E8EDF2]">
+              New Permanent Email <span className="text-[#EF4444]">*</span>
+            </label>
+            <input
+              id="rem-new-email"
+              type="email"
+              disabled={remediationState.otpSent}
+              value={remediationState.newEmail}
+              onChange={(e) => setRemediationState({ ...remediationState, newEmail: e.target.value, error: null })}
+              placeholder="name@company.com"
+              className="mt-1 w-full rounded-lg border border-[#26313B] bg-[#141A20] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none disabled:opacity-60"
+            />
+          </div>
+          {remediationState.otpSent && (
+            <div>
+              <label htmlFor="rem-otp" className="block text-xs font-medium text-[#E8EDF2]">
+                6-Digit Verification Code <span className="text-[#EF4444]">*</span>
+              </label>
+              <input
+                id="rem-otp"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={remediationState.otpCode}
+                onChange={(e) => setRemediationState({ ...remediationState, otpCode: e.target.value, error: null })}
+                placeholder="123456"
+                className="mt-1 w-full rounded-lg border border-[#26313B] bg-[#141A20] px-3 py-2 font-mono text-sm tracking-[0.2em] text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
+              />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {!remediationState.otpSent ? (
+              <button
+                type="button"
+                disabled={remediationState.busy || !remediationState.newEmail.trim()}
+                onClick={async () => {
+                  setRemediationState((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
+                  try {
+                    const res = await api.requestDisposableEmailRemediation({
+                      currentEmail: remediationState.currentEmail,
+                      password: remediationState.password,
+                      newEmail: remediationState.newEmail.trim(),
+                    });
+                    pushToast({ variant: "success", title: "Verification sent", description: res.message });
+                    setRemediationState((prev) => (prev ? { ...prev, otpSent: true, busy: false, error: null } : prev));
+                  } catch (err) {
+                    const msg = err instanceof ApiError ? err.message : "Could not send verification code.";
+                    setRemediationState((prev) => (prev ? { ...prev, busy: false, error: msg } : prev));
+                  }
+                }}
+                className="flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white hover:bg-[#007A74]/90 disabled:opacity-50"
+              >
+                {remediationState.busy ? "Sending Code..." : "Send Verification Code"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={remediationState.busy || remediationState.otpCode.trim().length !== 6}
+                onClick={async () => {
+                  setRemediationState((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
+                  try {
+                    const res = await api.confirmDisposableEmailRemediation({
+                      currentEmail: remediationState.currentEmail,
+                      newEmail: remediationState.newEmail.trim(),
+                      otpCode: remediationState.otpCode.trim(),
+                    });
+                    if (res.user) {
+                      setUser(res.user);
+                    }
+                    pushToast({ variant: "success", title: "Email updated", description: res.message });
+                    setRemediationState(null);
+                    if (res.user && !res.user.onboardingCompleted) {
+                      navigate("/onboarding");
+                    } else {
+                      window.location.href = resolveSafeRedirect() || DASHBOARD_URL;
+                    }
+                  } catch (err) {
+                    const msg = err instanceof ApiError ? err.message : "Verification failed.";
+                    setRemediationState((prev) => (prev ? { ...prev, busy: false, error: msg } : prev));
+                  }
+                }}
+                className="flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white hover:bg-[#007A74]/90 disabled:opacity-50"
+              >
+                {remediationState.busy ? "Verifying..." : "Verify & Sign In"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setRemediationState(null)}
+              className="min-h-[44px] rounded-lg border border-[#26313B] bg-[#0B0F14] px-4 py-2 text-xs font-medium text-[#94A3B8] hover:text-[#E8EDF2]"
+            >
+              Back
+            </button>
+          </div>
         </div>
       </AuthSplitLayout>
     );

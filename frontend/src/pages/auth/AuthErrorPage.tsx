@@ -9,6 +9,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   oauth_cancelled: "Authentication was cancelled at the identity provider.",
   redirect_uri_mismatch: "OAuth callback URL configuration mismatch. Contact operations@ratvic.in.",
   account_suspended: "This workspace account has been suspended. Contact operations@ratvic.in.",
+  disposable_email_not_allowed: "We don't accept temporary or disposable email addresses. Please use a permanent email address to create your RATVIC account.",
+  disposable_email_remediation_required: "This account uses a disposable email address. Sign in with your credentials or contact operations@ratvic.in to replace it with a permanent email.",
   email_not_verified: "Your identity provider account does not have a verified email address.",
   missing_email: "The identity provider did not return an email address required for workspace access.",
   invalid_oauth_token: "OAuth authentication token could not be verified.",

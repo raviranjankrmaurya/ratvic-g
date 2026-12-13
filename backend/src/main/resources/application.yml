@@ -88,6 +88,16 @@ ratvic:
   rust-engine:
     base-url: ${RUST_ENGINE_URL:http://localhost:8081}
     timeout-ms: ${RUST_ENGINE_TIMEOUT_MS:4000}
+  auth:
+    verify-email-mx: ${AUTH_VERIFY_EMAIL_MX:false}
+    blocklist-update-enabled: ${DISPOSABLE_BLOCKLIST_UPDATE_ENABLED:true}
+    blocklist-update-url: ${DISPOSABLE_BLOCKLIST_UPDATE_URL:https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf}
+    blocklist-update-cron: ${DISPOSABLE_BLOCKLIST_UPDATE_CRON:0 0 3 * * *}
+    blocklist-timeout-ms: ${DISPOSABLE_BLOCKLIST_TIMEOUT_MS:4000}
+    reputation-api-enabled: ${EMAIL_REPUTATION_API_ENABLED:false}
+    reputation-api-url: ${EMAIL_REPUTATION_API_URL:}
+    reputation-api-key: ${EMAIL_REPUTATION_API_KEY:}
+    reputation-api-timeout-ms: ${EMAIL_REPUTATION_API_TIMEOUT_MS:1500}
 
 management:
   endpoints:

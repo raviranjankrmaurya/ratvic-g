@@ -510,6 +510,10 @@ export function OrganizationSettingsPage() {
   const [industry, setIndustry] = useState("");
   const [companySize, setCompanySize] = useState("");
   const [country, setCountry] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [emailOtp, setEmailOtp] = useState("");
+  const [emailChangeRequested, setEmailChangeRequested] = useState(false);
+  const [emailChangeBusy, setEmailChangeBusy] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   useEffect(() => {
@@ -574,6 +578,101 @@ export function OrganizationSettingsPage() {
             Only workspace owners or admins can modify organization profile settings.
           </p>
         )}
+      </div>
+
+      <div className="max-w-2xl space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-6">
+        <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
+          <h2 className="text-sm font-semibold text-[#E8EDF2]">Account Email &amp; Verification</h2>
+          <span className="font-mono text-[11px] text-[#94A3B8]">Permanent Address Required</span>
+        </div>
+        <p className="text-xs text-[#94A3B8]">
+          Update your sign-in email address to another verified corporate or permanent personal address.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextInput
+            id="acct-new-email"
+            label="New Permanent Email"
+            type="email"
+            value={newEmail}
+            disabled={emailChangeRequested || emailChangeBusy}
+            onChange={(e) => setNewEmail(e.target.value)}
+            placeholder="controller@company.in"
+          />
+          {emailChangeRequested && (
+            <TextInput
+              id="acct-email-otp"
+              label="6-Digit Verification Code"
+              value={emailOtp}
+              disabled={emailChangeBusy}
+              onChange={(e) => setEmailOtp(e.target.value)}
+              placeholder="123456"
+            />
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {!emailChangeRequested ? (
+            <PrimaryButton
+              type="button"
+              className="py-2 text-xs"
+              disabled={emailChangeBusy || !newEmail.trim()}
+              onClick={async () => {
+                setEmailChangeBusy(true);
+                try {
+                  const res = await apiClient.requestEmailChange(newEmail.trim());
+                  setEmailChangeRequested(true);
+                  setToast({ variant: "success", title: res.message });
+                } catch (err) {
+                  setToast({
+                    variant: "error",
+                    title: err instanceof ApiError ? err.message : "Could not initiate email update.",
+                  });
+                } finally {
+                  setEmailChangeBusy(false);
+                }
+              }}
+            >
+              {emailChangeBusy ? "Sending Code..." : "Send Verification Code"}
+            </PrimaryButton>
+          ) : (
+            <>
+              <PrimaryButton
+                type="button"
+                className="py-2 text-xs"
+                disabled={emailChangeBusy || emailOtp.trim().length !== 6}
+                onClick={async () => {
+                  setEmailChangeBusy(true);
+                  try {
+                    const res = await apiClient.confirmEmailChange({ otpCode: emailOtp.trim() });
+                    setEmailChangeRequested(false);
+                    setNewEmail("");
+                    setEmailOtp("");
+                    await qc.invalidateQueries({ queryKey: ["auth"] });
+                    setToast({ variant: "success", title: res.message });
+                  } catch (err) {
+                    setToast({
+                      variant: "error",
+                      title: err instanceof ApiError ? err.message : "Verification code invalid or expired.",
+                    });
+                  } finally {
+                    setEmailChangeBusy(false);
+                  }
+                }}
+              >
+                {emailChangeBusy ? "Verifying..." : "Confirm Email Change"}
+              </PrimaryButton>
+              <SecondaryButton
+                type="button"
+                className="py-2 text-xs"
+                onClick={() => {
+                  setEmailChangeRequested(false);
+                  setEmailOtp("");
+                }}
+              >
+                Cancel
+              </SecondaryButton>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="max-w-2xl space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-6">

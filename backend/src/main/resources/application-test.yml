@@ -18,3 +18,5 @@ ratvic:
     timeout-ms: 1000
   auth:
     verify-email-mx: false
+    blocklist-update-enabled: false
+    reputation-api-enabled: false

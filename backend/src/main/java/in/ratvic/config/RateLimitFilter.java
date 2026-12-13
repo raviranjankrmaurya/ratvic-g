@@ -56,6 +56,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         int capacity;
         if (key.endsWith(":signup_otp")) {
             capacity = 10;
+        } else if (key.endsWith(":verify_challenge")) {
+            capacity = 20;
         } else if (key.endsWith(":lead")) {
             capacity = 15;
         } else {
@@ -69,8 +71,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private String bucketGroup(String path) {
-        if ("/api/v1/auth/signup".equals(path) || "/api/v1/auth/resend-otp".equals(path)) {
+        if ("/api/v1/auth/signup".equals(path)
+                || "/api/v1/auth/resend-otp".equals(path)
+                || "/api/v1/auth/change-email".equals(path)
+                || "/api/v1/auth/remediate-disposable-email/request".equals(path)) {
             return "signup_otp";
+        }
+        if ("/api/v1/auth/verify-otp".equals(path)
+                || "/api/v1/auth/verify-email".equals(path)
+                || "/api/v1/auth/confirm-email-change".equals(path)
+                || "/api/v1/auth/remediate-disposable-email/confirm".equals(path)) {
+            return "verify_challenge";
         }
         return path.startsWith("/api/v1/public/") ? "lead" : "auth";
     }

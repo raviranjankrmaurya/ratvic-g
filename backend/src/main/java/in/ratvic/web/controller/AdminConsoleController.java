@@ -78,6 +78,15 @@ public class AdminConsoleController {
         return ResponseEntity.ok(controlPlaneService.listUsers());
     }
 
+    @PostMapping("/users")
+    public ResponseEntity<Map<String, Object>> createUser(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(controlPlaneService.createUser(principal.getUserId(), body, ClientIpResolver.resolve(req)));
+    }
+
     @GetMapping("/users/{id}")
     public ResponseEntity<Map<String, Object>> userDetail(@PathVariable UUID id) {
         return ResponseEntity.ok(controlPlaneService.getUserDetail(id));
@@ -449,6 +458,11 @@ public class AdminConsoleController {
         String note = body.get("resolutionNote") != null ? String.valueOf(body.get("resolutionNote")) : null;
         return ResponseEntity.ok(auditSecurityService.updateAlertStatus(
                 principal.getUserId(), principal.getEmail(), id, status, note, ClientIpResolver.resolve(req)));
+    }
+
+    @GetMapping("/security/disposable-email-audit")
+    public ResponseEntity<Map<String, Object>> disposableEmailAudit() {
+        return ResponseEntity.ok(controlPlaneService.getDisposableEmailAuditReport());
     }
 
     // ---------- System Configuration & Runtime Health ----------

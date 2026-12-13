@@ -61,6 +61,40 @@ public final class AuthDtos {
             String newPassword
     ) {}
 
+    public record RequestEmailChangeRequest(
+            @NotBlank(message = "New permanent email is required")
+            @Email(message = "Valid email address is required")
+            String newEmail
+    ) {}
+
+    public record ConfirmEmailChangeRequest(
+            String token,
+            @Pattern(regexp = "^([0-9]{6})?$", message = "Enter the 6-digit verification code") String otpCode
+    ) {}
+
+    public record DisposableEmailRemediationRequest(
+            @NotBlank(message = "Current email is required")
+            @Email(message = "Valid email address is required")
+            String currentEmail,
+            @NotBlank(message = "Password is required")
+            String password,
+            @NotBlank(message = "New permanent email is required")
+            @Email(message = "Valid email address is required")
+            String newEmail
+    ) {}
+
+    public record DisposableEmailConfirmRequest(
+            @NotBlank(message = "Current email is required")
+            @Email(message = "Valid email address is required")
+            String currentEmail,
+            @NotBlank(message = "New permanent email is required")
+            @Email(message = "Valid email address is required")
+            String newEmail,
+            @NotBlank(message = "Verification code is required")
+            @Pattern(regexp = "^[0-9]{6}$", message = "Enter the 6-digit verification code")
+            String otpCode
+    ) {}
+
     public record UserProfileResponse(
             UUID id,
             String email,

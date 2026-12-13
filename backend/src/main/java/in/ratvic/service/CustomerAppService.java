@@ -31,6 +31,7 @@ public class CustomerAppService {
     private final RustEngineClient rustEngineClient;
     private final AuditService auditService;
     private final AdminSystemHealthService systemConfigService;
+    private final EmailDomainSecurityService emailDomainSecurityService;
 
     public CustomerAppService(
             TenantContextService tenantContext,
@@ -46,7 +47,8 @@ public class CustomerAppService {
             ReconciliationService reconciliationService,
             RustEngineClient rustEngineClient,
             AuditService auditService,
-            AdminSystemHealthService systemConfigService) {
+            AdminSystemHealthService systemConfigService,
+            EmailDomainSecurityService emailDomainSecurityService) {
         this.tenantContext = tenantContext;
         this.agentRepo = agentRepo;
         this.automationRepo = automationRepo;
@@ -61,6 +63,7 @@ public class CustomerAppService {
         this.rustEngineClient = rustEngineClient;
         this.auditService = auditService;
         this.systemConfigService = systemConfigService;
+        this.emailDomainSecurityService = emailDomainSecurityService;
     }
 
     @Transactional
@@ -743,10 +746,9 @@ public class CustomerAppService {
         tenantContext.requireOrgAdminOrOwner(orgId, actorUserId);
 
         String normalizedRole = normalizeAndValidateRole(role);
-        if (email == null || email.isBlank()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EMAIL", "Member email is required.");
-        }
-        UserEntity targetUser = userRepo.findByEmailIgnoreCase(email.trim().toLowerCase(Locale.ROOT))
+        String normalizedEmail = emailDomainSecurityService.normalizeAndValidateEmail(
+                email, "org_invite", actorUserId, ip);
+        UserEntity targetUser = userRepo.findByEmailIgnoreCase(normalizedEmail)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND",
                         "No registered user exists with that email address."));
 

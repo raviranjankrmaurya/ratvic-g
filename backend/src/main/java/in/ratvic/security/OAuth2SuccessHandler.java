@@ -71,7 +71,12 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
                     request.getHeader("User-Agent"),
                     ClientIpResolver.resolve(request));
         } catch (ApiException ex) {
-            String reason = "ACCOUNT_SUSPENDED".equals(ex.getCode()) ? "account_suspended" : "oauth_failed";
+            String reason = switch (ex.getCode()) {
+                case "ACCOUNT_SUSPENDED" -> "account_suspended";
+                case "DISPOSABLE_EMAIL_NOT_ALLOWED" -> "disposable_email_not_allowed";
+                case "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED" -> "disposable_email_remediation_required";
+                default -> "oauth_failed";
+            };
             response.sendRedirect(frontendBase + "/auth-error?reason=" + reason);
             return;
         }

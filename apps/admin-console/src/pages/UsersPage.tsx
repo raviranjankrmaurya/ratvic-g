@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { UserCheck } from "lucide-react";
-import { Drawer, LoadingSkeleton, SecondaryButton } from "../../../../packages/ui/src";
+import { Plus, UserCheck } from "lucide-react";
+import { Drawer, LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, SelectField, TextInput } from "../../../../packages/ui/src";
 import { apiClient } from "../lib/api";
 import {
   ConfirmDialog,
@@ -23,6 +23,14 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
   const [page, setPage] = useState(0);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [pendingRoleChange, setPendingRoleChange] = useState<{ id: string; email: string; role: string } | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    fullName: "",
+    email: "",
+    jobTitle: "",
+    role: "MEMBER",
+    accountStatus: "ACTIVE",
+  });
 
   const { data = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["admin-users"],
@@ -33,6 +41,16 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
     queryKey: ["admin-user-detail", selectedUserId],
     queryFn: () => apiClient.admin.getUserDetail(selectedUserId!),
     enabled: Boolean(selectedUserId),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: () => apiClient.admin.createUser(createForm),
+    onSuccess: () => {
+      setCreateOpen(false);
+      setCreateForm({ fullName: "", email: "", jobTitle: "", role: "MEMBER", accountStatus: "ACTIVE" });
+      void qc.invalidateQueries({ queryKey: ["admin-users"] });
+      void qc.invalidateQueries({ queryKey: ["admin-overview"] });
+    },
   });
 
   const update = useMutation({
@@ -100,6 +118,11 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
             </select>
           </div>
         }
+        rightAction={
+          <PrimaryButton onClick={() => setCreateOpen(true)} className="px-3 py-1.5 text-xs">
+            <Plus className="h-3.5 w-3.5" /> Provision User
+          </PrimaryButton>
+        }
       />
 
       {update.isError && <QueryErrorBanner error={update.error} />}
@@ -132,6 +155,11 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
                       <td className="px-4 py-3">
                         <p className="font-medium text-[#E8EDF2]">
                           {u.fullName} {isSelf && <span className="font-mono text-[10px] text-[#3DDC97]">(YOU)</span>}
+                          {u.disposableDomainFlagged && (
+                            <span className="ml-2 border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#F59E0B]">
+                              DISPOSABLE_DOMAIN
+                            </span>
+                          )}
                         </p>
                         <p className="font-mono text-[11px] text-[#94A3B8]">{u.email}</p>
                       </td>
@@ -254,6 +282,68 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
           }
         }}
       />
+
+      <Modal open={createOpen} title="Provision Platform User" onClose={() => setCreateOpen(false)}>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            createMutation.mutate();
+          }}
+        >
+          {createMutation.isError && <QueryErrorBanner error={createMutation.error} />}
+          <TextInput
+            id="cu-name"
+            label="Full Name *"
+            required
+            value={createForm.fullName}
+            onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })}
+          />
+          <TextInput
+            id="cu-email"
+            label="Permanent Email *"
+            type="email"
+            required
+            value={createForm.email}
+            onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+          />
+          <TextInput
+            id="cu-title"
+            label="Job Title"
+            value={createForm.jobTitle}
+            onChange={(e) => setCreateForm({ ...createForm, jobTitle: e.target.value })}
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SelectField
+              id="cu-role"
+              label="System Role"
+              value={createForm.role}
+              onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
+            >
+              <option value="MEMBER">MEMBER</option>
+              <option value="CRM_MANAGER">CRM_MANAGER</option>
+              <option value="ADMIN">ADMIN</option>
+            </SelectField>
+            <SelectField
+              id="cu-status"
+              label="Initial Status"
+              value={createForm.accountStatus}
+              onChange={(e) => setCreateForm({ ...createForm, accountStatus: e.target.value })}
+            >
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="PENDING_VERIFICATION">PENDING_VERIFICATION</option>
+            </SelectField>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <SecondaryButton type="button" onClick={() => setCreateOpen(false)} className="px-4 py-2 text-xs">
+              Cancel
+            </SecondaryButton>
+            <PrimaryButton type="submit" disabled={createMutation.isPending} className="px-4 py-2 text-xs">
+              {createMutation.isPending ? "Creating..." : "Create User"}
+            </PrimaryButton>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

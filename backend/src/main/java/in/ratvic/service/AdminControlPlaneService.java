@@ -5,11 +5,13 @@ import in.ratvic.repository.*;
 import in.ratvic.web.exception.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -47,6 +49,9 @@ public class AdminControlPlaneService {
     private final SecurityAlertRepository alertRepo;
     private final AdminSystemHealthService systemHealthService;
     private final AuditService auditService;
+    private final EmailDomainSecurityService emailDomainSecurityService;
+    private final PasswordEncoder passwordEncoder;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     public AdminControlPlaneService(
             OrganizationRepository orgRepo,
@@ -69,7 +74,9 @@ public class AdminControlPlaneService {
             AuditLogRepository auditRepo,
             SecurityAlertRepository alertRepo,
             AdminSystemHealthService systemHealthService,
-            AuditService auditService) {
+            AuditService auditService,
+            EmailDomainSecurityService emailDomainSecurityService,
+            PasswordEncoder passwordEncoder) {
         this.orgRepo = orgRepo;
         this.memberRepo = memberRepo;
         this.userRepo = userRepo;
@@ -91,6 +98,8 @@ public class AdminControlPlaneService {
         this.alertRepo = alertRepo;
         this.systemHealthService = systemHealthService;
         this.auditService = auditService;
+        this.emailDomainSecurityService = emailDomainSecurityService;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional
@@ -360,9 +369,81 @@ public class AdminControlPlaneService {
     }
 
     @Transactional
+    public Map<String, Object> createUser(UUID actorUserId, Map<String, Object> body, String ip) {
+        String fullName = str(body.get("fullName"));
+        String rawEmail = str(body.get("email"));
+        String password = body.get("password") != null ? String.valueOf(body.get("password")) : null;
+        String requestedRole = str(body.get("role"));
+        String requestedStatus = str(body.get("accountStatus"));
+        String jobTitle = str(body.get("jobTitle"));
+
+        if (!StringUtils.hasText(fullName) || fullName.length() < 2) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_NAME", "Full name is required.");
+        }
+        String normalizedEmail = emailDomainSecurityService.normalizeAndValidateEmail(
+                rawEmail, "admin_user_create", actorUserId, ip);
+        if (userRepo.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_REGISTERED",
+                    "An account with this email address already exists.");
+        }
+
+        String role = StringUtils.hasText(requestedRole) ? requestedRole.toUpperCase(Locale.ROOT) : "MEMBER";
+        if (!VALID_SYSTEM_ROLES.contains(role)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ROLE", "Role must be MEMBER, CRM_MANAGER, or ADMIN.");
+        }
+
+        String status = StringUtils.hasText(requestedStatus) ? requestedStatus.toUpperCase(Locale.ROOT) : "ACTIVE";
+        if (!VALID_USER_STATUSES.contains(status)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ACCOUNT_STATUS",
+                    "Account status must be ACTIVE, PENDING_VERIFICATION, SUSPENDED, or DISABLED.");
+        }
+
+        String rawPassword = StringUtils.hasText(password) ? password : generateSecureTempPassword();
+        if (rawPassword.length() < 10 || rawPassword.length() > 128) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PASSWORD",
+                    "Password must be between 10 and 128 characters.");
+        }
+
+        UserEntity user = new UserEntity();
+        user.setEmail(normalizedEmail);
+        user.setFullName(fullName.trim());
+        user.setJobTitle(StringUtils.hasText(jobTitle) ? jobTitle.trim() : null);
+        user.setPasswordHash(passwordEncoder.encode(rawPassword));
+        user.setRole(role);
+        user.setAccountStatus(status);
+        boolean verified = "ACTIVE".equals(status);
+        user.setEmailVerified(verified);
+        if (verified) {
+            user.setEmailVerifiedAt(Instant.now());
+        }
+        user = userRepo.save(user);
+
+        auditService.record(actorUserId, "ADMIN_USER_CREATED", "USER", user.getId().toString(),
+                "SUCCESS", ip, Map.of("role", role, "status", status));
+        return toUserSummary(user);
+    }
+
+    @Transactional
     public Map<String, Object> updateUser(UUID actorUserId, UUID targetUserId, Map<String, Object> body, String ip) {
         UserEntity user = userRepo.findById(targetUserId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        if (body.get("email") != null && StringUtils.hasText(str(body.get("email")))) {
+            String normalizedEmail = emailDomainSecurityService.normalizeAndValidateEmail(
+                    str(body.get("email")), "admin_user_update", actorUserId, ip);
+            if (!normalizedEmail.equalsIgnoreCase(user.getEmail())) {
+                userRepo.findByEmailIgnoreCase(normalizedEmail).ifPresent(other -> {
+                    if (!other.getId().equals(targetUserId)) {
+                        throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_REGISTERED",
+                                "An account with this email address already exists.");
+                    }
+                });
+                user.setEmail(normalizedEmail);
+                refreshTokenRepo.revokeAllForUser(targetUserId, Instant.now());
+                auditService.record(actorUserId, "ADMIN_USER_EMAIL_UPDATED", "USER", targetUserId.toString(),
+                        "SUCCESS", ip, Map.of("newEmail", normalizedEmail));
+            }
+        }
 
         if (body.get("fullName") != null && StringUtils.hasText(str(body.get("fullName")))) {
             user.setFullName(str(body.get("fullName")));
@@ -1104,9 +1185,65 @@ public class AdminControlPlaneService {
         map.put("accountStatus", u.getAccountStatus());
         map.put("emailVerified", u.isEmailVerified());
         map.put("onboardingCompleted", u.isOnboardingCompleted());
+        map.put("disposableDomainFlagged", emailDomainSecurityService.isAccountEmailDisposable(u.getEmail()));
         map.put("lastLoginAt", u.getLastLoginAt());
         map.put("createdAt", u.getCreatedAt());
         return map;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getDisposableEmailAuditReport() {
+        List<UserEntity> allUsers = userRepo.findAll();
+        List<Map<String, Object>> flaggedUsers = new ArrayList<>();
+        for (UserEntity u : allUsers) {
+            if (emailDomainSecurityService.isAccountEmailDisposable(u.getEmail())) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("userId", u.getId());
+                row.put("email", u.getEmail());
+                row.put("domain", emailDomainSecurityService.extractDomainSafe(u.getEmail()));
+                row.put("fullName", u.getFullName());
+                row.put("role", u.getRole());
+                row.put("accountStatus", u.getAccountStatus());
+                row.put("emailVerified", u.isEmailVerified());
+                row.put("lastLoginAt", u.getLastLoginAt());
+                row.put("createdAt", u.getCreatedAt());
+                row.put("remediationRequired", true);
+                flaggedUsers.add(row);
+            }
+        }
+
+        List<Map<String, Object>> recentBlocked = auditRepo.findTop500ByOrderByCreatedAtDesc().stream()
+                .filter(a -> a.getEventType() != null && a.getEventType().toUpperCase(Locale.ROOT).contains("DISPOSABLE"))
+                .limit(50)
+                .map(a -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("id", a.getId());
+                    item.put("eventType", a.getEventType());
+                    item.put("resourceType", a.getResourceType());
+                    item.put("resourceId", a.getResourceId());
+                    item.put("outcome", a.getOutcome());
+                    item.put("ipAddress", a.getIpAddress());
+                    item.put("metadataJson", AuditService.redactMetadata(a.getMetadataJson()));
+                    item.put("createdAt", a.getCreatedAt());
+                    return item;
+                })
+                .toList();
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("totalUsersScanned", allUsers.size());
+        report.put("flaggedCount", flaggedUsers.size());
+        report.put("flaggedUsers", flaggedUsers);
+        report.put("blocklistStatus", emailDomainSecurityService.getDiagnosticsSummary());
+        report.put("recentBlockedAttempts", recentBlocked);
+        report.put("policyNote",
+                "Existing accounts flagged on disposable domains are preserved intact without deletion or suspension and prompted for controlled email replacement + OTP re-verification upon login.");
+        return report;
+    }
+
+    private String generateSecureTempPassword() {
+        byte[] bytes = new byte[24];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private String normalizeProductStatus(String s) {

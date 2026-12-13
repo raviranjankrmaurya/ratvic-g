@@ -39,6 +39,12 @@ export function AuditSecurityPage() {
       }),
   });
 
+  const disposableAuditQuery = useQuery({
+    queryKey: ["admin-disposable-email-audit"],
+    queryFn: apiClient.admin.getDisposableEmailAudit,
+    enabled: subTab === "disposable-emails",
+  });
+
   const updateAlert = useMutation({
     mutationFn: ({ id, status, resolutionNote }: { id: string; status: string; resolutionNote?: string }) =>
       apiClient.admin.updateSecurityAlert(id, status, resolutionNote),
@@ -83,6 +89,7 @@ export function AuditSecurityPage() {
         items={[
           { id: "ledger", label: "Audit Event Ledger" },
           { id: "alerts", label: `Security Alerts (${data?.openAlertsCount ?? 0} Open)` },
+          { id: "disposable-emails", label: "Disposable Email Audit" },
         ]}
       />
 
@@ -223,6 +230,78 @@ export function AuditSecurityPage() {
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {subTab === "disposable-emails" && (
+        <div className="space-y-4">
+          {disposableAuditQuery.isLoading ? (
+            <LoadingSkeleton rows={4} />
+          ) : disposableAuditQuery.isError ? (
+            <QueryErrorBanner error={disposableAuditQuery.error} onRetry={() => void disposableAuditQuery.refetch()} />
+          ) : disposableAuditQuery.data ? (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <KpiCard label="Accounts Scanned" value={disposableAuditQuery.data.totalUsersScanned} hint="Non-destructive inventory" />
+                <KpiCard
+                  label="Flagged Disposable Accounts"
+                  value={disposableAuditQuery.data.flaggedCount}
+                  accent={disposableAuditQuery.data.flaggedCount > 0 ? "amber" : "mint"}
+                  hint="Requires permanent email update"
+                />
+                <KpiCard
+                  label="Protected Domains"
+                  value={disposableAuditQuery.data.blocklistStatus.loadedDomainCount}
+                  hint={`Status: ${disposableAuditQuery.data.blocklistStatus.lastRefreshStatus}`}
+                  accent="teal"
+                />
+                <KpiCard
+                  label="Blocked Attempts"
+                  value={disposableAuditQuery.data.recentBlockedAttempts.length}
+                  hint="Recent denied registrations/updates"
+                />
+              </div>
+              <div className="border border-[#26313B] bg-[#141A20] p-4 text-xs text-[#94A3B8]">
+                {disposableAuditQuery.data.policyNote}
+              </div>
+              {disposableAuditQuery.data.flaggedUsers.length === 0 ? (
+                <EmptyStateBox
+                  title="No existing disposable accounts detected"
+                  description="All scanned accounts use non-disposable or approved email domains."
+                />
+              ) : (
+                <div className="border border-[#26313B] bg-[#141A20]">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
+                        <tr>
+                          <th className="px-4 py-2.5">Account</th>
+                          <th className="px-4 py-2.5">Domain</th>
+                          <th className="px-4 py-2.5">Role</th>
+                          <th className="px-4 py-2.5">Status</th>
+                          <th className="px-4 py-2.5">Created</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#26313B]">
+                        {disposableAuditQuery.data.flaggedUsers.map((u) => (
+                          <tr key={u.userId} className="hover:bg-[#1B232B]">
+                            <td className="px-4 py-2.5">
+                              <p className="font-medium text-[#E8EDF2]">{u.fullName}</p>
+                              <p className="font-mono text-[11px] text-[#94A3B8]">{u.email}</p>
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-[#F59E0B]">{u.domain || "—"}</td>
+                            <td className="px-4 py-2.5"><StatusBadge status={u.role} /></td>
+                            <td className="px-4 py-2.5"><StatusBadge status={u.accountStatus} /></td>
+                            <td className="px-4 py-2.5 font-mono text-[11px] text-[#94A3B8]">{formatTimestamp(u.createdAt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : null}
         </div>
       )}
 
