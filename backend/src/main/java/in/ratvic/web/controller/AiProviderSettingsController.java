@@ -47,6 +47,11 @@ public class AiProviderSettingsController {
         return ResponseEntity.ok(gateway.verify(principal.getUserId()));
     }
 
+    @GetMapping("/usage")
+    public ResponseEntity<Map<String, Object>> usage(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(gateway.getUsage(principal.getUserId()));
+    }
+
     @PostMapping("/complete")
     public ResponseEntity<Map<String, Object>> complete(
             @AuthenticationPrincipal RatvicUserPrincipal principal, @Valid @RequestBody CompletionRequest body) {
