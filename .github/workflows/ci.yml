@@ -105,6 +105,18 @@ jobs:
               echo "$REC_RESP"
               echo "$REC_RESP" | grep -q '"executionMode":"RUST_ENGINE"'
               echo "Rust engine Docker verification passed"
+              docker compose exec -T backend sh -c '
+                set +e
+                printf "%s" "X5O!P%@AP[4\\\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*" > /tmp/ratvic-eicar-test.txt
+                clamdscan --no-summary /tmp/ratvic-eicar-test.txt
+                scan_status=$?
+                rm -f /tmp/ratvic-eicar-test.txt
+                if [ "$scan_status" -ne 1 ]; then
+                  echo "Expected ClamAV to detect the EICAR test fixture; exit=$scan_status"
+                  exit 1
+                fi
+                echo "ClamAV EICAR signature verification passed"
+              '
               exit 0
             fi
             sleep 3
