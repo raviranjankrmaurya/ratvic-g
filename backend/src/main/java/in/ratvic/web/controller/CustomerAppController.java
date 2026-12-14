@@ -186,6 +186,15 @@ public class CustomerAppController {
                 principal.getUserId(), file, documentType, documentNumber, vendorName, currency, replaceDuplicate, ClientIpResolver.resolve(req)));
     }
 
+    @DeleteMapping("/documents/{id}")
+    public ResponseEntity<Map<String, Object>> deleteDocument(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        appService.deleteDocument(principal.getUserId(), id, ClientIpResolver.resolve(req));
+        return ResponseEntity.ok(Map.of("status", "DELETED", "documentId", id));
+    }
+
     @GetMapping("/documents/{id}/file")
     public ResponseEntity<byte[]> downloadDocumentFile(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
