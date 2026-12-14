@@ -532,6 +532,26 @@ public class CustomerAppService {
         return doc;
     }
 
+    @Transactional
+    public void deleteDocument(UUID userId, UUID docId, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
+                .map(OrganizationMemberEntity::getMemberRole)
+                .orElse("MEMBER");
+        if ("VIEWER".equalsIgnoreCase(memberRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
+                    "Viewers cannot delete workspace documents.");
+        }
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
+                        "Document not found in your organization."));
+        String documentNumber = doc.getDocumentNumber();
+        String fileName = doc.getFileName() == null ? "" : doc.getFileName();
+        documentRepo.delete(doc);
+        auditService.record(orgId, userId, "DOCUMENT_DELETED", "DOCUMENT", docId.toString(),
+                "SUCCESS", ip, Map.of("documentNumber", documentNumber, "fileName", fileName));
+    }
+
     public record DocumentFilePayload(byte[] bytes, String contentType, String fileName) {}
 
     @Transactional
