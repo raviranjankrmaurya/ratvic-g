@@ -71,7 +71,7 @@ public class CustomerAppService {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         Instant cutoff = (days != null && days > 0) ? Instant.now().minus(Duration.ofDays(days)) : null;
 
-        long totalDocs = documentRepo.countByOrganizationId(orgId);
+        long totalDocs = documentRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId).size();
         long docsInWindow = cutoff != null
                 ? documentRepo.countByOrganizationIdAndCreatedAtAfter(orgId, cutoff)
                 : totalDocs;
@@ -426,7 +426,7 @@ public class CustomerAppService {
     @Transactional
     public List<DocumentEntity> listDocuments(UUID userId) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        return documentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+        return documentRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId);
     }
 
     @Transactional
@@ -527,9 +527,9 @@ public class CustomerAppService {
                     "Viewers cannot modify extracted document records.");
         }
 
-        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
-                        "Document not found in your organization."));
+                        "Active document not found in your organization."));
 
         if (body.get("documentType") != null && !String.valueOf(body.get("documentType")).isBlank()) {
             doc.setDocumentType(String.valueOf(body.get("documentType")).trim());
@@ -587,14 +587,21 @@ public class CustomerAppService {
             throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
                     "Viewers cannot delete workspace documents.");
         }
-        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+        if (!"OWNER".equalsIgnoreCase(memberRole) && !"ADMIN".equalsIgnoreCase(memberRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
+                    "Only workspace owners and admins can archive documents.");
+        }
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
-                        "Document not found in your organization."));
-        String documentNumber = doc.getDocumentNumber();
-        String fileName = doc.getFileName() == null ? "" : doc.getFileName();
-        documentRepo.delete(doc);
-        auditService.record(orgId, userId, "DOCUMENT_DELETED", "DOCUMENT", docId.toString(),
-                "SUCCESS", ip, Map.of("documentNumber", documentNumber, "fileName", fileName));
+                        "Active document not found in your organization."));
+        doc.setDeletedAt(Instant.now());
+        doc.setDeletedByUserId(userId);
+        doc.setDeletedReason("Archived by workspace user");
+        documentRepo.save(doc);
+        auditService.record(orgId, userId, "DOCUMENT_SOFT_DELETED", "DOCUMENT", docId.toString(),
+                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(),
+                        "fileName", doc.getFileName() == null ? "" : doc.getFileName(),
+                        "retention", "SOFT_DELETE"));
     }
 
     public record DocumentFilePayload(byte[] bytes, String contentType, String fileName) {}
