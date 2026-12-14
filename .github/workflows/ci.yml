@@ -92,7 +92,7 @@ jobs:
         with:
           node-version: "22"
       - name: Start backend stack
-        run: timeout 8m docker compose up --progress plain -d postgres redis rust-engine backend
+        run: timeout 8m docker compose --progress plain up -d postgres redis rust-engine backend
       - name: Wait for backend health
         run: |
           for i in $(seq 1 40); do
