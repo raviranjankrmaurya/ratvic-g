@@ -195,6 +195,21 @@ public class CustomerAppController {
                 principal.getUserId(), file, documentType, documentNumber, vendorName, currency, replaceDuplicate, ClientIpResolver.resolve(req)));
     }
 
+    @GetMapping("/documents/archived")
+    public ResponseEntity<List<DocumentEntity>> archivedDocuments(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.listArchivedDocuments(principal.getUserId()));
+    }
+
+    @PostMapping("/documents/{id}/restore")
+    public ResponseEntity<Map<String, Object>> restoreDocument(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        appService.restoreDocument(principal.getUserId(), id, ClientIpResolver.resolve(req));
+        return ResponseEntity.ok(Map.of("status", "RESTORED", "documentId", id));
+    }
+
     @DeleteMapping("/documents/{id}")
     public ResponseEntity<Map<String, Object>> deleteDocument(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
