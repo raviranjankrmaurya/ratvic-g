@@ -2,11 +2,11 @@ package in.ratvic.web.controller;
 
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.AiProviderCredentialService;
+import in.ratvic.service.AiProviderGatewayService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -15,33 +15,47 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/app/ai-settings")
 public class AiProviderSettingsController {
     private final AiProviderCredentialService service;
+    private final AiProviderGatewayService gateway;
 
-    public AiProviderSettingsController(AiProviderCredentialService service) {
+    public AiProviderSettingsController(AiProviderCredentialService service, AiProviderGatewayService gateway) {
         this.service = service;
+        this.gateway = gateway;
     }
 
     public record ByokRequest(
             @NotBlank @Size(max = 40) String provider,
             @Size(max = 120) String model,
             @NotBlank @Size(min = 12, max = 4096) String apiKey) {}
+    public record CompletionRequest(
+            @NotBlank @Size(max = 12000) String prompt,
+            Integer maxOutputTokens) {}
 
     @GetMapping
-    public ResponseEntity<Map<String, Object>> get(
-            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+    public ResponseEntity<Map<String, Object>> get(@AuthenticationPrincipal RatvicUserPrincipal principal) {
         return ResponseEntity.ok(service.getSettings(principal.getUserId()));
     }
 
     @PutMapping("/byok")
     public ResponseEntity<Map<String, Object>> save(
-            @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @Valid @RequestBody ByokRequest body) {
+            @AuthenticationPrincipal RatvicUserPrincipal principal, @Valid @RequestBody ByokRequest body) {
         return ResponseEntity.ok(service.saveByok(
                 principal.getUserId(), body.provider(), body.model(), body.apiKey()));
     }
 
+    @PostMapping("/verify")
+    public ResponseEntity<Map<String, Object>> verify(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(gateway.verify(principal.getUserId()));
+    }
+
+    @PostMapping("/complete")
+    public ResponseEntity<Map<String, Object>> complete(
+            @AuthenticationPrincipal RatvicUserPrincipal principal, @Valid @RequestBody CompletionRequest body) {
+        return ResponseEntity.ok(gateway.complete(
+                principal.getUserId(), body.prompt(), body.maxOutputTokens()));
+    }
+
     @DeleteMapping
-    public ResponseEntity<Map<String, Object>> disconnect(
-            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+    public ResponseEntity<Map<String, Object>> disconnect(@AuthenticationPrincipal RatvicUserPrincipal principal) {
         return ResponseEntity.ok(service.deleteSettings(principal.getUserId()));
     }
 }
