@@ -609,6 +609,24 @@ export function OrganizationSettingsPage() {
         )}
       </div>
 
+      {canManageOrg && (org.memberRole || "").toUpperCase() === "OWNER" && (
+        <section className="space-y-3 rounded-md border border-red-900/60 bg-[#141A20] p-5 sm:p-6">
+          <h2 className="text-sm font-semibold text-red-300">Archive Workspace</h2>
+          <p className="text-xs text-[#94A3B8]">Archiving disables workspace access but preserves documents, financial records and audit history. You must have another active workspace. Only the owner can do this.</p>
+          <SecondaryButton type="button" className="py-2 text-xs border-red-900 text-red-300" onClick={async () => {
+            const confirmation = window.prompt(`To archive this workspace, type its exact name: ${org.name}`);
+            if (confirmation === null) return;
+            try {
+              await apiClient.app.archiveOrganization(confirmation);
+              await qc.invalidateQueries({ queryKey: ["app"] });
+              setToast({ variant: "success", title: "Workspace archived. Switch to another active workspace." });
+            } catch (err) {
+              setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Workspace archive failed." });
+            }
+          }}>Archive Workspace</SecondaryButton>
+        </section>
+      )}
+
       <div className="max-w-2xl space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-6">
         <div className="grid gap-5 xl:grid-cols-2">
         <section className="min-w-0 space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
