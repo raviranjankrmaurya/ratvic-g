@@ -139,6 +139,20 @@ public class CustomerAppService {
         if (body.containsKey("website")) org.setWebsite(body.get("website"));
         if (body.containsKey("primaryContact")) org.setPrimaryContact(body.get("primaryContact"));
         if (body.containsKey("businessEmail")) org.setBusinessEmail(body.get("businessEmail"));
+        if (body.containsKey("gstin")) {
+            String gstin = body.get("gstin");
+            if (gstin != null && !gstin.isBlank() && !gstin.trim().matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_GSTIN", "Enter a valid 15-character GSTIN.");
+            }
+            org.setGstin(gstin == null || gstin.isBlank() ? null : gstin.trim().toUpperCase(Locale.ROOT));
+        }
+        if (body.containsKey("billingAddress")) {
+            String address = body.get("billingAddress");
+            if (address != null && address.length() > 1000) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BILLING_ADDRESS", "Billing address must be 1000 characters or fewer.");
+            }
+            org.setBillingAddress(address == null || address.isBlank() ? null : address.trim());
+        }
         org = orgRepo.save(org);
 
         String role = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
