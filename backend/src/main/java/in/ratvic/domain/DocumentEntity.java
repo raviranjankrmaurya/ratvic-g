@@ -68,6 +68,9 @@ public class DocumentEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "malware_scan_status", nullable = false, length = 30)
+    private String malwareScanStatus = "NOT_SCANNED";
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
@@ -116,6 +119,8 @@ public class DocumentEntity {
     public UUID getCreatedByUserId() { return createdByUserId; }
     public void setCreatedByUserId(UUID createdByUserId) { this.createdByUserId = createdByUserId; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getMalwareScanStatus() { return malwareScanStatus; }
+    public void setMalwareScanStatus(String malwareScanStatus) { this.malwareScanStatus = malwareScanStatus; }
     public Instant getDeletedAt() { return deletedAt; }
     public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
     public UUID getDeletedByUserId() { return deletedByUserId; }
