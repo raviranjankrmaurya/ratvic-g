@@ -503,6 +503,7 @@ export function OrganizationSettingsPage() {
   });
   const { data: account } = useQuery({ queryKey: ["auth", "me"], queryFn: apiClient.getMe });
   const { data: aiSettings, refetch: refetchAiSettings } = useQuery({ queryKey: ["app", "ai-settings"], queryFn: apiClient.app.getAiSettings });
+  const { data: aiUsage, refetch: refetchAiUsage } = useQuery({ queryKey: ["app", "ai-usage"], queryFn: apiClient.app.getAiUsage, enabled: ["OWNER", "ADMIN"].includes((org?.memberRole || "").toUpperCase()) });
   const { data: sessions = [] } = useQuery({
     queryKey: ["auth", "sessions"],
     queryFn: apiClient.getSessions,
@@ -525,6 +526,7 @@ export function OrganizationSettingsPage() {
   const [apiKey, setApiKey] = useState("");
   const [savingKey, setSavingKey] = useState(false);
   const [removingKey, setRemovingKey] = useState(false);
+  const [verifyingKey, setVerifyingKey] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   useEffect(() => {
@@ -650,15 +652,29 @@ export function OrganizationSettingsPage() {
             <TextInput id="byok-key" label="API Key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={aiSettings?.configured ? "Enter a new key to rotate" : "Paste provider API key"} />
             <div className="flex flex-wrap gap-2">
               <PrimaryButton type="button" className="py-2 text-xs" disabled={!apiKey.trim() || savingKey} onClick={async () => {
-                setSavingKey(true); try { await apiClient.app.saveByok({ provider, model: model.trim() || undefined, apiKey }); setApiKey(""); await refetchAiSettings(); setToast({ variant: "success", title: "Encrypted provider key saved." }); }
+                setSavingKey(true); try { await apiClient.app.saveByok({ provider, model: model.trim() || undefined, apiKey }); setApiKey(""); await refetchAiSettings(); setToast({ variant: "success", title: "Encrypted provider key saved. Verify it before use." }); }
                 catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not save key." }); } finally { setSavingKey(false); }
               }}>{savingKey ? "Saving..." : "Save / Update Key"}</PrimaryButton>
+              <SecondaryButton type="button" className="py-2 text-xs" disabled={!aiSettings?.configured || verifyingKey || aiSettings?.status === "ACTIVE"} onClick={async () => {
+                setVerifyingKey(true); try { await apiClient.app.verifyAiSettings(); await refetchAiSettings(); setToast({ variant: "success", title: "Provider key verified and active." }); }
+                catch (err) { await refetchAiSettings(); setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Provider verification failed." }); } finally { setVerifyingKey(false); }
+              }}>{verifyingKey ? "Verifying..." : "Verify Provider Key"}</SecondaryButton>
               <SecondaryButton type="button" className="py-2 text-xs" disabled={!aiSettings?.configured || removingKey} onClick={async () => {
                 setRemovingKey(true); try { await apiClient.app.deleteAiSettings(); setApiKey(""); await refetchAiSettings(); setToast({ variant: "success", title: "Provider key disconnected." }); }
                 catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not remove key." }); } finally { setRemovingKey(false); }
               }}>{removingKey ? "Removing..." : "Remove Key"}</SecondaryButton>
             </div>
-            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs"><div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-[#E8EDF2]">Credential state</span><span className="font-mono text-[#F59E0B]">{String(aiSettings?.status || "NOT_CONFIGURED")}</span></div><p className="mt-1 text-[#94A3B8]">{aiSettings?.configured ? `Provider: ${String(aiSettings.provider)} · Model: ${String(aiSettings.model)} · Fingerprint: ${String(aiSettings.keyFingerprint || "not available")}` : "No provider credential configured."}</p><p className="mt-2 text-[#94A3B8]">Verification and token-usage metering require the provider gateway. A stored key is not marked Active until it is actually verified.</p></div>
+            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs"><div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-[#E8EDF2]">Credential state</span><span className={`font-mono ${aiSettings?.status === "ACTIVE" ? "text-[#3DDC97]" : aiSettings?.status === "INVALID" ? "text-red-400" : "text-[#F59E0B]"}`}>{String(aiSettings?.status || "NOT_CONFIGURED")}</span></div><p className="mt-1 text-[#94A3B8]">{aiSettings?.configured ? `Provider: ${String(aiSettings.provider)} · Model: ${String(aiSettings.model)} · Fingerprint: ${String(aiSettings.keyFingerprint || "not available")}` : "No provider credential configured."}</p><p className="mt-2 text-[#94A3B8]">Verification sends a minimal request to the selected provider. Keys are never returned to the browser.</p></div>
+            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs space-y-2">
+              <div className="flex items-center justify-between gap-2"><span className="font-medium text-[#E8EDF2]">AI usage (workspace total)</span><button type="button" className="text-[#3DDC97] underline" onClick={() => void refetchAiUsage()}>Refresh</button></div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div><p className="text-[#94A3B8]">Requests</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.requests ?? 0}</p></div>
+                <div><p className="text-[#94A3B8]">Input tokens</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.input_tokens ?? 0}</p></div>
+                <div><p className="text-[#94A3B8]">Output tokens</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.output_tokens ?? 0}</p></div>
+                <div><p className="text-[#94A3B8]">Total tokens</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.total_tokens ?? 0}</p></div>
+              </div>
+              <p className="text-[#94A3B8]">Only provider-reported token counts are summed. Requests without usage metadata are recorded but not estimated.</p>
+            </div>
           </> : <p className="text-xs text-[#94A3B8]">Only workspace owners or admins can manage AI provider credentials.</p>}
         </section>
       </div>
