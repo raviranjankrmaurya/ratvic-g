@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ public class NeonObjectStorageService {
     private final String endpoint, region, bucket, accessKeyId, secretAccessKey;
     private final S3Client suppliedClient;
 
+    @Autowired
     public NeonObjectStorageService(
             @Value("${NEON_OBJECT_STORAGE_ENDPOINT:}") String endpoint,
             @Value("${NEON_OBJECT_STORAGE_REGION:}") String region,
