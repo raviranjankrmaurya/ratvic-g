@@ -211,6 +211,8 @@ public class TenantContextService {
         map.put("website", org.getWebsite());
         map.put("primaryContact", org.getPrimaryContact());
         map.put("businessEmail", org.getBusinessEmail());
+        map.put("gstin", org.getGstin());
+        map.put("billingAddress", org.getBillingAddress());
         map.put("memberRole", memberRole);
         map.put("createdAt", org.getCreatedAt());
         return map;
