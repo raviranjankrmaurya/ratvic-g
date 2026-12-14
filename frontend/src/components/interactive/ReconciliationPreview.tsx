@@ -228,7 +228,7 @@ export function ReconciliationPreview() {
       <div className="flex flex-col gap-4 border-b border-[#26313B] p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#3DDC97]">
-            LIVE VERIFICATION SANDBOX
+            BACKEND VERIFICATION · LOCAL PREVIEW FALLBACK
           </p>
           <h3 className="mt-1 text-base font-semibold text-[#E8EDF2]">
             PO-to-Invoice Deterministic Evaluator
@@ -431,6 +431,13 @@ export function ReconciliationPreview() {
             </div>
             <p className="mt-1 break-all font-mono text-[11px] text-[#3DDC97]">
               {result.auditDigestSha256}
+            </p>
+            <p className="mt-2 text-[11px] leading-relaxed text-[#94A3B8]" role="status" aria-live="polite">
+              {result.executionMode === "RUST_ENGINE"
+                ? "Backend-verified execution: the server returned this result from the Rust reconciliation engine."
+                : result.executionMode === "JAVA_FALLBACK"
+                  ? "Backend execution: the server returned this result using its Java fallback because the Rust engine was unavailable."
+                  : "Local demonstration only: this result was calculated in your browser. It is not a server execution, persisted transaction, or backend audit record."}
             </p>
           </div>
         </div>
