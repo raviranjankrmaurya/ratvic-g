@@ -208,6 +208,9 @@ public class TenantContextService {
         map.put("industry", org.getIndustry());
         map.put("companySize", org.getCompanySize());
         map.put("country", org.getCountry());
+        map.put("website", org.getWebsite());
+        map.put("primaryContact", org.getPrimaryContact());
+        map.put("businessEmail", org.getBusinessEmail());
         map.put("memberRole", memberRole);
         map.put("createdAt", org.getCreatedAt());
         return map;
