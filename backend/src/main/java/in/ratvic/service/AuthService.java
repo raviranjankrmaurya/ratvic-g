@@ -414,6 +414,24 @@ public class AuthService {
         return toProfile(user);
     }
 
+    @Transactional
+    public UserProfileResponse updateProfile(UUID userId, UpdateProfileRequest request, String ipAddress) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+        user.setFullName(request.fullName().trim());
+        user.setJobTitle(StringUtils.hasText(request.jobTitle()) ? request.jobTitle().trim() : null);
+        String avatarUrl = request.avatarUrl() == null ? "" : request.avatarUrl().trim();
+        if (!avatarUrl.isEmpty() && !avatarUrl.matches("^https://[^\\s]{1,500}$")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AVATAR_URL",
+                    "Profile photo URL must be a valid HTTPS URL.");
+        }
+        user.setAvatarUrl(avatarUrl.isEmpty() ? null : avatarUrl);
+        user = userRepository.save(user);
+        auditService.record(userId, "USER_PROFILE_UPDATED", "USER", userId.toString(),
+                "SUCCESS", ipAddress, Map.of("fields", "fullName,jobTitle,avatarUrl"));
+        return toProfile(user);
+    }
+
     @Transactional(readOnly = true)
     public List<ActiveSessionResponse> listActiveSessions(UUID userId) {
         return refreshTokenRepository
