@@ -9,8 +9,7 @@
 ## Upload validation
 - Enforces a 10 MiB limit, allowed PDF/PNG/JPEG extension and MIME agreement, and server-side magic-byte checks.
 - When Neon Object Storage is configured, the backend writes source bytes to a private S3-compatible bucket and stores only metadata in PostgreSQL. Legacy BYTEA rows remain readable.
-- When ClamAV is configured (RATVIC_CLAMAV_HOST, optional RATVIC_CLAMAV_PORT, default 3310), uploads are scanned using the INSTREAM protocol. RATVIC_MALWARE_SCAN_REQUIRED=true fails closed if the scanner is unavailable or not configured.
-- Without ClamAV configured and required, upload metadata records NOT_CONFIGURED; this is not a clean scan result.
+- ClamAV runs inside the backend container on loopback TCP 127.0.0.1:3310. The entrypoint refreshes signatures, starts clamd, waits for readiness, then starts the application. RATVIC_MALWARE_SCAN_REQUIRED=true keeps uploads fail-closed if the scanner is unavailable.
 
 ## Extraction and email verification
 - New uploads are marked PENDING_EXTRACTION. No OCR output or invoice/PO fields are fabricated. An OCR/extraction worker/provider integration is still required before status can become EXTRACTED.
@@ -19,6 +18,6 @@
 
 ## Deployment requirements
 - Neon storage environment variables: NEON_OBJECT_STORAGE_ENDPOINT, NEON_OBJECT_STORAGE_REGION, NEON_OBJECT_STORAGE_BUCKET, NEON_OBJECT_STORAGE_ACCESS_KEY, NEON_OBJECT_STORAGE_SECRET_KEY.
-- ClamAV environment variables: RATVIC_CLAMAV_HOST, RATVIC_CLAMAV_PORT (optional, default 3310), RATVIC_CLAMAV_TIMEOUT_MS (optional), RATVIC_MALWARE_SCAN_REQUIRED.
+- ClamAV environment variables: RATVIC_CLAMAV_HOST=127.0.0.1, RATVIC_CLAMAV_PORT=3310, RATVIC_CLAMAV_TIMEOUT_MS, RATVIC_MALWARE_SCAN_REQUIRED=true.
 - Keep storage and scanner configuration server-side in Render environment settings. Never expose them to browser code.
-- CI does not prove live Neon credentials, bucket permissions, or ClamAV connectivity. Run environment-backed smoke tests before enabling production uploads.
+- ClamAV and the JVM share the backend container's CPU and memory. Small Render instances may run out of memory; validate on the selected instance before production. CI does not prove live Neon credentials, bucket permissions, or ClamAV connectivity. Run environment-backed smoke tests before enabling production uploads.
