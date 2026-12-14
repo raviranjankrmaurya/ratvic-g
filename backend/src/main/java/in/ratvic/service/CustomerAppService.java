@@ -136,6 +136,9 @@ public class CustomerAppService {
         if (body.containsKey("industry")) org.setIndustry(body.get("industry"));
         if (body.containsKey("companySize")) org.setCompanySize(body.get("companySize"));
         if (body.containsKey("country")) org.setCountry(body.get("country"));
+        if (body.containsKey("website")) org.setWebsite(body.get("website"));
+        if (body.containsKey("primaryContact")) org.setPrimaryContact(body.get("primaryContact"));
+        if (body.containsKey("businessEmail")) org.setBusinessEmail(body.get("businessEmail"));
         org = orgRepo.save(org);
 
         String role = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
