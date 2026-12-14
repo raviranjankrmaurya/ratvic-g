@@ -515,6 +515,8 @@ export function OrganizationSettingsPage() {
   const [website, setWebsite] = useState("");
   const [primaryContact, setPrimaryContact] = useState("");
   const [businessEmail, setBusinessEmail] = useState("");
+  const [gstin, setGstin] = useState("");
+  const [billingAddress, setBillingAddress] = useState("");
   const [profileName, setProfileName] = useState("");
   const [jobTitle, setJobTitle] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
@@ -534,6 +536,8 @@ export function OrganizationSettingsPage() {
       setWebsite(org.website || "");
       setPrimaryContact(org.primaryContact || "");
       setBusinessEmail(org.businessEmail || "");
+      setGstin(org.gstin || "");
+      setBillingAddress(org.billingAddress || "");
     }
   }, [org]);
 
@@ -576,6 +580,8 @@ export function OrganizationSettingsPage() {
           <TextInput id="org-website" label="Company Website" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://company.com" disabled={!canManageOrg} />
           <TextInput id="org-contact" label="Primary Contact" value={primaryContact} onChange={(e) => setPrimaryContact(e.target.value)} disabled={!canManageOrg} />
           <TextInput id="org-business-email" label="Business Email" type="email" value={businessEmail} onChange={(e) => setBusinessEmail(e.target.value)} disabled={!canManageOrg} />
+          <TextInput id="org-gstin" label="GSTIN" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="15-character GSTIN" maxLength={15} disabled={!canManageOrg} />
+          <label className="block text-xs text-[#94A3B8] sm:col-span-2">Billing Address<textarea value={billingAddress} onChange={(e) => setBillingAddress(e.target.value)} maxLength={1000} rows={3} disabled={!canManageOrg} className="mt-1 min-h-24 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] disabled:opacity-60" placeholder="Registered billing address" /></label>
         </div>
         {canManageOrg ? (
           <PrimaryButton
@@ -583,7 +589,7 @@ export function OrganizationSettingsPage() {
             className="py-2 text-xs"
             onClick={async () => {
               try {
-                await apiClient.app.updateOrganization({ name, industry, companySize, country, website, primaryContact, businessEmail });
+                await apiClient.app.updateOrganization({ name, industry, companySize, country, website, primaryContact, businessEmail, gstin, billingAddress });
                 await qc.invalidateQueries({ queryKey: ["app"] });
                 setToast({ variant: "success", title: "Organization settings updated." });
               } catch (err) {
