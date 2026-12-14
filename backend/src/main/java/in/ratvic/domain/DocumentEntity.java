@@ -42,6 +42,9 @@ public class DocumentEntity {
     @Column(name = "storage_key", nullable = false, length = 512)
     private String storageKey;
 
+    @Column(name = "storage_provider", nullable = false, length = 40)
+    private String storageProvider = "LEGACY_DB";
+
     @Column(name = "file_name", length = 255)
     private String fileName;
 
@@ -82,6 +85,8 @@ public class DocumentEntity {
     public void setExtractionStatus(String extractionStatus) { this.extractionStatus = extractionStatus; }
     public String getStorageKey() { return storageKey; }
     public void setStorageKey(String storageKey) { this.storageKey = storageKey; }
+    public String getStorageProvider() { return storageProvider; }
+    public void setStorageProvider(String storageProvider) { this.storageProvider = storageProvider; }
     public String getFileName() { return fileName; }
     public void setFileName(String fileName) { this.fileName = fileName; }
     public String getContentType() { return contentType; }
@@ -93,7 +98,8 @@ public class DocumentEntity {
 
     @JsonProperty("hasFile")
     public boolean isHasFile() {
-        return fileContent != null && fileContent.length > 0;
+        return (fileContent != null && fileContent.length > 0)
+                || ("NEON_OBJECT_STORAGE".equals(storageProvider) && storageKey != null && !storageKey.isBlank());
     }
 
     public List<LineItemDto> getLineItems() { return lineItems; }

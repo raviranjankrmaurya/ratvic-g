@@ -1,0 +1,75 @@
+package in.ratvic.service;
+
+import in.ratvic.web.exception.ApiException;
+import java.net.URI;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
+
+@Service
+public class NeonObjectStorageService {
+    private final String endpoint, region, bucket, accessKeyId, secretAccessKey;
+
+    public NeonObjectStorageService(
+            @Value("${NEON_OBJECT_STORAGE_ENDPOINT:}") String endpoint,
+            @Value("${NEON_OBJECT_STORAGE_REGION:}") String region,
+            @Value("${NEON_OBJECT_STORAGE_BUCKET:}") String bucket,
+            @Value("${NEON_OBJECT_STORAGE_ACCESS_KEY:}") String accessKeyId,
+            @Value("${NEON_OBJECT_STORAGE_SECRET_KEY:}") String secretAccessKey) {
+        this.endpoint=clean(endpoint); this.region=clean(region); this.bucket=clean(bucket);
+        this.accessKeyId=clean(accessKeyId); this.secretAccessKey=clean(secretAccessKey);
+    }
+
+    public boolean isEnabled() {
+        return !endpoint.isBlank() && !region.isBlank() && !bucket.isBlank()
+                && !accessKeyId.isBlank() && !secretAccessKey.isBlank();
+    }
+
+    public void put(String key, byte[] bytes, String contentType) {
+        requireConfigured();
+        try (S3Client client=client()) {
+            client.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType)
+                    .contentLength((long)bytes.length).build(), RequestBody.fromBytes(bytes));
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY,"DOCUMENT_STORAGE_WRITE_FAILED",
+                    "Document storage is temporarily unavailable. The upload was not completed.");
+        }
+    }
+
+    public byte[] get(String key) {
+        requireConfigured();
+        try (S3Client client=client()) {
+            ResponseBytes<GetObjectResponse> response=client.getObjectAsBytes(
+                    GetObjectRequest.builder().bucket(bucket).key(key).build());
+            return response.asByteArray();
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY,"DOCUMENT_STORAGE_READ_FAILED",
+                    "The stored document could not be retrieved. Please retry later.");
+        }
+    }
+
+    private S3Client client() {
+        return S3Client.builder().endpointOverride(URI.create(endpoint)).region(Region.of(region))
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKeyId,secretAccessKey)))
+                .serviceConfiguration(b -> b.pathStyleAccessEnabled(true))
+                .httpClientBuilder(UrlConnectionHttpClient.builder()).build();
+    }
+
+    private void requireConfigured() {
+        if (!isEnabled()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,"DOCUMENT_STORAGE_NOT_CONFIGURED",
+                "Neon Object Storage is not configured for this environment.");
+    }
+
+    private static String clean(String value) { return Optional.ofNullable(value).orElse("").trim(); }
+}
