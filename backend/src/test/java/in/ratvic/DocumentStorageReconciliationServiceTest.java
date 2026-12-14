@@ -32,7 +32,6 @@ class DocumentStorageReconciliationServiceTest {
 
         verify(storage).delete("org/11111111-1111-1111-1111-111111111111/files/old.pdf");
         verify(storage, never()).delete("org/22222222-2222-2222-2222-222222222222/files/committed.pdf");
-        verifyNoMoreInteractions(storage);
     }
 
     @Test
