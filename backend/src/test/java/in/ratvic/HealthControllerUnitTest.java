@@ -24,9 +24,11 @@ class HealthControllerUnitTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         Map<String, String> body = response.getBody();
         assertThat(body).isNotNull();
-        assertThat(body).containsEntry("status", "UP");
-        assertThat(body).containsEntry("service", "ratvic-backend");
-        assertThat(body).containsKey("timestamp");
+        assertThat(body).containsExactlyEntriesOf(Map.of(
+                "status", "UP",
+                "service", "ratvic-backend",
+                "timestamp", body.get("timestamp")
+        ));
         assertThat(body).hasSize(3);
         assertThat(Instant.parse(body.get("timestamp"))).isNotNull();
         verifyNoInteractions(rustEngineClient);
