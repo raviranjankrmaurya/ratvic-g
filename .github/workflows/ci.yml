@@ -96,7 +96,7 @@ jobs:
       - name: Wait for backend health
         run: |
           for i in $(seq 1 40); do
-            RESP=$(curl -sf http://localhost:8080/api/v1/health || true)
+            RESP=$(curl -sf --max-time 5 http://localhost:8080/api/v1/health || true)
             if echo "$RESP" | grep -q '"rustEngineUp":true'; then
               echo "$RESP"
               REC_RESP=$(curl -sS -X POST http://localhost:8080/api/v1/public/reconcile-preview \
