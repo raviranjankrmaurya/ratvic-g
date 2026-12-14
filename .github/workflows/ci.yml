@@ -137,6 +137,25 @@ jobs:
           echo "Redis logs:"
           docker compose logs --no-color --timestamps --tail=100 redis || true
           exit 1
+      - name: Capture backend dependency diagnostics
+        if: failure()
+        run: |
+          mkdir -p /tmp/ratvic-e2e-diagnostics
+          docker compose ps -a > /tmp/ratvic-e2e-diagnostics/compose-ps.txt 2>&1 || true
+          docker compose logs --no-color --timestamps --tail=500 backend > /tmp/ratvic-e2e-diagnostics/backend.log 2>&1 || true
+          docker compose logs --no-color --timestamps --tail=500 rust-engine > /tmp/ratvic-e2e-diagnostics/rust-engine.log 2>&1 || true
+          docker compose logs --no-color --timestamps --tail=300 postgres > /tmp/ratvic-e2e-diagnostics/postgres.log 2>&1 || true
+          docker compose logs --no-color --timestamps --tail=200 redis > /tmp/ratvic-e2e-diagnostics/redis.log 2>&1 || true
+          curl -sv --max-time 5 http://localhost:8080/api/v1/health > /tmp/ratvic-e2e-diagnostics/backend-health.txt 2>&1 || true
+          curl -sv --max-time 5 http://localhost:8081/health > /tmp/ratvic-e2e-diagnostics/rust-health.txt 2>&1 || true
+      - name: Upload backend dependency diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ratvic-e2e-diagnostics
+          path: /tmp/ratvic-e2e-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Install frontend and run Playwright
         working-directory: frontend
         run: |
