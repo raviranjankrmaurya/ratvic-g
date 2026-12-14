@@ -8,7 +8,8 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DocumentRepository extends JpaRepository<DocumentEntity, UUID> {
-    List<DocumentEntity> findByOrganizationIdOrderByCreatedAtDesc(UUID organizationId);
+    List<DocumentEntity> findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID organizationId);
+    Optional<DocumentEntity> findByIdAndOrganizationIdAndDeletedAtIsNull(UUID id, UUID organizationId);
     Optional<DocumentEntity> findByIdAndOrganizationId(UUID id, UUID organizationId);
     Optional<DocumentEntity> findByOrganizationIdAndDocumentTypeAndDocumentNumberIgnoreCase(
             UUID organizationId, String documentType, String documentNumber);
