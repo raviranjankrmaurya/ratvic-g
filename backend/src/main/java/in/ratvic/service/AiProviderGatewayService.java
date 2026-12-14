@@ -152,7 +152,7 @@ public class AiProviderGatewayService {
                 .retrieve().body(JsonNode.class);
     }
 
-    static String extractText(String provider, JsonNode response) {
+    public static String extractText(String provider, JsonNode response) {
         if (response == null) return "";
         return switch (provider) {
             case "OPENAI" -> response.path("choices").path(0).path("message").path("content").asText("");
