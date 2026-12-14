@@ -30,7 +30,7 @@ echo "ClamAV daemon is ready and signature database is present."
 
 freshclam --config-file=/etc/clamav/freshclam.conf --daemon &
 
-if [ "\${EMBEDDED_RUST_ENGINE:-true}" != "false" ] && [ -x /app/ratvic-rust-engine ]; then
+if [ "${EMBEDDED_RUST_ENGINE:-true}" != "false" ] && [ -x /app/ratvic-rust-engine ]; then
   echo "Starting loopback RATVIC Rust deterministic engine on 127.0.0.1:8081..."
   su-exec ratvic env RUST_BIND_HOST=127.0.0.1 RUST_WORKER_THREADS=2 PORT=8081 /app/ratvic-rust-engine &
 fi
