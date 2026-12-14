@@ -113,7 +113,9 @@ class EmailProtectionWorkflowUnitTest {
                 mock(RustEngineClient.class),
                 auditService,
                 systemConfigService,
-                emailDomainSecurityService);
+                emailDomainSecurityService,
+                mock(DocumentMalwareScanner.class),
+                mock(NeonObjectStorageService.class));
 
         adminControlPlaneService = new AdminControlPlaneService(
                 organizationRepository,
