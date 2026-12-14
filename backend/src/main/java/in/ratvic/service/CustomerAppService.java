@@ -33,7 +33,8 @@ public class CustomerAppService {
     private final AuditService auditService;
     private final AdminSystemHealthService systemConfigService;
     private final EmailDomainSecurityService emailDomainSecurityService;
-    @Autowired\n    private DocumentMalwareScanner documentMalwareScanner;
+    @Autowired
+    private DocumentMalwareScanner documentMalwareScanner;
 
     @Autowired
     private NeonObjectStorageService neonObjectStorageService;
