@@ -189,6 +189,9 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     },
     getOAuthUrl: (provider: "google" | "linkedin") => `${activeBase}/oauth2/authorization/${provider}`,
     getMe: () => request<UserProfile>("/api/v1/auth/me"),
+    updateMe: (body: { fullName: string; jobTitle?: string; avatarUrl?: string }) =>
+      request<UserProfile>("/api/v1/auth/me", { method: "PATCH", body: JSON.stringify(body) }),
+
     getSessions: () => request<AuthSessionItem[]>("/api/v1/auth/sessions"),
     revokeSession: (sessionId: string) =>
       request<AuthMessageResponse>(`/api/v1/auth/sessions/${sessionId}`, { method: "DELETE" }),
@@ -263,6 +266,11 @@ export function createRatvicApiClient(apiBaseUrl = "") {
 
     // Customer App (/api/v1/app/**)
     app: {
+      getAiSettings: () => request<Record<string, unknown>>("/api/v1/app/ai-settings"),
+      saveByok: (body: { provider: "OPENAI" | "GEMINI" | "ANTHROPIC"; model?: string; apiKey: string }) =>
+        request<Record<string, unknown>>("/api/v1/app/ai-settings/byok", { method: "PUT", body: JSON.stringify(body) }),
+      deleteAiSettings: () =>
+        request<Record<string, unknown>>("/api/v1/app/ai-settings", { method: "DELETE" }),
       getOverview: (days?: number) =>
         request<CustomerOverviewStats>(days ? `/api/v1/app/overview?days=${days}` : "/api/v1/app/overview"),
       getAnalytics: () => request<CustomerAnalyticsSummary>("/api/v1/app/analytics"),
