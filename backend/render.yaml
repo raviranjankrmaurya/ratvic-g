@@ -1,5 +1,21 @@
 services:
   - type: pserv
+    name: ratvic-clamav
+    runtime: docker
+    dockerfilePath: ./clamav/Dockerfile
+    dockerContext: ./clamav
+    plan: starter
+    envVars:
+      - key: CLAMAV_NO_CLAMD
+        value: "false"
+      - key: CLAMAV_NO_FRESHCLAMD
+        value: "false"
+      - key: CLAMAV_NO_MILTERD
+        value: "true"
+      - key: CLAMD_STARTUP_TIMEOUT
+        value: "1800"
+
+  - type: pserv
     name: ratvic-rust-engine
     runtime: docker
     dockerfilePath: ./rust-engine/Dockerfile
@@ -36,6 +52,17 @@ services:
         value: Lax
       - key: COOKIE_DOMAIN
         value: .ratvic.in
+      - key: RATVIC_CLAMAV_HOST
+        fromService:
+          type: pserv
+          name: ratvic-clamav
+          property: host
+      - key: RATVIC_CLAMAV_PORT
+        value: "3310"
+      - key: RATVIC_CLAMAV_TIMEOUT_MS
+        value: "10000"
+      - key: RATVIC_MALWARE_SCAN_REQUIRED
+        value: "true"
       - key: RUST_ENGINE_URL
         fromService:
           type: pserv
