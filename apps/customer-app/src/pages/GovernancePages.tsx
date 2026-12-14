@@ -501,6 +501,8 @@ export function OrganizationSettingsPage() {
     queryKey: ["app", "organization"],
     queryFn: apiClient.app.getOrganization,
   });
+  const { data: account } = useQuery({ queryKey: ["auth", "me"], queryFn: apiClient.getMe });
+  const { data: aiSettings, refetch: refetchAiSettings } = useQuery({ queryKey: ["app", "ai-settings"], queryFn: apiClient.app.getAiSettings });
   const { data: sessions = [] } = useQuery({
     queryKey: ["auth", "sessions"],
     queryFn: apiClient.getSessions,
@@ -510,10 +512,17 @@ export function OrganizationSettingsPage() {
   const [industry, setIndustry] = useState("");
   const [companySize, setCompanySize] = useState("");
   const [country, setCountry] = useState("");
-  const [newEmail, setNewEmail] = useState("");
-  const [emailOtp, setEmailOtp] = useState("");
-  const [emailChangeRequested, setEmailChangeRequested] = useState(false);
-  const [emailChangeBusy, setEmailChangeBusy] = useState(false);
+  const [website, setWebsite] = useState("");
+  const [primaryContact, setPrimaryContact] = useState("");
+  const [businessEmail, setBusinessEmail] = useState("");
+  const [profileName, setProfileName] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [provider, setProvider] = useState<"OPENAI" | "GEMINI" | "ANTHROPIC">("OPENAI");
+  const [model, setModel] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [savingKey, setSavingKey] = useState(false);
+  const [removingKey, setRemovingKey] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   useEffect(() => {
@@ -522,8 +531,19 @@ export function OrganizationSettingsPage() {
       setIndustry(org.industry || "");
       setCompanySize(org.companySize || "");
       setCountry(org.country || "");
+      setWebsite(org.website || "");
+      setPrimaryContact(org.primaryContact || "");
+      setBusinessEmail(org.businessEmail || "");
     }
   }, [org]);
+
+  useEffect(() => {
+    if (account) { setProfileName(account.fullName || ""); setJobTitle(account.jobTitle || ""); setAvatarUrl(account.avatarUrl || ""); }
+  }, [account]);
+  useEffect(() => {
+    if (aiSettings?.provider) setProvider(aiSettings.provider as "OPENAI" | "GEMINI" | "ANTHROPIC");
+    if (aiSettings?.model) setModel(String(aiSettings.model));
+  }, [aiSettings]);
 
   if (isLoading) return <LoadingSkeleton rows={3} />;
   if (error || !org) {
@@ -539,7 +559,7 @@ export function OrganizationSettingsPage() {
       <PageHeader
         eyebrow="ADMINISTRATION"
         title="Organization Settings"
-        description="Manage workspace profile details and monitor your active sign-in sessions."
+        description="Manage workspace and personal profiles, AI credentials, appearance and active sessions."
       />
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
@@ -560,7 +580,7 @@ export function OrganizationSettingsPage() {
             className="py-2 text-xs"
             onClick={async () => {
               try {
-                await apiClient.app.updateOrganization({ name, industry, companySize, country });
+                await apiClient.app.updateOrganization({ name, industry, companySize, country, website, primaryContact, businessEmail });
                 await qc.invalidateQueries({ queryKey: ["app"] });
                 setToast({ variant: "success", title: "Organization settings updated." });
               } catch (err) {
@@ -581,102 +601,42 @@ export function OrganizationSettingsPage() {
       </div>
 
       <div className="max-w-2xl space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-6">
-        <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
-          <h2 className="text-sm font-semibold text-[#E8EDF2]">Account Email &amp; Verification</h2>
-          <span className="font-mono text-[11px] text-[#94A3B8]">Permanent Address Required</span>
-        </div>
-        <p className="text-xs text-[#94A3B8]">
-          Update your sign-in email address to another verified corporate or permanent personal address.
-        </p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextInput
-            id="acct-new-email"
-            label="New Permanent Email"
-            type="email"
-            value={newEmail}
-            disabled={emailChangeRequested || emailChangeBusy}
-            onChange={(e) => setNewEmail(e.target.value)}
-            placeholder="controller@company.in"
-          />
-          {emailChangeRequested && (
-            <TextInput
-              id="acct-email-otp"
-              label="6-Digit Verification Code"
-              value={emailOtp}
-              disabled={emailChangeBusy}
-              onChange={(e) => setEmailOtp(e.target.value)}
-              placeholder="123456"
-            />
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {!emailChangeRequested ? (
-            <PrimaryButton
-              type="button"
-              className="py-2 text-xs"
-              disabled={emailChangeBusy || !newEmail.trim()}
-              onClick={async () => {
-                setEmailChangeBusy(true);
-                try {
-                  const res = await apiClient.requestEmailChange(newEmail.trim());
-                  setEmailChangeRequested(true);
-                  setToast({ variant: "success", title: res.message });
-                } catch (err) {
-                  setToast({
-                    variant: "error",
-                    title: err instanceof ApiError ? err.message : "Could not initiate email update.",
-                  });
-                } finally {
-                  setEmailChangeBusy(false);
-                }
-              }}
-            >
-              {emailChangeBusy ? "Sending Code..." : "Send Verification Code"}
-            </PrimaryButton>
-          ) : (
-            <>
-              <PrimaryButton
-                type="button"
-                className="py-2 text-xs"
-                disabled={emailChangeBusy || emailOtp.trim().length !== 6}
-                onClick={async () => {
-                  setEmailChangeBusy(true);
-                  try {
-                    const res = await apiClient.confirmEmailChange({ otpCode: emailOtp.trim() });
-                    setEmailChangeRequested(false);
-                    setNewEmail("");
-                    setEmailOtp("");
-                    await qc.invalidateQueries({ queryKey: ["auth"] });
-                    setToast({ variant: "success", title: res.message });
-                  } catch (err) {
-                    setToast({
-                      variant: "error",
-                      title: err instanceof ApiError ? err.message : "Verification code invalid or expired.",
-                    });
-                  } finally {
-                    setEmailChangeBusy(false);
-                  }
-                }}
-              >
-                {emailChangeBusy ? "Verifying..." : "Confirm Email Change"}
-              </PrimaryButton>
-              <SecondaryButton
-                type="button"
-                className="py-2 text-xs"
-                onClick={() => {
-                  setEmailChangeRequested(false);
-                  setEmailOtp("");
-                }}
-              >
-                Cancel
-              </SecondaryButton>
-            </>
-          )}
-        </div>
+        <div className="grid gap-5 xl:grid-cols-2">
+        <section className="min-w-0 space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
+          <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">Personal Account Profile</h2><p className="mt-1 text-xs text-[#94A3B8]">Edit your profile details. Sign-in email is permanently read-only.</p></div>
+          <TextInput id="account-email-readonly" label="Sign-in Email (cannot be changed)" value={account?.email || ""} disabled />
+          <TextInput id="account-full-name" label="Full Name" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
+          <TextInput id="account-job-title" label="Job Title" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
+          <TextInput id="account-avatar" label="Profile Photo URL (HTTPS)" value={avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} placeholder="https://..." />
+          <PrimaryButton type="button" className="py-2 text-xs" disabled={!profileName.trim()} onClick={async () => {
+            try { await apiClient.updateMe({ fullName: profileName.trim(), jobTitle, avatarUrl }); await qc.invalidateQueries({ queryKey: ["auth", "me"] }); setToast({ variant: "success", title: "Profile updated. Email remains unchanged." }); }
+            catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Profile update failed." }); }
+          }}>Save Personal Profile</PrimaryButton>
+        </section>
+        <section className="min-w-0 space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
+          <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">AI Provider Credentials (BYOK)</h2><p className="mt-1 text-xs text-[#94A3B8]">Workspace Owner/Admin only. Plaintext keys are never returned after saving.</p></div>
+          {canManageOrg ? <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs text-[#94A3B8]">Provider<select value={provider} onChange={(e) => setProvider(e.target.value as typeof provider)} className="mt-1 min-h-10 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 text-sm text-[#E8EDF2]"><option value="OPENAI">OpenAI</option><option value="GEMINI">Gemini</option><option value="ANTHROPIC">Anthropic</option></select></label>
+              <TextInput id="byok-model" label="Model ID" value={model} onChange={(e) => setModel(e.target.value)} placeholder="Provider model identifier" />
+            </div>
+            <TextInput id="byok-key" label="API Key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={aiSettings?.configured ? "Enter a new key to rotate" : "Paste provider API key"} />
+            <div className="flex flex-wrap gap-2">
+              <PrimaryButton type="button" className="py-2 text-xs" disabled={!apiKey.trim() || savingKey} onClick={async () => {
+                setSavingKey(true); try { await apiClient.app.saveByok({ provider, model: model.trim() || undefined, apiKey }); setApiKey(""); await refetchAiSettings(); setToast({ variant: "success", title: "Encrypted provider key saved." }); }
+                catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not save key." }); } finally { setSavingKey(false); }
+              }}>{savingKey ? "Saving..." : "Save / Update Key"}</PrimaryButton>
+              <SecondaryButton type="button" className="py-2 text-xs" disabled={!aiSettings?.configured || removingKey} onClick={async () => {
+                setRemovingKey(true); try { await apiClient.app.deleteAiSettings(); setApiKey(""); await refetchAiSettings(); setToast({ variant: "success", title: "Provider key disconnected." }); }
+                catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not remove key." }); } finally { setRemovingKey(false); }
+              }}>{removingKey ? "Removing..." : "Remove Key"}</SecondaryButton>
+            </div>
+            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs"><div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-[#E8EDF2]">Credential state</span><span className="font-mono text-[#F59E0B]">{String(aiSettings?.status || "NOT_CONFIGURED")}</span></div><p className="mt-1 text-[#94A3B8]">{aiSettings?.configured ? `Provider: ${String(aiSettings.provider)} · Model: ${String(aiSettings.model)} · Fingerprint: ${String(aiSettings.keyFingerprint || "not available")}` : "No provider credential configured."}</p><p className="mt-2 text-[#94A3B8]">Verification and token-usage metering require the provider gateway. A stored key is not marked Active until it is actually verified.</p></div>
+          </> : <p className="text-xs text-[#94A3B8]">Only workspace owners or admins can manage AI provider credentials.</p>}
+        </section>
       </div>
 
-      <div className="max-w-2xl space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] pb-3">
           <div>
             <h2 className="text-sm font-semibold text-[#E8EDF2]">Appearance</h2>
             <p className="mt-0.5 text-xs text-[#94A3B8]">
