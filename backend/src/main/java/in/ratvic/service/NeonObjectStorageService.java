@@ -2,6 +2,9 @@ package in.ratvic.service;
 
 import in.ratvic.web.exception.ApiException;
 import java.net.URI;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -16,6 +19,8 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 
 @Service
@@ -57,6 +62,28 @@ public class NeonObjectStorageService {
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_GATEWAY,"DOCUMENT_STORAGE_READ_FAILED",
                     "The stored document could not be retrieved. Please retry later.");
+        }
+    }
+
+    public record StoredObjectCandidate(String key, Instant lastModified) {}
+
+    public List<StoredObjectCandidate> listDocumentObjectsOlderThan(Instant cutoff) {
+        requireConfigured();
+        List<StoredObjectCandidate> candidates = new ArrayList<>();
+        try (S3Client client = client()) {
+            for (var page : client.listObjectsV2Paginator(ListObjectsV2Request.builder()
+                    .bucket(bucket).prefix("org/").build())) {
+                for (S3Object object : page.contents()) {
+                    if (object.key() != null && object.key().matches("org/[0-9a-fA-F-]{36}/files/[A-Za-z0-9._-]+")
+                            && object.lastModified() != null && object.lastModified().isBefore(cutoff)) {
+                        candidates.add(new StoredObjectCandidate(object.key(), object.lastModified()));
+                    }
+                }
+            }
+            return candidates;
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "DOCUMENT_STORAGE_LIST_FAILED",
+                    "Document storage reconciliation is temporarily unavailable.");
         }
     }
 
