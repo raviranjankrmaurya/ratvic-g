@@ -115,13 +115,22 @@ export default function DocumentsPage() {
     file: File,
     replaceDuplicate = false
   ) => {
-    const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
+    const mimeByExtension: Record<string, string[]> = {
+      pdf: ["application/pdf"],
+      png: ["image/png"],
+      jpg: ["image/jpeg", "image/jpg"],
+      jpeg: ["image/jpeg", "image/jpg"],
+    };
     updateQueueItem(itemId, { stage: "validating", errorMessage: undefined });
 
-    if (!allowed.includes(file.type) && !/\.(pdf|png|jpe?g)$/i.test(file.name)) {
+    const extension = file.name.split(".").pop()?.toLowerCase() || "";
+    const expectedMimeTypes = mimeByExtension[extension];
+    const validExtension = Boolean(expectedMimeTypes);
+    const validMime = !file.type || Boolean(expectedMimeTypes?.includes(file.type.toLowerCase()));
+    if (!validExtension || !validMime) {
       updateQueueItem(itemId, {
         stage: "error",
-        errorMessage: "Unsupported format. Allowed: PDF, PNG, JPG, JPEG.",
+        errorMessage: "Unsupported file. Upload a genuine PDF, PNG, JPG or JPEG file.",
       });
       return;
     }
