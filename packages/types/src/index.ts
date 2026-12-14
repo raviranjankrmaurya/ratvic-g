@@ -299,6 +299,9 @@ export interface OrganizationSummary {
   industry?: string | null;
   companySize?: string | null;
   country?: string | null;
+  website?: string | null;
+  primaryContact?: string | null;
+  businessEmail?: string | null;
   memberRole: string;
   createdAt: string;
 }
