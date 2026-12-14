@@ -26,6 +26,7 @@ import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 @Service
 public class NeonObjectStorageService {
     private final String endpoint, region, bucket, accessKeyId, secretAccessKey;
+    private final S3Client suppliedClient;
 
     public NeonObjectStorageService(
             @Value("${NEON_OBJECT_STORAGE_ENDPOINT:}") String endpoint,
@@ -33,8 +34,15 @@ public class NeonObjectStorageService {
             @Value("${NEON_OBJECT_STORAGE_BUCKET:}") String bucket,
             @Value("${NEON_OBJECT_STORAGE_ACCESS_KEY:}") String accessKeyId,
             @Value("${NEON_OBJECT_STORAGE_SECRET_KEY:}") String secretAccessKey) {
+        this(endpoint, region, bucket, accessKeyId, secretAccessKey, null);
+    }
+
+    public NeonObjectStorageService(
+            String endpoint, String region, String bucket, String accessKeyId, String secretAccessKey,
+            S3Client suppliedClient) {
         this.endpoint=clean(endpoint); this.region=clean(region); this.bucket=clean(bucket);
         this.accessKeyId=clean(accessKeyId); this.secretAccessKey=clean(secretAccessKey);
+        this.suppliedClient = suppliedClient;
     }
 
     public boolean isEnabled() {
@@ -98,6 +106,7 @@ public class NeonObjectStorageService {
     }
 
     private S3Client client() {
+        if (suppliedClient != null) return suppliedClient;
         return S3Client.builder().endpointOverride(URI.create(endpoint)).region(Region.of(region))
                 .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKeyId,secretAccessKey)))
                 .serviceConfiguration(b -> b.pathStyleAccessEnabled(true))
