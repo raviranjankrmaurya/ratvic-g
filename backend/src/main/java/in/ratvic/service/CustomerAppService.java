@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,11 +32,8 @@ public class CustomerAppService {
     private final AuditService auditService;
     private final AdminSystemHealthService systemConfigService;
     private final EmailDomainSecurityService emailDomainSecurityService;
-    @Autowired
-    private DocumentMalwareScanner documentMalwareScanner;
-
-    @Autowired
-    private NeonObjectStorageService neonObjectStorageService;
+    private final DocumentMalwareScanner documentMalwareScanner;
+    private final NeonObjectStorageService neonObjectStorageService;
 
     public CustomerAppService(
             TenantContextService tenantContext,
@@ -54,7 +50,9 @@ public class CustomerAppService {
             RustEngineClient rustEngineClient,
             AuditService auditService,
             AdminSystemHealthService systemConfigService,
-            EmailDomainSecurityService emailDomainSecurityService) {
+            EmailDomainSecurityService emailDomainSecurityService,
+            DocumentMalwareScanner documentMalwareScanner,
+            NeonObjectStorageService neonObjectStorageService) {
         this.tenantContext = tenantContext;
         this.agentRepo = agentRepo;
         this.automationRepo = automationRepo;
@@ -70,7 +68,8 @@ public class CustomerAppService {
         this.auditService = auditService;
         this.systemConfigService = systemConfigService;
         this.emailDomainSecurityService = emailDomainSecurityService;
-
+        this.documentMalwareScanner = documentMalwareScanner;
+        this.neonObjectStorageService = neonObjectStorageService;
     }
 
     @Transactional
