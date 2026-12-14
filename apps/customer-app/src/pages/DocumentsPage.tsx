@@ -31,6 +31,7 @@ import {
   SearchInput,
   StatusBadge,
   UploadDropzone,
+  ConfirmationDialog,
   type DataColumn,
   type UploadQueueItem,
 } from "../components/ui/DashboardPrimitives";
@@ -76,6 +77,8 @@ export default function DocumentsPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "amount_desc" | "amount_asc">("newest");
   const [search, setSearch] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<DocumentRecordItem | null>(null);
+  const [deletingDocument, setDeletingDocument] = useState(false);
 
   // Multi-file upload queue
   const [uploadQueue, setUploadQueue] = useState<UploadQueueItem[]>([]);
@@ -420,6 +423,17 @@ export default function DocumentsPage() {
           </button>
           <button
             type="button"
+            aria-label={`Delete ${d.documentNumber}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setConfirmDelete(d);
+            }}
+            className="inline-flex items-center justify-center rounded border border-[#EF4444]/40 bg-[#EF4444]/10 p-1.5 text-[#EF4444] hover:bg-[#EF4444]/20"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               navigate("/reconciliation", { state: { doc: d } });
@@ -619,6 +633,47 @@ export default function DocumentsPage() {
           onRowClick={(d) => void openDocumentWorkspace(d)}
         />
       )}
+
+      <ConfirmationDialog
+        open={confirmDelete !== null}
+        title={confirmDelete ? `Delete document ${confirmDelete.documentNumber}?` : "Delete document?"}
+        description="This permanently removes the document record and its attached file from this workspace. The action is recorded in the audit log and cannot be undone."
+        confirmLabel={deletingDocument ? "Deleting..." : "Delete Document"}
+        danger
+        onCancel={() => {
+          if (!deletingDocument) setConfirmDelete(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmDelete || deletingDocument) return;
+          setDeletingDocument(true);
+          try {
+            await apiClient.app.deleteDocument(confirmDelete.id);
+            setConfirmDelete(null);
+            if (inspectDoc?.id === confirmDelete.id) setInspectDoc(null);
+            const cached = cachedFileUrls[confirmDelete.id];
+            if (cached?.url) URL.revokeObjectURL(cached.url);
+            setCachedFileUrls((prev) => {
+              const next = { ...prev };
+              delete next[confirmDelete.id];
+              return next;
+            });
+            await qc.invalidateQueries({ queryKey: ["app", "documents"] });
+            setToast({
+              variant: "success",
+              title: "Document deleted",
+              description: "The deletion was recorded in the workspace audit log.",
+            });
+          } catch (err) {
+            setToast({
+              variant: "error",
+              title: "Could not delete document",
+              description: err instanceof ApiError ? err.message : "Permission denied or deletion failed.",
+            });
+          } finally {
+            setDeletingDocument(false);
+          }
+        }}
+      />
 
       {/* Two-Column Document Detail Workspace */}
       {inspectDoc && (
