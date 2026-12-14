@@ -164,6 +164,34 @@ public class CustomerAppService {
     }
 
     @Transactional
+    public Map<String, Object> archiveWorkspace(UUID userId, String confirmationName, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        OrganizationMemberEntity membership = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "ORGANIZATION_ACCESS_DENIED", "Workspace membership required."));
+        if (!"OWNER".equalsIgnoreCase(membership.getMemberRole())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "OWNER_REQUIRED", "Only the workspace OWNER can archive this workspace.");
+        }
+        OrganizationEntity org = orgRepo.findById(orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORGANIZATION_NOT_FOUND", "Workspace not found."));
+        if (!org.getName().equals(confirmationName == null ? "" : confirmationName.trim())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "WORKSPACE_CONFIRMATION_MISMATCH", "Enter the exact workspace name to confirm archiving.");
+        }
+        long otherActiveWorkspaces = memberRepo.findByUserIdOrderByCreatedAtAsc(userId).stream()
+                .filter(m -> !m.getOrganizationId().equals(orgId))
+                .filter(m -> orgRepo.findById(m.getOrganizationId()).map(o -> !"ARCHIVED".equalsIgnoreCase(o.getStatus())).orElse(false))
+                .count();
+        if (otherActiveWorkspaces == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "LAST_WORKSPACE_CANNOT_ARCHIVE",
+                    "Create or join another workspace before archiving your last active workspace.");
+        }
+        org.setStatus("ARCHIVED");
+        orgRepo.save(org);
+        auditService.record(orgId, userId, "ORGANIZATION_ARCHIVED", "ORGANIZATION", orgId.toString(),
+                "SUCCESS", ip, Map.of("name", org.getName(), "retention", "SOFT_ARCHIVE"));
+        return Map.of("id", orgId, "status", "ARCHIVED", "message", "Workspace archived. Records and audit history are retained.");
+    }
+
+    @Transactional
     public List<AiAgentEntity> listAgents(UUID userId) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         return agentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
