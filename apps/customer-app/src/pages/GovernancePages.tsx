@@ -563,7 +563,7 @@ export function OrganizationSettingsPage() {
       />
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
-      <div className="max-w-2xl space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-6">
+      <div className="min-w-0 space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
         <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
           <h2 className="text-sm font-semibold text-[#E8EDF2]">Workspace Profile</h2>
           <span className="font-mono text-[11px] text-[#3DDC97]">Role: {org.memberRole}</span>
@@ -573,6 +573,9 @@ export function OrganizationSettingsPage() {
           <TextInput id="org-ind" label="Industry" value={industry} onChange={(e) => setIndustry(e.target.value)} disabled={!canManageOrg} />
           <TextInput id="org-size" label="Company Size" value={companySize} onChange={(e) => setCompanySize(e.target.value)} placeholder="51-200" disabled={!canManageOrg} />
           <TextInput id="org-country" label="Country" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="India" disabled={!canManageOrg} />
+          <TextInput id="org-website" label="Company Website" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://company.com" disabled={!canManageOrg} />
+          <TextInput id="org-contact" label="Primary Contact" value={primaryContact} onChange={(e) => setPrimaryContact(e.target.value)} disabled={!canManageOrg} />
+          <TextInput id="org-business-email" label="Business Email" type="email" value={businessEmail} onChange={(e) => setBusinessEmail(e.target.value)} disabled={!canManageOrg} />
         </div>
         {canManageOrg ? (
           <PrimaryButton
