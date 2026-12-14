@@ -586,18 +586,18 @@ public class CustomerAppService {
         String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename().trim() : "document.pdf";
         String lowerName = originalName.toLowerCase(Locale.ROOT);
         String contentType = file.getContentType() != null ? file.getContentType().toLowerCase(Locale.ROOT) : "";
-        boolean allowedExt = lowerName.endsWith(".pdf") || lowerName.endsWith(".png")
-                || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg");
-        boolean allowedMime = contentType.equals("application/pdf") || contentType.equals("image/png")
-                || contentType.equals("image/jpeg") || contentType.equals("image/jpg");
-        if (!allowedExt && !allowedMime) {
+        String expectedMime = lowerName.endsWith(".pdf") ? "application/pdf"
+                : lowerName.endsWith(".png") ? "image/png"
+                : (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) ? "image/jpeg" : "";
+        boolean validExtension = !expectedMime.isEmpty();
+        boolean validMime = contentType.equals(expectedMime)
+                || (expectedMime.equals("image/jpeg") && contentType.equals("image/jpg"));
+        if (!validExtension || !validMime) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_FILE_TYPE",
-                    "Only PDF, PNG, JPG, and JPEG files are supported.");
+                    "Only matching PDF, PNG, JPG, and JPEG extension/MIME combinations are supported.");
         }
 
-        String resolvedMime = allowedMime ? contentType
-                : (lowerName.endsWith(".pdf") ? "application/pdf"
-                : lowerName.endsWith(".png") ? "image/png" : "image/jpeg");
+        String resolvedMime = expectedMime;
 
         String docType = (requestedDocType != null && !requestedDocType.isBlank())
                 ? requestedDocType.trim().toUpperCase(Locale.ROOT)
