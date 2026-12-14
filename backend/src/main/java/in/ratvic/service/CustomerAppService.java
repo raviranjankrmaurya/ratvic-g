@@ -33,7 +33,7 @@ public class CustomerAppService {
     private final AuditService auditService;
     private final AdminSystemHealthService systemConfigService;
     private final EmailDomainSecurityService emailDomainSecurityService;
-    private final DocumentMalwareScanner documentMalwareScanner;
+    @Autowired\n    private DocumentMalwareScanner documentMalwareScanner;
 
     @Autowired
     private NeonObjectStorageService neonObjectStorageService;
@@ -70,7 +70,7 @@ public class CustomerAppService {
         this.auditService = auditService;
         this.systemConfigService = systemConfigService;
         this.emailDomainSecurityService = emailDomainSecurityService;
-        this.documentMalwareScanner = documentMalwareScanner;
+
     }
 
     @Transactional
@@ -736,10 +736,10 @@ public class CustomerAppService {
             doc.setVendorName(vendorName);
         }
         doc.setCurrency(currency);
-        if (!replaced && doc.getLineItems().isEmpty()) {
-            doc.setLineItems(List.of(new LineItemDto(docNumber, "Uploaded file: " + originalName, BigDecimal.ONE, BigDecimal.ZERO, null)));
+        if (!replaced) {
+            doc.setLineItems(List.of());
         }
-        doc.setExtractionStatus("EXTRACTED");
+        doc.setExtractionStatus("PENDING_EXTRACTION");
         doc.setStorageKey("org/" + orgId + "/files/" + UUID.randomUUID() + "-" + originalName.replaceAll("[^a-zA-Z0-9._-]+", "_"));
         doc.setFileName(originalName);
         doc.setContentType(resolvedMime);
