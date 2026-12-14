@@ -267,6 +267,8 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     // Customer App (/api/v1/app/**)
     app: {
       getAiSettings: () => request<Record<string, unknown>>("/api/v1/app/ai-settings"),
+      verifyAiSettings: () => request<{ provider: string; model: string; status: string; verified: boolean }>("/api/v1/app/ai-settings/verify", { method: "POST" }),
+      getAiUsage: () => request<{ totals: Record<string, number>; byProvider: Array<Record<string, string | number>> }>("/api/v1/app/ai-settings/usage"),
       saveByok: (body: { provider: "OPENAI" | "GEMINI" | "ANTHROPIC"; model?: string; apiKey: string }) =>
         request<Record<string, unknown>>("/api/v1/app/ai-settings/byok", { method: "PUT", body: JSON.stringify(body) }),
       deleteAiSettings: () =>
