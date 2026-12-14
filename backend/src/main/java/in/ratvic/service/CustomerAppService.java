@@ -53,8 +53,7 @@ public class CustomerAppService {
             RustEngineClient rustEngineClient,
             AuditService auditService,
             AdminSystemHealthService systemConfigService,
-            EmailDomainSecurityService emailDomainSecurityService,
-            DocumentMalwareScanner documentMalwareScanner) {
+            EmailDomainSecurityService emailDomainSecurityService) {
         this.tenantContext = tenantContext;
         this.agentRepo = agentRepo;
         this.automationRepo = automationRepo;
