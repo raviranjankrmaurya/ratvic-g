@@ -725,7 +725,7 @@ public class CustomerAppService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "FILE_SIGNATURE_MISMATCH",
                     "The file contents do not match the declared PDF, PNG, or JPEG format.");
         }
-        documentMalwareScanner.scan(bytes);
+        String malwareScanStatus = documentMalwareScanner.scan(bytes);
 
         DocumentEntity doc = existingOpt.orElseGet(DocumentEntity::new);
         boolean replaced = existingOpt.isPresent();
@@ -744,6 +744,7 @@ public class CustomerAppService {
         doc.setFileName(originalName);
         doc.setContentType(resolvedMime);
         doc.setFileSizeBytes((long) bytes.length);
+        doc.setMalwareScanStatus(malwareScanStatus);
         if (neonObjectStorageService != null && neonObjectStorageService.isEnabled()) {
             neonObjectStorageService.put(doc.getStorageKey(), bytes, resolvedMime);
             doc.setStorageProvider("NEON_OBJECT_STORAGE");
