@@ -71,6 +71,15 @@ public class CustomerAppController {
         return ResponseEntity.ok(appService.updateOrganization(principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
+    @PostMapping("/organization/archive")
+    public ResponseEntity<Map<String, Object>> archiveOrganization(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(appService.archiveWorkspace(
+                principal.getUserId(), body.get("confirmationName"), ClientIpResolver.resolve(req)));
+    }
+
     @GetMapping("/agents")
     public ResponseEntity<List<AiAgentEntity>> agents(@AuthenticationPrincipal RatvicUserPrincipal principal) {
         return ResponseEntity.ok(appService.listAgents(principal.getUserId()));
