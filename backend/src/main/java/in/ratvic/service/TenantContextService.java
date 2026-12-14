@@ -56,15 +56,27 @@ public class TenantContextService {
                             "ORGANIZATION_ACCESS_DENIED",
                             "You do not have membership access to the requested organization."));
             orgId = membership.getOrganizationId();
+            ensureWorkspaceActive(orgId);
             bindPostgresOrgContext(orgId);
         } else {
             orgId = memberRepository.findByUserIdOrderByCreatedAtAsc(userId).stream()
-                    .findFirst()
                     .map(OrganizationMemberEntity::getOrganizationId)
+                    .filter(id -> organizationRepository.findById(id)
+                            .map(org -> !"ARCHIVED".equalsIgnoreCase(org.getStatus()))
+                            .orElse(false))
+                    .findFirst()
                     .orElseGet(() -> provisionDefaultOrganization(userId));
             bindPostgresOrgContext(orgId);
         }
         return orgId;
+    }
+
+    private void ensureWorkspaceActive(UUID orgId) {
+        OrganizationEntity org = organizationRepository.findById(orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORGANIZATION_NOT_FOUND", "Organization not found."));
+        if ("ARCHIVED".equalsIgnoreCase(org.getStatus())) {
+            throw new ApiException(HttpStatus.GONE, "WORKSPACE_ARCHIVED", "This workspace has been archived.");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -211,6 +223,7 @@ public class TenantContextService {
         map.put("website", org.getWebsite());
         map.put("primaryContact", org.getPrimaryContact());
         map.put("businessEmail", org.getBusinessEmail());
+        map.put("status", org.getStatus());
         map.put("gstin", org.getGstin());
         map.put("billingAddress", org.getBillingAddress());
         map.put("memberRole", memberRole);
