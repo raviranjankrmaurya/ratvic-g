@@ -377,7 +377,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       createOrganization: (body: { name: string; industry?: string; companySize?: string; country?: string }) =>
         request<OrganizationSummary>("/api/v1/app/organizations", { method: "POST", body: JSON.stringify(body) }),
       getOrganization: () => request<OrganizationSummary>("/api/v1/app/organization"),
-      updateOrganization: (body: { name?: string; industry?: string; companySize?: string; country?: string }) =>
+      updateOrganization: (body: { name?: string; industry?: string; companySize?: string; country?: string; website?: string; primaryContact?: string; businessEmail?: string }) =>
         request<OrganizationSummary>("/api/v1/app/organization", { method: "PATCH", body: JSON.stringify(body) }),
       getMembers: () => request<OrganizationMemberItem[]>("/api/v1/app/members"),
       inviteMember: (body: { email: string; role: string }) =>
