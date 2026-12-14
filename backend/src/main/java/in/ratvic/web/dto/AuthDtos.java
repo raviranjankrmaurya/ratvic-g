@@ -88,6 +88,12 @@ public final class AuthDtos {
             String otpCode
     ) {}
 
+    public record UpdateProfileRequest(
+            @NotBlank(message = "Full name is required") @Size(min = 2, max = 120) String fullName,
+            @Size(max = 160) String jobTitle,
+            @Size(max = 512) String avatarUrl
+    ) {}
+
     public record UserProfileResponse(
             UUID id,
             String email,
