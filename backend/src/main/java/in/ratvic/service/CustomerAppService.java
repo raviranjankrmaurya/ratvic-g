@@ -587,6 +587,29 @@ public class CustomerAppService {
     }
 
     @Transactional
+    public List<DocumentEntity> listArchivedDocuments(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
+        return documentRepo.findByOrganizationIdAndDeletedAtIsNotNullOrderByDeletedAtDesc(orgId);
+    }
+
+    @Transactional
+    public void restoreDocument(UUID userId, UUID docId, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+                .filter(item -> item.getDeletedAt() != null)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ARCHIVED_DOCUMENT_NOT_FOUND",
+                        "Archived document not found in your organization."));
+        doc.setDeletedAt(null);
+        doc.setDeletedByUserId(null);
+        doc.setDeletedReason(null);
+        documentRepo.save(doc);
+        auditService.record(orgId, userId, "DOCUMENT_RESTORED", "DOCUMENT", docId.toString(),
+                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(), "retention", "RESTORED"));
+    }
+
+    @Transactional
     public void deleteDocument(UUID userId, UUID docId, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
