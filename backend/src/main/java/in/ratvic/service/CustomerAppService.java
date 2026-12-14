@@ -33,6 +33,7 @@ public class CustomerAppService {
     private final AuditService auditService;
     private final AdminSystemHealthService systemConfigService;
     private final EmailDomainSecurityService emailDomainSecurityService;
+    private final DocumentMalwareScanner documentMalwareScanner;
 
     @Autowired
     private NeonObjectStorageService neonObjectStorageService;
@@ -52,7 +53,8 @@ public class CustomerAppService {
             RustEngineClient rustEngineClient,
             AuditService auditService,
             AdminSystemHealthService systemConfigService,
-            EmailDomainSecurityService emailDomainSecurityService) {
+            EmailDomainSecurityService emailDomainSecurityService,
+            DocumentMalwareScanner documentMalwareScanner) {
         this.tenantContext = tenantContext;
         this.agentRepo = agentRepo;
         this.automationRepo = automationRepo;
@@ -68,6 +70,7 @@ public class CustomerAppService {
         this.auditService = auditService;
         this.systemConfigService = systemConfigService;
         this.emailDomainSecurityService = emailDomainSecurityService;
+        this.documentMalwareScanner = documentMalwareScanner;
     }
 
     @Transactional
@@ -520,7 +523,7 @@ public class CustomerAppService {
             doc.setTotalAmount(BigDecimal.ZERO);
         }
 
-        doc.setExtractionStatus("EXTRACTED");
+        doc.setExtractionStatus("PENDING_EXTRACTION");
         doc.setStorageKey("org/" + orgId + "/docs/" + UUID.randomUUID() + ".json");
         doc.setCreatedByUserId(userId);
         doc = documentRepo.save(doc);
@@ -722,6 +725,7 @@ public class CustomerAppService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "FILE_SIGNATURE_MISMATCH",
                     "The file contents do not match the declared PDF, PNG, or JPEG format.");
         }
+        documentMalwareScanner.scan(bytes);
 
         DocumentEntity doc = existingOpt.orElseGet(DocumentEntity::new);
         boolean replaced = existingOpt.isPresent();
