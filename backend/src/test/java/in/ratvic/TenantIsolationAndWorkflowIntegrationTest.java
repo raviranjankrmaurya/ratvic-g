@@ -109,6 +109,14 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.approvalStatus").value("APPROVED"));
 
+        // A resolved financial decision is immutable; duplicate decisions must be rejected.
+        mockMvc.perform(post("/api/v1/app/approvals/" + runId + "/decision")
+                        .cookie(tenantA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("decision", "REJECTED", "notes", "Attempt to reverse"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("APPROVAL_ALREADY_RESOLVED"));
+
         // Tenant A ingests structured document line items, updates metadata, and reads analytics aggregates
         MvcResult docRes = mockMvc.perform(post("/api/v1/app/documents")
                         .cookie(tenantA)
@@ -468,6 +476,17 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
                         .header("X-Organization-Id", orgId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REMOVED"));
+
+        // Agent templates are paused by default. An owner must explicitly activate one before policy evaluation.
+        mockMvc.perform(patch("/api/v1/app/agents/" + objectMapper.readTree(
+                        mockMvc.perform(get("/api/v1/app/agents").cookie(ownerCookie).header("X-Organization-Id", orgId))
+                                .andReturn().getResponse().getContentAsString()).get(0).get("id").asText() + "/status")
+                        .cookie(ownerCookie)
+                        .header("X-Organization-Id", orgId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "ACTIVE"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
 
         // Evaluate AI Agent Policy Gate: prompt injection & unlisted tool denied, valid tool requires human approval
         MvcResult agentsRes = mockMvc.perform(get("/api/v1/app/agents")

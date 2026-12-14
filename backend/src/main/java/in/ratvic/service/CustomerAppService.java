@@ -695,9 +695,16 @@ public class CustomerAppService {
             String notes,
             String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        // Financial approvals are restricted to workspace owners/admins, not every workspace member.
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
         ReconciliationRunEntity run = reconciliationRepo.findByIdAndOrganizationId(runId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "RECONCILIATION_NOT_FOUND",
                         "Reconciliation run not found in your organization."));
+
+        if (!"PENDING_APPROVAL".equals(run.getApprovalStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "APPROVAL_ALREADY_RESOLVED",
+                    "Only reconciliations pending approval can be approved or rejected.");
+        }
 
         if (!"APPROVED".equals(decision) && !"REJECTED".equals(decision)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_APPROVAL_DECISION",
