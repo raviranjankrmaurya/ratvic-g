@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,9 @@ public class CustomerAppService {
     private final AuditService auditService;
     private final AdminSystemHealthService systemConfigService;
     private final EmailDomainSecurityService emailDomainSecurityService;
+
+    @Autowired
+    private NeonObjectStorageService neonObjectStorageService;
 
     public CustomerAppService(
             TenantContextService tenantContext,
@@ -736,7 +740,14 @@ public class CustomerAppService {
         doc.setFileName(originalName);
         doc.setContentType(resolvedMime);
         doc.setFileSizeBytes((long) bytes.length);
-        doc.setFileContent(bytes);
+        if (neonObjectStorageService != null && neonObjectStorageService.isEnabled()) {
+            neonObjectStorageService.put(doc.getStorageKey(), bytes, resolvedMime);
+            doc.setStorageProvider("NEON_OBJECT_STORAGE");
+            doc.setFileContent(null);
+        } else {
+            doc.setStorageProvider("LEGACY_DB");
+            doc.setFileContent(bytes);
+        }
         doc.setCreatedByUserId(userId);
         doc = documentRepo.save(doc);
 
@@ -770,13 +781,24 @@ public class CustomerAppService {
         DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
                         "Active document not found in your organization."));
-        if (doc.getFileContent() == null || doc.getFileContent().length == 0) {
+        byte[] bytes;
+        if ("NEON_OBJECT_STORAGE".equals(doc.getStorageProvider())) {
+            if (doc.getStorageKey() == null || doc.getStorageKey().isBlank()
+                    || neonObjectStorageService == null || !neonObjectStorageService.isEnabled()) {
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "DOCUMENT_STORAGE_NOT_CONFIGURED",
+                        "Document storage is not configured for this environment.");
+            }
+            bytes = neonObjectStorageService.get(doc.getStorageKey());
+        } else {
+            bytes = doc.getFileContent();
+        }
+        if (bytes == null || bytes.length == 0) {
             throw new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_FILE_NOT_ATTACHED",
                     "No source scan or PDF file is attached to this document.");
         }
         String mime = doc.getContentType() != null ? doc.getContentType() : "application/pdf";
         String name = doc.getFileName() != null ? doc.getFileName() : doc.getDocumentNumber() + ".pdf";
-        return new DocumentFilePayload(doc.getFileContent(), mime, name);
+        return new DocumentFilePayload(bytes, mime, name);
     }
 
     @Transactional
