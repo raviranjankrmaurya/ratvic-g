@@ -682,6 +682,10 @@ public class CustomerAppService {
         } catch (IOException ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "FILE_READ_ERROR", "Unable to read uploaded file bytes.");
         }
+        if (!hasValidFileSignature(bytes, resolvedMime)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "FILE_SIGNATURE_MISMATCH",
+                    "The file contents do not match the declared PDF, PNG, or JPEG format.");
+        }
 
         DocumentEntity doc = existingOpt.orElseGet(DocumentEntity::new);
         boolean replaced = existingOpt.isPresent();
@@ -710,12 +714,30 @@ public class CustomerAppService {
         return doc;
     }
 
+    private boolean hasValidFileSignature(byte[] bytes, String mime) {
+        if (bytes == null || bytes.length < 8) return false;
+        if ("application/pdf".equals(mime)) {
+            return bytes.length >= 5 && bytes[0] == '%' && bytes[1] == 'P'
+                    && bytes[2] == 'D' && bytes[3] == 'F' && bytes[4] == '-';
+        }
+        if ("image/png".equals(mime)) {
+            return (bytes[0] & 0xff) == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4e
+                    && bytes[3] == 0x47 && bytes[4] == 0x0d && bytes[5] == 0x0a
+                    && bytes[6] == 0x1a && bytes[7] == 0x0a;
+        }
+        if ("image/jpeg".equals(mime)) {
+            return (bytes[0] & 0xff) == 0xff && (bytes[1] & 0xff) == 0xd8
+                    && (bytes[2] & 0xff) == 0xff;
+        }
+        return false;
+    }
+
     @Transactional(readOnly = true)
     public DocumentFilePayload getDocumentFile(UUID userId, UUID docId) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
-                        "Document not found in your organization."));
+                        "Active document not found in your organization."));
         if (doc.getFileContent() == null || doc.getFileContent().length == 0) {
             throw new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_FILE_NOT_ATTACHED",
                     "No source scan or PDF file is attached to this document.");
