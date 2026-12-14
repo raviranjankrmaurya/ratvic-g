@@ -198,6 +198,29 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
         mockMvc.perform(get("/api/v1/app/documents/" + uploadedId + "/file").cookie(tenantB))
                 .andExpect(status().isNotFound());
 
+        // Archive, list, download, and restore must remain tenant-scoped.
+        mockMvc.perform(post("/api/v1/app/documents/" + uploadedId + "/restore").cookie(tenantB))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/v1/app/documents/" + uploadedId).cookie(tenantB))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/v1/app/documents/" + uploadedId).cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SOFT_DELETED"));
+        mockMvc.perform(get("/api/v1/app/documents").cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '" + uploadedId + "')]").doesNotExist());
+        mockMvc.perform(get("/api/v1/app/documents/archived").cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '" + uploadedId + "')]").exists());
+        mockMvc.perform(get("/api/v1/app/documents/" + uploadedId + "/file").cookie(tenantA))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/app/documents/" + uploadedId + "/restore").cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESTORED"));
+        mockMvc.perform(get("/api/v1/app/documents/" + uploadedId + "/file").cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF));
+
         // Org-scoped overview and document counts match cleanly across workspace switches
         mockMvc.perform(get("/api/v1/app/overview?days=30")
                         .header("X-Organization-Id", org1Id)
