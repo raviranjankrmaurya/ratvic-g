@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Check,
   Eye,
-  FilePlus2,
   Loader2,
   PencilLine,
   Plus,
@@ -16,12 +15,9 @@ import {
   EmptyState,
   ErrorState,
   LoadingSkeleton,
-  Modal,
   PrimaryButton,
   SecondaryButton,
-  SelectField,
   Tabs,
-  TextInput,
   Toast,
 } from "../../../../packages/ui/src";
 import type { DocumentRecordItem, LineItemInput } from "../../../../packages/types/src";
@@ -87,18 +83,6 @@ export default function DocumentsPage() {
     Record<string, { url: string; mime: string; name: string }>
   >({});
   const [loadingPreview, setLoadingPreview] = useState(false);
-
-  // Manual Entry Modal state
-  const [manualOpen, setManualOpen] = useState(false);
-  const [mType, setMType] = useState("VENDOR_INVOICE");
-  const [mNumber, setMNumber] = useState("INV-2026-991");
-  const [mVendor, setMVendor] = useState("Apex Industrial Valves");
-  const [mCurrency, setMCurrency] = useState("INR");
-  const [mSku, setMSku] = useState("VALVE-SS316");
-  const [mDesc, setMDesc] = useState("SS316 High-Pressure Check Valve");
-  const [mQty, setMQty] = useState("100");
-  const [mPrice, setMPrice] = useState("478.00");
-  const [savingManual, setSavingManual] = useState(false);
 
   // Two-column Document Detail Workspace state
   const [inspectDoc, setInspectDoc] = useState<DocumentRecordItem | null>(null);
@@ -217,61 +201,6 @@ export default function DocumentsPage() {
     setUploadQueue((prev) => [...newItems, ...prev].slice(0, 12));
     for (const item of newItems) {
       void uploadSingleFile(item.id, item.file, false);
-    }
-  };
-
-  const handleManualSave = async () => {
-    if (!mNumber.trim() || !mVendor.trim()) {
-      setToast({
-        variant: "error",
-        title: "Missing required fields",
-        description: "Document number and supplier name are required.",
-      });
-      return;
-    }
-    const duplicate = docs.some(
-      (d) =>
-        d.documentType === mType &&
-        d.documentNumber.toLowerCase() === mNumber.trim().toLowerCase()
-    );
-    if (duplicate) {
-      setToast({
-        variant: "warning",
-        title: "Duplicate document number",
-        description: `A ${formatDocTypeLabel(mType)} numbered ${mNumber.trim()} already exists in this workspace.`,
-      });
-      return;
-    }
-    setSavingManual(true);
-    try {
-      const created = await apiClient.app.createDocument({
-        documentType: mType,
-        documentNumber: mNumber.trim(),
-        vendorName: mVendor.trim(),
-        currency: mCurrency.trim().toUpperCase() || "INR",
-        lineItems: [
-          {
-            sku: mSku.trim() || "ITEM-1",
-            description: mDesc.trim() || `${mVendor.trim()} Line Item`,
-            quantity: Number(mQty) || 1,
-            unitPrice: Number(mPrice) || 0,
-          },
-        ],
-      });
-      setManualOpen(false);
-      await qc.invalidateQueries({ queryKey: ["app"] });
-      setToast({
-        variant: "success",
-        title: `${formatDocTypeLabel(created.documentType)} ${created.documentNumber} added`,
-      });
-    } catch (err) {
-      setToast({
-        variant: "error",
-        title: "Could not save document",
-        description: err instanceof ApiError ? err.message : "Submission failed.",
-      });
-    } finally {
-      setSavingManual(false);
     }
   };
 
@@ -505,12 +434,9 @@ export default function DocumentsPage() {
       <PageHeader
         eyebrow="DOCUMENT WORKSPACE"
         title="Documents"
-        description="Manage your purchase orders, supplier invoices, and goods receipt documents in one secure workspace."
+        description="Upload PDF or image documents by browsing or dragging them into the secure workspace. Manual record creation is disabled."
         actions={
           <>
-            <SecondaryButton type="button" onClick={() => setManualOpen(true)} className="py-2 text-xs">
-              <FilePlus2 className="h-3.5 w-3.5" /> Add Document Details Manually
-            </SecondaryButton>
             <PrimaryButton
               type="button"
               onClick={() => quickFileRef.current?.click()}
@@ -670,13 +596,6 @@ export default function DocumentsPage() {
                   >
                     <Upload className="h-3.5 w-3.5" /> Upload Document
                   </PrimaryButton>
-                  <SecondaryButton
-                    type="button"
-                    className="py-2 text-xs"
-                    onClick={() => setManualOpen(true)}
-                  >
-                    Add Manually
-                  </SecondaryButton>
                 </>
               )}
             </div>
@@ -691,97 +610,6 @@ export default function DocumentsPage() {
           onRowClick={(d) => void openDocumentWorkspace(d)}
         />
       )}
-
-      {/* Secondary Manual Entry Modal */}
-      <Modal
-        open={manualOpen}
-        title="Add Document Details Manually"
-        onClose={() => setManualOpen(false)}
-      >
-        <div className="space-y-4">
-          <p className="text-xs text-[#94A3B8]">
-            Create a structured purchase order, supplier invoice, or goods receipt record directly.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <SelectField
-              id="m-doc-type"
-              label="Document Type"
-              value={mType}
-              onChange={(e) => setMType(e.target.value)}
-            >
-              <option value="VENDOR_INVOICE">Vendor Invoice</option>
-              <option value="PURCHASE_ORDER">Purchase Order</option>
-              <option value="GOODS_RECEIPT">Goods Receipt</option>
-              <option value="PACKING_LIST">Packing List</option>
-            </SelectField>
-            <TextInput
-              id="m-doc-num"
-              label="Document Number"
-              value={mNumber}
-              onChange={(e) => setMNumber(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <TextInput
-                id="m-doc-vendor"
-                label="Supplier Name"
-                value={mVendor}
-                onChange={(e) => setMVendor(e.target.value)}
-              />
-            </div>
-            <TextInput
-              id="m-doc-ccy"
-              label="Currency"
-              value={mCurrency}
-              onChange={(e) => setMCurrency(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput
-              id="m-doc-sku"
-              label="Line Item SKU"
-              value={mSku}
-              onChange={(e) => setMSku(e.target.value)}
-            />
-            <TextInput
-              id="m-doc-desc"
-              label="Item Description"
-              value={mDesc}
-              onChange={(e) => setMDesc(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput
-              id="m-doc-qty"
-              label="Quantity"
-              type="number"
-              value={mQty}
-              onChange={(e) => setMQty(e.target.value)}
-            />
-            <TextInput
-              id="m-doc-price"
-              label="Unit Price"
-              type="number"
-              step="0.01"
-              value={mPrice}
-              onChange={(e) => setMPrice(e.target.value)}
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <SecondaryButton type="button" onClick={() => setManualOpen(false)}>
-              Cancel
-            </SecondaryButton>
-            <PrimaryButton
-              type="button"
-              disabled={savingManual}
-              onClick={() => void handleManualSave()}
-            >
-              {savingManual ? "Saving..." : "Save Document"}
-            </PrimaryButton>
-          </div>
-        </div>
-      </Modal>
 
       {/* Two-Column Document Detail Workspace */}
       {inspectDoc && (
