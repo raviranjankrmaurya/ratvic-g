@@ -166,7 +166,8 @@ public class TenantContextService {
         defaultAgent.setOrganizationId(orgId);
         defaultAgent.setName("AP Three-Way Reconciliation Agent");
         defaultAgent.setPurpose("Extracts supplier invoice line items and verifies purchase order parity.");
-        defaultAgent.setStatus("ACTIVE");
+        // New workspaces start with an inactive template; activation requires an explicit admin action.
+        defaultAgent.setStatus("PAUSED");
         defaultAgent.setRequireHumanApproval(true);
         defaultAgent.setAllowedTools(List.of("erp_read_po", "reconcile_invoice", "flag_exception"));
         defaultAgent.setMaxSpendPerRunUsd(new BigDecimal("25.00"));
@@ -177,17 +178,19 @@ public class TenantContextService {
         auto.setName("Vendor Invoice Ingestion -> Automated Verification");
         auto.setTriggerType("DOCUMENT_UPLOAD");
         auto.setTargetSystem("Operations Ledger");
-        auto.setEnabled(true);
-        auto.setLastRunAt(Instant.now());
-        auto.setRunCount(1);
+        // A template is not an executed automation. Never seed fictitious activity.
+        auto.setEnabled(false);
+        auto.setLastRunAt(null);
+        auto.setRunCount(0);
         automationRepository.save(auto);
 
         IntegrationEntity conn = new IntegrationEntity();
         conn.setOrganizationId(orgId);
         conn.setProvider("SAP S/4HANA Adapter");
         conn.setCategory("ERP");
-        conn.setStatus("CONNECTED");
-        conn.setLastSyncedAt(Instant.now());
+        // A provider label is not proof of a live credentialed connection.
+        conn.setStatus("NOT_CONNECTED");
+        conn.setLastSyncedAt(null);
         integrationRepository.save(conn);
     }
 
