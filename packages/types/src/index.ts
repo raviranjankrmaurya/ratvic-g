@@ -302,6 +302,8 @@ export interface OrganizationSummary {
   website?: string | null;
   primaryContact?: string | null;
   businessEmail?: string | null;
+  gstin?: string | null;
+  billingAddress?: string | null;
   memberRole: string;
   createdAt: string;
 }
