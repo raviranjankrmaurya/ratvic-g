@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS ai_provider_credentials (
     CONSTRAINT chk_ai_provider_credentials_provider
         CHECK (provider IN ('OPENAI', 'GEMINI', 'ANTHROPIC', 'OPENAI_COMPATIBLE')),
     CONSTRAINT chk_ai_provider_credentials_status
-        CHECK (status IN ('STORED_UNVERIFIED', 'VERIFIED', 'ERROR'))
+        CHECK (status IN ('STORED_UNVERIFIED', 'ACTIVE', 'VERIFIED', 'ERROR'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_provider_credentials_org
