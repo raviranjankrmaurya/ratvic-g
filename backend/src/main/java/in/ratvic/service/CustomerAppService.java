@@ -9,13 +9,19 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class CustomerAppService {
+
+    private static final Logger log = LoggerFactory.getLogger(CustomerAppService.class);
 
     private final TenantContextService tenantContext;
     private final AiAgentRepository agentRepo;
@@ -746,6 +752,7 @@ public class CustomerAppService {
         doc.setMalwareScanStatus(malwareScanStatus);
         if (neonObjectStorageService != null && neonObjectStorageService.isEnabled()) {
             neonObjectStorageService.put(doc.getStorageKey(), bytes, resolvedMime);
+            registerObjectCleanupOnRollback(doc.getStorageKey());
             doc.setStorageProvider("NEON_OBJECT_STORAGE");
             doc.setFileContent(null);
         } else {
@@ -759,6 +766,31 @@ public class CustomerAppService {
                 doc.getId().toString(), "SUCCESS", ip,
                 Map.of("documentNumber", doc.getDocumentNumber(), "fileName", originalName, "sizeBytes", bytes.length));
         return doc;
+    }
+
+    private void registerObjectCleanupOnRollback(String storageKey) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            try {
+                neonObjectStorageService.delete(storageKey);
+            } catch (RuntimeException cleanupFailure) {
+                log.error("Unable to clean up object after upload without an active transaction: key={}",
+                        storageKey, cleanupFailure);
+            }
+            throw new IllegalStateException("Document object storage upload requires an active database transaction.");
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) {
+                    try {
+                        neonObjectStorageService.delete(storageKey);
+                    } catch (RuntimeException cleanupFailure) {
+                        log.error("Orphan object cleanup failed after document transaction rollback: key={}",
+                                storageKey, cleanupFailure);
+                    }
+                }
+            }
+        });
     }
 
     private boolean hasValidFileSignature(byte[] bytes, String mime) {
