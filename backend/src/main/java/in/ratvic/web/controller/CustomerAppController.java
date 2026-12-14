@@ -201,7 +201,7 @@ public class CustomerAppController {
             @PathVariable UUID id,
             HttpServletRequest req) {
         appService.deleteDocument(principal.getUserId(), id, ClientIpResolver.resolve(req));
-        return ResponseEntity.ok(Map.of("status", "DELETED", "documentId", id));
+        return ResponseEntity.ok(Map.of("status", "SOFT_DELETED", "documentId", id));
     }
 
     @GetMapping("/documents/{id}/file")
