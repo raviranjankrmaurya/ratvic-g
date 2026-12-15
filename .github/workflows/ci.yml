@@ -166,8 +166,9 @@ jobs:
           npm run build
           npx vite preview --port 5173 --host 0.0.0.0 &
           sleep 3
-          curl --fail --silent --show-error http://localhost:5173/manifest.webmanifest -o /tmp/ratvic-manifest.json
-          node -e 'const m=require("/tmp/ratvic-manifest.json"); if (!m.name || !m.short_name || !Array.isArray(m.icons) || !m.icons.length) process.exit(1); console.log("Web app manifest served and validated")'
+          curl --fail --silent --show-error -D /tmp/ratvic-manifest-headers.txt http://localhost:5173/manifest.webmanifest -o /tmp/ratvic-manifest.json
+          node -e 'const fs=require("fs"); const h=fs.readFileSync("/tmp/ratvic-manifest-headers.txt","utf8").toLowerCase(); const m=JSON.parse(fs.readFileSync("/tmp/ratvic-manifest.json","utf8")); if (!h.includes("content-type: application/manifest+json") && !h.includes("content-type: application/json")) throw new Error("Unexpected manifest Content-Type: "+h); if (!m.name || !m.short_name || !m.start_url || !Array.isArray(m.icons) || !m.icons.length) throw new Error("Manifest missing required fields"); console.log("Manifest HTTP headers and JSON validated")'
+          curl --fail --silent --show-error http://localhost:5173/ratvic-icon.svg | grep -q '<svg'
           PLAYWRIGHT_BASE_URL=http://localhost:5173 npm run test:e2e
           CHROME_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")
           for MODE in mobile desktop; do
