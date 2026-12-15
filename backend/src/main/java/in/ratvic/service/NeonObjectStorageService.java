@@ -54,24 +54,32 @@ public class NeonObjectStorageService {
 
     public void put(String key, byte[] bytes, String contentType) {
         requireConfigured();
-        try (S3Client client=client()) {
+        validateDocumentKey(key);
+        S3Client client = client();
+        try {
             client.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType)
                     .contentLength((long)bytes.length).build(), RequestBody.fromBytes(bytes));
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_GATEWAY,"DOCUMENT_STORAGE_WRITE_FAILED",
                     "Document storage is temporarily unavailable. The upload was not completed.");
+        } finally {
+            closeOwnedClient(client);
         }
     }
 
     public byte[] get(String key) {
         requireConfigured();
-        try (S3Client client=client()) {
+        validateDocumentKey(key);
+        S3Client client = client();
+        try {
             ResponseBytes<GetObjectResponse> response=client.getObjectAsBytes(
                     GetObjectRequest.builder().bucket(bucket).key(key).build());
             return response.asByteArray();
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_GATEWAY,"DOCUMENT_STORAGE_READ_FAILED",
                     "The stored document could not be retrieved. Please retry later.");
+        } finally {
+            closeOwnedClient(client);
         }
     }
 
@@ -80,11 +88,12 @@ public class NeonObjectStorageService {
     public List<StoredObjectCandidate> listDocumentObjectsOlderThan(Instant cutoff) {
         requireConfigured();
         List<StoredObjectCandidate> candidates = new ArrayList<>();
-        try (S3Client client = client()) {
+        S3Client client = client();
+        try {
             for (var page : client.listObjectsV2Paginator(ListObjectsV2Request.builder()
                     .bucket(bucket).prefix("org/").build())) {
                 for (S3Object object : page.contents()) {
-                    if (object.key() != null && object.key().matches("org/[0-9a-fA-F-]{36}/files/[A-Za-z0-9._-]+")
+                    if (object.key() != null && isValidDocumentKey(object.key())
                             && object.lastModified() != null && object.lastModified().isBefore(cutoff)) {
                         candidates.add(new StoredObjectCandidate(object.key(), object.lastModified()));
                     }
@@ -94,16 +103,22 @@ public class NeonObjectStorageService {
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_GATEWAY, "DOCUMENT_STORAGE_LIST_FAILED",
                     "Document storage reconciliation is temporarily unavailable.");
+        } finally {
+            closeOwnedClient(client);
         }
     }
 
     public void delete(String key) {
         requireConfigured();
-        try (S3Client client=client()) {
+        validateDocumentKey(key);
+        S3Client client = client();
+        try {
             client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_GATEWAY,"DOCUMENT_STORAGE_DELETE_FAILED",
                     "The stored document could not be permanently purged. Retry later.");
+        } finally {
+            closeOwnedClient(client);
         }
     }
 
@@ -113,6 +128,22 @@ public class NeonObjectStorageService {
                 .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKeyId,secretAccessKey)))
                 .serviceConfiguration(b -> b.pathStyleAccessEnabled(true))
                 .httpClientBuilder(UrlConnectionHttpClient.builder()).build();
+    }
+
+    private void closeOwnedClient(S3Client client) {
+        if (suppliedClient == null) client.close();
+    }
+
+    private void validateDocumentKey(String key) {
+        if (!isValidDocumentKey(key)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DOCUMENT_STORAGE_KEY",
+                    "The document storage key is invalid.");
+        }
+    }
+
+    private boolean isValidDocumentKey(String key) {
+        return key != null && key.matches("org/[0-9a-fA-F-]{36}/files/[A-Za-z0-9._-]+")
+                && !key.contains("..");
     }
 
     private void requireConfigured() {
