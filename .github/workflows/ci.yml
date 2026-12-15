@@ -23,6 +23,8 @@ jobs:
                       json.load(open(os.path.join(dirpath, f), encoding="utf-8"))
           for xf in ["backend/pom.xml", "frontend/public/sitemap.xml", "frontend/public/favicon.svg"]:
               ET.parse(xf)
+          manifest = json.load(open("frontend/public/manifest.webmanifest", encoding="utf-8"))
+          assert manifest.get("name") and manifest.get("short_name") and manifest.get("start_url") and manifest.get("icons"), "Invalid web app manifest"
           mig_dir = "backend/src/main/resources/db/migration"
           migs = sorted((f for f in os.listdir(mig_dir) if f.endswith(".sql")), key=lambda x: int(re.match(r"V(\d+)__", x).group(1)))
           assert [int(re.match(r"V(\d+)__", f).group(1)) for f in migs] == list(range(1, len(migs) + 1)), f"Bad migrations: {migs}"
@@ -164,6 +166,8 @@ jobs:
           npm run build
           npx vite preview --port 5173 --host 0.0.0.0 &
           sleep 3
+          curl --fail --silent --show-error http://localhost:5173/manifest.webmanifest -o /tmp/ratvic-manifest.json
+          node -e 'const m=require("/tmp/ratvic-manifest.json"); if (!m.name || !m.short_name || !Array.isArray(m.icons) || !m.icons.length) process.exit(1); console.log("Web app manifest served and validated")'
           PLAYWRIGHT_BASE_URL=http://localhost:5173 npm run test:e2e
           CHROME_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")
           for MODE in mobile desktop; do
