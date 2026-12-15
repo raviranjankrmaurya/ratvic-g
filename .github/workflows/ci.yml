@@ -184,6 +184,9 @@ jobs:
               d = json.load(open(p))
               cats = {k: round((v.get("score") or 0)*100) for k, v in d.get("categories", {}).items()}
               aud = d.get("audits", {})
+              manifest_errors = [k for k, a in aud.items() if "Malformed JSON in manifest" in json.dumps(a)]
+              if manifest_errors:
+                  raise SystemExit(f"Lighthouse {m} manifest parsing failed: {manifest_errors}")
               mets = {k: aud[k].get("displayValue") for k in ["first-contentful-paint","largest-contentful-paint","speed-index","total-blocking-time","cumulative-layout-shift"] if k in aud}
               print(f"LIGHTHOUSE {m.upper()}:", cats, mets)
               for k, a in aud.items():
@@ -193,6 +196,14 @@ jobs:
                       dv = a.get("displayValue", "")
                       print(f"  LH_{m.upper()}_ISSUE {k} ({sc}): {dv} items={json.dumps(items)[:400]}")
           '
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ratvic-lighthouse-reports
+          path: /tmp/lh-*.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Tear down stack
         if: always()
         run: docker compose down -v
