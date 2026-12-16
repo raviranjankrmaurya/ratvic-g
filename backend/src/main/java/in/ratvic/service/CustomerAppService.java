@@ -1049,6 +1049,7 @@ public class CustomerAppService {
             throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_LINES_INVALID",
                     "The " + label + " must contain between 1 and 100 line items.");
         }
+        Set<String> uniqueSkus = new HashSet<>();
         for (LineItemDto line : lines) {
             if (line == null || line.sku() == null || line.sku().isBlank()
                     || line.description() == null || line.description().isBlank()
@@ -1058,6 +1059,10 @@ public class CustomerAppService {
                             || line.taxRatePct().compareTo(new BigDecimal("100")) > 0))) {
                 throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_LINES_INVALID",
                         "The " + label + " contains invalid SKU, quantity, price or tax data.");
+            }
+            if (!uniqueSkus.add(line.sku().trim().toUpperCase(Locale.ROOT))) {
+                throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_DOCUMENT_SKU",
+                        "The " + label + " contains duplicate SKUs. Consolidate duplicate lines before reconciliation.");
             }
         }
         return List.copyOf(lines);
