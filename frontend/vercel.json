@@ -27,7 +27,7 @@
       "destination": "https://ratvic-g.onrender.com/login/oauth2/$1"
     },
     {
-      "source": "/((?!assets/|manifest\\.webmanifest|ratvic-icon\\.svg|robots|sitemap\\.xml|favicon\\.svg|ratvic-logo).*)",
+      "source": "/(.*)",
       "destination": "/index.html"
     }
   ],
