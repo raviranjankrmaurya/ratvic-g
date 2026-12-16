@@ -44,6 +44,20 @@ services:
         value: "10000"
       - key: RATVIC_MALWARE_SCAN_REQUIRED
         value: "true"
+      - key: RATVIC_CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: NEON_OBJECT_STORAGE_ENDPOINT
+        sync: false
+      - key: NEON_OBJECT_STORAGE_REGION
+        sync: false
+      - key: NEON_OBJECT_STORAGE_BUCKET
+        sync: false
+      - key: NEON_OBJECT_STORAGE_ACCESS_KEY
+        sync: false
+      - key: NEON_OBJECT_STORAGE_SECRET_KEY
+        sync: false
+      - key: RATVIC_OBJECT_STORAGE_ORPHAN_CLEANUP_ENABLED
+        value: "false"
       - key: RUST_ENGINE_URL
         fromService:
           type: pserv
