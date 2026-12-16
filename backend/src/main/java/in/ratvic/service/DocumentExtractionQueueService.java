@@ -2,7 +2,6 @@ package in.ratvic.service;
 
 import in.ratvic.domain.DocumentEntity;
 import in.ratvic.repository.DocumentRepository;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,6 +37,16 @@ public class DocumentExtractionQueueService {
 
     @Transactional
     public Optional<ClaimedJob> claimNext() {
+        // Jobs that have exhausted their attempt budget must not remain queued forever.
+        jdbc.update("""
+                UPDATE document_extraction_jobs
+                SET status = 'DEAD_LETTER', lease_owner = NULL, lease_expires_at = NULL,
+                    last_error = 'Maximum attempts exhausted before a worker could reclaim the lease.',
+                    updated_at = NOW()
+                WHERE attempt_count >= max_attempts
+                  AND ((status IN ('QUEUED', 'RETRY') AND available_at <= NOW())
+                       OR (status = 'RUNNING' AND lease_expires_at < NOW()))
+                """);
         String sql = """
                 WITH candidate AS (
                     SELECT id
@@ -103,6 +112,14 @@ public class DocumentExtractionQueueService {
 
     @Transactional
     public void complete(ClaimedJob job, PdfTextExtractionService.ExtractionResult result) {
+        // Fence off a worker whose lease expired or was reclaimed by another instance.
+        List<UUID> validLease = jdbc.query("""
+                SELECT id FROM document_extraction_jobs
+                WHERE id = ? AND status = 'RUNNING' AND lease_owner = ? AND lease_expires_at > NOW()
+                FOR UPDATE
+                """, (rs, row) -> rs.getObject(1, UUID.class), job.id(), workerId);
+        if (validLease.isEmpty()) return;
+
         DocumentEntity document = documents.findByIdAndOrganizationId(job.documentId(), job.organizationId())
                 .orElseThrow(() -> new DocumentNotProcessableException("Source document no longer exists."));
         if (document.getDeletedAt() != null
@@ -136,7 +153,7 @@ public class DocumentExtractionQueueService {
                 UPDATE document_extraction_jobs
                 SET status = 'SUCCEEDED', lease_owner = NULL, lease_expires_at = NULL,
                     last_error = NULL, updated_at = NOW()
-                WHERE id = ? AND status = 'RUNNING' AND lease_owner = ?
+                WHERE id = ? AND status = 'RUNNING' AND lease_owner = ? AND lease_expires_at > NOW()
                 """, job.id(), workerId);
         if (updated == 1) {
             audit.record(job.organizationId(), null, "DOCUMENT_TEXT_EXTRACTION_SUCCEEDED",
@@ -152,7 +169,7 @@ public class DocumentExtractionQueueService {
                 UPDATE document_extraction_jobs
                 SET status = 'BLOCKED', lease_owner = NULL, lease_expires_at = NULL,
                     last_error = ?, updated_at = NOW()
-                WHERE id = ? AND status = 'RUNNING' AND lease_owner = ?
+                WHERE id = ? AND status = 'RUNNING' AND lease_owner = ? AND lease_expires_at > NOW()
                 """, limit(safeReason), job.id(), workerId);
         if (updated == 1) {
             audit.record(job.organizationId(), null, "DOCUMENT_EXTRACTION_BLOCKED",
@@ -165,20 +182,22 @@ public class DocumentExtractionQueueService {
     public void retryOrDeadLetter(ClaimedJob job, String safeReason) {
         boolean exhausted = job.attemptCount() >= job.maxAttempts();
         long delaySeconds = Math.min(900L, 15L * (1L << Math.min(job.attemptCount() - 1, 6)));
-        jdbc.update("""
+        int updated = jdbc.update("""
                 UPDATE document_extraction_jobs
                 SET status = ?, available_at = CASE WHEN ? THEN available_at
                                                     ELSE NOW() + (? * INTERVAL '1 second') END,
                     lease_owner = NULL, lease_expires_at = NULL,
                     last_error = ?, updated_at = NOW()
-                WHERE id = ? AND status = 'RUNNING' AND lease_owner = ?
+                WHERE id = ? AND status = 'RUNNING' AND lease_owner = ? AND lease_expires_at > NOW()
                 """, exhausted ? "DEAD_LETTER" : "RETRY", exhausted, delaySeconds,
                 limit(safeReason), job.id(), workerId);
-        audit.record(job.organizationId(), null,
-                exhausted ? "DOCUMENT_EXTRACTION_DEAD_LETTER" : "DOCUMENT_EXTRACTION_RETRY",
-                "DOCUMENT", job.documentId().toString(), exhausted ? "FAILED" : "RETRY", null,
-                Map.of("jobId", job.id().toString(), "attempt", job.attemptCount(),
-                        "maxAttempts", job.maxAttempts(), "reason", limit(safeReason)));
+        if (updated == 1) {
+            audit.record(job.organizationId(), null,
+                    exhausted ? "DOCUMENT_EXTRACTION_DEAD_LETTER" : "DOCUMENT_EXTRACTION_RETRY",
+                    "DOCUMENT", job.documentId().toString(), exhausted ? "FAILED" : "RETRY", null,
+                    Map.of("jobId", job.id().toString(), "attempt", job.attemptCount(),
+                            "maxAttempts", job.maxAttempts(), "reason", limit(safeReason)));
+        }
     }
 
     private static String limit(String value) {
