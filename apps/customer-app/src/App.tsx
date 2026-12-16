@@ -6,6 +6,7 @@ import { LoadingSkeleton, PrimaryButton, TextInput, useSystemThemeSync } from ".
 import { AppShell } from "./components/AppShell";
 import OverviewPage from "./pages/OverviewPage";
 import DocumentsPage from "./pages/DocumentsPage";
+import StructuredDocumentReviewPage from "./pages/StructuredDocumentReviewPage";
 import ReconciliationWorkbenchPage from "./pages/ReconciliationWorkbenchPage";
 import { AgentsPage, AutomationsPage, IntegrationsPage } from "./pages/OperationsPages";
 import {
@@ -158,6 +159,7 @@ function AuthenticatedWorkspace() {
         <Route path="/exceptions" element={<ExceptionsPage />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
         <Route path="/documents" element={<DocumentsPage />} />
+        <Route path="/documents/:id/structured-review" element={<StructuredDocumentReviewPage />} />
         <Route path="/agents" element={<AgentsPage />} />
         <Route path="/automations" element={<AutomationsPage />} />
         <Route path="/integrations" element={<IntegrationsPage />} />
