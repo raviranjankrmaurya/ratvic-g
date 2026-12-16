@@ -104,6 +104,7 @@ class EmailProtectionWorkflowUnitTest {
                 mock(AutomationRepository.class),
                 mock(IntegrationRepository.class),
                 mock(DocumentRepository.class),
+                mock(DocumentExtractionJobRepository.class),
                 mock(ReconciliationRunRepository.class),
                 organizationRepository,
                 organizationMemberRepository,
