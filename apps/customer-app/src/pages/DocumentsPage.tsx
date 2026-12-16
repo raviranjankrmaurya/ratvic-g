@@ -431,6 +431,18 @@ export default function DocumentsPage() {
       align: "right",
       render: (d) => (
         <div className="inline-flex items-center gap-2">
+          {(d.extractionStatus || "").includes("TEXT") || (d.extractionStatus || "").includes("STRUCTURED") ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                navigate(`/documents/${d.id}/structured-review`);
+              }}
+              className="inline-flex items-center gap-1 rounded border border-[#007A74] bg-[#007A74]/15 px-2.5 py-1 text-[11px] font-medium text-[#3DDC97] hover:bg-[#007A74]/25"
+            >
+              <Check className="h-3 w-3" /> AI Review
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={(e) => {
