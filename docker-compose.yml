@@ -41,6 +41,17 @@ services:
       timeout: 3s
       retries: 10
 
+  clamav:
+    build:
+      context: ./backend/clamav
+      dockerfile: Dockerfile
+    healthcheck:
+      test: ["CMD-SHELL", "printf 'zPING\\0' | nc -w 2 127.0.0.1 3310 | grep -aq PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 120s
+
   backend:
     build:
       context: ./backend
@@ -52,6 +63,8 @@ services:
         condition: service_healthy
       rust-engine:
         condition: service_healthy
+      clamav:
+        condition: service_healthy
     environment:
       PORT: "8080"
       EMBEDDED_RUST_ENGINE: "false"
@@ -60,7 +73,7 @@ services:
       DATABASE_PASSWORD: ratvic_dev_password
       REDIS_URL: redis://redis:6379
       RUST_ENGINE_URL: http://rust-engine:8081
-      RATVIC_CLAMAV_HOST: 127.0.0.1
+      RATVIC_CLAMAV_HOST: clamav
       RATVIC_CLAMAV_PORT: "3310"
       RATVIC_CLAMAV_TIMEOUT_MS: "10000"
       RATVIC_MALWARE_SCAN_REQUIRED: "true"
