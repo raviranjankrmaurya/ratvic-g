@@ -36,7 +36,8 @@ FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 # Malware scanning runs in a dedicated Render private service so the backend
 # stays within its memory budget and ClamAV signature loading cannot OOM it.
-RUN addgroup -S ratvic && adduser -S ratvic -G ratvic
+RUN apk add --no-cache su-exec \
+    && addgroup -S ratvic && adduser -S ratvic -G ratvic
 COPY --from=rust_builder /rust-build/target/release/ratvic-rust-engine /app/ratvic-rust-engine
 COPY --from=builder /build/target/*.jar /app/app.jar
 COPY start.sh /app/start.sh
