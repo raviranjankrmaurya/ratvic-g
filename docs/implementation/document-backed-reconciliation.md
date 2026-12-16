@@ -17,8 +17,8 @@
 - Organization scope is derived from the authenticated principal and active workspace membership.
 - Unverified, quarantined, deleted, missing-file, cross-tenant, or wrong-type documents are rejected.
 - Supplier and currency mismatches are rejected before the engine runs.
-- Every line item is validated; tax is calculated from the human-reviewed per-line tax rate.
-- The calculated subtotal plus tax must match the human-verified document header total within one paisa.
+- Every human-reviewed line item is validated and normalized to an allowlisted schema before persistence; AI-only metadata is not accepted as canonical line-item data.
+- The reviewer confirms the document-level tax amount separately. The backend validates the line-item subtotal plus this human-confirmed tax total against the human-verified document header total within one paisa; it does not recompute document tax from per-line tax rates.
 - The source document IDs and storage-key snapshots are stored on the reconciliation run. The audit digest is bound to both source snapshots.
 - No payment, accounting ledger posting, or ERP write-back is performed.
 
