@@ -187,7 +187,7 @@ public class StructuredDocumentReviewService {
         try { return mapper.writeValueAsString(node); }
         catch (Exception ex) { throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "REVIEW_SERIALIZATION_FAILED", "Could not save reviewed fields."); }
     }
-\n    private static ApiException notFound() {
+    private static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "STRUCTURED_CANDIDATE_NOT_FOUND", "No structured extraction candidate exists for this document.");
     }
 }
