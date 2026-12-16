@@ -28,6 +28,7 @@ public class CustomerAppService {
     private final AutomationRepository automationRepo;
     private final IntegrationRepository integrationRepo;
     private final DocumentRepository documentRepo;
+    private final DocumentExtractionJobRepository documentExtractionJobRepo;
     private final ReconciliationRunRepository reconciliationRepo;
     private final OrganizationRepository orgRepo;
     private final OrganizationMemberRepository memberRepo;
@@ -47,6 +48,7 @@ public class CustomerAppService {
             AutomationRepository automationRepo,
             IntegrationRepository integrationRepo,
             DocumentRepository documentRepo,
+            DocumentExtractionJobRepository documentExtractionJobRepo,
             ReconciliationRunRepository reconciliationRepo,
             OrganizationRepository orgRepo,
             OrganizationMemberRepository memberRepo,
@@ -64,6 +66,7 @@ public class CustomerAppService {
         this.automationRepo = automationRepo;
         this.integrationRepo = integrationRepo;
         this.documentRepo = documentRepo;
+        this.documentExtractionJobRepo = documentExtractionJobRepo;
         this.reconciliationRepo = reconciliationRepo;
         this.orgRepo = orgRepo;
         this.memberRepo = memberRepo;
@@ -822,9 +825,23 @@ public class CustomerAppService {
         doc.setCreatedByUserId(userId);
         doc = documentRepo.save(doc);
 
+        // Persist extraction intent in the same transaction as the document metadata.
+        // Only files confirmed CLEAN by ClamAV are eligible for automated processing.
+        DocumentExtractionJobEntity extractionJob = new DocumentExtractionJobEntity();
+        extractionJob.setOrganizationId(orgId);
+        extractionJob.setDocumentId(doc.getId());
+        extractionJob.setStorageKey(doc.getStorageKey());
+        extractionJob.setStatus("CLEAN".equals(malwareScanStatus) ? "QUEUED" : "BLOCKED");
+        if (!"CLEAN".equals(malwareScanStatus)) {
+            extractionJob.setLastError("Automated extraction is blocked until malware scanning returns CLEAN.");
+        }
+        extractionJob = documentExtractionJobRepo.save(extractionJob);
+
         auditService.record(orgId, userId, replaced ? "DOCUMENT_UPDATED" : "DOCUMENT_UPLOADED", "DOCUMENT",
                 doc.getId().toString(), "SUCCESS", ip,
-                Map.of("documentNumber", doc.getDocumentNumber(), "fileName", originalName, "sizeBytes", bytes.length));
+                Map.of("documentNumber", doc.getDocumentNumber(), "fileName", originalName, "sizeBytes", bytes.length,
+                        "extractionJobId", extractionJob.getId().toString(),
+                        "extractionJobStatus", extractionJob.getStatus()));
         return doc;
     }
 
