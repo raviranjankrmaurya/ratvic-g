@@ -41,7 +41,7 @@ samp,
 .font-label,
 .font-caption,
 .font-button {
-  font-family: var(--ratvic-font-display);
+  font-family: var(--ratvic-font-display) !important;
 }
 
 h1,
@@ -50,5 +50,5 @@ h3,
 h4,
 h5,
 h6 {
-  letter-spacing: normal;
+  letter-spacing: normal !important;
 }
