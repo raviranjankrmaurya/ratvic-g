@@ -93,6 +93,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Validate customer-managed scanner Compose configuration
+        run: CLOUDFLARE_TUNNEL_TOKEN=ci-placeholder docker compose -f deployment/customer-scanner/docker-compose.yml config --quiet
       - name: Start backend stack
         run: timeout 8m docker compose --progress plain up -d postgres redis rust-engine backend
       - name: Wait for backend health
