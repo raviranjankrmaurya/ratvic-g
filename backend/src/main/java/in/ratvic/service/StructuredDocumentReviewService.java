@@ -41,7 +41,7 @@ public class StructuredDocumentReviewService {
                 SELECT r.id AS candidate_id, r.storage_key, r.candidate_json::text AS candidate_json,
                        r.review_status, r.created_at, d.document_type, d.document_number,
                        d.vendor_name, d.currency, d.total_amount, d.file_name, d.content_type,
-                       d.malware_scan_status, d.deleted_at, d.storage_key AS current_storage_key
+                       d.malware_scan_status, d.deleted_at, d.file_size_bytes, d.storage_key AS current_storage_key
                 FROM document_structured_extraction_results r
                 JOIN documents d ON d.id = r.document_id AND d.organization_id = r.organization_id
                 WHERE r.organization_id = ? AND r.document_id = ?
