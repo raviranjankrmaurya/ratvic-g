@@ -206,12 +206,13 @@ export interface IntegrationConnectorItem {
 export interface DocumentRecordItem {
   id: string;
   organizationId: string;
-  documentType: "PURCHASE_ORDER" | "VENDOR_INVOICE" | "GOODS_RECEIPT" | "PACKING_LIST" | "CONTRACT";
+  documentType: "PURCHASE_ORDER" | "VENDOR_INVOICE" | "INVOICE" | "GOODS_RECEIPT" | "PACKING_LIST" | "CONTRACT";
   documentNumber: string;
   vendorName: string;
   currency: string;
   totalAmount: number;
-  extractionStatus: "EXTRACTED" | "VERIFIED" | "QUARANTINED";
+  extractionStatus: "EXTRACTED" | "VERIFIED" | "HUMAN_VERIFIED" | "QUARANTINED" | "PENDING_EXTRACTION";
+  malwareScanStatus?: "CLEAN" | "PENDING" | "INFECTED" | "ERROR" | "NOT_SCANNED";
   storageKey: string;
   fileName?: string | null;
   contentType?: string | null;
@@ -236,6 +237,8 @@ export interface ReconciliationRunRecord {
   lineComparisons: LineComparison[];
   auditDigestSha256: string;
   executionMode?: string;
+  purchaseOrderDocumentId?: string | null;
+  invoiceDocumentId?: string | null;
   reviewedByEmail?: string | null;
   reviewNotes?: string | null;
   createdAt: string;

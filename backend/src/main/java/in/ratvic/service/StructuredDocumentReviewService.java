@@ -41,7 +41,7 @@ public class StructuredDocumentReviewService {
                 SELECT r.id AS candidate_id, r.storage_key, r.candidate_json::text AS candidate_json,
                        r.review_status, r.created_at, d.document_type, d.document_number,
                        d.vendor_name, d.currency, d.total_amount, d.file_name, d.content_type,
-                       d.malware_scan_status, d.deleted_at, d.storage_key AS current_storage_key
+                       d.malware_scan_status, d.deleted_at, d.file_size_bytes, d.storage_key AS current_storage_key
                 FROM document_structured_extraction_results r
                 JOIN documents d ON d.id = r.document_id AND d.organization_id = r.organization_id
                 WHERE r.organization_id = ? AND r.document_id = ?
@@ -79,7 +79,7 @@ public class StructuredDocumentReviewService {
         }
         Map<String, Object> fields = new LinkedHashMap<>();
         raw.forEach((key, value) -> fields.put(String.valueOf(key), value));
-        Set<String> allowed = Set.of("documentType", "documentNumber", "vendorName", "currency", "totalAmount", "lineItems");
+        Set<String> allowed = Set.of("documentType", "documentNumber", "vendorName", "currency", "totalAmount", "taxAmount", "lineItems");
         if (!allowed.containsAll(fields.keySet())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_REVIEW_FIELD", "One or more submitted fields are not reviewable.");
         }
@@ -114,23 +114,34 @@ public class StructuredDocumentReviewService {
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOTAL_AMOUNT", "Enter a non-negative amount with at most two decimal places.");
         }
+        BigDecimal taxAmount;
+        try {
+            taxAmount = new BigDecimal(String.valueOf(fields.getOrDefault("taxAmount", "0.00")))
+                    .setScale(2, RoundingMode.UNNECESSARY);
+            if (taxAmount.signum() < 0 || taxAmount.precision() > 16) throw new NumberFormatException();
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TAX_AMOUNT",
+                    "Enter a non-negative tax amount with at most two decimal places.");
+        }
         List<LineItemDto> lineItems = normalizeLineItems(fields.getOrDefault("lineItems", List.of()));
+
         ObjectNode reviewed = mapper.createObjectNode();
         reviewed.put("documentType", documentType.equals("PO") ? "PURCHASE_ORDER" : documentType);
         reviewed.put("documentNumber", documentNumber);
         reviewed.put("vendorName", vendorName);
         reviewed.put("currency", currency);
         reviewed.put("totalAmount", total.toPlainString());
+        reviewed.put("taxAmount", taxAmount.toPlainString());
         reviewed.set("lineItems", mapper.valueToTree(lineItems));
 
         int changed = jdbc.update("""
                 UPDATE documents
                 SET document_type = ?, document_number = ?, vendor_name = ?, currency = ?,
-                    total_amount = ?, line_items_json = ?::jsonb, extraction_status = 'HUMAN_VERIFIED'
+                    total_amount = ?, tax_total = ?, line_items_json = ?::jsonb, extraction_status = 'HUMAN_VERIFIED'
                 WHERE id = ? AND organization_id = ? AND storage_key = ?
                   AND malware_scan_status = 'CLEAN' AND deleted_at IS NULL
                 """, reviewed.path("documentType").asText(), documentNumber, vendorName, currency,
-                total, serialize(reviewed.path("lineItems")), documentId, orgId,
+                total, taxAmount, serialize(reviewed.path("lineItems")), documentId, orgId,
                 String.valueOf(row.get("storage_key")));
         if (changed != 1) throw new ApiException(HttpStatus.CONFLICT, "SOURCE_CHANGED", "The source file changed; review the latest extraction.");
         int decided = jdbc.update("""
@@ -145,9 +156,17 @@ public class StructuredDocumentReviewService {
         audit.record(orgId, userId, "DOCUMENT_STRUCTURED_CANDIDATE_APPROVED", "DOCUMENT",
                 documentId.toString(), "HUMAN_VERIFIED", ip,
                 Map.of("candidateId", String.valueOf(row.get("candidate_id")),
-                        "reviewedFields", List.of("documentType", "documentNumber", "vendorName", "currency", "totalAmount", "lineItems"),
+                        "reviewedFields", List.of("documentType", "documentNumber", "vendorName", "currency", "totalAmount", "taxAmount", "lineItems"),
                         "sourceVersionMatched", true));
         return Map.of("status", "HUMAN_VERIFIED", "documentId", documentId, "candidateId", row.get("candidate_id"));
+    }
+
+    private void requireReviewer(UUID orgId, UUID userId) {
+        OrganizationMemberEntity member = members.findByOrganizationIdAndUserId(orgId, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "ORGANIZATION_ACCESS_DENIED", "Workspace membership required."));
+        if (!REVIEW_ROLES.contains(member.getMemberRole().toUpperCase(Locale.ROOT))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "REVIEW_ROLE_REQUIRED", "Only OWNER, ADMIN or OPERATOR can review financial documents.");
+        }
     }
 
     private static List<LineItemDto> normalizeLineItems(Object raw) {
@@ -194,14 +213,6 @@ public class StructuredDocumentReviewService {
             }
         }
         return List.copyOf(normalized);
-    }
-
-    private void requireReviewer(UUID orgId, UUID userId) {
-        OrganizationMemberEntity member = members.findByOrganizationIdAndUserId(orgId, userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "ORGANIZATION_ACCESS_DENIED", "Workspace membership required."));
-        if (!REVIEW_ROLES.contains(member.getMemberRole().toUpperCase(Locale.ROOT))) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "REVIEW_ROLE_REQUIRED", "Only OWNER, ADMIN or OPERATOR can review financial documents.");
-        }
     }
 
     private static void ensureSourceEligible(Map<String, Object> row) {

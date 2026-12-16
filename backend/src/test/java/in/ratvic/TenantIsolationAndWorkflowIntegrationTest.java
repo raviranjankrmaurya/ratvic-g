@@ -564,4 +564,52 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.verdict").value("REQUIRE_HUMAN_APPROVAL"));
     }
+
+    @Test
+    void documentBackedReconciliationRequiresHumanVerifiedSourcesAndTenantOwnership() throws Exception {
+        Cookie tenantA = authCookieFor("verified-doc-a@tenant-a.example", "MEMBER");
+        Cookie tenantB = authCookieFor("verified-doc-b@tenant-b.example", "MEMBER");
+
+        MvcResult poResponse = mockMvc.perform(post("/api/v1/app/documents")
+                        .cookie(tenantA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "documentType", "PURCHASE_ORDER",
+                                "documentNumber", "PO-VERIFIED-101",
+                                "vendorName", "Acme Components",
+                                "currency", "INR",
+                                "lineItems", List.of(Map.of("sku", "VALVE-1", "description", "Valve", "quantity", 2, "unitPrice", 100.00))
+                        ))))
+                .andExpect(status().isCreated()).andReturn();
+        MvcResult invoiceResponse = mockMvc.perform(post("/api/v1/app/documents")
+                        .cookie(tenantA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "documentType", "VENDOR_INVOICE",
+                                "documentNumber", "INV-VERIFIED-101",
+                                "vendorName", "Acme Components",
+                                "currency", "INR",
+                                "lineItems", List.of(Map.of("sku", "VALVE-1", "description", "Valve", "quantity", 2, "unitPrice", 100.00))
+                        ))))
+                .andExpect(status().isCreated()).andReturn();
+
+        String poId = objectMapper.readTree(poResponse.getResponse().getContentAsString()).get("id").asText();
+        String invoiceId = objectMapper.readTree(invoiceResponse.getResponse().getContentAsString()).get("id").asText();
+        String request = objectMapper.writeValueAsString(Map.of(
+                "purchaseOrderDocumentId", poId,
+                "invoiceDocumentId", invoiceId));
+
+        mockMvc.perform(post("/api/v1/app/reconciliations/from-documents")
+                        .cookie(tenantA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DOCUMENT_NOT_HUMAN_VERIFIED"));
+
+        mockMvc.perform(post("/api/v1/app/reconciliations/from-documents")
+                        .cookie(tenantB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isNotFound());
+    }
 }

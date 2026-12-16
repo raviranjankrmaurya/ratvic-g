@@ -376,6 +376,11 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         return { blobUrl: URL.createObjectURL(blob), mime: blob.type || "application/pdf" };
       },
       getReconciliations: () => request<ReconciliationRunRecord[]>("/api/v1/app/reconciliations"),
+      runDocumentBackedReconciliation: (body: { purchaseOrderDocumentId: string; invoiceDocumentId: string; unitPriceTolerancePct?: number; quantityTolerancePct?: number; taxToleranceAbs?: number }) =>
+        request<ReconciliationRunRecord>("/api/v1/app/reconciliations/from-documents", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
       runReconciliation: (body: ReconcileRequest) =>
         request<ReconciliationRunRecord>("/api/v1/app/reconciliations", {
           method: "POST",

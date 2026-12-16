@@ -2,6 +2,7 @@ package in.ratvic.service;
 
 import in.ratvic.domain.*;
 import in.ratvic.repository.*;
+import in.ratvic.security.JwtService;
 import in.ratvic.web.dto.ReconcileDtos.*;
 import in.ratvic.web.exception.ApiException;
 import java.io.IOException;
@@ -945,6 +946,151 @@ public class CustomerAppService {
                 run.getDecision(), ip,
                 Map.of("digest", run.getAuditDigestSha256(), "executionMode", run.getExecutionMode()));
         return run;
+    }
+
+    @Transactional
+    public ReconciliationRunEntity runDocumentBackedReconciliation(
+            UUID userId, DocumentReconciliationRequestDto request, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        if (request.purchaseOrderDocumentId().equals(request.invoiceDocumentId())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "DOCUMENT_PAIR_INVALID",
+                    "Purchase order and invoice must be two different documents.");
+        }
+
+        DocumentEntity po = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(
+                        request.purchaseOrderDocumentId(), orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PURCHASE_ORDER_NOT_FOUND",
+                        "Active purchase order not found in this workspace."));
+        DocumentEntity invoice = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(
+                        request.invoiceDocumentId(), orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVOICE_NOT_FOUND",
+                        "Active invoice not found in this workspace."));
+
+        requireVerifiedSource(po, "PURCHASE_ORDER");
+        requireVerifiedSource(invoice, "INVOICE");
+        if (!po.getCurrency().equalsIgnoreCase(invoice.getCurrency())) {
+            throw new ApiException(HttpStatus.CONFLICT, "CURRENCY_MISMATCH",
+                    "Purchase order and invoice currencies must match before reconciliation.");
+        }
+        if (!normalizeVendor(po.getVendorName()).equals(normalizeVendor(invoice.getVendorName()))) {
+            throw new ApiException(HttpStatus.CONFLICT, "VENDOR_MISMATCH",
+                    "Purchase order and invoice supplier names do not match. Resolve the supplier identity first.");
+        }
+        List<LineItemDto> poLines = validateReconciliationLines(po.getLineItems(), "purchase order");
+        List<LineItemDto> invoiceLines = validateReconciliationLines(invoice.getLineItems(), "invoice");
+        BigDecimal poTax = po.getTaxTotal() == null ? BigDecimal.ZERO : po.getTaxTotal();
+        BigDecimal invoiceTax = invoice.getTaxTotal() == null ? BigDecimal.ZERO : invoice.getTaxTotal();
+        validateDocumentTotal(po, poLines, poTax);
+        validateDocumentTotal(invoice, invoiceLines, invoiceTax);
+
+        ReconcileRequestDto engineRequest = new ReconcileRequestDto(
+                orgId.toString(), po.getDocumentNumber(), invoice.getDocumentNumber(), po.getCurrency(),
+                request.unitPriceTolerancePct(), request.quantityTolerancePct(), request.taxToleranceAbs(),
+                poLines, invoiceLines, poTax, invoiceTax);
+        ReconcileResponseDto result = reconciliationService.reconcilePreview(engineRequest);
+
+        ReconciliationRunEntity run = new ReconciliationRunEntity();
+        run.setOrganizationId(orgId);
+        run.setPurchaseOrderNumber(result.purchaseOrderNumber());
+        run.setInvoiceNumber(result.invoiceNumber());
+        run.setCurrency(result.currency());
+        run.setDecision(result.decision());
+        // Even an exact deterministic match is only a recommendation. A human must approve the run.
+        run.setApprovalStatus("PENDING_APPROVAL");
+        run.setPoGrandTotal(result.poGrandTotal());
+        run.setInvoiceGrandTotal(result.invoiceGrandTotal());
+        run.setTotalVariance(result.totalVariance());
+        run.setExceptions(result.exceptions() == null ? List.of() : result.exceptions());
+        run.setLineComparisons(result.lineComparisons() == null ? List.of() : result.lineComparisons());
+        run.setExecutionMode(result.executionMode() == null ? "JAVA_FALLBACK" : result.executionMode());
+        run.setPurchaseOrderDocumentId(po.getId());
+        run.setInvoiceDocumentId(invoice.getId());
+        run.setPurchaseOrderStorageKey(po.getStorageKey());
+        run.setInvoiceStorageKey(invoice.getStorageKey());
+        run.setAuditDigestSha256(JwtService.sha256Hex(
+                result.auditDigestSha256() + "|" + po.getId() + "|" + po.getStorageKey()
+                        + "|" + invoice.getId() + "|" + invoice.getStorageKey()));
+        run = reconciliationRepo.save(run);
+        auditService.record(orgId, userId, "DOCUMENT_BACKED_RECONCILIATION_CREATED", "RECONCILIATION",
+                run.getId().toString(), "PENDING_APPROVAL", ip,
+                Map.of("purchaseOrderDocumentId", po.getId().toString(),
+                        "invoiceDocumentId", invoice.getId().toString(),
+                        "sourceFilesVerified", true,
+                        "executionMode", run.getExecutionMode(),
+                        "digest", run.getAuditDigestSha256()));
+        return run;
+    }
+
+    private static void requireVerifiedSource(DocumentEntity document, String expectedType) {
+        String type = document.getDocumentType() == null ? "" : document.getDocumentType().toUpperCase(Locale.ROOT);
+        boolean typeMatches = expectedType.equals("PURCHASE_ORDER")
+                ? "PURCHASE_ORDER".equals(type)
+                : ("INVOICE".equals(type) || "VENDOR_INVOICE".equals(type));
+        if (!typeMatches) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_TYPE_MISMATCH",
+                    "Selected source does not have the required " + expectedType + " document type.");
+        }
+        if (!"HUMAN_VERIFIED".equalsIgnoreCase(document.getExtractionStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_NOT_HUMAN_VERIFIED",
+                    "Both documents must complete human extraction review before reconciliation.");
+        }
+        if (!"CLEAN".equalsIgnoreCase(document.getMalwareScanStatus()) || !document.isHasFile()) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_SOURCE_UNAVAILABLE",
+                    "Both original documents must exist and have a CLEAN malware scan result.");
+        }
+        if (document.getLineItems() == null || document.getLineItems().isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_LINES_MISSING",
+                    "The human-verified document must contain line items.");
+        }
+    }
+
+    private static List<LineItemDto> validateReconciliationLines(List<LineItemDto> lines, String label) {
+        if (lines == null || lines.isEmpty() || lines.size() > 100) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_LINES_INVALID",
+                    "The " + label + " must contain between 1 and 100 line items.");
+        }
+        Set<String> uniqueSkus = new HashSet<>();
+        for (LineItemDto line : lines) {
+            if (line == null || line.sku() == null || line.sku().isBlank()
+                    || line.description() == null || line.description().isBlank()
+                    || line.quantity() == null || line.quantity().signum() <= 0
+                    || line.unitPrice() == null || line.unitPrice().signum() < 0
+                    || (line.taxRatePct() != null && (line.taxRatePct().signum() < 0
+                            || line.taxRatePct().compareTo(new BigDecimal("100")) > 0))) {
+                throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_LINES_INVALID",
+                        "The " + label + " contains invalid SKU, quantity, price or tax data.");
+            }
+            if (!uniqueSkus.add(line.sku().trim().toUpperCase(Locale.ROOT))) {
+                throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_DOCUMENT_SKU",
+                        "The " + label + " contains duplicate SKUs. Consolidate duplicate lines before reconciliation.");
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    private static BigDecimal calculateDocumentTax(List<LineItemDto> lines) {
+        return lines.stream().map(line -> {
+            BigDecimal rate = line.taxRatePct() == null ? BigDecimal.ZERO : line.taxRatePct();
+            return line.quantity().multiply(line.unitPrice()).multiply(rate)
+                    .divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+        }).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private static void validateDocumentTotal(DocumentEntity document, List<LineItemDto> lines, BigDecimal tax) {
+        BigDecimal subtotal = lines.stream()
+                .map(line -> line.quantity().multiply(line.unitPrice()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal calculated = subtotal.add(tax).setScale(2, java.math.RoundingMode.HALF_UP);
+        if (document.getTotalAmount() == null
+                || calculated.subtract(document.getTotalAmount()).abs().compareTo(new BigDecimal("0.01")) > 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_TOTAL_MISMATCH",
+                    "Human-verified header total does not match the sum of line items and tax for "
+                            + document.getDocumentNumber() + ".");
+        }
+    }
+
+    private static String normalizeVendor(String value) {
+        return value == null ? "" : value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
     @Transactional
