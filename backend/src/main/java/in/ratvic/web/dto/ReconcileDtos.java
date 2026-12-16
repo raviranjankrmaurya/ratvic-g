@@ -36,7 +36,15 @@ public final class ReconcileDtos {
             @NotNull BigDecimal invoiceTaxTotal
     ) {}
 
-    public record DocumentReconciliationRequestDto(\n            @NotNull UUID purchaseOrderDocumentId,\n            @NotNull UUID invoiceDocumentId,\n            BigDecimal unitPriceTolerancePct,\n            BigDecimal quantityTolerancePct,\n            BigDecimal taxToleranceAbs\n    ) {}\n\n    public record LineComparisonDto(
+    public record DocumentReconciliationRequestDto(
+            @NotNull UUID purchaseOrderDocumentId,
+            @NotNull UUID invoiceDocumentId,
+            BigDecimal unitPriceTolerancePct,
+            BigDecimal quantityTolerancePct,
+            BigDecimal taxToleranceAbs
+    ) {}
+
+    public record LineComparisonDto(
             String sku,
             String description,
             BigDecimal poQuantity,
