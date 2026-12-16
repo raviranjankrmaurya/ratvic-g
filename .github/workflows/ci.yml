@@ -107,7 +107,7 @@ jobs:
               echo "$REC_RESP"
               echo "$REC_RESP" | grep -q '"executionMode":"RUST_ENGINE"'
               echo "Rust engine Docker verification passed"
-              docker compose exec -T backend sh -c '
+              docker compose exec -T clamav sh -c '
                 set +e
                 printf '%s' 'WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo=' | base64 -d > /tmp/ratvic-eicar-test.txt
                 clamdscan --no-summary /tmp/ratvic-eicar-test.txt
