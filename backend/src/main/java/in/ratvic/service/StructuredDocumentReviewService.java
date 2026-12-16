@@ -174,16 +174,25 @@ public class StructuredDocumentReviewService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS",
                     "Provide between 1 and 100 reviewed line items.");
         }
+        Set<String> allowedKeys = Set.of("sku", "description", "quantity", "unitPrice", "taxRatePct");
         List<LineItemDto> normalized = new ArrayList<>();
+        Set<String> seenSkus = new HashSet<>();
         for (Object item : items) {
             if (!(item instanceof Map<?, ?> map)) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS", "Each line item must be an object.");
             }
+            for (Object key : map.keySet()) {
+                if (!allowedKeys.contains(String.valueOf(key))) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS",
+                            "Each line item must contain only supported fields.");
+                }
+            }
             String sku = map.get("sku") == null ? "" : String.valueOf(map.get("sku")).trim();
             String description = map.get("description") == null ? "" : String.valueOf(map.get("description")).trim();
-            if (sku.isBlank() || sku.length() > 120 || description.isBlank() || description.length() > 500) {
+            if (sku.isBlank() || sku.length() > 120 || description.isBlank() || description.length() > 500
+                    || !seenSkus.add(sku.toUpperCase(Locale.ROOT))) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS",
-                        "Every line item needs a SKU (max 120) and description (max 500).");
+                        "Every line item needs a unique SKU (max 120) and description (max 500).");
             }
             try {
                 BigDecimal quantity = new BigDecimal(String.valueOf(map.get("quantity")));
@@ -193,7 +202,8 @@ public class StructuredDocumentReviewService {
                         ? null : new BigDecimal(String.valueOf(rawTax));
                 if (quantity.signum() <= 0 || quantity.precision() > 16 || quantity.scale() > 4
                         || unitPrice.signum() < 0 || unitPrice.precision() > 16 || unitPrice.scale() > 4
-                        || (taxRate != null && (taxRate.signum() < 0 || taxRate.compareTo(new BigDecimal("100")) > 0))) {
+                        || (taxRate != null && (taxRate.signum() < 0
+                        || taxRate.compareTo(new BigDecimal("100")) > 0))) {
                     throw new NumberFormatException();
                 }
                 normalized.add(new LineItemDto(sku, description, quantity, unitPrice, taxRate));
