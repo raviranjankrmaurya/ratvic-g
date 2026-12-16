@@ -79,6 +79,7 @@ openssl rand -base64 32
 2. Add the six BYOK/storage secret values above in Render. Confirm the encryption key decodes to exactly 32 bytes.
 3. Keep orphan cleanup disabled. Deploy the backend and confirm Flyway migrations complete.
 4. Run a controlled upload, download, and delete against a non-production test document. Verify tenant isolation and audit events.
+   From `backend/`, run `mvn -B -Dtest=NeonObjectStorageServiceIntegrationTest test` with the five `NEON_OBJECT_STORAGE_*` variables exported in the test process. This performs a real private-bucket PUT/GET/DELETE round trip. For the authenticated application upload/download path, run `mvn -B -Dtest=NeonDocumentUploadIntegrationTest test` with Docker available for Testcontainers. These tests are intentionally skipped when real Neon credentials are absent; a skipped test is not a successful live smoke test.
 5. Configure a BYOK provider from a non-production workspace, run the server-side verification, confirm `ACTIVE`, then run one bounded test completion and confirm token usage appears.
 6. Verify ClamAV is reachable and rejects the EICAR test fixture. Do not upload EICAR to production customer records.
 7. Only after these checks, enable orphan cleanup with a 24-hour or longer grace period and monitor its logs.
