@@ -114,7 +114,6 @@ public class StructuredDocumentReviewService {
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOTAL_AMOUNT", "Enter a non-negative amount with at most two decimal places.");
         }
-        List<LineItemDto> lineItems = normalizeLineItems(fields.getOrDefault("lineItems", List.of()));
         BigDecimal taxAmount;
         try {
             taxAmount = new BigDecimal(String.valueOf(fields.getOrDefault("taxAmount", "0.00")))
