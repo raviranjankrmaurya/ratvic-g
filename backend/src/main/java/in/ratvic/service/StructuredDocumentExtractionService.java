@@ -105,7 +105,7 @@ public class StructuredDocumentExtractionService {
                 String evidence = field.path("evidence").asText("");
                 double confidence = field.path("confidence").asDouble(-1);
                 if (value.isBlank() || value.length() > 500 || !validConfidence(confidence)
-                        || !evidenceInSource(sourceText, evidence)) continue;
+                        || !evidenceInSource(sourceText, evidence) || !evidenceSupportsValue(evidence, value)) continue;
                 ObjectNode accepted = fields.putObject(entry.getKey());
                 accepted.put("value", value);
                 accepted.put("confidence", confidence);
@@ -122,7 +122,8 @@ public class StructuredDocumentExtractionService {
                 String evidence = item.path("evidence").asText("");
                 double confidence = item.path("confidence").asDouble(-1);
                 String description = item.path("description").asText("");
-                if (description.isBlank() || !validConfidence(confidence) || !evidenceInSource(sourceText, evidence)) continue;
+                if (description.isBlank() || description.length() > 500 || !validConfidence(confidence)
+                        || !evidenceInSource(sourceText, evidence) || !evidenceSupportsValue(evidence, description)) continue;
                 ObjectNode accepted = lineItems.addObject();
                 accepted.put("description", description);
                 copyText(item, accepted, "sku");
@@ -140,14 +141,14 @@ public class StructuredDocumentExtractionService {
 
     private static void copyText(JsonNode source, ObjectNode target, String field) {
         String value = source.path(field).asText("");
-        if (!value.isBlank() && value.length() <= 500) target.put(field, value);
+        if (!value.isBlank() && value.length() <= 500 && target.path("evidence").asText("").isBlank()) {\n            target.put(field, value);\n        }
     }
 
     private static boolean validConfidence(double value) {
         return Double.isFinite(value) && value >= 0.0 && value <= 1.0;
     }
 
-    private static boolean evidenceInSource(String source, String evidence) {
+    private static boolean evidenceSupportsValue(String evidence, String value) {\n        return !normalize(value).isBlank() && normalize(evidence).contains(normalize(value));\n    }\n\n    private static boolean evidenceInSource(String source, String evidence) {
         if (evidence == null || evidence.isBlank() || evidence.length() > 500) return false;
         return normalize(source).contains(normalize(evidence));
     }
