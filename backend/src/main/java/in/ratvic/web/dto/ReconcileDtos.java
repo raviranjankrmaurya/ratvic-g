@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 public final class ReconcileDtos {
     private ReconcileDtos() {}
@@ -35,7 +36,7 @@ public final class ReconcileDtos {
             @NotNull BigDecimal invoiceTaxTotal
     ) {}
 
-    public record LineComparisonDto(
+    public record DocumentReconciliationRequestDto(\n            @NotNull UUID purchaseOrderDocumentId,\n            @NotNull UUID invoiceDocumentId,\n            BigDecimal unitPriceTolerancePct,\n            BigDecimal quantityTolerancePct,\n            BigDecimal taxToleranceAbs\n    ) {}\n\n    public record LineComparisonDto(
             String sku,
             String description,
             BigDecimal poQuantity,
