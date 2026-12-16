@@ -36,6 +36,9 @@ public class DocumentEntity {
     @Column(name = "total_amount", nullable = false, precision = 16, scale = 2)
     private BigDecimal totalAmount = BigDecimal.ZERO;
 
+    @Column(name = "tax_total", nullable = false, precision = 16, scale = 2)
+    private BigDecimal taxTotal = BigDecimal.ZERO;
+
     @Column(name = "extraction_status", nullable = false, length = 40)
     private String extractionStatus = "EXTRACTED";
 
@@ -92,6 +95,8 @@ public class DocumentEntity {
     public String getCurrency() { return currency; }
     public void setCurrency(String currency) { this.currency = currency; }
     public BigDecimal getTotalAmount() { return totalAmount; }
+    public BigDecimal getTaxTotal() { return taxTotal; }
+    public void setTaxTotal(BigDecimal taxTotal) { this.taxTotal = taxTotal; }
     public void setTotalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; }
     public String getExtractionStatus() { return extractionStatus; }
     public void setExtractionStatus(String extractionStatus) { this.extractionStatus = extractionStatus; }

@@ -5,6 +5,7 @@ import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.CustomerAppService;
 import in.ratvic.web.dto.ReconcileDtos.ReconcileRequestDto;
+import in.ratvic.web.dto.ReconcileDtos.DocumentReconciliationRequestDto;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -253,6 +254,15 @@ public class CustomerAppController {
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(appService.runAndPersistReconciliation(principal.getUserId(), body, ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping("/reconciliations/from-documents")
+    public ResponseEntity<ReconciliationRunEntity> reconcileVerifiedDocuments(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody DocumentReconciliationRequestDto body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(appService.runDocumentBackedReconciliation(
+                principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/approvals/{id}/decision")
