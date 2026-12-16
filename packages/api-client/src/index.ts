@@ -189,6 +189,9 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     },
     getOAuthUrl: (provider: "google" | "linkedin") => `${activeBase}/oauth2/authorization/${provider}`,
     getMe: () => request<UserProfile>("/api/v1/auth/me"),
+    updateMe: (body: { fullName: string; jobTitle?: string; avatarUrl?: string }) =>
+      request<UserProfile>("/api/v1/auth/me", { method: "PATCH", body: JSON.stringify(body) }),
+
     getSessions: () => request<AuthSessionItem[]>("/api/v1/auth/sessions"),
     revokeSession: (sessionId: string) =>
       request<AuthMessageResponse>(`/api/v1/auth/sessions/${sessionId}`, { method: "DELETE" }),
@@ -263,6 +266,13 @@ export function createRatvicApiClient(apiBaseUrl = "") {
 
     // Customer App (/api/v1/app/**)
     app: {
+      getAiSettings: () => request<Record<string, unknown>>("/api/v1/app/ai-settings"),
+      verifyAiSettings: () => request<{ provider: string; model: string; status: string; verified: boolean }>("/api/v1/app/ai-settings/verify", { method: "POST" }),
+      getAiUsage: () => request<{ totals: Record<string, number>; byProvider: Array<Record<string, string | number>> }>("/api/v1/app/ai-settings/usage"),
+      saveByok: (body: { provider: "OPENAI" | "GEMINI" | "ANTHROPIC"; model?: string; apiKey: string }) =>
+        request<Record<string, unknown>>("/api/v1/app/ai-settings/byok", { method: "PUT", body: JSON.stringify(body) }),
+      deleteAiSettings: () =>
+        request<Record<string, unknown>>("/api/v1/app/ai-settings", { method: "DELETE" }),
       getOverview: (days?: number) =>
         request<CustomerOverviewStats>(days ? `/api/v1/app/overview?days=${days}` : "/api/v1/app/overview"),
       getAnalytics: () => request<CustomerAnalyticsSummary>("/api/v1/app/analytics"),
@@ -295,10 +305,24 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       syncIntegration: (id: string) =>
         request<IntegrationConnectorItem>(`/api/v1/app/integrations/${id}/sync`, { method: "POST" }),
       getDocuments: () => request<DocumentRecordItem[]>("/api/v1/app/documents"),
+      getStructuredCandidate: (id: string) =>
+        request<{ documentId: string; candidateId: string; reviewStatus: string; document: Record<string, unknown>; candidate: Record<string, any>; sourceAvailable: boolean }>(`/api/v1/app/documents/${id}/structured-candidate`),
+      approveStructuredCandidate: (id: string, fields: Record<string, unknown>) =>
+        request<{ status: string; documentId: string; candidateId: string }>(`/api/v1/app/documents/${id}/structured-candidate/approve`, {
+          method: "POST",
+          body: JSON.stringify({ fields }),
+        }),
       createDocument: (body: Record<string, unknown>) =>
         request<DocumentRecordItem>("/api/v1/app/documents", { method: "POST", body: JSON.stringify(body) }),
       updateDocument: (id: string, body: Record<string, unknown>) =>
         request<DocumentRecordItem>(`/api/v1/app/documents/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      verifyDocument: (id: string) =>
+        request<DocumentRecordItem>(`/api/v1/app/documents/${id}/verify`, { method: "POST" }),
+      deleteDocument: (id: string) =>
+        request<{ status: string; documentId: string }>(`/api/v1/app/documents/${id}`, { method: "DELETE" }),
+      getArchivedDocuments: () => request<DocumentRecordItem[]>("/api/v1/app/documents/archived"),
+      restoreDocument: (id: string) =>
+        request<{ status: string; documentId: string }>(`/api/v1/app/documents/${id}/restore`, { method: "POST" }),
       uploadDocument: (
         file: File,
         opts?: {
@@ -352,6 +376,11 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         return { blobUrl: URL.createObjectURL(blob), mime: blob.type || "application/pdf" };
       },
       getReconciliations: () => request<ReconciliationRunRecord[]>("/api/v1/app/reconciliations"),
+      runDocumentBackedReconciliation: (body: { purchaseOrderDocumentId: string; invoiceDocumentId: string; unitPriceTolerancePct?: number; quantityTolerancePct?: number; taxToleranceAbs?: number }) =>
+        request<ReconciliationRunRecord>("/api/v1/app/reconciliations/from-documents", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
       runReconciliation: (body: ReconcileRequest) =>
         request<ReconciliationRunRecord>("/api/v1/app/reconciliations", {
           method: "POST",
@@ -367,7 +396,8 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       createOrganization: (body: { name: string; industry?: string; companySize?: string; country?: string }) =>
         request<OrganizationSummary>("/api/v1/app/organizations", { method: "POST", body: JSON.stringify(body) }),
       getOrganization: () => request<OrganizationSummary>("/api/v1/app/organization"),
-      updateOrganization: (body: { name?: string; industry?: string; companySize?: string; country?: string }) =>
+      archiveOrganization: (confirmationName: string) => request<{ id: string; status: string; message: string }>("/api/v1/app/organization/archive", { method: "POST", body: JSON.stringify({ confirmationName }) }),
+      updateOrganization: (body: { name?: string; industry?: string; companySize?: string; country?: string; website?: string; primaryContact?: string; businessEmail?: string; gstin?: string; billingAddress?: string }) =>
         request<OrganizationSummary>("/api/v1/app/organization", { method: "PATCH", body: JSON.stringify(body) }),
       getMembers: () => request<OrganizationMemberItem[]>("/api/v1/app/members"),
       inviteMember: (body: { email: string; role: string }) =>

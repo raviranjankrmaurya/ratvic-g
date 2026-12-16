@@ -2,6 +2,7 @@ package in.ratvic.service;
 
 import in.ratvic.domain.*;
 import in.ratvic.repository.*;
+import in.ratvic.security.JwtService;
 import in.ratvic.web.dto.ReconcileDtos.*;
 import in.ratvic.web.exception.ApiException;
 import java.io.IOException;
@@ -9,20 +10,26 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class CustomerAppService {
 
+    private static final Logger log = LoggerFactory.getLogger(CustomerAppService.class);
+
     private final TenantContextService tenantContext;
     private final AiAgentRepository agentRepo;
     private final AutomationRepository automationRepo;
     private final IntegrationRepository integrationRepo;
     private final DocumentRepository documentRepo;
+    private final DocumentExtractionJobRepository documentExtractionJobRepo;
     private final ReconciliationRunRepository reconciliationRepo;
     private final OrganizationRepository orgRepo;
     private final OrganizationMemberRepository memberRepo;
@@ -33,9 +40,8 @@ public class CustomerAppService {
     private final AuditService auditService;
     private final AdminSystemHealthService systemConfigService;
     private final EmailDomainSecurityService emailDomainSecurityService;
-
-    @Autowired
-    private NeonObjectStorageService neonObjectStorageService;
+    private final DocumentMalwareScanner documentMalwareScanner;
+    private final NeonObjectStorageService neonObjectStorageService;
 
     public CustomerAppService(
             TenantContextService tenantContext,
@@ -43,6 +49,7 @@ public class CustomerAppService {
             AutomationRepository automationRepo,
             IntegrationRepository integrationRepo,
             DocumentRepository documentRepo,
+            DocumentExtractionJobRepository documentExtractionJobRepo,
             ReconciliationRunRepository reconciliationRepo,
             OrganizationRepository orgRepo,
             OrganizationMemberRepository memberRepo,
@@ -52,12 +59,15 @@ public class CustomerAppService {
             RustEngineClient rustEngineClient,
             AuditService auditService,
             AdminSystemHealthService systemConfigService,
-            EmailDomainSecurityService emailDomainSecurityService) {
+            EmailDomainSecurityService emailDomainSecurityService,
+            DocumentMalwareScanner documentMalwareScanner,
+            NeonObjectStorageService neonObjectStorageService) {
         this.tenantContext = tenantContext;
         this.agentRepo = agentRepo;
         this.automationRepo = automationRepo;
         this.integrationRepo = integrationRepo;
         this.documentRepo = documentRepo;
+        this.documentExtractionJobRepo = documentExtractionJobRepo;
         this.reconciliationRepo = reconciliationRepo;
         this.orgRepo = orgRepo;
         this.memberRepo = memberRepo;
@@ -68,6 +78,8 @@ public class CustomerAppService {
         this.auditService = auditService;
         this.systemConfigService = systemConfigService;
         this.emailDomainSecurityService = emailDomainSecurityService;
+        this.documentMalwareScanner = documentMalwareScanner;
+        this.neonObjectStorageService = neonObjectStorageService;
     }
 
     @Transactional
@@ -75,7 +87,7 @@ public class CustomerAppService {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         Instant cutoff = (days != null && days > 0) ? Instant.now().minus(Duration.ofDays(days)) : null;
 
-        long totalDocs = documentRepo.countByOrganizationId(orgId);
+        long totalDocs = documentRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId).size();
         long docsInWindow = cutoff != null
                 ? documentRepo.countByOrganizationIdAndCreatedAtAfter(orgId, cutoff)
                 : totalDocs;
@@ -140,6 +152,32 @@ public class CustomerAppService {
         if (body.containsKey("industry")) org.setIndustry(body.get("industry"));
         if (body.containsKey("companySize")) org.setCompanySize(body.get("companySize"));
         if (body.containsKey("country")) org.setCountry(body.get("country"));
+        if (body.containsKey("website")) org.setWebsite(body.get("website"));
+        if (body.containsKey("primaryContact")) org.setPrimaryContact(body.get("primaryContact"));
+        if (body.containsKey("businessEmail")) {
+            String businessEmail = body.get("businessEmail");
+            if (businessEmail == null || businessEmail.isBlank()) {
+                org.setBusinessEmail(null);
+            } else {
+                String normalizedBusinessEmail = emailDomainSecurityService.normalizeAndValidateEmail(
+                        businessEmail, "organization_business_email", userId, ip);
+                org.setBusinessEmail(normalizedBusinessEmail);
+            }
+        }
+        if (body.containsKey("gstin")) {
+            String gstin = body.get("gstin");
+            if (gstin != null && !gstin.isBlank() && !gstin.trim().matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_GSTIN", "Enter a valid 15-character GSTIN.");
+            }
+            org.setGstin(gstin == null || gstin.isBlank() ? null : gstin.trim().toUpperCase(Locale.ROOT));
+        }
+        if (body.containsKey("billingAddress")) {
+            String address = body.get("billingAddress");
+            if (address != null && address.length() > 1000) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BILLING_ADDRESS", "Billing address must be 1000 characters or fewer.");
+            }
+            org.setBillingAddress(address == null || address.isBlank() ? null : address.trim());
+        }
         org = orgRepo.save(org);
 
         String role = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
@@ -148,6 +186,34 @@ public class CustomerAppService {
         auditService.record(orgId, userId, "ORGANIZATION_UPDATED", "ORGANIZATION", orgId.toString(),
                 "SUCCESS", ip, Map.of("name", org.getName()));
         return tenantContext.toOrgMap(org, role);
+    }
+
+    @Transactional
+    public Map<String, Object> archiveWorkspace(UUID userId, String confirmationName, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        OrganizationMemberEntity membership = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "ORGANIZATION_ACCESS_DENIED", "Workspace membership required."));
+        if (!"OWNER".equalsIgnoreCase(membership.getMemberRole())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "OWNER_REQUIRED", "Only the workspace OWNER can archive this workspace.");
+        }
+        OrganizationEntity org = orgRepo.findById(orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORGANIZATION_NOT_FOUND", "Workspace not found."));
+        if (!org.getName().equals(confirmationName == null ? "" : confirmationName.trim())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "WORKSPACE_CONFIRMATION_MISMATCH", "Enter the exact workspace name to confirm archiving.");
+        }
+        long otherActiveWorkspaces = memberRepo.findByUserIdOrderByCreatedAtAsc(userId).stream()
+                .filter(m -> !m.getOrganizationId().equals(orgId))
+                .filter(m -> orgRepo.findById(m.getOrganizationId()).map(o -> !"ARCHIVED".equalsIgnoreCase(o.getStatus())).orElse(false))
+                .count();
+        if (otherActiveWorkspaces == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "LAST_WORKSPACE_CANNOT_ARCHIVE",
+                    "Create or join another workspace before archiving your last active workspace.");
+        }
+        org.setStatus("ARCHIVED");
+        orgRepo.save(org);
+        auditService.record(orgId, userId, "ORGANIZATION_ARCHIVED", "ORGANIZATION", orgId.toString(),
+                "SUCCESS", ip, Map.of("name", org.getName(), "retention", "SOFT_ARCHIVE"));
+        return Map.of("id", orgId, "status", "ARCHIVED", "message", "Workspace archived. Records and audit history are retained.");
     }
 
     @Transactional
@@ -385,7 +451,7 @@ public class CustomerAppService {
     @Transactional
     public List<DocumentEntity> listDocuments(UUID userId) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        return documentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+        return documentRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId);
     }
 
     @Transactional
@@ -466,7 +532,7 @@ public class CustomerAppService {
             doc.setTotalAmount(BigDecimal.ZERO);
         }
 
-        doc.setExtractionStatus("EXTRACTED");
+        doc.setExtractionStatus("PENDING_EXTRACTION");
         doc.setStorageKey("org/" + orgId + "/docs/" + UUID.randomUUID() + ".json");
         doc.setCreatedByUserId(userId);
         doc = documentRepo.save(doc);
@@ -486,9 +552,9 @@ public class CustomerAppService {
                     "Viewers cannot modify extracted document records.");
         }
 
-        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
-                        "Document not found in your organization."));
+                        "Active document not found in your organization."));
 
         if (body.get("documentType") != null && !String.valueOf(body.get("documentType")).isBlank()) {
             doc.setDocumentType(String.valueOf(body.get("documentType")).trim());
@@ -502,8 +568,9 @@ public class CustomerAppService {
         if (body.get("currency") != null && !String.valueOf(body.get("currency")).isBlank()) {
             doc.setCurrency(String.valueOf(body.get("currency")).trim().toUpperCase(Locale.ROOT));
         }
-        if (body.get("extractionStatus") != null && !String.valueOf(body.get("extractionStatus")).isBlank()) {
-            doc.setExtractionStatus(String.valueOf(body.get("extractionStatus")).trim());
+        if (body.containsKey("extractionStatus")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "DOCUMENT_STATUS_MANAGED",
+                    "Document status can only change through the explicit verification workflow.");
         }
 
         if (body.get("lineItems") instanceof List<?> list) {
@@ -534,6 +601,115 @@ public class CustomerAppService {
         auditService.record(orgId, userId, "DOCUMENT_UPDATED", "DOCUMENT", doc.getId().toString(),
                 "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(), "vendorName", doc.getVendorName()));
         return doc;
+    }
+
+    @Transactional
+    public DocumentEntity verifyDocument(UUID userId, UUID docId, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
+                .map(OrganizationMemberEntity::getMemberRole)
+                .orElse("MEMBER");
+        if ("VIEWER".equalsIgnoreCase(memberRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
+                    "Viewers cannot verify workspace documents.");
+        }
+
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
+                        "Active document not found in your organization."));
+        String status = doc.getExtractionStatus() == null ? "" : doc.getExtractionStatus().trim();
+        if (!"PENDING_EXTRACTION".equalsIgnoreCase(status) && !"EXTRACTED".equalsIgnoreCase(status)) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_NOT_READY_FOR_VERIFICATION",
+                    "Only documents awaiting review or ready for review can be verified.");
+        }
+        // A metadata-only record is not a verified source document. Require the original
+        // uploaded bytes (legacy BYTEA or private object storage) before recording attestation.
+        if (!doc.isHasFile()) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_FILE_REQUIRED",
+                    "Upload the original PDF or image before verifying this document.");
+        }
+        if (doc.getDocumentNumber() == null || doc.getDocumentNumber().isBlank()
+                || doc.getVendorName() == null || doc.getVendorName().isBlank()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "DOCUMENT_DETAILS_INCOMPLETE",
+                    "Document number and supplier name are required before verification.");
+        }
+        if (doc.getLineItems() == null || doc.getLineItems().isEmpty()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "DOCUMENT_LINES_REQUIRED",
+                    "Add and review at least one line item before verifying this document.");
+        }
+        for (LineItemDto line : doc.getLineItems()) {
+            if (line == null || line.sku() == null || line.sku().isBlank()
+                    || line.description() == null || line.description().isBlank()
+                    || line.quantity() == null || line.quantity().compareTo(BigDecimal.ZERO) <= 0
+                    || line.unitPrice() == null || line.unitPrice().compareTo(BigDecimal.ZERO) < 0) {
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "DOCUMENT_LINE_INVALID",
+                        "Every line item needs a SKU, description, positive quantity and non-negative unit price.");
+            }
+        }
+        String scanStatus = doc.getMalwareScanStatus() == null ? "" : doc.getMalwareScanStatus();
+        if ("FOUND".equalsIgnoreCase(scanStatus) || "INFECTED".equalsIgnoreCase(scanStatus)
+                || "QUARANTINED".equalsIgnoreCase(status)) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_QUARANTINED",
+                    "A quarantined or malware-positive document cannot be verified.");
+        }
+
+        doc.setExtractionStatus("VERIFIED");
+        doc = documentRepo.save(doc);
+        auditService.record(orgId, userId, "DOCUMENT_HUMAN_VERIFIED", "DOCUMENT", docId.toString(),
+                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(),
+                        "vendorName", doc.getVendorName(), "lineCount", doc.getLineItems().size(),
+                        "verificationMode", "HUMAN_REVIEW"));
+        return doc;
+    }
+
+    @Transactional
+    public List<DocumentEntity> listArchivedDocuments(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
+        return documentRepo.findByOrganizationIdAndDeletedAtIsNotNullOrderByDeletedAtDesc(orgId);
+    }
+
+    @Transactional
+    public void restoreDocument(UUID userId, UUID docId, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+                .filter(item -> item.getDeletedAt() != null)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ARCHIVED_DOCUMENT_NOT_FOUND",
+                        "Archived document not found in your organization."));
+        doc.setDeletedAt(null);
+        doc.setDeletedByUserId(null);
+        doc.setDeletedReason(null);
+        documentRepo.save(doc);
+        auditService.record(orgId, userId, "DOCUMENT_RESTORED", "DOCUMENT", docId.toString(),
+                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(), "retention", "RESTORED"));
+    }
+
+    @Transactional
+    public void deleteDocument(UUID userId, UUID docId, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
+                .map(OrganizationMemberEntity::getMemberRole)
+                .orElse("MEMBER");
+        if ("VIEWER".equalsIgnoreCase(memberRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
+                    "Viewers cannot delete workspace documents.");
+        }
+        if (!"OWNER".equalsIgnoreCase(memberRole) && !"ADMIN".equalsIgnoreCase(memberRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
+                    "Only workspace owners and admins can archive documents.");
+        }
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
+                        "Active document not found in your organization."));
+        doc.setDeletedAt(Instant.now());
+        doc.setDeletedByUserId(userId);
+        doc.setDeletedReason("Archived by workspace user");
+        documentRepo.save(doc);
+        auditService.record(orgId, userId, "DOCUMENT_SOFT_DELETED", "DOCUMENT", docId.toString(),
+                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(),
+                        "fileName", doc.getFileName() == null ? "" : doc.getFileName(),
+                        "retention", "SOFT_DELETE"));
     }
 
     public record DocumentFilePayload(byte[] bytes, String contentType, String fileName) {}
@@ -567,18 +743,18 @@ public class CustomerAppService {
         String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename().trim() : "document.pdf";
         String lowerName = originalName.toLowerCase(Locale.ROOT);
         String contentType = file.getContentType() != null ? file.getContentType().toLowerCase(Locale.ROOT) : "";
-        boolean allowedExt = lowerName.endsWith(".pdf") || lowerName.endsWith(".png")
-                || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg");
-        boolean allowedMime = contentType.equals("application/pdf") || contentType.equals("image/png")
-                || contentType.equals("image/jpeg") || contentType.equals("image/jpg");
-        if (!allowedExt && !allowedMime) {
+        String expectedMime = lowerName.endsWith(".pdf") ? "application/pdf"
+                : lowerName.endsWith(".png") ? "image/png"
+                : (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) ? "image/jpeg" : "";
+        boolean validExtension = !expectedMime.isEmpty();
+        boolean validMime = contentType.equals(expectedMime)
+                || (expectedMime.equals("image/jpeg") && contentType.equals("image/jpg"));
+        if (!validExtension || !validMime) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_FILE_TYPE",
-                    "Only PDF, PNG, JPG, and JPEG files are supported.");
+                    "Only matching PDF, PNG, JPG, and JPEG extension/MIME combinations are supported.");
         }
 
-        String resolvedMime = allowedMime ? contentType
-                : (lowerName.endsWith(".pdf") ? "application/pdf"
-                : lowerName.endsWith(".png") ? "image/png" : "image/jpeg");
+        String resolvedMime = expectedMime;
 
         String docType = (requestedDocType != null && !requestedDocType.isBlank())
                 ? requestedDocType.trim().toUpperCase(Locale.ROOT)
@@ -614,6 +790,11 @@ public class CustomerAppService {
         } catch (IOException ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "FILE_READ_ERROR", "Unable to read uploaded file bytes.");
         }
+        if (!hasValidFileSignature(bytes, resolvedMime)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "FILE_SIGNATURE_MISMATCH",
+                    "The file contents do not match the declared PDF, PNG, or JPEG format.");
+        }
+        String malwareScanStatus = documentMalwareScanner.scan(bytes);
 
         DocumentEntity doc = existingOpt.orElseGet(DocumentEntity::new);
         boolean replaced = existingOpt.isPresent();
@@ -624,41 +805,97 @@ public class CustomerAppService {
             doc.setVendorName(vendorName);
         }
         doc.setCurrency(currency);
-        if (!replaced && doc.getLineItems().isEmpty()) {
-            doc.setLineItems(List.of(new LineItemDto(docNumber, "Uploaded file: " + originalName, BigDecimal.ONE, BigDecimal.ZERO, null)));
+        if (!replaced) {
+            doc.setLineItems(List.of());
         }
-        doc.setExtractionStatus("EXTRACTED");
-        String objectKey = "org/" + orgId + "/files/" + UUID.randomUUID() + "-"
-                + originalName.replaceAll("[^a-zA-Z0-9._-]+", "_");
-        doc.setStorageKey(objectKey);
+        doc.setExtractionStatus("PENDING_EXTRACTION");
+        doc.setStorageKey("org/" + orgId + "/files/" + UUID.randomUUID() + "-"
+                + originalName.replaceAll("[^a-zA-Z0-9._-]+", "_"));
         doc.setFileName(originalName);
         doc.setContentType(resolvedMime);
         doc.setFileSizeBytes((long) bytes.length);
+        doc.setMalwareScanStatus(malwareScanStatus);
         if (neonObjectStorageService != null && neonObjectStorageService.isEnabled()) {
-            // Persist bytes to the private object store; PostgreSQL keeps metadata only.
-            neonObjectStorageService.put(objectKey, bytes, resolvedMime);
+            neonObjectStorageService.put(doc.getStorageKey(), bytes, resolvedMime);
+            registerObjectCleanupOnRollback(doc.getStorageKey());
             doc.setStorageProvider("NEON_OBJECT_STORAGE");
             doc.setFileContent(null);
         } else {
-            // Backward-compatible local/test fallback. Production should configure Neon storage.
             doc.setStorageProvider("LEGACY_DB");
             doc.setFileContent(bytes);
         }
         doc.setCreatedByUserId(userId);
         doc = documentRepo.save(doc);
 
+        // Persist extraction intent in the same transaction as the document metadata.
+        // Only files confirmed CLEAN by ClamAV are eligible for automated processing.
+        DocumentExtractionJobEntity extractionJob = new DocumentExtractionJobEntity();
+        extractionJob.setOrganizationId(orgId);
+        extractionJob.setDocumentId(doc.getId());
+        extractionJob.setStorageKey(doc.getStorageKey());
+        extractionJob.setStatus("CLEAN".equals(malwareScanStatus) ? "QUEUED" : "BLOCKED");
+        if (!"CLEAN".equals(malwareScanStatus)) {
+            extractionJob.setLastError("Automated extraction is blocked until malware scanning returns CLEAN.");
+        }
+        extractionJob = documentExtractionJobRepo.save(extractionJob);
+
         auditService.record(orgId, userId, replaced ? "DOCUMENT_UPDATED" : "DOCUMENT_UPLOADED", "DOCUMENT",
                 doc.getId().toString(), "SUCCESS", ip,
-                Map.of("documentNumber", doc.getDocumentNumber(), "fileName", originalName, "sizeBytes", bytes.length));
+                Map.of("documentNumber", doc.getDocumentNumber(), "fileName", originalName, "sizeBytes", bytes.length,
+                        "extractionJobId", extractionJob.getId().toString(),
+                        "extractionJobStatus", extractionJob.getStatus()));
         return doc;
+    }
+
+    private void registerObjectCleanupOnRollback(String storageKey) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            try {
+                neonObjectStorageService.delete(storageKey);
+            } catch (RuntimeException cleanupFailure) {
+                log.error("Unable to clean up object after upload without an active transaction: key={}",
+                        storageKey, cleanupFailure);
+            }
+            throw new IllegalStateException("Document object storage upload requires an active database transaction.");
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) {
+                    try {
+                        neonObjectStorageService.delete(storageKey);
+                    } catch (RuntimeException cleanupFailure) {
+                        log.error("Orphan object cleanup failed after document transaction rollback: key={}",
+                                storageKey, cleanupFailure);
+                    }
+                }
+            }
+        });
+    }
+
+    private boolean hasValidFileSignature(byte[] bytes, String mime) {
+        if (bytes == null || bytes.length < 8) return false;
+        if ("application/pdf".equals(mime)) {
+            return bytes.length >= 5 && bytes[0] == '%' && bytes[1] == 'P'
+                    && bytes[2] == 'D' && bytes[3] == 'F' && bytes[4] == '-';
+        }
+        if ("image/png".equals(mime)) {
+            return (bytes[0] & 0xff) == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4e
+                    && bytes[3] == 0x47 && bytes[4] == 0x0d && bytes[5] == 0x0a
+                    && bytes[6] == 0x1a && bytes[7] == 0x0a;
+        }
+        if ("image/jpeg".equals(mime)) {
+            return (bytes[0] & 0xff) == 0xff && (bytes[1] & 0xff) == 0xd8
+                    && (bytes[2] & 0xff) == 0xff;
+        }
+        return false;
     }
 
     @Transactional(readOnly = true)
     public DocumentFilePayload getDocumentFile(UUID userId, UUID docId) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
-                        "Document not found in your organization."));
+                        "Active document not found in your organization."));
         byte[] bytes;
         if ("NEON_OBJECT_STORAGE".equals(doc.getStorageProvider())) {
             if (doc.getStorageKey() == null || doc.getStorageKey().isBlank()
@@ -710,6 +947,151 @@ public class CustomerAppService {
                 run.getDecision(), ip,
                 Map.of("digest", run.getAuditDigestSha256(), "executionMode", run.getExecutionMode()));
         return run;
+    }
+
+    @Transactional
+    public ReconciliationRunEntity runDocumentBackedReconciliation(
+            UUID userId, DocumentReconciliationRequestDto request, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        if (request.purchaseOrderDocumentId().equals(request.invoiceDocumentId())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "DOCUMENT_PAIR_INVALID",
+                    "Purchase order and invoice must be two different documents.");
+        }
+
+        DocumentEntity po = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(
+                        request.purchaseOrderDocumentId(), orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PURCHASE_ORDER_NOT_FOUND",
+                        "Active purchase order not found in this workspace."));
+        DocumentEntity invoice = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(
+                        request.invoiceDocumentId(), orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVOICE_NOT_FOUND",
+                        "Active invoice not found in this workspace."));
+
+        requireVerifiedSource(po, "PURCHASE_ORDER");
+        requireVerifiedSource(invoice, "INVOICE");
+        if (!po.getCurrency().equalsIgnoreCase(invoice.getCurrency())) {
+            throw new ApiException(HttpStatus.CONFLICT, "CURRENCY_MISMATCH",
+                    "Purchase order and invoice currencies must match before reconciliation.");
+        }
+        if (!normalizeVendor(po.getVendorName()).equals(normalizeVendor(invoice.getVendorName()))) {
+            throw new ApiException(HttpStatus.CONFLICT, "VENDOR_MISMATCH",
+                    "Purchase order and invoice supplier names do not match. Resolve the supplier identity first.");
+        }
+        List<LineItemDto> poLines = validateReconciliationLines(po.getLineItems(), "purchase order");
+        List<LineItemDto> invoiceLines = validateReconciliationLines(invoice.getLineItems(), "invoice");
+        BigDecimal poTax = po.getTaxTotal() == null ? BigDecimal.ZERO : po.getTaxTotal();
+        BigDecimal invoiceTax = invoice.getTaxTotal() == null ? BigDecimal.ZERO : invoice.getTaxTotal();
+        validateDocumentTotal(po, poLines, poTax);
+        validateDocumentTotal(invoice, invoiceLines, invoiceTax);
+
+        ReconcileRequestDto engineRequest = new ReconcileRequestDto(
+                orgId.toString(), po.getDocumentNumber(), invoice.getDocumentNumber(), po.getCurrency(),
+                request.unitPriceTolerancePct(), request.quantityTolerancePct(), request.taxToleranceAbs(),
+                poLines, invoiceLines, poTax, invoiceTax);
+        ReconcileResponseDto result = reconciliationService.reconcilePreview(engineRequest);
+
+        ReconciliationRunEntity run = new ReconciliationRunEntity();
+        run.setOrganizationId(orgId);
+        run.setPurchaseOrderNumber(result.purchaseOrderNumber());
+        run.setInvoiceNumber(result.invoiceNumber());
+        run.setCurrency(result.currency());
+        run.setDecision(result.decision());
+        // Even an exact deterministic match is only a recommendation. A human must approve the run.
+        run.setApprovalStatus("PENDING_APPROVAL");
+        run.setPoGrandTotal(result.poGrandTotal());
+        run.setInvoiceGrandTotal(result.invoiceGrandTotal());
+        run.setTotalVariance(result.totalVariance());
+        run.setExceptions(result.exceptions() == null ? List.of() : result.exceptions());
+        run.setLineComparisons(result.lineComparisons() == null ? List.of() : result.lineComparisons());
+        run.setExecutionMode(result.executionMode() == null ? "JAVA_FALLBACK" : result.executionMode());
+        run.setPurchaseOrderDocumentId(po.getId());
+        run.setInvoiceDocumentId(invoice.getId());
+        run.setPurchaseOrderStorageKey(po.getStorageKey());
+        run.setInvoiceStorageKey(invoice.getStorageKey());
+        run.setAuditDigestSha256(JwtService.sha256Hex(
+                result.auditDigestSha256() + "|" + po.getId() + "|" + po.getStorageKey()
+                        + "|" + invoice.getId() + "|" + invoice.getStorageKey()));
+        run = reconciliationRepo.save(run);
+        auditService.record(orgId, userId, "DOCUMENT_BACKED_RECONCILIATION_CREATED", "RECONCILIATION",
+                run.getId().toString(), "PENDING_APPROVAL", ip,
+                Map.of("purchaseOrderDocumentId", po.getId().toString(),
+                        "invoiceDocumentId", invoice.getId().toString(),
+                        "sourceFilesVerified", true,
+                        "executionMode", run.getExecutionMode(),
+                        "digest", run.getAuditDigestSha256()));
+        return run;
+    }
+
+    private static void requireVerifiedSource(DocumentEntity document, String expectedType) {
+        String type = document.getDocumentType() == null ? "" : document.getDocumentType().toUpperCase(Locale.ROOT);
+        boolean typeMatches = expectedType.equals("PURCHASE_ORDER")
+                ? "PURCHASE_ORDER".equals(type)
+                : ("INVOICE".equals(type) || "VENDOR_INVOICE".equals(type));
+        if (!typeMatches) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_TYPE_MISMATCH",
+                    "Selected source does not have the required " + expectedType + " document type.");
+        }
+        if (!"HUMAN_VERIFIED".equalsIgnoreCase(document.getExtractionStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_NOT_HUMAN_VERIFIED",
+                    "Both documents must complete human extraction review before reconciliation.");
+        }
+        if (!"CLEAN".equalsIgnoreCase(document.getMalwareScanStatus()) || !document.isHasFile()) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_SOURCE_UNAVAILABLE",
+                    "Both original documents must exist and have a CLEAN malware scan result.");
+        }
+        if (document.getLineItems() == null || document.getLineItems().isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_LINES_MISSING",
+                    "The human-verified document must contain line items.");
+        }
+    }
+
+    private static List<LineItemDto> validateReconciliationLines(List<LineItemDto> lines, String label) {
+        if (lines == null || lines.isEmpty() || lines.size() > 100) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_LINES_INVALID",
+                    "The " + label + " must contain between 1 and 100 line items.");
+        }
+        Set<String> uniqueSkus = new HashSet<>();
+        for (LineItemDto line : lines) {
+            if (line == null || line.sku() == null || line.sku().isBlank()
+                    || line.description() == null || line.description().isBlank()
+                    || line.quantity() == null || line.quantity().signum() <= 0
+                    || line.unitPrice() == null || line.unitPrice().signum() < 0
+                    || (line.taxRatePct() != null && (line.taxRatePct().signum() < 0
+                            || line.taxRatePct().compareTo(new BigDecimal("100")) > 0))) {
+                throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_LINES_INVALID",
+                        "The " + label + " contains invalid SKU, quantity, price or tax data.");
+            }
+            if (!uniqueSkus.add(line.sku().trim().toUpperCase(Locale.ROOT))) {
+                throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_DOCUMENT_SKU",
+                        "The " + label + " contains duplicate SKUs. Consolidate duplicate lines before reconciliation.");
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    private static BigDecimal calculateDocumentTax(List<LineItemDto> lines) {
+        return lines.stream().map(line -> {
+            BigDecimal rate = line.taxRatePct() == null ? BigDecimal.ZERO : line.taxRatePct();
+            return line.quantity().multiply(line.unitPrice()).multiply(rate)
+                    .divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+        }).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private static void validateDocumentTotal(DocumentEntity document, List<LineItemDto> lines, BigDecimal tax) {
+        BigDecimal subtotal = lines.stream()
+                .map(line -> line.quantity().multiply(line.unitPrice()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal calculated = subtotal.add(tax).setScale(2, java.math.RoundingMode.HALF_UP);
+        if (document.getTotalAmount() == null
+                || calculated.subtract(document.getTotalAmount()).abs().compareTo(new BigDecimal("0.01")) > 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_TOTAL_MISMATCH",
+                    "Human-verified header total does not match the sum of line items and tax for "
+                            + document.getDocumentNumber() + ".");
+        }
+    }
+
+    private static String normalizeVendor(String value) {
+        return value == null ? "" : value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
     @Transactional

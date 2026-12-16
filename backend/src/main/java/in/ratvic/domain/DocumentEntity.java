@@ -36,6 +36,9 @@ public class DocumentEntity {
     @Column(name = "total_amount", nullable = false, precision = 16, scale = 2)
     private BigDecimal totalAmount = BigDecimal.ZERO;
 
+    @Column(name = "tax_total", nullable = false, precision = 16, scale = 2)
+    private BigDecimal taxTotal = BigDecimal.ZERO;
+
     @Column(name = "extraction_status", nullable = false, length = 40)
     private String extractionStatus = "EXTRACTED";
 
@@ -68,6 +71,18 @@ public class DocumentEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "malware_scan_status", nullable = false, length = 30)
+    private String malwareScanStatus = "NOT_SCANNED";
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "deleted_by_user_id")
+    private UUID deletedByUserId;
+
+    @Column(name = "deleted_reason", length = 500)
+    private String deletedReason;
+
     public UUID getId() { return id; }
     public UUID getOrganizationId() { return organizationId; }
     public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
@@ -80,6 +95,8 @@ public class DocumentEntity {
     public String getCurrency() { return currency; }
     public void setCurrency(String currency) { this.currency = currency; }
     public BigDecimal getTotalAmount() { return totalAmount; }
+    public BigDecimal getTaxTotal() { return taxTotal; }
+    public void setTaxTotal(BigDecimal taxTotal) { this.taxTotal = taxTotal; }
     public void setTotalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; }
     public String getExtractionStatus() { return extractionStatus; }
     public void setExtractionStatus(String extractionStatus) { this.extractionStatus = extractionStatus; }
@@ -107,4 +124,14 @@ public class DocumentEntity {
     public UUID getCreatedByUserId() { return createdByUserId; }
     public void setCreatedByUserId(UUID createdByUserId) { this.createdByUserId = createdByUserId; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getMalwareScanStatus() { return malwareScanStatus; }
+    public void setMalwareScanStatus(String malwareScanStatus) { this.malwareScanStatus = malwareScanStatus; }
+    public Instant getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
+    public UUID getDeletedByUserId() { return deletedByUserId; }
+    public void setDeletedByUserId(UUID deletedByUserId) { this.deletedByUserId = deletedByUserId; }
+    public String getDeletedReason() { return deletedReason; }
+    public void setDeletedReason(String deletedReason) { this.deletedReason = deletedReason; }
+    @JsonProperty("deleted")
+    public boolean isDeleted() { return deletedAt != null; }
 }

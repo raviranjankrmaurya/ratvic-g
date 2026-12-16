@@ -7,6 +7,8 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
@@ -23,12 +25,17 @@ public class AiProviderGatewayService {
     private final TenantContextService tenantContext;
     private final in.ratvic.repository.AiProviderCredentialRepository repository;
     private final RestClient client;
+    private final JdbcTemplate jdbc;
+    private final AuditService auditService;
 
     public AiProviderGatewayService(AiCredentialCryptoService crypto, TenantContextService tenantContext,
-            in.ratvic.repository.AiProviderCredentialRepository repository) {
+            in.ratvic.repository.AiProviderCredentialRepository repository,
+            JdbcTemplate jdbc, AuditService auditService) {
         this.crypto = crypto;
         this.tenantContext = tenantContext;
         this.repository = repository;
+        this.jdbc = jdbc;
+        this.auditService = auditService;
         var httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         var requestFactory = new org.springframework.http.client.JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(25));
@@ -38,17 +45,30 @@ public class AiProviderGatewayService {
     @org.springframework.transaction.annotation.Transactional
     public Map<String, Object> verify(java.util.UUID userId) {
         var credential = loadCredential(userId);
-        String response = invoke(credential.getProvider(), credential.getModelId(),
-                crypto.decrypt(credential.getEncryptedSecret()),
-                "Reply with exactly: RATVIC connection verified.", 16);
-        if (response.isBlank()) throw providerFailure();
-        credential.setStatus("ACTIVE");
-        repository.save(credential);
-        return Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
-                "status", "ACTIVE", "verified", true);
+        UUID orgId = credential.getOrganizationId();
+        try {
+            ProviderResult response = invoke(credential.getProvider(), credential.getModelId(),
+                    crypto.decrypt(credential.getEncryptedSecret()),
+                    "Reply with exactly: RATVIC connection verified.", 16);
+            if (response.text().isBlank()) throw providerFailure();
+            credential.setStatus("ACTIVE");
+            repository.save(credential);
+            auditService.record(orgId, userId, "AI_PROVIDER_VERIFIED", "AI_PROVIDER_CREDENTIAL", credential.getId().toString(),
+                    "SUCCESS", null, Map.of("provider", credential.getProvider(), "model", credential.getModelId()));
+            return Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                    "status", "ACTIVE", "verified", true);
+        } catch (ApiException ex) {
+            if ("AI_PROVIDER_AUTH_FAILED".equals(ex.getCode())) {
+                credential.setStatus("INVALID");
+                repository.save(credential);
+                auditService.record(orgId, userId, "AI_PROVIDER_VERIFICATION_FAILED", "AI_PROVIDER_CREDENTIAL", credential.getId().toString(),
+                        "FAILURE", null, Map.of("provider", credential.getProvider(), "reason", "AUTH_FAILED"));
+            }
+            throw ex;
+        }
     }
 
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional
     public Map<String, Object> complete(java.util.UUID userId, String prompt, Integer requestedTokens) {
         if (prompt == null || prompt.isBlank() || prompt.length() > MAX_PROMPT_CHARS) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_PROMPT",
@@ -64,10 +84,64 @@ public class AiProviderGatewayService {
             throw new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_VERIFIED",
                     "Verify the saved provider credential before running AI requests.");
         }
-        String result = invoke(credential.getProvider(), credential.getModelId(),
+        ProviderResult result = invoke(credential.getProvider(), credential.getModelId(),
                 crypto.decrypt(credential.getEncryptedSecret()), prompt, tokens);
+        UUID orgId = credential.getOrganizationId();
+        jdbc.update("""
+                INSERT INTO ai_usage_events
+                    (organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, orgId, credential.getId(), credential.getProvider(), credential.getModelId(),
+                result.inputTokens() < 0 ? null : result.inputTokens(),
+                result.outputTokens() < 0 ? null : result.outputTokens(),
+                result.inputTokens() < 0 || result.outputTokens() < 0 ? null : result.inputTokens() + result.outputTokens());
+        auditService.record(orgId, userId, "AI_REQUEST_COMPLETED", "AI_PROVIDER_CREDENTIAL", credential.getId().toString(),
+                "SUCCESS", null, Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                        "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens()));
         return Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
-                "status", "COMPLETED", "output", result);
+                "status", "COMPLETED", "output", result.text(),
+                "usage", Map.of("inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
+                        "measured", result.inputTokens() >= 0 && result.outputTokens() >= 0));
+    }
+
+    /**
+     * Server-side worker entry point. The caller must already have established the
+     * organization scope from a claimed tenant-scoped job; no browser can invoke this method.
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String, Object> completeForOrganization(UUID organizationId, String prompt, Integer requestedTokens) {
+        if (organizationId == null || prompt == null || prompt.isBlank() || prompt.length() > MAX_PROMPT_CHARS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_PROMPT",
+                    "The internal extraction prompt is empty or exceeds the allowed size.");
+        }
+        int tokens = requestedTokens == null ? 768 : requestedTokens;
+        if (tokens < 1 || tokens > MAX_OUTPUT_TOKENS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_OUTPUT_LIMIT",
+                    "The internal extraction output limit is invalid.");
+        }
+        var credential = repository.findByOrganizationId(organizationId).orElseThrow(() ->
+                new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_CONFIGURED",
+                        "Configure and verify a workspace AI provider before structured extraction."));
+        if (!"ACTIVE".equals(credential.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_VERIFIED",
+                    "Verify the workspace AI provider before structured extraction.");
+        }
+        ProviderResult result = invoke(credential.getProvider(), credential.getModelId(),
+                crypto.decrypt(credential.getEncryptedSecret()), prompt, tokens);
+        jdbc.update("""
+                INSERT INTO ai_usage_events
+                    (organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, organizationId, credential.getId(), credential.getProvider(), credential.getModelId(),
+                result.inputTokens() < 0 ? null : result.inputTokens(),
+                result.outputTokens() < 0 ? null : result.outputTokens(),
+                result.inputTokens() < 0 || result.outputTokens() < 0 ? null : result.inputTokens() + result.outputTokens());
+        auditService.record(organizationId, null, "DOCUMENT_STRUCTURED_EXTRACTION_AI_COMPLETED",
+                "AI_PROVIDER_CREDENTIAL", credential.getId().toString(), "SUCCESS", null,
+                Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                        "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens()));
+        return Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                "output", result.text(), "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens());
     }
 
     private in.ratvic.domain.AiProviderCredentialEntity loadCredential(java.util.UUID userId) {
@@ -78,7 +152,7 @@ public class AiProviderGatewayService {
                         "Configure a workspace BYOK provider before using AI."));
     }
 
-    private String invoke(String provider, String model, String key, String prompt, int maxTokens) {
+    private ProviderResult invoke(String provider, String model, String key, String prompt, int maxTokens) {
         try {
             JsonNode response = switch (provider) {
                 case "OPENAI" -> openAi(model, key, prompt, maxTokens);
@@ -92,7 +166,20 @@ public class AiProviderGatewayService {
             };
             String text = extractText(provider, response);
             if (text.isBlank()) throw providerFailure();
-            return text.length() > 60_000 ? text.substring(0, 60_000) : text;
+            int inputTokens = switch (provider) {
+                case "OPENAI" -> response.path("usage").path("prompt_tokens").asInt(-1);
+                case "GEMINI" -> response.path("usageMetadata").path("promptTokenCount").asInt(-1);
+                case "ANTHROPIC" -> response.path("usage").path("input_tokens").asInt(-1);
+                default -> -1;
+            };
+            int outputTokens = switch (provider) {
+                case "OPENAI" -> response.path("usage").path("completion_tokens").asInt(-1);
+                case "GEMINI" -> response.path("usageMetadata").path("candidatesTokenCount").asInt(-1);
+                case "ANTHROPIC" -> response.path("usage").path("output_tokens").asInt(-1);
+                default -> -1;
+            };
+            return new ProviderResult(text.length() > 60_000 ? text.substring(0, 60_000) : text,
+                    inputTokens, outputTokens);
         } catch (RestClientResponseException ex) {
             int status = ex.getStatusCode().value();
             if (status == 401 || status == 403) {
@@ -161,6 +248,32 @@ public class AiProviderGatewayService {
             case "ANTHROPIC" -> response.path("content").path(0).path("text").asText("");
             default -> "";
         };
+    }
+
+    private record ProviderResult(String text, int inputTokens, int outputTokens) {}
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Map<String, Object> getUsage(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
+        Map<String, Object> totals = jdbc.queryForMap("""
+                SELECT COUNT(*) AS requests,
+                       COUNT(total_tokens) AS measured_requests,
+                       COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                       COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                       COALESCE(SUM(total_tokens), 0) AS total_tokens
+                FROM ai_usage_events WHERE organization_id = ?
+                """, orgId);
+        List<Map<String, Object>> byProvider = jdbc.queryForList("""
+                SELECT provider, model_id AS model, COUNT(*) AS requests,
+                       COUNT(total_tokens) AS measured_requests,
+                       COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                       COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                       COALESCE(SUM(total_tokens), 0) AS total_tokens
+                FROM ai_usage_events WHERE organization_id = ?
+                GROUP BY provider, model_id ORDER BY provider, model_id
+                """, orgId);
+        return Map.of("totals", totals, "byProvider", byProvider);
     }
 
     private ApiException providerFailure() {

@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Check,
   Eye,
-  FilePlus2,
   Loader2,
   PencilLine,
   Plus,
@@ -16,12 +15,10 @@ import {
   EmptyState,
   ErrorState,
   LoadingSkeleton,
-  Modal,
   PrimaryButton,
   SecondaryButton,
   SelectField,
   Tabs,
-  TextInput,
   Toast,
 } from "../../../../packages/ui/src";
 import type { DocumentRecordItem, LineItemInput } from "../../../../packages/types/src";
@@ -35,6 +32,7 @@ import {
   SearchInput,
   StatusBadge,
   UploadDropzone,
+  ConfirmationDialog,
   type DataColumn,
   type UploadQueueItem,
 } from "../components/ui/DashboardPrimitives";
@@ -80,6 +78,8 @@ export default function DocumentsPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "amount_desc" | "amount_asc">("newest");
   const [search, setSearch] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<DocumentRecordItem | null>(null);
+  const [deletingDocument, setDeletingDocument] = useState(false);
 
   // Multi-file upload queue
   const [uploadQueue, setUploadQueue] = useState<UploadQueueItem[]>([]);
@@ -88,23 +88,12 @@ export default function DocumentsPage() {
   >({});
   const [loadingPreview, setLoadingPreview] = useState(false);
 
-  // Manual Entry Modal state
-  const [manualOpen, setManualOpen] = useState(false);
-  const [mType, setMType] = useState("VENDOR_INVOICE");
-  const [mNumber, setMNumber] = useState("INV-2026-991");
-  const [mVendor, setMVendor] = useState("Apex Industrial Valves");
-  const [mCurrency, setMCurrency] = useState("INR");
-  const [mSku, setMSku] = useState("VALVE-SS316");
-  const [mDesc, setMDesc] = useState("SS316 High-Pressure Check Valve");
-  const [mQty, setMQty] = useState("100");
-  const [mPrice, setMPrice] = useState("478.00");
-  const [savingManual, setSavingManual] = useState(false);
-
   // Two-column Document Detail Workspace state
   const [inspectDoc, setInspectDoc] = useState<DocumentRecordItem | null>(null);
   const [viewerZoom, setViewerZoom] = useState(100);
   const [editing, setEditing] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [verifyingDocument, setVerifyingDocument] = useState(false);
   const [editType, setEditType] = useState("");
   const [editNumber, setEditNumber] = useState("");
   const [editVendor, setEditVendor] = useState("");
@@ -131,13 +120,22 @@ export default function DocumentsPage() {
     file: File,
     replaceDuplicate = false
   ) => {
-    const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
+    const mimeByExtension: Record<string, string[]> = {
+      pdf: ["application/pdf"],
+      png: ["image/png"],
+      jpg: ["image/jpeg", "image/jpg"],
+      jpeg: ["image/jpeg", "image/jpg"],
+    };
     updateQueueItem(itemId, { stage: "validating", errorMessage: undefined });
 
-    if (!allowed.includes(file.type) && !/\.(pdf|png|jpe?g)$/i.test(file.name)) {
+    const extension = file.name.split(".").pop()?.toLowerCase() || "";
+    const expectedMimeTypes = mimeByExtension[extension];
+    const validExtension = Boolean(expectedMimeTypes);
+    const validMime = !file.type || Boolean(expectedMimeTypes?.includes(file.type.toLowerCase()));
+    if (!validExtension || !validMime) {
       updateQueueItem(itemId, {
         stage: "error",
-        errorMessage: "Unsupported format. Allowed: PDF, PNG, JPG, JPEG.",
+        errorMessage: "Unsupported file. Upload a genuine PDF, PNG, JPG or JPEG file.",
       });
       return;
     }
@@ -220,61 +218,6 @@ export default function DocumentsPage() {
     }
   };
 
-  const handleManualSave = async () => {
-    if (!mNumber.trim() || !mVendor.trim()) {
-      setToast({
-        variant: "error",
-        title: "Missing required fields",
-        description: "Document number and supplier name are required.",
-      });
-      return;
-    }
-    const duplicate = docs.some(
-      (d) =>
-        d.documentType === mType &&
-        d.documentNumber.toLowerCase() === mNumber.trim().toLowerCase()
-    );
-    if (duplicate) {
-      setToast({
-        variant: "warning",
-        title: "Duplicate document number",
-        description: `A ${formatDocTypeLabel(mType)} numbered ${mNumber.trim()} already exists in this workspace.`,
-      });
-      return;
-    }
-    setSavingManual(true);
-    try {
-      const created = await apiClient.app.createDocument({
-        documentType: mType,
-        documentNumber: mNumber.trim(),
-        vendorName: mVendor.trim(),
-        currency: mCurrency.trim().toUpperCase() || "INR",
-        lineItems: [
-          {
-            sku: mSku.trim() || "ITEM-1",
-            description: mDesc.trim() || `${mVendor.trim()} Line Item`,
-            quantity: Number(mQty) || 1,
-            unitPrice: Number(mPrice) || 0,
-          },
-        ],
-      });
-      setManualOpen(false);
-      await qc.invalidateQueries({ queryKey: ["app"] });
-      setToast({
-        variant: "success",
-        title: `${formatDocTypeLabel(created.documentType)} ${created.documentNumber} added`,
-      });
-    } catch (err) {
-      setToast({
-        variant: "error",
-        title: "Could not save document",
-        description: err instanceof ApiError ? err.message : "Submission failed.",
-      });
-    } finally {
-      setSavingManual(false);
-    }
-  };
-
   const openDocumentWorkspace = async (doc: DocumentRecordItem) => {
     setViewerZoom(100);
     setEditing(false);
@@ -282,11 +225,7 @@ export default function DocumentsPage() {
     setEditNumber(doc.documentNumber);
     setEditVendor(doc.vendorName);
     setEditCurrency(doc.currency);
-    setEditLines(
-      doc.lineItems && doc.lineItems.length > 0
-        ? doc.lineItems.map((l) => ({ ...l }))
-        : [{ sku: "ITEM-1", description: doc.vendorName, quantity: 1, unitPrice: doc.totalAmount }]
-    );
+    setEditLines((doc.lineItems || []).map((line) => ({ ...line })));
     setInspectDoc(doc);
 
     if (doc.hasFile && !cachedFileUrls[doc.id]) {
@@ -325,7 +264,6 @@ export default function DocumentsPage() {
         documentNumber: editNumber.trim(),
         vendorName: editVendor.trim(),
         currency: editCurrency.trim().toUpperCase() || "INR",
-        extractionStatus: "VERIFIED",
         lineItems: editLines,
       });
       setInspectDoc(updated);
@@ -344,6 +282,29 @@ export default function DocumentsPage() {
       });
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const verifyDocument = async () => {
+    if (!inspectDoc) return;
+    setVerifyingDocument(true);
+    try {
+      const verified = await apiClient.app.verifyDocument(inspectDoc.id);
+      setInspectDoc(verified);
+      await qc.invalidateQueries({ queryKey: ["app"] });
+      setToast({
+        variant: "success",
+        title: "Document verified",
+        description: "Human review was recorded in the workspace audit log.",
+      });
+    } catch (err) {
+      setToast({
+        variant: "error",
+        title: "Document verification failed",
+        description: err instanceof ApiError ? err.message : "Complete the review and try again.",
+      });
+    } finally {
+      setVerifyingDocument(false);
     }
   };
 
@@ -470,6 +431,18 @@ export default function DocumentsPage() {
       align: "right",
       render: (d) => (
         <div className="inline-flex items-center gap-2">
+          {(d.extractionStatus || "").includes("TEXT") || (d.extractionStatus || "").includes("STRUCTURED") ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                navigate(`/documents/${d.id}/structured-review`);
+              }}
+              className="inline-flex items-center gap-1 rounded border border-[#007A74] bg-[#007A74]/15 px-2.5 py-1 text-[11px] font-medium text-[#3DDC97] hover:bg-[#007A74]/25"
+            >
+              <Check className="h-3 w-3" /> AI Review
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={(e) => {
@@ -479,6 +452,17 @@ export default function DocumentsPage() {
             className="inline-flex items-center gap-1 rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[11px] text-[#E8EDF2] hover:border-[#007A74]"
           >
             <Eye className="h-3 w-3 text-[#3DDC97]" /> Review
+          </button>
+          <button
+            type="button"
+            aria-label={`Delete ${d.documentNumber}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setConfirmDelete(d);
+            }}
+            className="inline-flex items-center justify-center rounded border border-[#EF4444]/40 bg-[#EF4444]/10 p-1.5 text-[#EF4444] hover:bg-[#EF4444]/20"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
@@ -505,12 +489,9 @@ export default function DocumentsPage() {
       <PageHeader
         eyebrow="DOCUMENT WORKSPACE"
         title="Documents"
-        description="Manage your purchase orders, supplier invoices, and goods receipt documents in one secure workspace."
+        description="Upload PDF or image documents by browsing or dragging them into the secure workspace. Manual record creation is disabled."
         actions={
           <>
-            <SecondaryButton type="button" onClick={() => setManualOpen(true)} className="py-2 text-xs">
-              <FilePlus2 className="h-3.5 w-3.5" /> Add Document Details Manually
-            </SecondaryButton>
             <PrimaryButton
               type="button"
               onClick={() => quickFileRef.current?.click()}
@@ -595,6 +576,7 @@ export default function DocumentsPage() {
               className="rounded-md border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
             >
               <option value="ALL">All Statuses</option>
+              <option value="PENDING_EXTRACTION">Awaiting Review</option>
               <option value="EXTRACTED">Ready for Review</option>
               <option value="VERIFIED">Verified</option>
               <option value="QUARANTINED">Quarantined</option>
@@ -670,13 +652,6 @@ export default function DocumentsPage() {
                   >
                     <Upload className="h-3.5 w-3.5" /> Upload Document
                   </PrimaryButton>
-                  <SecondaryButton
-                    type="button"
-                    className="py-2 text-xs"
-                    onClick={() => setManualOpen(true)}
-                  >
-                    Add Manually
-                  </SecondaryButton>
                 </>
               )}
             </div>
@@ -692,96 +667,46 @@ export default function DocumentsPage() {
         />
       )}
 
-      {/* Secondary Manual Entry Modal */}
-      <Modal
-        open={manualOpen}
-        title="Add Document Details Manually"
-        onClose={() => setManualOpen(false)}
-      >
-        <div className="space-y-4">
-          <p className="text-xs text-[#94A3B8]">
-            Create a structured purchase order, supplier invoice, or goods receipt record directly.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <SelectField
-              id="m-doc-type"
-              label="Document Type"
-              value={mType}
-              onChange={(e) => setMType(e.target.value)}
-            >
-              <option value="VENDOR_INVOICE">Vendor Invoice</option>
-              <option value="PURCHASE_ORDER">Purchase Order</option>
-              <option value="GOODS_RECEIPT">Goods Receipt</option>
-              <option value="PACKING_LIST">Packing List</option>
-            </SelectField>
-            <TextInput
-              id="m-doc-num"
-              label="Document Number"
-              value={mNumber}
-              onChange={(e) => setMNumber(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <TextInput
-                id="m-doc-vendor"
-                label="Supplier Name"
-                value={mVendor}
-                onChange={(e) => setMVendor(e.target.value)}
-              />
-            </div>
-            <TextInput
-              id="m-doc-ccy"
-              label="Currency"
-              value={mCurrency}
-              onChange={(e) => setMCurrency(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput
-              id="m-doc-sku"
-              label="Line Item SKU"
-              value={mSku}
-              onChange={(e) => setMSku(e.target.value)}
-            />
-            <TextInput
-              id="m-doc-desc"
-              label="Item Description"
-              value={mDesc}
-              onChange={(e) => setMDesc(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput
-              id="m-doc-qty"
-              label="Quantity"
-              type="number"
-              value={mQty}
-              onChange={(e) => setMQty(e.target.value)}
-            />
-            <TextInput
-              id="m-doc-price"
-              label="Unit Price"
-              type="number"
-              step="0.01"
-              value={mPrice}
-              onChange={(e) => setMPrice(e.target.value)}
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <SecondaryButton type="button" onClick={() => setManualOpen(false)}>
-              Cancel
-            </SecondaryButton>
-            <PrimaryButton
-              type="button"
-              disabled={savingManual}
-              onClick={() => void handleManualSave()}
-            >
-              {savingManual ? "Saving..." : "Save Document"}
-            </PrimaryButton>
-          </div>
-        </div>
-      </Modal>
+      <ConfirmationDialog
+        open={confirmDelete !== null}
+        title={confirmDelete ? `Delete document ${confirmDelete.documentNumber}?` : "Delete document?"}
+        description="This archives the document from the active workspace. The original file and audit history are retained for recovery and compliance."
+        confirmLabel={deletingDocument ? "Archiving..." : "Archive Document"}
+        danger
+        onCancel={() => {
+          if (!deletingDocument) setConfirmDelete(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmDelete || deletingDocument) return;
+          setDeletingDocument(true);
+          try {
+            await apiClient.app.deleteDocument(confirmDelete.id);
+            setConfirmDelete(null);
+            if (inspectDoc?.id === confirmDelete.id) setInspectDoc(null);
+            const cached = cachedFileUrls[confirmDelete.id];
+            if (cached?.url) URL.revokeObjectURL(cached.url);
+            setCachedFileUrls((prev) => {
+              const next = { ...prev };
+              delete next[confirmDelete.id];
+              return next;
+            });
+            await qc.invalidateQueries({ queryKey: ["app", "documents"] });
+            setToast({
+              variant: "success",
+              title: "Document archived",
+              description: "The document and its file are retained; the archive action was recorded in the audit log.",
+            });
+          } catch (err) {
+            setToast({
+              variant: "error",
+              title: "Could not delete document",
+              description: err instanceof ApiError ? err.message : "Permission denied or deletion failed.",
+            });
+          } finally {
+            setDeletingDocument(false);
+          }
+        }}
+      />
 
       {/* Two-Column Document Detail Workspace */}
       {inspectDoc && (
@@ -808,13 +733,26 @@ export default function DocumentsPage() {
               </div>
               <div className="flex items-center gap-2">
                 {!editing ? (
-                  <SecondaryButton
-                    type="button"
-                    className="py-1.5 text-xs"
-                    onClick={() => setEditing(true)}
-                  >
-                    <PencilLine className="h-3.5 w-3.5" /> Edit Extracted Details
-                  </SecondaryButton>
+                  <>
+                    <SecondaryButton
+                      type="button"
+                      className="py-1.5 text-xs"
+                      onClick={() => setEditing(true)}
+                    >
+                      <PencilLine className="h-3.5 w-3.5" /> Review / Edit Details
+                    </SecondaryButton>
+                    {inspectDoc.extractionStatus.toUpperCase() !== "VERIFIED" && (
+                      <PrimaryButton
+                        type="button"
+                        className="py-1.5 text-xs"
+                        disabled={verifyingDocument || !(inspectDoc.lineItems || []).length}
+                        onClick={() => void verifyDocument()}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        {verifyingDocument ? "Verifying..." : "Verify Document"}
+                      </PrimaryButton>
+                    )}
+                  </>
                 ) : (
                   <>
                     <SecondaryButton
@@ -1047,7 +985,7 @@ export default function DocumentsPage() {
                   ) : (
                     <div className="divide-y divide-[#26313B] rounded-md border border-[#26313B] bg-[#0B0F14]">
                       {(inspectDoc.lineItems || []).length === 0 ? (
-                        <p className="p-3 text-xs text-[#94A3B8]">No itemized lines recorded.</p>
+                        <p className="p-3 text-xs text-[#94A3B8]">No extracted line items yet. Edit the document to enter and review actual line details before verification.</p>
                       ) : (
                         (inspectDoc.lineItems || []).map((li, i) => (
                           <div key={i} className="flex items-center justify-between gap-3 p-3 text-xs">

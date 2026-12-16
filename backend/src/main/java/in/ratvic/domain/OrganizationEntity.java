@@ -42,6 +42,12 @@ public class OrganizationEntity {
     @Column(name = "owner_email", length = 255)
     private String ownerEmail;
 
+    @Column(name = "gstin", length = 15)
+    private String gstin;
+
+    @Column(name = "billing_address", length = 1000)
+    private String billingAddress;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -70,6 +76,10 @@ public class OrganizationEntity {
     public void setPrimaryContact(String primaryContact) { this.primaryContact = primaryContact; }
     public String getBusinessEmail() { return businessEmail; }
     public void setBusinessEmail(String businessEmail) { this.businessEmail = businessEmail; }
+    public String getGstin() { return gstin; }
+    public void setGstin(String gstin) { this.gstin = gstin; }
+    public String getBillingAddress() { return billingAddress; }
+    public void setBillingAddress(String billingAddress) { this.billingAddress = billingAddress; }
     public String getOwnerEmail() { return ownerEmail; }
     public void setOwnerEmail(String ownerEmail) { this.ownerEmail = ownerEmail; }
     public Instant getCreatedAt() { return createdAt; }

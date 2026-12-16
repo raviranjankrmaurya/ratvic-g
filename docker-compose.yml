@@ -1,5 +1,3 @@
-version: '3.3'
-
 services:
   postgres:
     image: postgres:16-alpine
@@ -62,6 +60,10 @@ services:
       DATABASE_PASSWORD: ratvic_dev_password
       REDIS_URL: redis://redis:6379
       RUST_ENGINE_URL: http://rust-engine:8081
+      RATVIC_CLAMAV_HOST: 127.0.0.1
+      RATVIC_CLAMAV_PORT: "3310"
+      RATVIC_CLAMAV_TIMEOUT_MS: "10000"
+      RATVIC_MALWARE_SCAN_REQUIRED: "true"
       FRONTEND_URL: http://localhost:5173
       DASHBOARD_URL: https://app.ratvic.in
       CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,https://ratvic.in,https://www.ratvic.in,https://app.ratvic.in,https://console.ratvic.in,https://crm.ratvic.in

@@ -21,7 +21,7 @@ public class AiCredentialCryptoService {
     private final String encodedMasterKey;
     private final SecureRandom random = new SecureRandom();
 
-    public AiCredentialCryptoService(@Value("${RATVIC_CREDENTIAL_ENCRYPTION_KEY:}") String encodedMasterKey) {
+    public AiCredentialCryptoService(@Value("${ratvic.ai.credential-encryption-key:}") String encodedMasterKey) {
         this.encodedMasterKey = encodedMasterKey == null ? "" : encodedMasterKey.trim();
     }
 

@@ -178,6 +178,18 @@ public class AuthController {
         return ResponseEntity.ok(authService.getProfile(principal.getUserId()));
     }
 
+    @PatchMapping("/me")
+    public ResponseEntity<UserProfileResponse> updateMe(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody UpdateProfileRequest request,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(authService.updateProfile(
+                principal.getUserId(), request, resolveIp(httpRequest)));
+    }
+
     @GetMapping("/sessions")
     public ResponseEntity<java.util.List<ActiveSessionResponse>> sessions(
             @AuthenticationPrincipal RatvicUserPrincipal principal) {
