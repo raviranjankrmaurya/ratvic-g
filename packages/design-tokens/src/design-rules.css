@@ -1,0 +1,54 @@
+/* RATVIC design rules: one licensed, self-hosted family across every interface. */
+:root {
+  --ratvic-font-display: "Lexend Deca Variable", system-ui, -apple-system, sans-serif;
+  --ratvic-font-heading: var(--ratvic-font-display);
+  --ratvic-font-body: var(--ratvic-font-display);
+  --ratvic-font-sans: var(--ratvic-font-display);
+  --ratvic-font-label: var(--ratvic-font-display);
+  --ratvic-font-caption: var(--ratvic-font-display);
+  --ratvic-font-button: var(--ratvic-font-display);
+  --ratvic-font-code: var(--ratvic-font-display);
+  --ratvic-font-tech: var(--ratvic-font-display);
+}
+
+html,
+body,
+button,
+[role="button"],
+input,
+select,
+textarea,
+label,
+[role="dialog"],
+[role="menu"],
+[role="listbox"],
+[role="tooltip"],
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+code,
+pre,
+kbd,
+samp,
+.font-mono,
+.font-code,
+.font-tech,
+.font-heading,
+.font-display,
+.font-label,
+.font-caption,
+.font-button {
+  font-family: var(--ratvic-font-display) !important;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  letter-spacing: normal !important;
+}
