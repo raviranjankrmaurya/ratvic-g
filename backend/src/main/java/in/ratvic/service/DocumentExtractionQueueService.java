@@ -149,6 +149,17 @@ public class DocumentExtractionQueueService {
                 WHERE id = ? AND organization_id = ? AND storage_key = ?
                 """, job.documentId(), job.organizationId(), job.storageKey());
 
+        UUID extractionResultId = jdbc.queryForObject("""
+                SELECT id FROM document_extraction_results
+                WHERE organization_id = ? AND document_id = ? AND storage_key = ?
+                """, UUID.class, job.organizationId(), job.documentId(), job.storageKey());
+        jdbc.update("""
+                INSERT INTO document_structured_extraction_jobs
+                    (organization_id, document_id, storage_key, extraction_result_id, status)
+                VALUES (?, ?, ?, ?, 'QUEUED')
+                ON CONFLICT (organization_id, document_id, storage_key) DO NOTHING
+                """, job.organizationId(), job.documentId(), job.storageKey(), extractionResultId);
+
         int updated = jdbc.update("""
                 UPDATE document_extraction_jobs
                 SET status = 'SUCCEEDED', lease_owner = NULL, lease_expires_at = NULL,
