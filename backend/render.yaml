@@ -36,6 +36,14 @@ services:
         value: Lax
       - key: COOKIE_DOMAIN
         value: .ratvic.in
+      - key: RATVIC_CLAMAV_HOST
+        value: 127.0.0.1
+      - key: RATVIC_CLAMAV_PORT
+        value: "3310"
+      - key: RATVIC_CLAMAV_TIMEOUT_MS
+        value: "10000"
+      - key: RATVIC_MALWARE_SCAN_REQUIRED
+        value: "true"
       - key: RUST_ENGINE_URL
         fromService:
           type: pserv

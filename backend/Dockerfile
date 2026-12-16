@@ -16,11 +16,17 @@ RUN mvn -B clean package -Dmaven.test.skip=true
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-RUN addgroup -S ratvic && adduser -S ratvic -G ratvic
+# ClamAV runs locally in this same container; no separately billed Render service.
+RUN apk add --no-cache clamav-daemon freshclam su-exec netcat-openbsd \
+    && mkdir -p /run/clamav /var/lib/clamav /var/log/clamav \
+    && chown -R clamav:clamav /run/clamav /var/lib/clamav /var/log/clamav \
+    && addgroup -S ratvic && adduser -S ratvic -G ratvic
+COPY clamav/clamd.conf /etc/clamav/clamd.conf
+COPY clamav/freshclam.conf /etc/clamav/freshclam.conf
 COPY --from=rust_builder /rust-build/target/release/ratvic-rust-engine /app/ratvic-rust-engine
-COPY --from=builder /build/target/*.jar app.jar
+COPY --from=builder /build/target/*.jar /app/app.jar
 COPY start.sh /app/start.sh
-RUN chmod +x /app/ratvic-rust-engine /app/start.sh && chown -R ratvic:ratvic /app
-USER ratvic
+RUN chmod +x /app/ratvic-rust-engine /app/start.sh \
+    && chown -R ratvic:ratvic /app
 EXPOSE 8080
 ENTRYPOINT ["/app/start.sh"]

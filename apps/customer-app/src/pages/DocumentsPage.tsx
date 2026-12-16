@@ -638,8 +638,8 @@ export default function DocumentsPage() {
       <ConfirmationDialog
         open={confirmDelete !== null}
         title={confirmDelete ? `Delete document ${confirmDelete.documentNumber}?` : "Delete document?"}
-        description="This permanently removes the document record and its attached file from this workspace. The action is recorded in the audit log and cannot be undone."
-        confirmLabel={deletingDocument ? "Deleting..." : "Delete Document"}
+        description="This archives the document from the active workspace. The original file and audit history are retained for recovery and compliance."
+        confirmLabel={deletingDocument ? "Archiving..." : "Archive Document"}
         danger
         onCancel={() => {
           if (!deletingDocument) setConfirmDelete(null);
@@ -661,8 +661,8 @@ export default function DocumentsPage() {
             await qc.invalidateQueries({ queryKey: ["app", "documents"] });
             setToast({
               variant: "success",
-              title: "Document deleted",
-              description: "The deletion was recorded in the workspace audit log.",
+              title: "Document archived",
+              description: "The document and its file are retained; the archive action was recorded in the audit log.",
             });
           } catch (err) {
             setToast({

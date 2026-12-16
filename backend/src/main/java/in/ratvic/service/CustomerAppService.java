@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,11 @@ public class CustomerAppService {
     private final AuditService auditService;
     private final AdminSystemHealthService systemConfigService;
     private final EmailDomainSecurityService emailDomainSecurityService;
+    @Autowired
+    private DocumentMalwareScanner documentMalwareScanner;
+
+    @Autowired
+    private NeonObjectStorageService neonObjectStorageService;
 
     public CustomerAppService(
             TenantContextService tenantContext,
@@ -64,6 +70,7 @@ public class CustomerAppService {
         this.auditService = auditService;
         this.systemConfigService = systemConfigService;
         this.emailDomainSecurityService = emailDomainSecurityService;
+
     }
 
     @Transactional
@@ -71,7 +78,7 @@ public class CustomerAppService {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         Instant cutoff = (days != null && days > 0) ? Instant.now().minus(Duration.ofDays(days)) : null;
 
-        long totalDocs = documentRepo.countByOrganizationId(orgId);
+        long totalDocs = documentRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId).size();
         long docsInWindow = cutoff != null
                 ? documentRepo.countByOrganizationIdAndCreatedAtAfter(orgId, cutoff)
                 : totalDocs;
@@ -138,7 +145,16 @@ public class CustomerAppService {
         if (body.containsKey("country")) org.setCountry(body.get("country"));
         if (body.containsKey("website")) org.setWebsite(body.get("website"));
         if (body.containsKey("primaryContact")) org.setPrimaryContact(body.get("primaryContact"));
-        if (body.containsKey("businessEmail")) org.setBusinessEmail(body.get("businessEmail"));
+        if (body.containsKey("businessEmail")) {
+            String businessEmail = body.get("businessEmail");
+            if (businessEmail == null || businessEmail.isBlank()) {
+                org.setBusinessEmail(null);
+            } else {
+                String normalizedBusinessEmail = emailDomainSecurityService.normalizeAndValidateEmail(
+                        businessEmail, "organization_business_email", userId, ip);
+                org.setBusinessEmail(normalizedBusinessEmail);
+            }
+        }
         if (body.containsKey("gstin")) {
             String gstin = body.get("gstin");
             if (gstin != null && !gstin.isBlank() && !gstin.trim().matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")) {
@@ -426,7 +442,7 @@ public class CustomerAppService {
     @Transactional
     public List<DocumentEntity> listDocuments(UUID userId) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        return documentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+        return documentRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId);
     }
 
     @Transactional
@@ -507,7 +523,7 @@ public class CustomerAppService {
             doc.setTotalAmount(BigDecimal.ZERO);
         }
 
-        doc.setExtractionStatus("EXTRACTED");
+        doc.setExtractionStatus("PENDING_EXTRACTION");
         doc.setStorageKey("org/" + orgId + "/docs/" + UUID.randomUUID() + ".json");
         doc.setCreatedByUserId(userId);
         doc = documentRepo.save(doc);
@@ -527,9 +543,9 @@ public class CustomerAppService {
                     "Viewers cannot modify extracted document records.");
         }
 
-        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
-                        "Document not found in your organization."));
+                        "Active document not found in your organization."));
 
         if (body.get("documentType") != null && !String.valueOf(body.get("documentType")).isBlank()) {
             doc.setDocumentType(String.valueOf(body.get("documentType")).trim());
@@ -578,6 +594,29 @@ public class CustomerAppService {
     }
 
     @Transactional
+    public List<DocumentEntity> listArchivedDocuments(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
+        return documentRepo.findByOrganizationIdAndDeletedAtIsNotNullOrderByDeletedAtDesc(orgId);
+    }
+
+    @Transactional
+    public void restoreDocument(UUID userId, UUID docId, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+                .filter(item -> item.getDeletedAt() != null)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ARCHIVED_DOCUMENT_NOT_FOUND",
+                        "Archived document not found in your organization."));
+        doc.setDeletedAt(null);
+        doc.setDeletedByUserId(null);
+        doc.setDeletedReason(null);
+        documentRepo.save(doc);
+        auditService.record(orgId, userId, "DOCUMENT_RESTORED", "DOCUMENT", docId.toString(),
+                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(), "retention", "RESTORED"));
+    }
+
+    @Transactional
     public void deleteDocument(UUID userId, UUID docId, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
@@ -587,14 +626,21 @@ public class CustomerAppService {
             throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
                     "Viewers cannot delete workspace documents.");
         }
-        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+        if (!"OWNER".equalsIgnoreCase(memberRole) && !"ADMIN".equalsIgnoreCase(memberRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
+                    "Only workspace owners and admins can archive documents.");
+        }
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
-                        "Document not found in your organization."));
-        String documentNumber = doc.getDocumentNumber();
-        String fileName = doc.getFileName() == null ? "" : doc.getFileName();
-        documentRepo.delete(doc);
-        auditService.record(orgId, userId, "DOCUMENT_DELETED", "DOCUMENT", docId.toString(),
-                "SUCCESS", ip, Map.of("documentNumber", documentNumber, "fileName", fileName));
+                        "Active document not found in your organization."));
+        doc.setDeletedAt(Instant.now());
+        doc.setDeletedByUserId(userId);
+        doc.setDeletedReason("Archived by workspace user");
+        documentRepo.save(doc);
+        auditService.record(orgId, userId, "DOCUMENT_SOFT_DELETED", "DOCUMENT", docId.toString(),
+                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(),
+                        "fileName", doc.getFileName() == null ? "" : doc.getFileName(),
+                        "retention", "SOFT_DELETE"));
     }
 
     public record DocumentFilePayload(byte[] bytes, String contentType, String fileName) {}
@@ -675,6 +721,11 @@ public class CustomerAppService {
         } catch (IOException ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "FILE_READ_ERROR", "Unable to read uploaded file bytes.");
         }
+        if (!hasValidFileSignature(bytes, resolvedMime)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "FILE_SIGNATURE_MISMATCH",
+                    "The file contents do not match the declared PDF, PNG, or JPEG format.");
+        }
+        String malwareScanStatus = documentMalwareScanner.scan(bytes);
 
         DocumentEntity doc = existingOpt.orElseGet(DocumentEntity::new);
         boolean replaced = existingOpt.isPresent();
@@ -685,15 +736,23 @@ public class CustomerAppService {
             doc.setVendorName(vendorName);
         }
         doc.setCurrency(currency);
-        if (!replaced && doc.getLineItems().isEmpty()) {
-            doc.setLineItems(List.of(new LineItemDto(docNumber, "Uploaded file: " + originalName, BigDecimal.ONE, BigDecimal.ZERO, null)));
+        if (!replaced) {
+            doc.setLineItems(List.of());
         }
-        doc.setExtractionStatus("EXTRACTED");
+        doc.setExtractionStatus("PENDING_EXTRACTION");
         doc.setStorageKey("org/" + orgId + "/files/" + UUID.randomUUID() + "-" + originalName.replaceAll("[^a-zA-Z0-9._-]+", "_"));
         doc.setFileName(originalName);
         doc.setContentType(resolvedMime);
         doc.setFileSizeBytes((long) bytes.length);
-        doc.setFileContent(bytes);
+        doc.setMalwareScanStatus(malwareScanStatus);
+        if (neonObjectStorageService != null && neonObjectStorageService.isEnabled()) {
+            neonObjectStorageService.put(doc.getStorageKey(), bytes, resolvedMime);
+            doc.setStorageProvider("NEON_OBJECT_STORAGE");
+            doc.setFileContent(null);
+        } else {
+            doc.setStorageProvider("LEGACY_DB");
+            doc.setFileContent(bytes);
+        }
         doc.setCreatedByUserId(userId);
         doc = documentRepo.save(doc);
 
@@ -703,19 +762,48 @@ public class CustomerAppService {
         return doc;
     }
 
+    private boolean hasValidFileSignature(byte[] bytes, String mime) {
+        if (bytes == null || bytes.length < 8) return false;
+        if ("application/pdf".equals(mime)) {
+            return bytes.length >= 5 && bytes[0] == '%' && bytes[1] == 'P'
+                    && bytes[2] == 'D' && bytes[3] == 'F' && bytes[4] == '-';
+        }
+        if ("image/png".equals(mime)) {
+            return (bytes[0] & 0xff) == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4e
+                    && bytes[3] == 0x47 && bytes[4] == 0x0d && bytes[5] == 0x0a
+                    && bytes[6] == 0x1a && bytes[7] == 0x0a;
+        }
+        if ("image/jpeg".equals(mime)) {
+            return (bytes[0] & 0xff) == 0xff && (bytes[1] & 0xff) == 0xd8
+                    && (bytes[2] & 0xff) == 0xff;
+        }
+        return false;
+    }
+
     @Transactional(readOnly = true)
     public DocumentFilePayload getDocumentFile(UUID userId, UUID docId) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        DocumentEntity doc = documentRepo.findByIdAndOrganizationId(docId, orgId)
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
-                        "Document not found in your organization."));
-        if (doc.getFileContent() == null || doc.getFileContent().length == 0) {
+                        "Active document not found in your organization."));
+        byte[] bytes;
+        if ("NEON_OBJECT_STORAGE".equals(doc.getStorageProvider())) {
+            if (doc.getStorageKey() == null || doc.getStorageKey().isBlank()
+                    || neonObjectStorageService == null || !neonObjectStorageService.isEnabled()) {
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "DOCUMENT_STORAGE_NOT_CONFIGURED",
+                        "Document storage is not configured for this environment.");
+            }
+            bytes = neonObjectStorageService.get(doc.getStorageKey());
+        } else {
+            bytes = doc.getFileContent();
+        }
+        if (bytes == null || bytes.length == 0) {
             throw new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_FILE_NOT_ATTACHED",
                     "No source scan or PDF file is attached to this document.");
         }
         String mime = doc.getContentType() != null ? doc.getContentType() : "application/pdf";
         String name = doc.getFileName() != null ? doc.getFileName() : doc.getDocumentNumber() + ".pdf";
-        return new DocumentFilePayload(doc.getFileContent(), mime, name);
+        return new DocumentFilePayload(bytes, mime, name);
     }
 
     @Transactional
