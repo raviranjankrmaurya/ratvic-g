@@ -79,7 +79,7 @@ public class StructuredDocumentReviewService {
         }
         Map<String, Object> fields = new LinkedHashMap<>();
         raw.forEach((key, value) -> fields.put(String.valueOf(key), value));
-        Set<String> allowed = Set.of("documentType", "documentNumber", "vendorName", "currency", "totalAmount", "lineItems");
+        Set<String> allowed = Set.of("documentType", "documentNumber", "vendorName", "currency", "totalAmount", "taxAmount", "lineItems");
         if (!allowed.containsAll(fields.keySet())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_REVIEW_FIELD", "One or more submitted fields are not reviewable.");
         }
@@ -115,22 +115,34 @@ public class StructuredDocumentReviewService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOTAL_AMOUNT", "Enter a non-negative amount with at most two decimal places.");
         }
         List<LineItemDto> lineItems = normalizeLineItems(fields.getOrDefault("lineItems", List.of()));
+        BigDecimal taxAmount;
+        try {
+            taxAmount = new BigDecimal(String.valueOf(fields.getOrDefault("taxAmount", "0.00")))
+                    .setScale(2, RoundingMode.UNNECESSARY);
+            if (taxAmount.signum() < 0 || taxAmount.precision() > 16) throw new NumberFormatException();
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TAX_AMOUNT",
+                    "Enter a non-negative tax amount with at most two decimal places.");
+        }
+        List<LineItemDto> lineItems = normalizeLineItems(fields.getOrDefault("lineItems", List.of()));
+
         ObjectNode reviewed = mapper.createObjectNode();
         reviewed.put("documentType", documentType.equals("PO") ? "PURCHASE_ORDER" : documentType);
         reviewed.put("documentNumber", documentNumber);
         reviewed.put("vendorName", vendorName);
         reviewed.put("currency", currency);
         reviewed.put("totalAmount", total.toPlainString());
+        reviewed.put("taxAmount", taxAmount.toPlainString());
         reviewed.set("lineItems", mapper.valueToTree(lineItems));
 
         int changed = jdbc.update("""
                 UPDATE documents
                 SET document_type = ?, document_number = ?, vendor_name = ?, currency = ?,
-                    total_amount = ?, line_items_json = ?::jsonb, extraction_status = 'HUMAN_VERIFIED'
+                    total_amount = ?, tax_total = ?, line_items_json = ?::jsonb, extraction_status = 'HUMAN_VERIFIED'
                 WHERE id = ? AND organization_id = ? AND storage_key = ?
                   AND malware_scan_status = 'CLEAN' AND deleted_at IS NULL
                 """, reviewed.path("documentType").asText(), documentNumber, vendorName, currency,
-                total, serialize(reviewed.path("lineItems")), documentId, orgId,
+                total, taxAmount, serialize(reviewed.path("lineItems")), documentId, orgId,
                 String.valueOf(row.get("storage_key")));
         if (changed != 1) throw new ApiException(HttpStatus.CONFLICT, "SOURCE_CHANGED", "The source file changed; review the latest extraction.");
         int decided = jdbc.update("""
@@ -145,7 +157,7 @@ public class StructuredDocumentReviewService {
         audit.record(orgId, userId, "DOCUMENT_STRUCTURED_CANDIDATE_APPROVED", "DOCUMENT",
                 documentId.toString(), "HUMAN_VERIFIED", ip,
                 Map.of("candidateId", String.valueOf(row.get("candidate_id")),
-                        "reviewedFields", List.of("documentType", "documentNumber", "vendorName", "currency", "totalAmount", "lineItems"),
+                        "reviewedFields", List.of("documentType", "documentNumber", "vendorName", "currency", "totalAmount", "taxAmount", "lineItems"),
                         "sourceVersionMatched", true));
         return Map.of("status", "HUMAN_VERIFIED", "documentId", documentId, "candidateId", row.get("candidate_id"));
     }
