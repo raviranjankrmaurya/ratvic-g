@@ -146,10 +146,6 @@ public class StructuredDocumentExtractionService {
         }
     }
 
-    private static boolean evidenceSupportsValue(String evidence, String value) {
-        return !normalize(value).isBlank() && normalize(evidence).contains(normalize(value));
-    }
-
     private static boolean validConfidence(double value) {
         return Double.isFinite(value) && value >= 0.0 && value <= 1.0;
     }
