@@ -809,7 +809,8 @@ public class CustomerAppService {
             doc.setLineItems(List.of());
         }
         doc.setExtractionStatus("PENDING_EXTRACTION");
-        doc.setStorageKey("org/" + orgId + "/files/" + UUID.randomUUID() + "-" + originalName.replaceAll("[^a-zA-Z0-9._-]+", "_"));
+        doc.setStorageKey("org/" + orgId + "/files/" + UUID.randomUUID() + "-"
+                + originalName.replaceAll("[^a-zA-Z0-9._-]+", "_"));
         doc.setFileName(originalName);
         doc.setContentType(resolvedMime);
         doc.setFileSizeBytes((long) bytes.length);
