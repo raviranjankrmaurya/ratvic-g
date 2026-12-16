@@ -1,0 +1,163 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, CheckCircle2, FileText, ShieldCheck } from "lucide-react";
+import { apiClient, ApiError } from "../lib/api";
+
+type CandidateField = { value?: string; confidence?: number; evidence?: string; sourceVerified?: boolean };
+type ReviewCandidate = {
+  documentType?: string;
+  fields?: Record<string, CandidateField>;
+  lineItems?: Array<Record<string, unknown>>;
+};
+
+function fieldValue(fields: Record<string, CandidateField>, key: string): string {
+  return String(fields[key]?.value ?? "");
+}
+
+export default function StructuredDocumentReviewPage() {
+  const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [documentType, setDocumentType] = useState("INVOICE");
+  const [documentNumber, setDocumentNumber] = useState("");
+  const [vendorName, setVendorName] = useState("");
+  const [currency, setCurrency] = useState("INR");
+  const [totalAmount, setTotalAmount] = useState("");
+  const [lineItemsJson, setLineItemsJson] = useState("[]");
+  const [fileUrl, setFileUrl] = useState("");
+  const [fileError, setFileError] = useState("");
+  const [error, setError] = useState("");
+
+  const candidateQuery = useQuery({
+    queryKey: ["app", "structured-candidate", id],
+    queryFn: () => apiClient.app.getStructuredCandidate(id),
+    enabled: Boolean(id),
+  });
+  const candidate = candidateQuery.data;
+  const ai = (candidate?.candidate || {}) as ReviewCandidate;
+  const fields = ai.fields || {};
+
+  useEffect(() => {
+    if (!candidate) return;
+    const inferredType = ai.documentType === "PURCHASE_ORDER" ? "PURCHASE_ORDER" : "INVOICE";
+    setDocumentType(inferredType);
+    setDocumentNumber(fieldValue(fields, inferredType === "PURCHASE_ORDER" ? "purchaseOrderNumber" : "invoiceNumber")
+      || String(candidate.document.documentNumber || ""));
+    setVendorName(fieldValue(fields, "supplierName") || String(candidate.document.vendorName || ""));
+    setCurrency(fieldValue(fields, "currency") || String(candidate.document.currency || "INR"));
+    setTotalAmount(fieldValue(fields, "totalAmount") || String(candidate.document.totalAmount ?? ""));
+    setLineItemsJson(JSON.stringify(ai.lineItems || [], null, 2));
+  }, [candidate]);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+    apiClient.app.fetchDocumentFileBlob(id).then((result) => {
+      objectUrl = result.blobUrl;
+      if (active) setFileUrl(objectUrl);
+      else URL.revokeObjectURL(objectUrl);
+    }).catch((err) => {
+      if (active) setFileError(err instanceof ApiError ? err.message : "Original file preview is unavailable.");
+    });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [id]);
+
+  const approveMutation = useMutation({
+    mutationFn: () => {
+      const parsedLines = JSON.parse(lineItemsJson);
+      if (!Array.isArray(parsedLines)) throw new Error("Line items must be a JSON array.");
+      return apiClient.app.approveStructuredCandidate(id, {
+        documentType, documentNumber, vendorName, currency, totalAmount, lineItems: parsedLines,
+      });
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["app"] });
+      await qc.invalidateQueries({ queryKey: ["app", "structured-candidate", id] });
+      navigate("/documents");
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "Could not approve this document."),
+  });
+
+  const evidenceRows = useMemo(() => Object.entries(fields), [candidate]);
+  if (candidateQuery.isLoading) return <div className="p-8 text-sm text-[#94A3B8]">Loading extraction candidate…</div>;
+  if (candidateQuery.isError || !candidate) return (
+    <div className="space-y-4 p-8">
+      <button onClick={() => navigate("/documents")} className="inline-flex items-center gap-2 text-sm text-[#94A3B8]"><ArrowLeft size={16}/> Documents</button>
+      <div role="alert" className="border border-[#EF4444]/40 bg-[#EF4444]/10 p-4 text-sm text-[#EF4444]">
+        {candidateQuery.error instanceof Error ? candidateQuery.error.message : "No structured candidate is available for this document."}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <button onClick={() => navigate("/documents")} className="mb-3 inline-flex items-center gap-2 text-xs text-[#94A3B8] hover:text-[#E8EDF2]"><ArrowLeft size={14}/> Back to documents</button>
+          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#3DDC97]">HUMAN VERIFICATION REQUIRED</p>
+          <h1 className="mt-1 text-2xl font-semibold text-[#E8EDF2]">Review extracted fields</h1>
+          <p className="mt-1 text-sm text-[#94A3B8]">AI suggestions are unverified. Compare each value with the original file before approval.</p>
+        </div>
+        <span className="inline-flex items-center gap-2 border border-[#D97706]/40 bg-[#D97706]/10 px-3 py-2 text-xs text-[#FBBF24]"><ShieldCheck size={14}/> {candidate.reviewStatus}</span>
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
+        <section className="min-h-[620px] overflow-hidden border border-[#26313B] bg-[#10161D]">
+          <div className="flex items-center gap-2 border-b border-[#26313B] px-4 py-3 text-sm font-medium text-[#E8EDF2]"><FileText size={15}/> Original source document</div>
+          {fileUrl ? <iframe title="Original document" src={fileUrl} className="h-[620px] w-full bg-white" /> :
+            <div className="p-6 text-sm text-[#94A3B8]">{fileError || "Loading original file…"}</div>}
+        </section>
+
+        <section className="space-y-5 border border-[#26313B] bg-[#10161D] p-5">
+          <div>
+            <h2 className="text-sm font-semibold text-[#E8EDF2]">Confirm canonical fields</h2>
+            <p className="mt-1 text-xs text-[#94A3B8]">Edit any incorrect suggestion. Approval saves only these reviewed fields.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1 text-xs text-[#94A3B8]">Document type
+              <select value={documentType} onChange={e=>setDocumentType(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"><option value="INVOICE">Invoice</option><option value="PURCHASE_ORDER">Purchase Order</option></select>
+            </label>
+            <label className="space-y-1 text-xs text-[#94A3B8]">Document number
+              <input value={documentNumber} onChange={e=>setDocumentNumber(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
+            </label>
+            <label className="space-y-1 text-xs text-[#94A3B8]">Supplier name
+              <input value={vendorName} onChange={e=>setVendorName(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
+            </label>
+            <label className="space-y-1 text-xs text-[#94A3B8]">Currency
+              <input value={currency} maxLength={3} onChange={e=>setCurrency(e.target.value.toUpperCase())} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
+            </label>
+            <label className="space-y-1 text-xs text-[#94A3B8] sm:col-span-2">Total amount
+              <input inputMode="decimal" value={totalAmount} onChange={e=>setTotalAmount(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
+            </label>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold text-[#E8EDF2]">AI evidence (read-only)</h3>
+            {evidenceRows.length ? evidenceRows.map(([key, value]) => (
+              <div key={key} className="border border-[#26313B] bg-[#0B0F14] p-3">
+                <div className="flex items-center justify-between gap-2 text-xs"><span className="font-medium text-[#E8EDF2]">{key}</span><span className="font-mono text-[#94A3B8]">{Math.round((value.confidence || 0)*100)}% confidence</span></div>
+                <p className="mt-1 text-xs text-[#94A3B8]">Suggested: {value.value || "Not detected"}</p>
+                {value.evidence && <blockquote className="mt-2 border-l-2 border-[#007A74] pl-2 text-xs text-[#3DDC97]">“{value.evidence}”</blockquote>}
+              </div>
+            )) : <p className="text-xs text-[#94A3B8]">No field-level evidence was returned. Enter values manually from the source.</p>}
+          </div>
+
+          <label className="block space-y-1 text-xs text-[#94A3B8]">Line items (JSON array; verify against source)
+            <textarea rows={6} value={lineItemsJson} onChange={e=>setLineItemsJson(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-3 font-mono text-xs text-[#E8EDF2]"/>
+          </label>
+          {error && <p role="alert" className="border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#EF4444]">{error}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#26313B] pt-4">
+            <p className="max-w-[240px] text-[10px] leading-4 text-[#94A3B8]">Approval is attributed to your account and written to the audit log. No ERP write-back occurs.</p>
+            <button disabled={candidate.reviewStatus !== "PENDING" || approveMutation.isPending} onClick={()=>{setError("");approveMutation.mutate();}} className="inline-flex items-center gap-2 bg-[#007A74] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#008C83] disabled:cursor-not-allowed disabled:opacity-50">
+              <CheckCircle2 size={16}/>{approveMutation.isPending ? "Saving…" : "Approve reviewed fields"}
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
