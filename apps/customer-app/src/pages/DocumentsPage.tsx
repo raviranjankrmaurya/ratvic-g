@@ -93,6 +93,7 @@ export default function DocumentsPage() {
   const [viewerZoom, setViewerZoom] = useState(100);
   const [editing, setEditing] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [verifyingDocument, setVerifyingDocument] = useState(false);
   const [editType, setEditType] = useState("");
   const [editNumber, setEditNumber] = useState("");
   const [editVendor, setEditVendor] = useState("");
@@ -224,11 +225,7 @@ export default function DocumentsPage() {
     setEditNumber(doc.documentNumber);
     setEditVendor(doc.vendorName);
     setEditCurrency(doc.currency);
-    setEditLines(
-      doc.lineItems && doc.lineItems.length > 0
-        ? doc.lineItems.map((l) => ({ ...l }))
-        : [{ sku: "ITEM-1", description: doc.vendorName, quantity: 1, unitPrice: doc.totalAmount }]
-    );
+    setEditLines((doc.lineItems || []).map((line) => ({ ...line })));
     setInspectDoc(doc);
 
     if (doc.hasFile && !cachedFileUrls[doc.id]) {
@@ -267,7 +264,6 @@ export default function DocumentsPage() {
         documentNumber: editNumber.trim(),
         vendorName: editVendor.trim(),
         currency: editCurrency.trim().toUpperCase() || "INR",
-        extractionStatus: "VERIFIED",
         lineItems: editLines,
       });
       setInspectDoc(updated);
@@ -286,6 +282,29 @@ export default function DocumentsPage() {
       });
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const verifyDocument = async () => {
+    if (!inspectDoc) return;
+    setVerifyingDocument(true);
+    try {
+      const verified = await apiClient.app.verifyDocument(inspectDoc.id);
+      setInspectDoc(verified);
+      await qc.invalidateQueries({ queryKey: ["app"] });
+      setToast({
+        variant: "success",
+        title: "Document verified",
+        description: "Human review was recorded in the workspace audit log.",
+      });
+    } catch (err) {
+      setToast({
+        variant: "error",
+        title: "Document verification failed",
+        description: err instanceof ApiError ? err.message : "Complete the review and try again.",
+      });
+    } finally {
+      setVerifyingDocument(false);
     }
   };
 
@@ -545,6 +564,7 @@ export default function DocumentsPage() {
               className="rounded-md border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
             >
               <option value="ALL">All Statuses</option>
+              <option value="PENDING_EXTRACTION">Awaiting Review</option>
               <option value="EXTRACTED">Ready for Review</option>
               <option value="VERIFIED">Verified</option>
               <option value="QUARANTINED">Quarantined</option>
@@ -701,13 +721,26 @@ export default function DocumentsPage() {
               </div>
               <div className="flex items-center gap-2">
                 {!editing ? (
-                  <SecondaryButton
-                    type="button"
-                    className="py-1.5 text-xs"
-                    onClick={() => setEditing(true)}
-                  >
-                    <PencilLine className="h-3.5 w-3.5" /> Edit Extracted Details
-                  </SecondaryButton>
+                  <>
+                    <SecondaryButton
+                      type="button"
+                      className="py-1.5 text-xs"
+                      onClick={() => setEditing(true)}
+                    >
+                      <PencilLine className="h-3.5 w-3.5" /> Review / Edit Details
+                    </SecondaryButton>
+                    {inspectDoc.extractionStatus.toUpperCase() !== "VERIFIED" && (
+                      <PrimaryButton
+                        type="button"
+                        className="py-1.5 text-xs"
+                        disabled={verifyingDocument || !(inspectDoc.lineItems || []).length}
+                        onClick={() => void verifyDocument()}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        {verifyingDocument ? "Verifying..." : "Verify Document"}
+                      </PrimaryButton>
+                    )}
+                  </>
                 ) : (
                   <>
                     <SecondaryButton
@@ -940,7 +973,7 @@ export default function DocumentsPage() {
                   ) : (
                     <div className="divide-y divide-[#26313B] rounded-md border border-[#26313B] bg-[#0B0F14]">
                       {(inspectDoc.lineItems || []).length === 0 ? (
-                        <p className="p-3 text-xs text-[#94A3B8]">No itemized lines recorded.</p>
+                        <p className="p-3 text-xs text-[#94A3B8]">No extracted line items yet. Edit the document to enter and review actual line details before verification.</p>
                       ) : (
                         (inspectDoc.lineItems || []).map((li, i) => (
                           <div key={i} className="flex items-center justify-between gap-3 p-3 text-xs">

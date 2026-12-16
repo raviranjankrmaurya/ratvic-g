@@ -172,6 +172,15 @@ public class CustomerAppController {
                 .body(appService.createDocument(principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
+    @PostMapping("/documents/{id}/verify")
+    public ResponseEntity<DocumentEntity> verifyDocument(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(appService.verifyDocument(
+                principal.getUserId(), id, ClientIpResolver.resolve(req)));
+    }
+
     @PatchMapping("/documents/{id}")
     public ResponseEntity<DocumentEntity> updateDocument(
             @AuthenticationPrincipal RatvicUserPrincipal principal,

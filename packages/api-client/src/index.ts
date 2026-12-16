@@ -309,6 +309,8 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         request<DocumentRecordItem>("/api/v1/app/documents", { method: "POST", body: JSON.stringify(body) }),
       updateDocument: (id: string, body: Record<string, unknown>) =>
         request<DocumentRecordItem>(`/api/v1/app/documents/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      verifyDocument: (id: string) =>
+        request<DocumentRecordItem>(`/api/v1/app/documents/${id}/verify`, { method: "POST" }),
       deleteDocument: (id: string) =>
         request<{ status: string; documentId: string }>(`/api/v1/app/documents/${id}`, { method: "DELETE" }),
       getArchivedDocuments: () => request<DocumentRecordItem[]>("/api/v1/app/documents/archived"),

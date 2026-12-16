@@ -564,8 +564,9 @@ public class CustomerAppService {
         if (body.get("currency") != null && !String.valueOf(body.get("currency")).isBlank()) {
             doc.setCurrency(String.valueOf(body.get("currency")).trim().toUpperCase(Locale.ROOT));
         }
-        if (body.get("extractionStatus") != null && !String.valueOf(body.get("extractionStatus")).isBlank()) {
-            doc.setExtractionStatus(String.valueOf(body.get("extractionStatus")).trim());
+        if (body.containsKey("extractionStatus")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "DOCUMENT_STATUS_MANAGED",
+                    "Document status can only change through the explicit verification workflow.");
         }
 
         if (body.get("lineItems") instanceof List<?> list) {
@@ -595,6 +596,65 @@ public class CustomerAppService {
         doc = documentRepo.save(doc);
         auditService.record(orgId, userId, "DOCUMENT_UPDATED", "DOCUMENT", doc.getId().toString(),
                 "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(), "vendorName", doc.getVendorName()));
+        return doc;
+    }
+
+    @Transactional
+    public DocumentEntity verifyDocument(UUID userId, UUID docId, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
+                .map(OrganizationMemberEntity::getMemberRole)
+                .orElse("MEMBER");
+        if ("VIEWER".equalsIgnoreCase(memberRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
+                    "Viewers cannot verify workspace documents.");
+        }
+
+        DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
+                        "Active document not found in your organization."));
+        String status = doc.getExtractionStatus() == null ? "" : doc.getExtractionStatus().trim();
+        if (!"PENDING_EXTRACTION".equalsIgnoreCase(status) && !"EXTRACTED".equalsIgnoreCase(status)) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_NOT_READY_FOR_VERIFICATION",
+                    "Only documents awaiting review or ready for review can be verified.");
+        }
+        // A metadata-only record is not a verified source document. Require the original
+        // uploaded bytes (legacy BYTEA or private object storage) before recording attestation.
+        if (!doc.isHasFile()) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_FILE_REQUIRED",
+                    "Upload the original PDF or image before verifying this document.");
+        }
+        if (doc.getDocumentNumber() == null || doc.getDocumentNumber().isBlank()
+                || doc.getVendorName() == null || doc.getVendorName().isBlank()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "DOCUMENT_DETAILS_INCOMPLETE",
+                    "Document number and supplier name are required before verification.");
+        }
+        if (doc.getLineItems() == null || doc.getLineItems().isEmpty()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "DOCUMENT_LINES_REQUIRED",
+                    "Add and review at least one line item before verifying this document.");
+        }
+        for (LineItemDto line : doc.getLineItems()) {
+            if (line == null || line.sku() == null || line.sku().isBlank()
+                    || line.description() == null || line.description().isBlank()
+                    || line.quantity() == null || line.quantity().compareTo(BigDecimal.ZERO) <= 0
+                    || line.unitPrice() == null || line.unitPrice().compareTo(BigDecimal.ZERO) < 0) {
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "DOCUMENT_LINE_INVALID",
+                        "Every line item needs a SKU, description, positive quantity and non-negative unit price.");
+            }
+        }
+        String scanStatus = doc.getMalwareScanStatus() == null ? "" : doc.getMalwareScanStatus();
+        if ("FOUND".equalsIgnoreCase(scanStatus) || "INFECTED".equalsIgnoreCase(scanStatus)
+                || "QUARANTINED".equalsIgnoreCase(status)) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_QUARANTINED",
+                    "A quarantined or malware-positive document cannot be verified.");
+        }
+
+        doc.setExtractionStatus("VERIFIED");
+        doc = documentRepo.save(doc);
+        auditService.record(orgId, userId, "DOCUMENT_HUMAN_VERIFIED", "DOCUMENT", docId.toString(),
+                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(),
+                        "vendorName", doc.getVendorName(), "lineCount", doc.getLineItems().size(),
+                        "verificationMode", "HUMAN_REVIEW"));
         return doc;
     }
 
