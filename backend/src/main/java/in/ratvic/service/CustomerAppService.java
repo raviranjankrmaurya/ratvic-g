@@ -978,8 +978,8 @@ public class CustomerAppService {
         }
         List<LineItemDto> poLines = validateReconciliationLines(po.getLineItems(), "purchase order");
         List<LineItemDto> invoiceLines = validateReconciliationLines(invoice.getLineItems(), "invoice");
-        BigDecimal poTax = calculateDocumentTax(poLines);
-        BigDecimal invoiceTax = calculateDocumentTax(invoiceLines);
+        BigDecimal poTax = po.getTaxTotal() == null ? BigDecimal.ZERO : po.getTaxTotal();
+        BigDecimal invoiceTax = invoice.getTaxTotal() == null ? BigDecimal.ZERO : invoice.getTaxTotal();
         validateDocumentTotal(po, poLines, poTax);
         validateDocumentTotal(invoice, invoiceLines, invoiceTax);
 
