@@ -88,6 +88,8 @@ ratvic:
   rust-engine:
     base-url: ${RUST_ENGINE_URL:http://localhost:8081}
     timeout-ms: ${RUST_ENGINE_TIMEOUT_MS:4000}
+  ai:
+    credential-encryption-key: ${RATVIC_CREDENTIAL_ENCRYPTION_KEY:}
   auth:
     verify-email-mx: ${AUTH_VERIFY_EMAIL_MX:false}
     blocklist-update-enabled: ${DISPOSABLE_BLOCKLIST_UPDATE_ENABLED:true}

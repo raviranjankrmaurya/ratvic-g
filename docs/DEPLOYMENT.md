@@ -46,3 +46,55 @@ Services started cleanly:
 - Vite Website Dev Server (`localhost:5173`)
 
 > **Note on Render Sidecar Probing (`System & Health`)**: If `ratvic-backend` is deployed standalone via `backend/Dockerfile` without the `ratvic-rust-engine` private service or managed Redis attached, RATVIC Console's diagnostic probe will accurately report `RUST_RECONCILIATION_ENGINE` and/or `REDIS_CACHE` as `UNREACHABLE` alongside the target URI and connection error while deterministic reconciliation previews safely use the Java `BigDecimal` fallback.
+
+
+## 3. BYOK and private document storage (production secrets)
+
+Configure these values on the **Render `ratvic-backend` service only**. Never add them to Vercel or commit secret values.
+
+| Render environment variable | Required | Purpose |
+| --- | --- | --- |
+| `RATVIC_CREDENTIAL_ENCRYPTION_KEY` | Yes for BYOK | Base64-encoded 32-byte AES-256-GCM master key. Keep stable; rotating it requires a planned credential re-encryption migration. |
+| `NEON_OBJECT_STORAGE_ENDPOINT` | Yes for object storage | Neon S3-compatible endpoint URL. |
+| `NEON_OBJECT_STORAGE_REGION` | Yes for object storage | Exact region shown by Neon. |
+| `NEON_OBJECT_STORAGE_BUCKET` | Yes for object storage | Private bucket name. |
+| `NEON_OBJECT_STORAGE_ACCESS_KEY` | Yes for object storage | Dedicated bucket access key. |
+| `NEON_OBJECT_STORAGE_SECRET_KEY` | Yes for object storage | Dedicated bucket secret. |
+| `RATVIC_MALWARE_SCAN_REQUIRED` | Yes | Keep `true`; uploads fail closed if ClamAV is unavailable. |
+| `RATVIC_CLAMAV_HOST` | Yes | `127.0.0.1` for the bundled ClamAV daemon in the backend container. |
+| `RATVIC_CLAMAV_PORT` | Yes | `3310`. |
+| `RATVIC_CLAMAV_TIMEOUT_MS` | Recommended | `10000`. |
+| `RATVIC_OBJECT_STORAGE_ORPHAN_CLEANUP_ENABLED` | No | Keep `false` until the Neon PUT/GET/DELETE smoke test and retention review pass. |
+| `RATVIC_OBJECT_STORAGE_ORPHAN_GRACE_HOURS` | No | Defaults to 24 hours; service enforces a minimum 24-hour grace period. |
+
+Generate the encryption key outside the repository and store it directly in Render's secret environment settings. Example command (prints a secret; do not paste it into chat or GitHub):
+
+```bash
+openssl rand -base64 32
+```
+
+### Safe rollout order
+
+1. Create a **private** Neon Object Storage bucket and a dedicated access key. Keep public access disabled.
+2. Add the six BYOK/storage secret values above in Render. Confirm the encryption key decodes to exactly 32 bytes.
+3. Keep orphan cleanup disabled. Deploy the backend and confirm Flyway migrations complete.
+4. Run a controlled upload, download, and delete against a non-production test document. Verify tenant isolation and audit events.
+   From `backend/`, run `mvn -B -Dtest=NeonObjectStorageServiceIntegrationTest test` with the five `NEON_OBJECT_STORAGE_*` variables exported in the test process. This performs a real private-bucket PUT/GET/DELETE round trip. For the authenticated application upload/download path, run `mvn -B -Dtest=NeonDocumentUploadIntegrationTest test` with Docker available for Testcontainers. These tests are intentionally skipped when real Neon credentials are absent; a skipped test is not a successful live smoke test.
+5. Configure a BYOK provider from a non-production workspace, run the server-side verification, confirm `ACTIVE`, then run one bounded test completion and confirm token usage appears.
+6. Verify ClamAV is reachable and rejects the EICAR test fixture. Do not upload EICAR to production customer records.
+7. Only after these checks, enable orphan cleanup with a 24-hour or longer grace period and monitor its logs.
+
+The current application uses BYOK credentials stored per workspace. The encryption master key is not a provider API key; it protects saved provider credentials at rest. Do not rotate it casually: existing encrypted credentials will no longer decrypt unless they are re-encrypted as part of a key-rotation migration.
+
+## 4. Vercel project setup (monorepo)
+
+Create four Vercel projects linked to the same GitHub repository. Set the Root Directory exactly as shown in the table above, keep the build command `npm run build`, and output directory `dist`. For the three app projects, enable Vercel's option to include source files outside the Root Directory in the build step because they import shared code from `packages/`.
+
+Set Production Branch to `main`. Attach only the matching domain to each project. Use the app-specific `vercel.json` already in each Root Directory; do not add a second custom SPA rewrite in the Vercel dashboard.
+
+- `ratvic.in` and `www.ratvic.in` -> public website project (`frontend`)
+- `app.ratvic.in` -> customer app project (`apps/customer-app`)
+- `console.ratvic.in` -> admin console project (`apps/admin-console`)
+- `crm.ratvic.in` -> CRM project (`apps/crm`)
+
+After deployment, check each domain separately. A successful preview of `frontend/` does not prove the other three apps were deployed.
