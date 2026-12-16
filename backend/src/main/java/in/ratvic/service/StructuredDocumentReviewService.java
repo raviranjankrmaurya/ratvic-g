@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import in.ratvic.domain.OrganizationMemberEntity;
 import in.ratvic.repository.OrganizationMemberRepository;
-import in.ratvic.security.TenantHeaderContext;
 import in.ratvic.web.exception.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -87,7 +86,7 @@ public class StructuredDocumentReviewService {
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT r.id AS candidate_id, r.storage_key, r.review_status,
                        d.storage_key AS current_storage_key, d.malware_scan_status, d.deleted_at,
-                       d.file_content, d.storage_provider, d.file_size_bytes
+                       d.storage_provider, d.file_size_bytes
                 FROM document_structured_extraction_results r
                 JOIN documents d ON d.id = r.document_id AND d.organization_id = r.organization_id
                 WHERE r.organization_id = ? AND r.document_id = ?
@@ -138,7 +137,7 @@ public class StructuredDocumentReviewService {
                 WHERE id = ? AND organization_id = ? AND storage_key = ?
                   AND malware_scan_status = 'CLEAN' AND deleted_at IS NULL
                 """, reviewed.path("documentType").asText(), documentNumber, vendorName, currency,
-                total, mapper.writeValueAsString(reviewed.path("lineItems")), documentId, orgId,
+                total, serialize(reviewed.path("lineItems")), documentId, orgId,
                 String.valueOf(row.get("storage_key")));
         if (changed != 1) throw new ApiException(HttpStatus.CONFLICT, "SOURCE_CHANGED", "The source file changed; review the latest extraction.");
         int decided = jdbc.update("""
@@ -147,7 +146,7 @@ public class StructuredDocumentReviewService {
                     reviewed_candidate_json = ?::jsonb
                 WHERE id = ? AND organization_id = ? AND document_id = ?
                   AND storage_key = ? AND review_status = 'PENDING'
-                """, userId, mapper.writeValueAsString(reviewed), row.get("candidate_id"), orgId,
+                """, userId, serialize(reviewed), row.get("candidate_id"), orgId,
                 documentId, row.get("storage_key"));
         if (decided != 1) throw new ApiException(HttpStatus.CONFLICT, "REVIEW_CONFLICT", "This candidate was reviewed by another user.");
         audit.record(orgId, userId, "DOCUMENT_STRUCTURED_CANDIDATE_APPROVED", "DOCUMENT",
@@ -169,7 +168,7 @@ public class StructuredDocumentReviewService {
     private static void ensureSourceEligible(Map<String, Object> row) {
         if (row.get("deleted_at") != null
                 || !"CLEAN".equalsIgnoreCase(String.valueOf(row.get("malware_scan_status")))
-                || !Objects.equals(row.get("storage_key"), row.get("current_storage_key"))) {
+                || !Objects.equals(row.get("storage_key"), row.get("current_storage_key"))\n                || row.get("file_size_bytes") == null || ((Number) row.get("file_size_bytes")).longValue() <= 0) {
             throw new ApiException(HttpStatus.CONFLICT, "SOURCE_NOT_ELIGIBLE", "The original file is missing, changed, archived or not malware-clean.");
         }
     }
@@ -183,7 +182,7 @@ public class StructuredDocumentReviewService {
         return value;
     }
 
-    private static ApiException notFound() {
+    private String serialize(JsonNode node) {\n        try { return mapper.writeValueAsString(node); }\n        catch (Exception ex) { throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "REVIEW_SERIALIZATION_FAILED", "Could not save reviewed fields."); }\n    }\n\n    private static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "STRUCTURED_CANDIDATE_NOT_FOUND", "No structured extraction candidate exists for this document.");
     }
 }
