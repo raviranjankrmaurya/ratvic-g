@@ -61,9 +61,12 @@ Configure these values on the **Render `ratvic-backend` service only**. Never ad
 | `NEON_OBJECT_STORAGE_ACCESS_KEY` | Yes for object storage | Dedicated bucket access key. |
 | `NEON_OBJECT_STORAGE_SECRET_KEY` | Yes for object storage | Dedicated bucket secret. |
 | `RATVIC_MALWARE_SCAN_REQUIRED` | Yes | Keep `true`; uploads fail closed if ClamAV is unavailable. |
-| `RATVIC_CLAMAV_HOST` | Yes | `127.0.0.1` for the bundled ClamAV daemon in the backend container. |
+| `RATVIC_CLAMAV_HOST` | Yes | `127.0.0.1` when the Cloudflare Access TCP client is enabled. |
 | `RATVIC_CLAMAV_PORT` | Yes | `3310`. |
-| `RATVIC_CLAMAV_TIMEOUT_MS` | Recommended | `10000`. |
+| `RATVIC_CLAMAV_TIMEOUT_MS` | Recommended | `30000`. |
+| `RATVIC_CLAMAV_TUNNEL_HOSTNAME` | For remote scanner | Protected Cloudflare Access TCP hostname, e.g. `clamav.ratvic.in`. |
+| `RATVIC_CLAMAV_ACCESS_CLIENT_ID` | For remote scanner | Cloudflare Access Service Token Client ID; secret setting only. |
+| `RATVIC_CLAMAV_ACCESS_CLIENT_SECRET` | For remote scanner | Cloudflare Access Service Token Client Secret; secret setting only. |
 | `RATVIC_OBJECT_STORAGE_ORPHAN_CLEANUP_ENABLED` | No | Keep `false` until the Neon PUT/GET/DELETE smoke test and retention review pass. |
 | `RATVIC_OBJECT_STORAGE_ORPHAN_GRACE_HOURS` | No | Defaults to 24 hours; service enforces a minimum 24-hour grace period. |
 
@@ -98,3 +101,12 @@ Set Production Branch to `main`. Attach only the matching domain to each project
 - `crm.ratvic.in` -> CRM project (`apps/crm`)
 
 After deployment, check each domain separately. A successful preview of `frontend/` does not prove the other three apps were deployed.
+
+
+## Customer-managed ClamAV over Cloudflare Access TCP
+
+The Render Blueprint does not provision a paid ClamAV service. The backend includes the pinned Cloudflare `cloudflared` client and connects to a customer-managed ClamAV daemon over a Cloudflare Access-protected TCP application. The scanner host runs ClamAV and the Cloudflare Tunnel connector; no inbound port is published.
+
+Follow [the customer scanner deployment guide](../deployment/customer-scanner/README.md) to create the tunnel, restrict its Access application to a dedicated Service Auth token, and run the Docker Compose scanner. Keep the tunnel token and Access Service Token credentials out of source control.
+
+**Availability warning:** the scanner host must remain online. If it sleeps, shuts down, loses network access, or ClamAV is not ready, uploads fail closed while `RATVIC_MALWARE_SCAN_REQUIRED=true`. A personal laptop is suitable only for development and controlled testing, not a 24/7 production SLA. The current TCP bridge configures one scanner endpoint for the backend; it is not yet per-organization scanner enrollment or tenant-specific routing.
