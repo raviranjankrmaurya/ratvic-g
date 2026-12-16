@@ -93,6 +93,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Validate customer-managed scanner Compose configuration
+        run: CLOUDFLARE_TUNNEL_TOKEN=ci-placeholder docker compose -f deployment/customer-scanner/docker-compose.yml config --quiet
       - name: Start backend stack
         run: timeout 8m docker compose --progress plain up -d postgres redis rust-engine backend
       - name: Wait for backend health
@@ -107,7 +109,7 @@ jobs:
               echo "$REC_RESP"
               echo "$REC_RESP" | grep -q '"executionMode":"RUST_ENGINE"'
               echo "Rust engine Docker verification passed"
-              docker compose exec -T backend sh -c '
+              docker compose exec -T clamav sh -c '
                 set +e
                 printf '%s' 'WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo=' | base64 -d > /tmp/ratvic-eicar-test.txt
                 clamdscan --no-summary /tmp/ratvic-eicar-test.txt

@@ -1,34 +1,30 @@
 #!/bin/sh
 set -eu
 
-echo "Updating ClamAV signatures..."
-freshclam --config-file=/etc/clamav/freshclam.conf --stdout --verbose
-
-if ! find /var/lib/clamav -maxdepth 1 -type f \( -name '*.cvd' -o -name '*.cld' \) -size +0c | grep -q .; then
-  echo "ClamAV signature database is missing after freshclam; refusing to start."
-  exit 1
+# The customer-managed ClamAV daemon is reached over Cloudflare Access TCP.
+# No public ClamAV port is opened and service-token credentials stay in Render secrets.
+if [ -n "${RATVIC_CLAMAV_TUNNEL_HOSTNAME:-}" ]; then
+  if [ -z "${RATVIC_CLAMAV_ACCESS_CLIENT_ID:-}" ] || [ -z "${RATVIC_CLAMAV_ACCESS_CLIENT_SECRET:-}" ]; then
+    echo "Cloudflare Access scanner hostname is set but service-token credentials are missing."
+    echo "Document uploads will remain blocked by RATVIC_MALWARE_SCAN_REQUIRED."
+  else
+    echo "Starting authenticated Cloudflare Access TCP client for ClamAV..."
+    /usr/local/bin/cloudflared access tcp \
+      --hostname "$RATVIC_CLAMAV_TUNNEL_HOSTNAME" \
+      --url 127.0.0.1:3310 \
+      --service-token-id "$RATVIC_CLAMAV_ACCESS_CLIENT_ID" \
+      --service-token-secret "$RATVIC_CLAMAV_ACCESS_CLIENT_SECRET" &
+    CLOUDFLARED_PID=$!
+    sleep 2
+    if kill -0 "$CLOUDFLARED_PID" 2>/dev/null; then
+      echo "Cloudflare Access TCP client started (local listener 127.0.0.1:3310)."
+    else
+      echo "Cloudflare Access TCP client exited during startup; uploads will fail closed."
+    fi
+  fi
+else
+  echo "RATVIC_CLAMAV_TUNNEL_HOSTNAME is not configured; using direct RATVIC_CLAMAV_HOST."
 fi
-
-echo "Starting local ClamAV daemon on 127.0.0.1:3310..."
-clamd --config-file=/etc/clamav/clamd.conf --foreground &
-CLAMD_PID=$!
-i=0
-until printf 'zPING\0' | nc -w 2 127.0.0.1 3310 2>/dev/null | grep -a -q 'PONG'; do
-  if ! kill -0 "$CLAMD_PID" 2>/dev/null; then
-    echo "ClamAV daemon exited before becoming ready."
-    wait "$CLAMD_PID" || true
-    exit 1
-  fi
-  i=$((i + 1))
-  if [ "$i" -ge 60 ]; then
-    echo "Timed out waiting for ClamAV PING/PONG readiness on 127.0.0.1:3310."
-    exit 1
-  fi
-  sleep 1
-done
-echo "ClamAV daemon is ready and signature database is present."
-
-freshclam --config-file=/etc/clamav/freshclam.conf --daemon &
 
 if [ "${EMBEDDED_RUST_ENGINE:-true}" != "false" ] && [ -x /app/ratvic-rust-engine ]; then
   echo "Starting loopback RATVIC Rust deterministic engine on 127.0.0.1:8081..."

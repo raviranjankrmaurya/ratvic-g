@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+FROM cloudflare/cloudflared:2026.12.0 AS cloudflared
+
 FROM rust:1-alpine AS rust_builder
 RUN apk add --no-cache musl-dev
 WORKDIR /rust-build
@@ -9,7 +11,7 @@ RUN touch src/main.rs && CARGO_BUILD_JOBS=2 cargo build --release
 
 FROM maven:3.9.9-eclipse-temurin-21 AS builder
 WORKDIR /build
-COPY pom.xml .
+COPY pom.xml ./
 # Maven Central can temporarily rate-limit parallel CI/Docker builds (HTTP 429).
 # Retry dependency resolution and packaging with bounded exponential backoff.
 RUN set -eu; \
@@ -34,17 +36,16 @@ RUN set -eu; \
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-# ClamAV runs locally in this same container; no separately billed Render service.
-RUN apk add --no-cache clamav-daemon freshclam su-exec netcat-openbsd \
-    && mkdir -p /run/clamav /var/lib/clamav /var/log/clamav \
-    && chown -R clamav:clamav /run/clamav /var/lib/clamav /var/log/clamav \
+# ClamAV stays outside the 512 MiB backend. cloudflared only provides the
+# authenticated TCP client to the customer-managed scanner.
+RUN apk add --no-cache su-exec ca-certificates \
     && addgroup -S ratvic && adduser -S ratvic -G ratvic
-COPY clamav/clamd.conf /etc/clamav/clamd.conf
-COPY clamav/freshclam.conf /etc/clamav/freshclam.conf
+COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY --from=rust_builder /rust-build/target/release/ratvic-rust-engine /app/ratvic-rust-engine
 COPY --from=builder /build/target/*.jar /app/app.jar
 COPY start.sh /app/start.sh
-RUN chmod +x /app/ratvic-rust-engine /app/start.sh \
+RUN chmod 0755 /usr/local/bin/cloudflared /app/ratvic-rust-engine /app/start.sh \
+    && cloudflared version \
     && chown -R ratvic:ratvic /app
 EXPOSE 8080
 ENTRYPOINT ["/app/start.sh"]
