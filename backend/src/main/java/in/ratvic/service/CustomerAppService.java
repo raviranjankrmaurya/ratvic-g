@@ -618,6 +618,12 @@ public class CustomerAppService {
             throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_NOT_READY_FOR_VERIFICATION",
                     "Only documents awaiting review or ready for review can be verified.");
         }
+        // A metadata-only record is not a verified source document. Require the original
+        // uploaded bytes (legacy BYTEA or private object storage) before recording attestation.
+        if (!doc.isHasFile()) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_FILE_REQUIRED",
+                    "Upload the original PDF or image before verifying this document.");
+        }
         if (doc.getDocumentNumber() == null || doc.getDocumentNumber().isBlank()
                 || doc.getVendorName() == null || doc.getVendorName().isBlank()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "DOCUMENT_DETAILS_INCOMPLETE",
