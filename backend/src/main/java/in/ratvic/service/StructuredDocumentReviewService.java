@@ -168,7 +168,8 @@ public class StructuredDocumentReviewService {
     private static void ensureSourceEligible(Map<String, Object> row) {
         if (row.get("deleted_at") != null
                 || !"CLEAN".equalsIgnoreCase(String.valueOf(row.get("malware_scan_status")))
-                || !Objects.equals(row.get("storage_key"), row.get("current_storage_key"))\n                || row.get("file_size_bytes") == null || ((Number) row.get("file_size_bytes")).longValue() <= 0) {
+                || !Objects.equals(row.get("storage_key"), row.get("current_storage_key"))
+                || row.get("file_size_bytes") == null || ((Number) row.get("file_size_bytes")).longValue() <= 0) {
             throw new ApiException(HttpStatus.CONFLICT, "SOURCE_NOT_ELIGIBLE", "The original file is missing, changed, archived or not malware-clean.");
         }
     }
@@ -182,7 +183,11 @@ public class StructuredDocumentReviewService {
         return value;
     }
 
-    private String serialize(JsonNode node) {\n        try { return mapper.writeValueAsString(node); }\n        catch (Exception ex) { throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "REVIEW_SERIALIZATION_FAILED", "Could not save reviewed fields."); }\n    }\n\n    private static ApiException notFound() {
+    private String serialize(JsonNode node) {
+        try { return mapper.writeValueAsString(node); }
+        catch (Exception ex) { throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "REVIEW_SERIALIZATION_FAILED", "Could not save reviewed fields."); }
+    }
+\n    private static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "STRUCTURED_CANDIDATE_NOT_FOUND", "No structured extraction candidate exists for this document.");
     }
 }
