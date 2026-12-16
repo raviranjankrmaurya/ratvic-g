@@ -135,6 +135,12 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
 
         String docId = objectMapper.readTree(docRes.getResponse().getContentAsString()).get("id").asText();
 
+        // A structured metadata record without its original uploaded file must never be
+        // accepted as a human-verified source document.
+        mockMvc.perform(post("/api/v1/app/documents/" + docId + "/verify").cookie(tenantA))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DOCUMENT_FILE_REQUIRED"));
+
         // Tenant B cannot modify Tenant A's document
         mockMvc.perform(patch("/api/v1/app/documents/" + docId)
                         .cookie(tenantB)
