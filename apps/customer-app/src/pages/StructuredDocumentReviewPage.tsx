@@ -24,6 +24,7 @@ export default function StructuredDocumentReviewPage() {
   const [vendorName, setVendorName] = useState("");
   const [currency, setCurrency] = useState("INR");
   const [totalAmount, setTotalAmount] = useState("");
+  const [taxAmount, setTaxAmount] = useState("0.00");
   const [lineItemsJson, setLineItemsJson] = useState("[]");
   const [fileUrl, setFileUrl] = useState("");
   const [fileError, setFileError] = useState("");
@@ -47,6 +48,7 @@ export default function StructuredDocumentReviewPage() {
     setVendorName(fieldValue(fields, "supplierName") || String(candidate.document.vendorName || ""));
     setCurrency(fieldValue(fields, "currency") || String(candidate.document.currency || "INR"));
     setTotalAmount(fieldValue(fields, "totalAmount") || String(candidate.document.totalAmount ?? ""));
+    setTaxAmount(fieldValue(fields, "taxAmount") || "0.00");
     setLineItemsJson(JSON.stringify(ai.lineItems || [], null, 2));
   }, [candidate]);
 
@@ -71,7 +73,7 @@ export default function StructuredDocumentReviewPage() {
       const parsedLines = JSON.parse(lineItemsJson);
       if (!Array.isArray(parsedLines)) throw new Error("Line items must be a JSON array.");
       return apiClient.app.approveStructuredCandidate(id, {
-        documentType, documentNumber, vendorName, currency, totalAmount, lineItems: parsedLines,
+        documentType, documentNumber, vendorName, currency, totalAmount, taxAmount, lineItems: parsedLines,
       });
     },
     onSuccess: async () => {
@@ -132,6 +134,9 @@ export default function StructuredDocumentReviewPage() {
             </label>
             <label className="space-y-1 text-xs text-[#94A3B8] sm:col-span-2">Total amount
               <input inputMode="decimal" value={totalAmount} onChange={e=>setTotalAmount(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
+            </label>
+            <label className="space-y-1 text-xs text-[#94A3B8] sm:col-span-2">Tax amount (human verified)
+              <input inputMode="decimal" value={taxAmount} onChange={e=>setTaxAmount(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
             </label>
           </div>
 
