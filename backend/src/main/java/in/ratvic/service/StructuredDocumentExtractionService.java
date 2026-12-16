@@ -126,11 +126,11 @@ public class StructuredDocumentExtractionService {
                         || !evidenceInSource(sourceText, evidence) || !evidenceSupportsValue(evidence, description)) continue;
                 ObjectNode accepted = lineItems.addObject();
                 accepted.put("description", description);
-                copyText(item, accepted, "sku");
-                copyText(item, accepted, "quantity");
-                copyText(item, accepted, "unitPrice");
-                copyText(item, accepted, "taxRatePct");
-                copyText(item, accepted, "lineTotal");
+                copyTextIfEvidenced(item, accepted, "sku", evidence);
+                copyTextIfEvidenced(item, accepted, "quantity", evidence);
+                copyTextIfEvidenced(item, accepted, "unitPrice", evidence);
+                copyTextIfEvidenced(item, accepted, "taxRatePct", evidence);
+                copyTextIfEvidenced(item, accepted, "lineTotal", evidence);
                 accepted.put("confidence", confidence);
                 accepted.put("evidence", evidence);
                 accepted.put("sourceVerified", true);
@@ -139,9 +139,15 @@ public class StructuredDocumentExtractionService {
         return safe;
     }
 
-    private static void copyText(JsonNode source, ObjectNode target, String field) {
+    private static void copyTextIfEvidenced(JsonNode source, ObjectNode target, String field, String evidence) {
         String value = source.path(field).asText("");
-        if (!value.isBlank() && value.length() <= 500 && target.path("evidence").asText("").isBlank()) {\n            target.put(field, value);\n        }
+        if (!value.isBlank() && value.length() <= 500 && evidenceSupportsValue(evidence, value)) {
+            target.put(field, value);
+        }
+    }
+
+    private static boolean evidenceSupportsValue(String evidence, String value) {
+        return !normalize(value).isBlank() && normalize(evidence).contains(normalize(value));
     }
 
     private static boolean validConfidence(double value) {
