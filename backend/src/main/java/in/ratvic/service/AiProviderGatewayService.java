@@ -104,6 +104,46 @@ public class AiProviderGatewayService {
                         "measured", result.inputTokens() >= 0 && result.outputTokens() >= 0));
     }
 
+    /**
+     * Server-side worker entry point. The caller must already have established the
+     * organization scope from a claimed tenant-scoped job; no browser can invoke this method.
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String, Object> completeForOrganization(UUID organizationId, String prompt, Integer requestedTokens) {
+        if (organizationId == null || prompt == null || prompt.isBlank() || prompt.length() > MAX_PROMPT_CHARS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_PROMPT",
+                    "The internal extraction prompt is empty or exceeds the allowed size.");
+        }
+        int tokens = requestedTokens == null ? 768 : requestedTokens;
+        if (tokens < 1 || tokens > MAX_OUTPUT_TOKENS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_OUTPUT_LIMIT",
+                    "The internal extraction output limit is invalid.");
+        }
+        var credential = repository.findByOrganizationId(organizationId).orElseThrow(() ->
+                new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_CONFIGURED",
+                        "Configure and verify a workspace AI provider before structured extraction."));
+        if (!"ACTIVE".equals(credential.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_VERIFIED",
+                    "Verify the workspace AI provider before structured extraction."));
+        }
+        ProviderResult result = invoke(credential.getProvider(), credential.getModelId(),
+                crypto.decrypt(credential.getEncryptedSecret()), prompt, tokens);
+        jdbc.update("""
+                INSERT INTO ai_usage_events
+                    (organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, organizationId, credential.getId(), credential.getProvider(), credential.getModelId(),
+                result.inputTokens() < 0 ? null : result.inputTokens(),
+                result.outputTokens() < 0 ? null : result.outputTokens(),
+                result.inputTokens() < 0 || result.outputTokens() < 0 ? null : result.inputTokens() + result.outputTokens());
+        auditService.record(organizationId, null, "DOCUMENT_STRUCTURED_EXTRACTION_AI_COMPLETED",
+                "AI_PROVIDER_CREDENTIAL", credential.getId().toString(), "SUCCESS", null,
+                Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                        "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens()));
+        return Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                "output", result.text(), "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens());
+    }
+
     private in.ratvic.domain.AiProviderCredentialEntity loadCredential(java.util.UUID userId) {
         var orgId = tenantContext.resolveAndBindOrganization(userId);
         tenantContext.requireOrgAdminOrOwner(orgId, userId);
