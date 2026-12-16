@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import in.ratvic.domain.OrganizationMemberEntity;
 import in.ratvic.repository.OrganizationMemberRepository;
+import in.ratvic.web.dto.ReconcileDtos.LineItemDto;
 import in.ratvic.web.exception.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -113,15 +114,7 @@ public class StructuredDocumentReviewService {
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOTAL_AMOUNT", "Enter a non-negative amount with at most two decimal places.");
         }
-        Object lineItems = fields.getOrDefault("lineItems", List.of());
-        if (!(lineItems instanceof List<?> items) || items.size() > 100) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS", "Line items must be an array with at most 100 entries.");
-        }
-        for (Object item : items) {
-            if (!(item instanceof Map<?, ?> map) || map.size() > 12) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS", "Each line item must be a valid object.");
-            }
-        }
+        List<LineItemDto> lineItems = normalizeLineItems(fields.getOrDefault("lineItems", List.of()));
         ObjectNode reviewed = mapper.createObjectNode();
         reviewed.put("documentType", documentType.equals("PO") ? "PURCHASE_ORDER" : documentType);
         reviewed.put("documentNumber", documentNumber);
@@ -155,6 +148,52 @@ public class StructuredDocumentReviewService {
                         "reviewedFields", List.of("documentType", "documentNumber", "vendorName", "currency", "totalAmount", "lineItems"),
                         "sourceVersionMatched", true));
         return Map.of("status", "HUMAN_VERIFIED", "documentId", documentId, "candidateId", row.get("candidate_id"));
+    }
+
+    private static List<LineItemDto> normalizeLineItems(Object raw) {
+        if (!(raw instanceof List<?> items) || items.isEmpty() || items.size() > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS",
+                    "Provide between 1 and 100 reviewed line items.");
+        }
+        Set<String> allowedKeys = Set.of("sku", "description", "quantity", "unitPrice", "taxRatePct");
+        List<LineItemDto> normalized = new ArrayList<>();
+        Set<String> seenSkus = new HashSet<>();
+        for (Object item : items) {
+            if (!(item instanceof Map<?, ?> map)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS", "Each line item must be an object.");
+            }
+            for (Object key : map.keySet()) {
+                if (!allowedKeys.contains(String.valueOf(key))) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS",
+                            "Each line item must contain only supported fields.");
+                }
+            }
+            String sku = map.get("sku") == null ? "" : String.valueOf(map.get("sku")).trim();
+            String description = map.get("description") == null ? "" : String.valueOf(map.get("description")).trim();
+            if (sku.isBlank() || sku.length() > 120 || description.isBlank() || description.length() > 500
+                    || !seenSkus.add(sku.toUpperCase(Locale.ROOT))) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS",
+                        "Every line item needs a unique SKU (max 120) and description (max 500).");
+            }
+            try {
+                BigDecimal quantity = new BigDecimal(String.valueOf(map.get("quantity")));
+                BigDecimal unitPrice = new BigDecimal(String.valueOf(map.get("unitPrice")));
+                Object rawTax = map.get("taxRatePct");
+                BigDecimal taxRate = rawTax == null || String.valueOf(rawTax).isBlank()
+                        ? null : new BigDecimal(String.valueOf(rawTax));
+                if (quantity.signum() <= 0 || quantity.precision() > 16 || quantity.scale() > 4
+                        || unitPrice.signum() < 0 || unitPrice.precision() > 16 || unitPrice.scale() > 4
+                        || (taxRate != null && (taxRate.signum() < 0
+                        || taxRate.compareTo(new BigDecimal("100")) > 0))) {
+                    throw new NumberFormatException();
+                }
+                normalized.add(new LineItemDto(sku, description, quantity, unitPrice, taxRate));
+            } catch (Exception ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS",
+                        "Line item quantity, unit price or tax rate is invalid.");
+            }
+        }
+        return List.copyOf(normalized);
     }
 
     private void requireReviewer(UUID orgId, UUID userId) {
