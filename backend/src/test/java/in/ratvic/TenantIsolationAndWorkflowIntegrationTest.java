@@ -29,6 +29,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrationTest {
 
@@ -49,6 +50,9 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
 
     @Autowired
     private EmailDeliveryRepository deliveryRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private Cookie authCookieFor(String email, String role) {
         UserEntity user = userRepository.findByEmailIgnoreCase(email).orElseGet(() -> {
@@ -186,6 +190,17 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
 
         String uploadedId = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("id").asText();
         String org1Id = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("organizationId").asText();
+
+        // Upload and extraction intent commit atomically. A scanner that is not configured
+        // must leave the job BLOCKED rather than allowing an unscanned file into extraction.
+        Integer extractionJobs = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM document_extraction_jobs WHERE organization_id = ? AND document_id = ?",
+                Integer.class, java.util.UUID.fromString(org1Id), java.util.UUID.fromString(uploadedId));
+        assertThat(extractionJobs).isEqualTo(1);
+        String extractionJobStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM document_extraction_jobs WHERE organization_id = ? AND document_id = ?",
+                String.class, java.util.UUID.fromString(org1Id), java.util.UUID.fromString(uploadedId));
+        assertThat(extractionJobStatus).isIn("QUEUED", "BLOCKED");
 
         // Duplicate without replaceDuplicate=true returns 409 Conflict
         mockMvc.perform(multipart("/api/v1/app/documents/upload")
