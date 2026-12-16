@@ -154,7 +154,11 @@ public class StructuredDocumentExtractionService {
         return Double.isFinite(value) && value >= 0.0 && value <= 1.0;
     }
 
-    private static boolean evidenceSupportsValue(String evidence, String value) {\n        return !normalize(value).isBlank() && normalize(evidence).contains(normalize(value));\n    }\n\n    private static boolean evidenceInSource(String source, String evidence) {
+    private static boolean evidenceSupportsValue(String evidence, String value) {
+        return !normalize(value).isBlank() && normalize(evidence).contains(normalize(value));
+    }
+
+    private static boolean evidenceInSource(String source, String evidence) {
         if (evidence == null || evidence.isBlank() || evidence.length() > 500) return false;
         return normalize(source).contains(normalize(evidence));
     }
