@@ -124,7 +124,7 @@ public class AiProviderGatewayService {
                         "Configure and verify a workspace AI provider before structured extraction."));
         if (!"ACTIVE".equals(credential.getStatus())) {
             throw new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_VERIFIED",
-                    "Verify the workspace AI provider before structured extraction."));
+                    "Verify the workspace AI provider before structured extraction.");
         }
         ProviderResult result = invoke(credential.getProvider(), credential.getModelId(),
                 crypto.decrypt(credential.getEncryptedSecret()), prompt, tokens);
