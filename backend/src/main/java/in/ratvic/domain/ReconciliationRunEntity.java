@@ -57,6 +57,18 @@ public class ReconciliationRunEntity {
     @Column(name = "execution_mode", nullable = false, length = 40)
     private String executionMode = "RUST_ENGINE";
 
+    @Column(name = "purchase_order_document_id")
+    private UUID purchaseOrderDocumentId;
+
+    @Column(name = "invoice_document_id")
+    private UUID invoiceDocumentId;
+
+    @Column(name = "purchase_order_storage_key", length = 512)
+    private String purchaseOrderStorageKey;
+
+    @Column(name = "invoice_storage_key", length = 512)
+    private String invoiceStorageKey;
+
     @Column(name = "reviewed_by_user_id")
     private UUID reviewedByUserId;
 
@@ -99,6 +111,14 @@ public class ReconciliationRunEntity {
     public void setAuditDigestSha256(String auditDigestSha256) { this.auditDigestSha256 = auditDigestSha256; }
     public String getExecutionMode() { return executionMode; }
     public void setExecutionMode(String executionMode) { this.executionMode = executionMode; }
+    public UUID getPurchaseOrderDocumentId() { return purchaseOrderDocumentId; }
+    public void setPurchaseOrderDocumentId(UUID value) { this.purchaseOrderDocumentId = value; }
+    public UUID getInvoiceDocumentId() { return invoiceDocumentId; }
+    public void setInvoiceDocumentId(UUID value) { this.invoiceDocumentId = value; }
+    public String getPurchaseOrderStorageKey() { return purchaseOrderStorageKey; }
+    public void setPurchaseOrderStorageKey(String value) { this.purchaseOrderStorageKey = value; }
+    public String getInvoiceStorageKey() { return invoiceStorageKey; }
+    public void setInvoiceStorageKey(String value) { this.invoiceStorageKey = value; }
     public UUID getReviewedByUserId() { return reviewedByUserId; }
     public void setReviewedByUserId(UUID reviewedByUserId) { this.reviewedByUserId = reviewedByUserId; }
     public String getReviewedByEmail() { return reviewedByEmail; }

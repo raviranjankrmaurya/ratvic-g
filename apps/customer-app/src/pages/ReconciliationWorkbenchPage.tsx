@@ -64,6 +64,8 @@ export default function ReconciliationWorkbenchPage() {
 
   const [poNumber, setPoNumber] = useState("PO-2026-4091");
   const [invNumber, setInvNumber] = useState("INV-88210");
+  const [selectedPoDocumentId, setSelectedPoDocumentId] = useState("");
+  const [selectedInvoiceDocumentId, setSelectedInvoiceDocumentId] = useState("");
   const [currency, setCurrency] = useState("INR");
   const [priceTol, setPriceTol] = useState("0.50");
   const [qtyTol, setQtyTol] = useState("0.00");
@@ -218,6 +220,38 @@ export default function ReconciliationWorkbenchPage() {
     }
   };
 
+  const runVerifiedDocumentPair = async () => {
+    if (!selectedPoDocumentId || !selectedInvoiceDocumentId) {
+      setToast({ variant: "error", title: "Select source documents", msg: "Choose a human-verified purchase order and invoice." });
+      return;
+    }
+    setSubmitting(true);
+    setToast(null);
+    try {
+      const saved = await apiClient.app.runDocumentBackedReconciliation({
+        purchaseOrderDocumentId: selectedPoDocumentId,
+        invoiceDocumentId: selectedInvoiceDocumentId,
+        unitPriceTolerancePct: Number(priceTol),
+        quantityTolerancePct: Number(qtyTol),
+        taxToleranceAbs: Number(taxTol),
+      });
+      await qc.invalidateQueries({ queryKey: ["app"] });
+      setToast({
+        variant: "success",
+        title: `Verified documents reconciled: ${saved.invoiceNumber}`,
+        msg: "Deterministic result saved with source-file provenance. Human approval is still required; no payment or ERP write-back was triggered.",
+      });
+    } catch (err) {
+      setToast({
+        variant: "error",
+        title: "Document reconciliation blocked",
+        msg: err instanceof ApiError ? err.message : "Could not reconcile the selected source documents.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleDecision = async (run: ReconciliationRunRecord, decision: "APPROVED" | "REJECTED") => {
     try {
       await apiClient.app.decideApproval(
@@ -270,7 +304,9 @@ export default function ReconciliationWorkbenchPage() {
   });
 
   const poDocs = documents.filter((d) => d.documentType === "PURCHASE_ORDER");
-  const invDocs = documents.filter((d) => d.documentType === "VENDOR_INVOICE");
+  const invDocs = documents.filter((d) => d.documentType === "VENDOR_INVOICE" || d.documentType === "INVOICE");
+  const verifiedPoDocs = poDocs.filter((d) => d.extractionStatus === "HUMAN_VERIFIED" && d.malwareScanStatus === "CLEAN" && d.hasFile);
+  const verifiedInvoiceDocs = invDocs.filter((d) => d.extractionStatus === "HUMAN_VERIFIED" && d.malwareScanStatus === "CLEAN" && d.hasFile);
 
   const activeStageIndex = previewResult
     ? previewResult.decision === "AUTO_APPROVE"
@@ -409,6 +445,27 @@ export default function ReconciliationWorkbenchPage() {
             </div>
           </div>
         )}
+
+        <div className="grid gap-3 rounded border border-[#007A74]/50 bg-[#007A74]/5 p-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
+          <div>
+            <label htmlFor="verified-po-source" className="block text-[11px] font-medium text-[#94A3B8]">Human-verified PO source ({verifiedPoDocs.length})</label>
+            <select id="verified-po-source" value={selectedPoDocumentId} onChange={e=>setSelectedPoDocumentId(e.target.value)} className="mt-1 w-full rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-2 text-xs text-[#E8EDF2]">
+              <option value="">Select approved PO source</option>
+              {verifiedPoDocs.map(d=><option key={d.id} value={d.id}>{d.documentNumber} — {d.vendorName} ({d.currency} {d.totalAmount.toFixed(2)})</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="verified-invoice-source" className="block text-[11px] font-medium text-[#94A3B8]">Human-verified invoice source ({verifiedInvoiceDocs.length})</label>
+            <select id="verified-invoice-source" value={selectedInvoiceDocumentId} onChange={e=>setSelectedInvoiceDocumentId(e.target.value)} className="mt-1 w-full rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-2 text-xs text-[#E8EDF2]">
+              <option value="">Select approved invoice source</option>
+              {verifiedInvoiceDocs.map(d=><option key={d.id} value={d.id}>{d.documentNumber} — {d.vendorName} ({d.currency} {d.totalAmount.toFixed(2)})</option>)}
+            </select>
+          </div>
+          <button type="button" disabled={submitting || !verifiedPoDocs.length || !verifiedInvoiceDocs.length} onClick={runVerifiedDocumentPair} className="rounded bg-[#007A74] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#008C83] disabled:cursor-not-allowed disabled:opacity-50">
+            {submitting ? "Reconciling…" : "Reconcile verified pair"}
+          </button>
+          <p className="text-[10px] leading-4 text-[#94A3B8] md:col-span-3">Only CLEAN original files with HUMAN_VERIFIED extraction are eligible. Exact matches still enter human approval; this action never pays invoices or writes to an ERP.</p>
+        </div>
 
         <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <TextInput id="r-po" label="PO Number" value={poNumber} onChange={(e) => setPoNumber(e.target.value)} />

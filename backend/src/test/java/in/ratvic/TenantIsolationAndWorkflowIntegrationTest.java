@@ -29,6 +29,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrationTest {
 
@@ -49,6 +50,9 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
 
     @Autowired
     private EmailDeliveryRepository deliveryRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private Cookie authCookieFor(String email, String role) {
         UserEntity user = userRepository.findByEmailIgnoreCase(email).orElseGet(() -> {
@@ -135,6 +139,12 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
 
         String docId = objectMapper.readTree(docRes.getResponse().getContentAsString()).get("id").asText();
 
+        // A structured metadata record without its original uploaded file must never be
+        // accepted as a human-verified source document.
+        mockMvc.perform(post("/api/v1/app/documents/" + docId + "/verify").cookie(tenantA))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DOCUMENT_FILE_REQUIRED"));
+
         // Tenant B cannot modify Tenant A's document
         mockMvc.perform(patch("/api/v1/app/documents/" + docId)
                         .cookie(tenantB)
@@ -181,6 +191,17 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
         String uploadedId = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("id").asText();
         String org1Id = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("organizationId").asText();
 
+        // Upload and extraction intent commit atomically. A scanner that is not configured
+        // must leave the job BLOCKED rather than allowing an unscanned file into extraction.
+        Integer extractionJobs = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM document_extraction_jobs WHERE organization_id = ? AND document_id = ?",
+                Integer.class, java.util.UUID.fromString(org1Id), java.util.UUID.fromString(uploadedId));
+        assertThat(extractionJobs).isEqualTo(1);
+        String extractionJobStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM document_extraction_jobs WHERE organization_id = ? AND document_id = ?",
+                String.class, java.util.UUID.fromString(org1Id), java.util.UUID.fromString(uploadedId));
+        assertThat(extractionJobStatus).isIn("QUEUED", "BLOCKED");
+
         // Duplicate without replaceDuplicate=true returns 409 Conflict
         mockMvc.perform(multipart("/api/v1/app/documents/upload")
                         .file(pdfFile)
@@ -197,6 +218,29 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
 
         mockMvc.perform(get("/api/v1/app/documents/" + uploadedId + "/file").cookie(tenantB))
                 .andExpect(status().isNotFound());
+
+        // Archive, list, download, and restore must remain tenant-scoped.
+        mockMvc.perform(post("/api/v1/app/documents/" + uploadedId + "/restore").cookie(tenantB))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/v1/app/documents/" + uploadedId).cookie(tenantB))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/v1/app/documents/" + uploadedId).cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SOFT_DELETED"));
+        mockMvc.perform(get("/api/v1/app/documents").cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '" + uploadedId + "')]").doesNotExist());
+        mockMvc.perform(get("/api/v1/app/documents/archived").cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '" + uploadedId + "')]").exists());
+        mockMvc.perform(get("/api/v1/app/documents/" + uploadedId + "/file").cookie(tenantA))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/app/documents/" + uploadedId + "/restore").cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESTORED"));
+        mockMvc.perform(get("/api/v1/app/documents/" + uploadedId + "/file").cookie(tenantA))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF));
 
         // Org-scoped overview and document counts match cleanly across workspace switches
         mockMvc.perform(get("/api/v1/app/overview?days=30")
@@ -519,5 +563,53 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.verdict").value("REQUIRE_HUMAN_APPROVAL"));
+    }
+
+    @Test
+    void documentBackedReconciliationRequiresHumanVerifiedSourcesAndTenantOwnership() throws Exception {
+        Cookie tenantA = authCookieFor("verified-doc-a@tenant-a.example", "MEMBER");
+        Cookie tenantB = authCookieFor("verified-doc-b@tenant-b.example", "MEMBER");
+
+        MvcResult poResponse = mockMvc.perform(post("/api/v1/app/documents")
+                        .cookie(tenantA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "documentType", "PURCHASE_ORDER",
+                                "documentNumber", "PO-VERIFIED-101",
+                                "vendorName", "Acme Components",
+                                "currency", "INR",
+                                "lineItems", List.of(Map.of("sku", "VALVE-1", "description", "Valve", "quantity", 2, "unitPrice", 100.00))
+                        ))))
+                .andExpect(status().isCreated()).andReturn();
+        MvcResult invoiceResponse = mockMvc.perform(post("/api/v1/app/documents")
+                        .cookie(tenantA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "documentType", "VENDOR_INVOICE",
+                                "documentNumber", "INV-VERIFIED-101",
+                                "vendorName", "Acme Components",
+                                "currency", "INR",
+                                "lineItems", List.of(Map.of("sku", "VALVE-1", "description", "Valve", "quantity", 2, "unitPrice", 100.00))
+                        ))))
+                .andExpect(status().isCreated()).andReturn();
+
+        String poId = objectMapper.readTree(poResponse.getResponse().getContentAsString()).get("id").asText();
+        String invoiceId = objectMapper.readTree(invoiceResponse.getResponse().getContentAsString()).get("id").asText();
+        String request = objectMapper.writeValueAsString(Map.of(
+                "purchaseOrderDocumentId", poId,
+                "invoiceDocumentId", invoiceId));
+
+        mockMvc.perform(post("/api/v1/app/reconciliations/from-documents")
+                        .cookie(tenantA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DOCUMENT_NOT_HUMAN_VERIFIED"));
+
+        mockMvc.perform(post("/api/v1/app/reconciliations/from-documents")
+                        .cookie(tenantB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isNotFound());
     }
 }

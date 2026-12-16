@@ -89,9 +89,12 @@ public class RustEngineClient {
                 primaryError = primaryError + " (local fallback " + LOCAL_ENGINE_URL + " also unreachable)";
             }
         }
+        String diagnostic = primaryError != null && primaryError.length() > 450
+                ? primaryError.substring(0, 450) : primaryError;
+        log.warn("Rust engine health probe failed: endpoint={}, reason={}",
+                configuredBaseUrl + "/health", diagnostic);
         return new RustProbeResult(false, configuredBaseUrl + "/health",
-                (System.nanoTime() - start) / 1_000_000L,
-                primaryError != null && primaryError.length() > 450 ? primaryError.substring(0, 450) : primaryError);
+                (System.nanoTime() - start) / 1_000_000L, diagnostic);
     }
 
     public ReconcileResponseDto reconcile(ReconcileRequestDto request) {

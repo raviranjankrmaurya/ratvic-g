@@ -9,11 +9,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DocumentRepository extends JpaRepository<DocumentEntity, UUID> {
     List<DocumentEntity> findByOrganizationIdOrderByCreatedAtDesc(UUID organizationId);
+    List<DocumentEntity> findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID organizationId);
+    List<DocumentEntity> findByOrganizationIdAndDeletedAtIsNotNullOrderByDeletedAtDesc(UUID organizationId);
+    Optional<DocumentEntity> findByIdAndOrganizationIdAndDeletedAtIsNull(UUID id, UUID organizationId);
     Optional<DocumentEntity> findByIdAndOrganizationId(UUID id, UUID organizationId);
     Optional<DocumentEntity> findByOrganizationIdAndDocumentTypeAndDocumentNumberIgnoreCase(
             UUID organizationId, String documentType, String documentNumber);
     boolean existsByOrganizationIdAndDocumentTypeAndDocumentNumberIgnoreCase(
             UUID organizationId, String documentType, String documentNumber);
+    boolean existsByStorageKeyAndStorageProvider(String storageKey, String storageProvider);
     long countByOrganizationId(UUID organizationId);
     long countByOrganizationIdAndCreatedAtAfter(UUID organizationId, Instant createdAt);
 }

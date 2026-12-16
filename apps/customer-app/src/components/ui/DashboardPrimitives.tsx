@@ -29,6 +29,7 @@ const STATUS_MAP: Record<string, { label: string; tone: StatusTone }> = {
   AUTO_CLEARED: { label: "Matched", tone: "success" },
   APPROVED: { label: "Approved", tone: "success" },
   EXACT_MATCH: { label: "Matched", tone: "success" },
+  PENDING_EXTRACTION: { label: "Awaiting Review", tone: "warning" },
   EXTRACTED: { label: "Ready for Review", tone: "success" },
   VERIFIED: { label: "Verified", tone: "success" },
   ACTIVE: { label: "Active", tone: "success" },

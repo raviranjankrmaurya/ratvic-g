@@ -5,6 +5,7 @@ import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.CustomerAppService;
 import in.ratvic.web.dto.ReconcileDtos.ReconcileRequestDto;
+import in.ratvic.web.dto.ReconcileDtos.DocumentReconciliationRequestDto;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -69,6 +70,15 @@ public class CustomerAppController {
             @RequestBody Map<String, String> body,
             HttpServletRequest req) {
         return ResponseEntity.ok(appService.updateOrganization(principal.getUserId(), body, ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping("/organization/archive")
+    public ResponseEntity<Map<String, Object>> archiveOrganization(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(appService.archiveWorkspace(
+                principal.getUserId(), body.get("confirmationName"), ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/agents")
@@ -163,6 +173,15 @@ public class CustomerAppController {
                 .body(appService.createDocument(principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
+    @PostMapping("/documents/{id}/verify")
+    public ResponseEntity<DocumentEntity> verifyDocument(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(appService.verifyDocument(
+                principal.getUserId(), id, ClientIpResolver.resolve(req)));
+    }
+
     @PatchMapping("/documents/{id}")
     public ResponseEntity<DocumentEntity> updateDocument(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
@@ -184,6 +203,30 @@ public class CustomerAppController {
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED).body(appService.uploadDocument(
                 principal.getUserId(), file, documentType, documentNumber, vendorName, currency, replaceDuplicate, ClientIpResolver.resolve(req)));
+    }
+
+    @GetMapping("/documents/archived")
+    public ResponseEntity<List<DocumentEntity>> archivedDocuments(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(appService.listArchivedDocuments(principal.getUserId()));
+    }
+
+    @PostMapping("/documents/{id}/restore")
+    public ResponseEntity<Map<String, Object>> restoreDocument(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        appService.restoreDocument(principal.getUserId(), id, ClientIpResolver.resolve(req));
+        return ResponseEntity.ok(Map.of("status", "RESTORED", "documentId", id));
+    }
+
+    @DeleteMapping("/documents/{id}")
+    public ResponseEntity<Map<String, Object>> deleteDocument(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        appService.deleteDocument(principal.getUserId(), id, ClientIpResolver.resolve(req));
+        return ResponseEntity.ok(Map.of("status", "SOFT_DELETED", "documentId", id));
     }
 
     @GetMapping("/documents/{id}/file")
@@ -211,6 +254,15 @@ public class CustomerAppController {
             HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(appService.runAndPersistReconciliation(principal.getUserId(), body, ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping("/reconciliations/from-documents")
+    public ResponseEntity<ReconciliationRunEntity> reconcileVerifiedDocuments(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody DocumentReconciliationRequestDto body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(appService.runDocumentBackedReconciliation(
+                principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/approvals/{id}/decision")
