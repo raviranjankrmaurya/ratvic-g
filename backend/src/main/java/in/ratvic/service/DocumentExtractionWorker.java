@@ -46,7 +46,8 @@ public class DocumentExtractionWorker {
                     pdfExtractor.extract(source.bytes(), source.contentType());
             queue.complete(job, result);
         } catch (PdfTextExtractionService.OcrRequiredException
-                 | DocumentExtractionQueueService.DocumentNotProcessableException ex) {
+                 | DocumentExtractionQueueService.DocumentNotProcessableException
+                 | IllegalArgumentException ex) {
             queue.block(job, ex.getMessage());
         } catch (Exception ex) {
             // Never log document bytes, extracted text, supplier data, or raw exception messages.
