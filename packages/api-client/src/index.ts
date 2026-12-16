@@ -305,6 +305,13 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       syncIntegration: (id: string) =>
         request<IntegrationConnectorItem>(`/api/v1/app/integrations/${id}/sync`, { method: "POST" }),
       getDocuments: () => request<DocumentRecordItem[]>("/api/v1/app/documents"),
+      getStructuredCandidate: (id: string) =>
+        request<{ documentId: string; candidateId: string; reviewStatus: string; document: Record<string, unknown>; candidate: Record<string, any>; sourceAvailable: boolean }>(`/api/v1/app/documents/${id}/structured-candidate`),
+      approveStructuredCandidate: (id: string, fields: Record<string, unknown>) =>
+        request<{ status: string; documentId: string; candidateId: string }>(`/api/v1/app/documents/${id}/structured-candidate/approve`, {
+          method: "POST",
+          body: JSON.stringify({ fields }),
+        }),
       createDocument: (body: Record<string, unknown>) =>
         request<DocumentRecordItem>("/api/v1/app/documents", { method: "POST", body: JSON.stringify(body) }),
       updateDocument: (id: string, body: Record<string, unknown>) =>
