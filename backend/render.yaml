@@ -1,4 +1,13 @@
 services:
+  # ClamAV signature loading needs substantially more RAM than the backend's
+  # starter instance. Keep it isolated on a 2 GiB private service.
+  - type: pserv
+    name: ratvic-clamav
+    runtime: docker
+    dockerfilePath: ./clamav/Dockerfile
+    dockerContext: ./clamav
+    plan: standard
+
   - type: pserv
     name: ratvic-rust-engine
     runtime: docker
@@ -24,6 +33,8 @@ services:
         value: prod
       - key: PORT
         value: "8080"
+      - key: EMBEDDED_RUST_ENGINE
+        value: "false"
       - key: FRONTEND_URL
         value: https://ratvic.in
       - key: DASHBOARD_URL
@@ -37,11 +48,14 @@ services:
       - key: COOKIE_DOMAIN
         value: .ratvic.in
       - key: RATVIC_CLAMAV_HOST
-        value: 127.0.0.1
+        fromService:
+          type: pserv
+          name: ratvic-clamav
+          property: host
       - key: RATVIC_CLAMAV_PORT
         value: "3310"
       - key: RATVIC_CLAMAV_TIMEOUT_MS
-        value: "10000"
+        value: "30000"
       - key: RATVIC_MALWARE_SCAN_REQUIRED
         value: "true"
       - key: RATVIC_CREDENTIAL_ENCRYPTION_KEY
