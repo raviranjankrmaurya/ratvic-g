@@ -28,7 +28,7 @@ public class PdfTextExtractionService {
             if (text == null || text.isBlank()) {
                 throw new OcrRequiredException("No selectable text was found; OCR is required for this PDF.");
             }
-            String normalized = text.replace("\u0000", "").trim();
+            String normalized = text.replace(String.valueOf((char) 0), "").trim();
             boolean truncated = normalized.length() > MAX_EXTRACTED_CHARS;
             if (truncated) normalized = normalized.substring(0, MAX_EXTRACTED_CHARS);
             return new ExtractionResult(document.getNumberOfPages(), normalized, truncated);
