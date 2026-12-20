@@ -17,7 +17,7 @@ export function useSeo({
   description,
   path = "/",
   type = "website",
-  image = "/ratvic-logo.png",
+  image = "/og/ratvic-default.svg",
   noindex = false,
   jsonLd,
 }: SeoOptions) {
@@ -51,7 +51,7 @@ export function useSeo({
     setMeta('meta[property="og:description"]', "content", description);
     setMeta('meta[property="og:url"]', "content", canonicalUrl);
     setMeta('meta[property="og:image"]', "content", imageUrl);
-    setMeta('meta[name="twitter:card"]', "content", "summary");
+    setMeta('meta[name="twitter:card"]', "content", "summary_large_image");
     setMeta('meta[name="twitter:title"]', "content", fullTitle);
     setMeta('meta[name="twitter:description"]', "content", description);
     setMeta('meta[name="twitter:image"]', "content", imageUrl);
