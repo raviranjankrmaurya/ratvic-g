@@ -56,7 +56,7 @@ class TurnstileVerificationServiceUnitTest {
 
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        TurnstileVerificationService service = new TurnstileVerificationService(props, builder);
+        TurnstileVerificationService service = new TurnstileVerificationService(props, builder.build());
 
         server.expect(requestTo("https://challenges.cloudflare.com/turnstile/v0/siteverify"))
                 .andExpect(method(HttpMethod.POST))

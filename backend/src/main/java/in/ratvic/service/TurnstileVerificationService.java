@@ -29,7 +29,7 @@ public class TurnstileVerificationService {
         this(properties, buildClient(properties, builder));
     }
 
-    TurnstileVerificationService(RatvicProperties properties, RestClient restClient) {
+    public TurnstileVerificationService(RatvicProperties properties, RestClient restClient) {
         this.properties = properties;
         this.restClient = restClient;
     }
