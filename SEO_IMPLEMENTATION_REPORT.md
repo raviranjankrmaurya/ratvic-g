@@ -120,7 +120,7 @@ Inspected source architecture (`frontend/index.html`, `frontend/src/lib/seo.tsx`
 
 1. **Search Console, Bing Webmaster & GA4 Property Verification (Operator Action):** No real verification tokens or GA4 Measurement IDs were fabricated or committed; operators must configure real values in Vercel environment variables (`VITE_GSC_VERIFICATION`, `VITE_BING_VERIFICATION`, `VITE_GA4_MEASUREMENT_ID`) or DNS TXT records.
 2. **Backend `V32` Migration Rollout:** New guide rows in `V32__seed_geo_aeo_insights.sql` apply to PostgreSQL when Render redeploys the backend container; `InsightsPage` and `ArticleDetailPage` already merge fallback + API responses so all 8 articles render cleanly even prior to backend DB migration.
-3. **Production Deployment Verification:** Pending git push, GitHub Actions CI run, and live Vercel verification (Section 5 below).
+3. **Lighthouse Agentic Resource Discovery (`ard-schema`):** Lighthouse CI scored `agentic-browsing: 75` (`Performance/Accessibility/Best Practices/SEO` all `100`) because `/.well-known/ard.json` / `/.well-known/ai-catalog.json` is not yet configured; tracked below as an optional future enhancement.
 
 ---
 
@@ -128,11 +128,13 @@ Inspected source architecture (`frontend/index.html`, `frontend/src/lib/seo.tsx`
 
 | Check | Scope | Result | Details |
 | --- | --- | --- | --- |
-| Vitest unit suite (`npm --prefix frontend test`) | UI, typography, email schemas, sitemap/routes parity, AI `robots.txt` policy, AEO guides, `useSeo` canonical/`noindex` | **PASS** | `15/15` tests passed (`1.38s`) |
+| Vitest unit suite (`npm --prefix frontend test`) | UI, typography, email schemas, sitemap/routes parity, AI `robots.txt` policy, AEO guides, `useSeo` canonical/`noindex` | **PASS** | `15/15` tests passed (`1.55s`) |
 | TypeScript + Vite builds (`frontend`, `customer-app`, `crm`, `admin-console`) | All 4 frontend builds (`tsc && vite build`) | **PASS** | `4/4` succeeded cleanly |
 | Static HTML, JSON-LD & Sitemap validator | All 39 generated `.html` routes + `404.html` + `sitemap.xml` + `V1..V32` Flyway sequence | **PASS** | `39` unique titles, `39` unique descriptions, `39` valid `@graph` JSON-LD pairs, `404.html` `noindex`, `0` errors |
 | `localStorage` security scan | `frontend/src`, `apps/*`, `packages/*` | **PASS** | `0` forbidden `localStorage.` usages |
-| GitHub Actions CI + Live `ratvic.in` check | Full Maven/Rust/Playwright/Lighthouse + live Vercel deployment | *Pending push & live verification* | — |
+| GitHub Actions CI (`RATVIC CI #50838156498` @ `1279749`) | `static-security-audit`, `rust-engine`, `backend` (Testcontainers + Flyway `V1..V32`), all 4 frontend builds, `e2e` Playwright (`30 passed`) | **PASS** | `8/8` jobs succeeded |
+| Lighthouse CI (`50838156498`) | Desktop & Mobile `/` | **PASS** | **Mobile:** `100` Perf / `100` A11y / `100` BP / `100` SEO (`FCP 1.0s`, `LCP 1.4s`, `TBT 40ms`, `CLS 0`). **Desktop:** `100` Perf / `100` A11y / `100` BP / `100` SEO (`FCP 0.3s`, `LCP 0.4s`, `TBT 0ms`, `CLS 0.002`) |
+| Live Vercel Deployment (`dpl_2DFaS5Zm9315nWnBZ2zYxbr5UwKQ` @ `1279749`) | Live HTTP status, canonicals, JSON-LD, `308` redirects, `404`, `robots.txt`, `sitemap.xml`, `llms.txt`, portal `X-Robots-Tag`, headless Chrome Desktop & `390px` mobile | **PASS** | Public canonical routes return `200` with unique static `<title>`/`<link rel="canonical">`/JSON-LD/`<noscript>`; `/login`, `/signup`, `/onboarding`, `/dashboard`, `app.`, `crm.`, `console.` return `200` + `X-Robots-Tag: noindex, nofollow`; `/privacy` & `/solutions/export-compliance-copilot` return `308`; unknown paths return `HTTP 404` + `noindex,nofollow`; `0` console errors & `0` horizontal overflow at `1440px` & `390px` |
 
 ---
 
@@ -163,4 +165,5 @@ Inspected source architecture (`frontend/index.html`, `frontend/src/lib/seo.tsx`
 1. **Interactive Workflow Guides per Industry:** Add industry-specific worked numerical scenarios (for Logistics carrier detention disputes and Financial Operations GST TDS/TCS edge cases) once ERP field schemas stabilize.
 2. **Release-Driven Changelog (`llms.txt` + `sitemap.xml`):** Add an automated check in CI that verifies every public article in `V*__*.sql` / `catalogFallback.ts` is present in `sitemap.xml` and `llms.txt` (extending the new Vitest check).
 3. **Public Technical Glossary:** Publish concise canonical definitions for operational AI governance terms (e.g., *Deterministic Tolerance Band*, *Three-Way GRN Match*, *SHA-256 Execution Digest*) cross-linked into solution pages.
+4. **Agentic Resource Discovery (`/.well-known/ard.json`):** Add a static Agentic Resource Discovery (ARD) JSON manifest under `frontend/public/.well-known/ard.json` to raise Lighthouse `agentic-browsing` from `75` to `100`.
 
