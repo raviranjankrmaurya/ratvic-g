@@ -42,21 +42,21 @@
           "value": "(app|crm|console)\\.ratvic\\.in"
         }
       ],
-      "destination": "/index.html"
+      "destination": "/"
     },
-    { "source": "/login", "destination": "/index.html" },
-    { "source": "/signup", "destination": "/index.html" },
-    { "source": "/verify-email", "destination": "/index.html" },
-    { "source": "/verification-success", "destination": "/index.html" },
-    { "source": "/forgot-password", "destination": "/index.html" },
-    { "source": "/reset-password", "destination": "/index.html" },
-    { "source": "/account-pending", "destination": "/index.html" },
-    { "source": "/auth-error", "destination": "/index.html" },
-    { "source": "/onboarding", "destination": "/index.html" },
-    { "source": "/dashboard", "destination": "/index.html" },
-    { "source": "/dashboard/(.*)", "destination": "/index.html" },
-    { "source": "/insights/(.*)", "destination": "/index.html" },
-    { "source": "/case-studies/(.*)", "destination": "/index.html" }
+    { "source": "/login", "destination": "/" },
+    { "source": "/signup", "destination": "/" },
+    { "source": "/verify-email", "destination": "/" },
+    { "source": "/verification-success", "destination": "/" },
+    { "source": "/forgot-password", "destination": "/" },
+    { "source": "/reset-password", "destination": "/" },
+    { "source": "/account-pending", "destination": "/" },
+    { "source": "/auth-error", "destination": "/" },
+    { "source": "/onboarding", "destination": "/" },
+    { "source": "/dashboard", "destination": "/" },
+    { "source": "/dashboard/(.*)", "destination": "/" },
+    { "source": "/insights/(.*)", "destination": "/" },
+    { "source": "/case-studies/(.*)", "destination": "/" }
   ],
   "headers": [
     {
