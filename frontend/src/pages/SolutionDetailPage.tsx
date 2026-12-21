@@ -5,7 +5,7 @@ import { PublicLayout } from "../components/layout/PublicLayout";
 import { StatusMessage } from "../components/ui/StatusMessage";
 import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram";
 import { SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 export default function SolutionDetailPage({ fixedSlug }: { fixedSlug?: string }) {
   const params = useParams<{ slug: string }>();
@@ -13,18 +13,40 @@ export default function SolutionDetailPage({ fixedSlug }: { fixedSlug?: string }
   const spec = SOLUTION_DETAILS.find((s) => s.slug === slug);
 
   useSeo({
-    title: spec ? spec.title : "Applied Solution",
+    title: spec ? spec.title : "Solution Architecture Not Found",
     description: spec?.overview || "RATVIC deterministic enterprise automation solution.",
     path: `/solutions/${slug}`,
+    image: "/assets/images/solution-reconciliation-photo.webp",
+    imageAlt: spec ? `${spec.title} workflow architecture` : undefined,
+    noindex: !spec,
     jsonLd: spec
-      ? {
-          "@type": "BreadcrumbList",
-          itemListElement: [
-            { "@type": "ListItem", position: 1, name: "Home", item: "https://ratvic.in/" },
-            { "@type": "ListItem", position: 2, name: "Solutions", item: "https://ratvic.in/solutions" },
-            { "@type": "ListItem", position: 3, name: spec.title, item: `https://ratvic.in/solutions/${spec.slug}` },
-          ],
-        }
+      ? [
+          {
+            "@type": "WebPage",
+            "@id": `${SITE_URL}/solutions/${spec.slug}#webpage`,
+            name: `${spec.title} | RATVIC`,
+            description: spec.overview,
+            url: `${SITE_URL}/solutions/${spec.slug}`,
+            inLanguage: "en",
+            isPartOf: { "@id": WEBSITE_ID },
+          },
+          {
+            "@type": "Service",
+            name: spec.title,
+            description: spec.overview,
+            serviceType: spec.category,
+            provider: PUBLISHER_ORGANIZATION,
+            url: `${SITE_URL}/solutions/${spec.slug}`,
+          },
+          buildBreadcrumbList(
+            [
+              { name: "Home", path: "/" },
+              { name: "Solutions", path: "/solutions" },
+              { name: spec.title },
+            ],
+            `/solutions/${spec.slug}`
+          ),
+        ]
       : undefined,
   });
 

@@ -5,7 +5,7 @@ import { Breadcrumb, CaseStudyCard, Tabs } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api } from "../lib/api";
 import { FALLBACK_CASE_STUDIES } from "../data/catalogFallback";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 export default function CaseStudiesPage() {
   useSeo({
@@ -13,6 +13,31 @@ export default function CaseStudiesPage() {
     description:
       "Transparent RATVIC Concept Projects and Product Demonstrations across reconciliation, customs parity, and governed procurement.",
     path: "/case-studies",
+    image: "/assets/images/solution-reconciliation-photo.webp",
+    imageAlt: "RATVIC engineering demonstrations and reference concept projects",
+    jsonLd: [
+      {
+        "@type": "CollectionPage",
+        "@id": `${SITE_URL}/case-studies#webpage`,
+        name: "Case Studies & Demonstrations | RATVIC",
+        description:
+          "Transparent RATVIC Concept Projects and Product Demonstrations across reconciliation, customs parity, and governed procurement.",
+        url: `${SITE_URL}/case-studies`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": ORGANIZATION_ID },
+        mainEntity: {
+          "@type": "ItemList",
+          itemListElement: FALLBACK_CASE_STUDIES.map((cs, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            name: cs.title,
+            url: `${SITE_URL}/case-studies/${cs.slug}`,
+          })),
+        },
+      },
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "Case Studies" }], "/case-studies"),
+    ],
   });
 
   const [filter, setFilter] = useState("All");

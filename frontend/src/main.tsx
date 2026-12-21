@@ -4,7 +4,10 @@ import "@fontsource-variable/roboto-mono";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { initializePublicAnalytics } from "./lib/analytics";
 import "./index.css";
+
+initializePublicAnalytics();
 
 window.addEventListener("vite:preloadError", () => {
   if (!window.sessionStorage.getItem("ratvic_preload_reloaded")) {

@@ -9,7 +9,7 @@ import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram"
 import { INDUSTRY_EXTENSIONS } from "../data/detailCatalogExtensions";
 import { api } from "../lib/api";
 import { FALLBACK_INDUSTRIES } from "../data/catalogFallback";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }) {
   const params = useParams<{ slug: string }>();
@@ -24,21 +24,43 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
   });
   const industry = fetchedIndustry ?? fallback;
   const ext = industry ? INDUSTRY_EXTENSIONS[industry.slug] : undefined;
+  const notFound = !isLoading && !industry;
 
   useSeo({
-    title: industry ? industry.title : "Industry Architecture",
+    title: industry ? industry.title : notFound ? "Industry Not Found" : "Industry Architecture",
     description: industry?.summary || "Sector-specific enterprise AI and automation blueprint.",
     path: `/industries/${slug}`,
     image: industry?.imagePath,
+    imageAlt: industry ? `${industry.title} automation architecture` : undefined,
+    noindex: notFound,
     jsonLd: industry
-      ? {
-          "@type": "BreadcrumbList",
-          itemListElement: [
-            { "@type": "ListItem", position: 1, name: "Home", item: "https://ratvic.in/" },
-            { "@type": "ListItem", position: 2, name: "Industries", item: "https://ratvic.in/industries" },
-            { "@type": "ListItem", position: 3, name: industry.title, item: `https://ratvic.in/industries/${industry.slug}` },
-          ],
-        }
+      ? [
+          {
+            "@type": "WebPage",
+            "@id": `${SITE_URL}/industries/${industry.slug}#webpage`,
+            name: `${industry.title} Automation | RATVIC`,
+            description: industry.summary,
+            url: `${SITE_URL}/industries/${industry.slug}`,
+            inLanguage: "en",
+            isPartOf: { "@id": WEBSITE_ID },
+          },
+          {
+            "@type": "Service",
+            name: `${industry.title} Operations Automation`,
+            description: industry.summary,
+            serviceType: ext?.label || "Sector Automation Architecture",
+            provider: PUBLISHER_ORGANIZATION,
+            url: `${SITE_URL}/industries/${industry.slug}`,
+          },
+          buildBreadcrumbList(
+            [
+              { name: "Home", path: "/" },
+              { name: "Industries", path: "/industries" },
+              { name: industry.title },
+            ],
+            `/industries/${industry.slug}`
+          ),
+        ]
       : undefined,
   });
 

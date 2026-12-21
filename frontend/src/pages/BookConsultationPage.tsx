@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { Breadcrumb } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api, ApiError } from "../lib/api";
 import { useToast } from "../context/ToastContext";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 function getTodayInTimezone(tz: string): string {
   try {
@@ -38,6 +40,25 @@ export default function BookConsultationPage() {
     title: "Book a Consultation",
     description: "Schedule a timezone-aware technical architecture consultation with RATVIC engineers.",
     path: "/book-consultation",
+    image: "/assets/images/solution-reconciliation-photo.webp",
+    imageAlt: "Schedule a technical architecture consultation with RATVIC engineers",
+    jsonLd: [
+      {
+        "@type": "WebPage",
+        "@id": `${SITE_URL}/book-consultation#webpage`,
+        name: "Book a Consultation | RATVIC",
+        description:
+          "Schedule a timezone-aware technical architecture consultation with RATVIC engineers.",
+        url: `${SITE_URL}/book-consultation`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": ORGANIZATION_ID },
+      },
+      buildBreadcrumbList(
+        [{ name: "Home", path: "/" }, { name: "Book a Consultation" }],
+        "/book-consultation"
+      ),
+    ],
   });
 
   const { pushToast } = useToast();
@@ -129,6 +150,16 @@ export default function BookConsultationPage() {
     <PublicLayout>
       <section className="border-b border-[#26313B] py-16 sm:py-20">
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
+          <div className="mb-6">
+            <Breadcrumb
+              items={[{ label: "Home", href: "/" }, { label: "Book Consultation" }]}
+              renderLink={(href, label) => (
+                <Link to={href} className="hover:text-[#E8EDF2]">
+                  {label}
+                </Link>
+              )}
+            />
+          </div>
           <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
             ARCHITECTURE CONSULTATION
           </p>

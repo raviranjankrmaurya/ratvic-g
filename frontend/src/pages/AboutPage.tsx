@@ -1,13 +1,29 @@
 import { Link } from "react-router-dom";
 import { Breadcrumb, CTASection, Icon3DBadge, ImageReveal, SectionHeading, TestimonialCard } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 export default function AboutPage() {
   useSeo({
     title: "About RATVIC",
     description: "RATVIC builds governed AI operations infrastructure with deterministic verification and enterprise software engineering.",
     path: "/about",
+    image: "/assets/images/hero-operations-facility.webp",
+    imageAlt: "RATVIC governed operations facility and robotics automation",
+    jsonLd: [
+      {
+        "@type": "AboutPage",
+        "@id": `${SITE_URL}/about#webpage`,
+        name: "About RATVIC",
+        description:
+          "RATVIC builds governed AI operations infrastructure with deterministic verification and enterprise software engineering.",
+        url: `${SITE_URL}/about`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": PUBLISHER_ORGANIZATION["@id"] },
+      },
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "About RATVIC" }], "/about"),
+    ],
   });
 
   return (

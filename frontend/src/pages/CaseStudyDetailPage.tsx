@@ -7,7 +7,7 @@ import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
 import { api } from "../lib/api";
 import { FALLBACK_CASE_STUDIES } from "../data/catalogFallback";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 export default function CaseStudyDetailPage() {
   const { slug = "" } = useParams<{ slug: string }>();
@@ -20,21 +20,41 @@ export default function CaseStudyDetailPage() {
     retry: false,
   });
   const cs = fetchedCs ?? fallback;
+  const notFound = !isLoading && !cs;
 
   useSeo({
-    title: cs ? cs.title : "Case Study",
+    title: cs ? cs.title : notFound ? "Case Study Not Found" : "Case Study",
     description: cs?.summary || "RATVIC reference architecture demonstration.",
     path: `/case-studies/${slug}`,
     image: cs?.imagePath,
+    imageAlt: cs ? `${cs.title} architecture blueprint` : undefined,
+    noindex: notFound,
     jsonLd: cs
-      ? {
-          "@type": "BreadcrumbList",
-          itemListElement: [
-            { "@type": "ListItem", position: 1, name: "Home", item: "https://ratvic.in/" },
-            { "@type": "ListItem", position: 2, name: "Case Studies", item: "https://ratvic.in/case-studies" },
-            { "@type": "ListItem", position: 3, name: cs.title, item: `https://ratvic.in/case-studies/${cs.slug}` },
-          ],
-        }
+      ? [
+          {
+            "@type": "TechArticle",
+            headline: cs.title,
+            description: cs.summary,
+            articleSection: cs.classificationLabel,
+            author: PUBLISHER_ORGANIZATION,
+            publisher: PUBLISHER_ORGANIZATION,
+            image: `${SITE_URL}${cs.imagePath}`,
+            mainEntityOfPage: {
+              "@type": "WebPage",
+              "@id": `${SITE_URL}/case-studies/${cs.slug}#webpage`,
+              url: `${SITE_URL}/case-studies/${cs.slug}`,
+              isPartOf: { "@id": WEBSITE_ID },
+            },
+          },
+          buildBreadcrumbList(
+            [
+              { name: "Home", path: "/" },
+              { name: "Case Studies", path: "/case-studies" },
+              { name: cs.title },
+            ],
+            `/case-studies/${cs.slug}`
+          ),
+        ]
       : undefined,
   });
 

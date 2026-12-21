@@ -10,7 +10,7 @@ import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram"
 import { SERVICE_DIAGRAMS } from "../data/detailCatalogExtensions";
 import { api } from "../lib/api";
 import { FALLBACK_SERVICES } from "../data/catalogFallback";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, ORGANIZATION_ID, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 export default function ServiceDetailPage({ fixedSlug }: { fixedSlug?: string }) {
   const params = useParams<{ slug: string }>();
@@ -28,30 +28,44 @@ export default function ServiceDetailPage({ fixedSlug }: { fixedSlug?: string })
   const service = fetchedService ?? fallback;
   const diagramSpec = service ? SERVICE_DIAGRAMS[service.slug] : undefined;
   const relatedServices = FALLBACK_SERVICES.filter((s) => s.slug !== slug).slice(0, 3);
+  const notFound = !isLoading && !service;
 
   useSeo({
-    title: service ? service.title : "Service Architecture",
+    title: service ? service.title : notFound ? "Service Not Found" : "Service Architecture",
     description: service?.summary || "RATVIC enterprise engineering service specifications.",
     path: `/services/${slug}`,
     image: service?.imagePath,
+    imageAlt: service ? `${service.title} architecture overview` : undefined,
+    noindex: notFound,
     jsonLd: service
       ? [
+          {
+            "@type": "WebPage",
+            "@id": `${SITE_URL}/services/${service.slug}#webpage`,
+            name: `${service.title} | RATVIC`,
+            description: service.summary,
+            url: `${SITE_URL}/services/${service.slug}`,
+            inLanguage: "en",
+            isPartOf: { "@id": WEBSITE_ID },
+          },
           {
             "@type": "Service",
             name: service.title,
             description: service.summary,
             serviceType: service.category,
-            provider: { "@type": "Organization", name: "RATVIC", url: "https://ratvic.in" },
-            url: `https://ratvic.in/services/${service.slug}`,
+            provider: PUBLISHER_ORGANIZATION,
+            url: `${SITE_URL}/services/${service.slug}`,
+            image: service.imagePath ? `${SITE_URL}${service.imagePath}` : undefined,
+            isRelatedTo: { "@id": ORGANIZATION_ID },
           },
-          {
-            "@type": "BreadcrumbList",
-            itemListElement: [
-              { "@type": "ListItem", position: 1, name: "Home", item: "https://ratvic.in/" },
-              { "@type": "ListItem", position: 2, name: "Services", item: "https://ratvic.in/services" },
-              { "@type": "ListItem", position: 3, name: service.title, item: `https://ratvic.in/services/${service.slug}` },
+          buildBreadcrumbList(
+            [
+              { name: "Home", path: "/" },
+              { name: "Services", path: "/services" },
+              { name: service.title },
             ],
-          },
+            `/services/${service.slug}`
+          ),
         ]
       : undefined,
   });

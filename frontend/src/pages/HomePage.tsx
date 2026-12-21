@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight, Check, ChevronDown } from "lucide-react";
 import { Accordion, Icon3DBadge } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
-import { useSeo } from "../lib/seo";
+import { ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 const OperationsHero3D = lazy(() =>
   import("../components/interactive/OperationsHero3D").then((m) => ({
@@ -255,17 +255,32 @@ export default function HomePage() {
     description:
       "We design, integrate, and operate deterministic AI systems that connect enterprise workflows—verified at every step.",
     path: "/",
-    jsonLd: {
-      "@type": "FAQPage",
-      mainEntity: GOVERNANCE_FAQ.map((faq) => ({
-        "@type": "Question",
-        name: faq.title,
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: faq.content,
-        },
-      })),
-    },
+    image: "/assets/images/hero-operations-facility.webp",
+    imageAlt: "RATVIC governed AI operations control plane and robotics facility",
+    jsonLd: [
+      {
+        "@type": "WebPage",
+        "@id": `${SITE_URL}/#webpage`,
+        name: "RATVIC — Intelligence. Engineered for Operations.",
+        description:
+          "We design, integrate, and operate deterministic AI systems that connect enterprise workflows—verified at every step.",
+        url: `${SITE_URL}/`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": ORGANIZATION_ID },
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: GOVERNANCE_FAQ.map((faq) => ({
+          "@type": "Question",
+          name: faq.title,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: faq.content,
+          },
+        })),
+      },
+    ],
   });
 
   const [heroParallaxY, setHeroParallaxY] = useState(0);

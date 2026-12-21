@@ -1,12 +1,14 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { Breadcrumb } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api, ApiError } from "../lib/api";
 import { useToast } from "../context/ToastContext";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 const contactSchema = z.object({
   fullName: z.string().trim().min(2, "Enter your full name (at least 2 characters)"),
@@ -32,6 +34,22 @@ export default function ContactPage() {
     description:
       "Reach RATVIC engineering for AI agent systems, ERP integrations, and deterministic workflow automation.",
     path: "/contact",
+    image: "/assets/images/service-integration-photo.webp",
+    imageAlt: "Contact RATVIC systems engineering team",
+    jsonLd: [
+      {
+        "@type": "ContactPage",
+        "@id": `${SITE_URL}/contact#webpage`,
+        name: "Contact Us | RATVIC",
+        description:
+          "Reach RATVIC engineering for AI agent systems, ERP integrations, and deterministic workflow automation.",
+        url: `${SITE_URL}/contact`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        mainEntity: { "@id": ORGANIZATION_ID },
+      },
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "Contact Us" }], "/contact"),
+    ],
   });
 
   const { pushToast } = useToast();
@@ -69,8 +87,19 @@ export default function ContactPage() {
   return (
     <PublicLayout>
       <section className="border-b border-[#26313B] py-16 sm:py-20">
-        <div className="mx-auto grid max-w-7xl gap-12 px-4 sm:px-6 lg:grid-cols-12">
-          <div className="lg:col-span-5">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="mb-8">
+            <Breadcrumb
+              items={[{ label: "Home", href: "/" }, { label: "Contact" }]}
+              renderLink={(href, label) => (
+                <Link to={href} className="hover:text-[#E8EDF2]">
+                  {label}
+                </Link>
+              )}
+            />
+          </div>
+          <div className="grid gap-12 lg:grid-cols-12">
+            <div className="lg:col-span-5">
             <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
               CONTACT ENGINEERING
             </p>
@@ -272,6 +301,7 @@ export default function ContactPage() {
                 </form>
               )}
             </div>
+          </div>
           </div>
         </div>
       </section>

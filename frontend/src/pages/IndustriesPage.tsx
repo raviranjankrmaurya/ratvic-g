@@ -4,7 +4,7 @@ import { Breadcrumb, IndustryCard } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api } from "../lib/api";
 import { FALLBACK_INDUSTRIES } from "../data/catalogFallback";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 export default function IndustriesPage() {
   useSeo({
@@ -12,6 +12,31 @@ export default function IndustriesPage() {
     description:
       "Automation architectures engineered for Manufacturing, Export & Supply Chain, Financial Operations, Logistics, and Professional Services.",
     path: "/industries",
+    image: "/assets/images/industry-manufacturing-photo.webp",
+    imageAlt: "RATVIC industry automation blueprints",
+    jsonLd: [
+      {
+        "@type": "CollectionPage",
+        "@id": `${SITE_URL}/industries#webpage`,
+        name: "Industries | RATVIC",
+        description:
+          "Automation architectures engineered for Manufacturing, Export & Supply Chain, Financial Operations, Logistics, and Professional Services.",
+        url: `${SITE_URL}/industries`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": ORGANIZATION_ID },
+        mainEntity: {
+          "@type": "ItemList",
+          itemListElement: FALLBACK_INDUSTRIES.map((ind, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            name: ind.title,
+            url: `${SITE_URL}/industries/${ind.slug}`,
+          })),
+        },
+      },
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "Industries" }], "/industries"),
+    ],
   });
 
   const { data: apiIndustries } = useQuery({

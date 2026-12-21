@@ -39,6 +39,13 @@ import { ReconciliationPreview } from "../components/interactive/ReconciliationP
 import { AiSearchModal } from "../components/interactive/AiSearchModal";
 import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram";
 import { INDUSTRY_EXTENSIONS, SERVICE_DIAGRAMS, SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
+import { ARTICLE_AEO_GUIDES } from "../data/aeoArticles";
+import { FALLBACK_ARTICLES } from "../data/catalogFallback";
+import { buildStaticRouteSnapshots } from "../seo/staticRoutes";
+import { useSeo } from "../lib/seo";
+import sitemapXml from "../../public/sitemap.xml?raw";
+import publicRobots from "../../public/robots-public.txt?raw";
+import privateRobots from "../../public/robots-private.txt?raw";
 import { resolveBrowserApiBaseUrl } from "../../../packages/api-client/src";
 
 describe("RATVIC Phase 2 Design System & Interactive Components", () => {
@@ -427,5 +434,109 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+});
+
+function SeoProbe(props: Parameters<typeof useSeo>[0]) {
+  useSeo(props);
+  return <div>seo-probe</div>;
+}
+
+describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
+  it("matches sitemap.xml URLs 1-to-1 with indexable static routes and excludes private URLs", () => {
+    const locs = Array.from(sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g), (m) => m[1]);
+
+    expect(locs.length).toBeGreaterThanOrEqual(35);
+    expect(new Set(locs).size).toBe(locs.length);
+
+    for (const loc of locs) {
+      expect(loc.startsWith("https://ratvic.in/")).toBe(true);
+      expect(loc).not.toMatch(/\/(login|signup|onboarding|dashboard|api|verify-email|reset-password)/);
+    }
+
+    const snapshots = buildStaticRouteSnapshots("https://ratvic.in");
+    const indexablePaths = snapshots
+      .filter((s) => !s.noindex)
+      .map((s) => (s.path === "/" ? "https://ratvic.in/" : `https://ratvic.in${s.path}`));
+
+    expect(locs.sort()).toEqual(indexablePaths.sort());
+
+    const notFoundSnap = snapshots.find((s) => s.outFile === "404.html");
+    expect(notFoundSnap?.noindex).toBe(true);
+    expect(notFoundSnap?.jsonLdGraph).toEqual([]);
+  });
+
+  it("enforces differentiated AI search and training rules in robots files", () => {
+
+    for (const agent of [
+      "User-agent: Googlebot",
+      "User-agent: OAI-SearchBot",
+      "User-agent: ChatGPT-User",
+      "User-agent: PerplexityBot",
+      "User-agent: Claude-SearchBot",
+      "User-agent: GPTBot",
+      "User-agent: ClaudeBot",
+      "User-agent: Google-Extended",
+      "User-agent: CCBot",
+      "User-agent: Bytespider",
+    ]) {
+      expect(publicRobots).toContain(agent);
+    }
+    expect(publicRobots).toContain("Disallow: /dashboard");
+    expect(publicRobots).toContain("Sitemap: https://ratvic.in/sitemap.xml");
+    expect(privateRobots).toContain("Disallow: /");
+  });
+
+  it("provides complete GEO/AEO guide sections and FAQs for every article", () => {
+    expect(FALLBACK_ARTICLES.length).toBe(8);
+    for (const art of FALLBACK_ARTICLES) {
+      const guide = ARTICLE_AEO_GUIDES[art.slug];
+      expect(guide, `Missing AEO guide for ${art.slug}`).toBeDefined();
+      expect(guide.question.length).toBeGreaterThan(15);
+      expect(guide.directAnswer.length).toBeGreaterThan(50);
+      expect(guide.workflowSteps.length).toBeGreaterThanOrEqual(4);
+      expect(guide.benefits.length).toBeGreaterThanOrEqual(2);
+      expect(guide.limitations.length).toBeGreaterThanOrEqual(1);
+      expect(guide.faqs.length).toBeGreaterThanOrEqual(1);
+      expect(guide.relatedLinks.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("sets canonical + article metadata and removes canonical when noindex is true", () => {
+    const { rerender } = render(
+      <SeoProbe
+        title="Invoice Guide"
+        description="Deterministic invoice reconciliation architecture."
+        path="/insights/invoice-and-purchase-order-reconciliation-guide"
+        type="article"
+        image="/assets/images/solution-reconciliation-photo.webp"
+        publishedTime="2026-12-08"
+        modifiedTime="2026-12-08"
+        jsonLd={{ "@type": "BlogPosting", headline: "Invoice Guide" }}
+      />
+    );
+
+    expect(document.title).toBe("Invoice Guide | RATVIC");
+    expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
+      "https://ratvic.in/insights/invoice-and-purchase-order-reconciliation-guide"
+    );
+    expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("index,follow");
+    expect(document.querySelector('meta[property="article:published_time"]')?.getAttribute("content")).toBe(
+      "2026-12-08"
+    );
+    expect(document.getElementById("ratvic-route-jsonld")?.textContent).toContain("BlogPosting");
+
+    rerender(
+      <SeoProbe
+        title="Page Not Found"
+        description="Missing route."
+        path="/404"
+        noindex
+      />
+    );
+
+    expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex,nofollow");
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+    expect(document.getElementById("ratvic-route-jsonld")).toBeNull();
   });
 });

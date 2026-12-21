@@ -14,7 +14,7 @@ import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram"
 import { SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
 import { api } from "../lib/api";
 import { FALLBACK_SOLUTIONS } from "../data/catalogFallback";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 const PIPELINE_STEPS = [
   {
@@ -55,34 +55,38 @@ export default function ReconciliationSolutionPage() {
     description:
       "Deterministic 2-way and 3-way matching across purchase orders, goods receipts, and vendor invoices powered by a Rust decimal verification engine.",
     path: "/solutions/invoice-po-reconciliation",
+    image: "/assets/images/solution-reconciliation-photo.webp",
+    imageAlt: "RATVIC deterministic invoice and purchase order reconciliation engine",
     jsonLd: [
+      {
+        "@type": "WebPage",
+        "@id": `${SITE_URL}/solutions/invoice-po-reconciliation#webpage`,
+        name: "Invoice & PO Reconciliation | RATVIC",
+        description:
+          "Deterministic 2-way and 3-way matching across purchase orders, goods receipts, and vendor invoices powered by fixed-point Rust arithmetic and human exception approval.",
+        url: `${SITE_URL}/solutions/invoice-po-reconciliation`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+      },
       {
         "@type": "SoftwareApplication",
         name: "RATVIC Invoice & PO Reconciliation Engine",
         applicationCategory: "BusinessApplication",
         operatingSystem: "Web",
-        url: "https://ratvic.in/solutions/invoice-po-reconciliation",
-        provider: {
-          "@type": "Organization",
-          name: "RATVIC",
-          url: "https://ratvic.in",
-        },
+        url: `${SITE_URL}/solutions/invoice-po-reconciliation`,
+        image: `${SITE_URL}/assets/images/solution-reconciliation-photo.webp`,
+        provider: PUBLISHER_ORGANIZATION,
         description:
           "Deterministic 2-way and 3-way matching across purchase orders, goods receipts, and vendor invoices powered by fixed-point Rust arithmetic and human exception approval.",
       },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          { "@type": "ListItem", position: 1, name: "Home", item: "https://ratvic.in/" },
-          { "@type": "ListItem", position: 2, name: "Solutions", item: "https://ratvic.in/solutions" },
-          {
-            "@type": "ListItem",
-            position: 3,
-            name: "Invoice & PO Reconciliation",
-            item: "https://ratvic.in/solutions/invoice-po-reconciliation",
-          },
+      buildBreadcrumbList(
+        [
+          { name: "Home", path: "/" },
+          { name: "Solutions", path: "/solutions" },
+          { name: "Invoice & PO Reconciliation" },
         ],
-      },
+        "/solutions/invoice-po-reconciliation"
+      ),
     ],
   });
 

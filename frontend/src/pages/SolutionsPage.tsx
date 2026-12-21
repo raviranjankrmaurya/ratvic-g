@@ -9,7 +9,7 @@ import { PublicLayout } from "../components/layout/PublicLayout";
 import { api } from "../lib/api";
 import { FALLBACK_SOLUTIONS } from "../data/catalogFallback";
 import { SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 const DETAIL_SLUGS = new Set(SOLUTION_DETAILS.map((s) => s.slug));
 
@@ -19,6 +19,31 @@ export default function SolutionsPage() {
     description:
       "Applied enterprise automation solutions including deterministic Invoice & PO Reconciliation, Document Processing, Approval Workflows, and Enterprise Workflow Automation.",
     path: "/solutions",
+    image: "/assets/images/solution-reconciliation-photo.webp",
+    imageAlt: "RATVIC deterministic operational workflow solutions",
+    jsonLd: [
+      {
+        "@type": "CollectionPage",
+        "@id": `${SITE_URL}/solutions#webpage`,
+        name: "Solutions | RATVIC",
+        description:
+          "Applied enterprise automation solutions including deterministic Invoice & PO Reconciliation, Document Processing, Approval Workflows, and Enterprise Workflow Automation.",
+        url: `${SITE_URL}/solutions`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": ORGANIZATION_ID },
+        mainEntity: {
+          "@type": "ItemList",
+          itemListElement: SOLUTION_DETAILS.map((sol, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            name: sol.title,
+            url: `${SITE_URL}/solutions/${sol.slug}`,
+          })),
+        },
+      },
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "Solutions" }], "/solutions"),
+    ],
   });
 
   const { data: apiSolutions = FALLBACK_SOLUTIONS } = useQuery({

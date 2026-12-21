@@ -1,12 +1,12 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
-import { Icon3DBadge, resolveEditorialImagePath } from "../../../packages/ui/src";
+import { Breadcrumb, Icon3DBadge, resolveEditorialImagePath } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { CardGridSkeleton } from "../components/ui/Skeleton";
 import { api } from "../lib/api";
 import { FALLBACK_SERVICES } from "../data/catalogFallback";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 export default function ServicesPage() {
   useSeo({
@@ -14,6 +14,31 @@ export default function ServicesPage() {
     description:
       "Seven enterprise engineering practices across Artificial Intelligence, AI agents, process automation, integration, software engineering, document intelligence, and governance.",
     path: "/services",
+    image: "/assets/images/service-engineering-photo.webp",
+    imageAlt: "RATVIC enterprise software and governed AI engineering services",
+    jsonLd: [
+      {
+        "@type": "CollectionPage",
+        "@id": `${SITE_URL}/services#webpage`,
+        name: "Services | RATVIC",
+        description:
+          "Seven enterprise engineering practices across Artificial Intelligence, AI agents, process automation, integration, software engineering, document intelligence, and governance.",
+        url: `${SITE_URL}/services`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": ORGANIZATION_ID },
+        mainEntity: {
+          "@type": "ItemList",
+          itemListElement: FALLBACK_SERVICES.map((svc, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            name: svc.title,
+            url: `${SITE_URL}/services/${svc.slug}`,
+          })),
+        },
+      },
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "Services" }], "/services"),
+    ],
   });
 
   const { data: apiServices = FALLBACK_SERVICES, isLoading } = useQuery({
@@ -29,7 +54,15 @@ export default function ServicesPage() {
     <PublicLayout>
       <section className="border-b border-[#26313B] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
+          <Breadcrumb
+            items={[{ label: "Home", href: "/" }, { label: "Services" }]}
+            renderLink={(href, label) => (
+              <Link to={href} className="hover:text-[#E8EDF2]">
+                {label}
+              </Link>
+            )}
+          />
+          <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
             ENGINEERING SERVICES
           </p>
           <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
