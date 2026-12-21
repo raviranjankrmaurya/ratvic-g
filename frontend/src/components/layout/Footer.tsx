@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { CONSOLE_URL, CRM_URL, DASHBOARD_URL } from "../../lib/api";
+import { OPEN_CONSENT_EVENT } from "../interactive/CookieConsentBanner";
 
 const LINK_CLS =
   "inline-flex min-h-[36px] items-center hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] sm:min-h-[28px]";
@@ -68,6 +69,15 @@ export function Footer() {
               <li><Link to="/legal/privacy-policy" className={LINK_CLS}>Privacy Policy</Link></li>
               <li><Link to="/legal/terms" className={LINK_CLS}>Terms &amp; Conditions</Link></li>
               <li><Link to="/legal/cookie-policy" className={LINK_CLS}>Cookie Policy</Link></li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new Event(OPEN_CONSENT_EVENT))}
+                  className={LINK_CLS}
+                >
+                  Cookie Preferences
+                </button>
+              </li>
             </ul>
           </div>
         </div>

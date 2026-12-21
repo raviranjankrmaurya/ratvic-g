@@ -15,6 +15,7 @@ public class RatvicProperties {
     private Resend resend = new Resend();
     private RustEngine rustEngine = new RustEngine();
     private Auth auth = new Auth();
+    private Turnstile turnstile = new Turnstile();
 
     public String getFrontendUrl() {
         return frontendUrl;
@@ -329,6 +330,53 @@ public class RatvicProperties {
 
         public void setReputationApiTimeoutMs(int reputationApiTimeoutMs) {
             this.reputationApiTimeoutMs = reputationApiTimeoutMs;
+        }
+    }
+
+    public Turnstile getTurnstile() {
+        return turnstile;
+    }
+
+    public void setTurnstile(Turnstile turnstile) {
+        this.turnstile = turnstile;
+    }
+
+    public static class Turnstile {
+        private boolean enabled = false;
+        private String secretKey = "";
+        private String verifyUrl = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+        private int timeoutMs = 4000;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getSecretKey() {
+            return secretKey;
+        }
+
+        public void setSecretKey(String secretKey) {
+            this.secretKey = secretKey;
+        }
+
+        public String getVerifyUrl() {
+            return verifyUrl;
+        }
+
+        public void setVerifyUrl(String verifyUrl) {
+            this.verifyUrl = verifyUrl;
+        }
+
+        public int getTimeoutMs() {
+            return timeoutMs;
+        }
+
+        public void setTimeoutMs(int timeoutMs) {
+            this.timeoutMs = timeoutMs;
         }
     }
 }

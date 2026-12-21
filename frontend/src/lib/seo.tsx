@@ -5,6 +5,39 @@ export const SITE_URL = (import.meta.env.VITE_SITE_URL || "https://ratvic.in").r
 export const ORGANIZATION_ID = `${SITE_URL}/#organization`;
 export const WEBSITE_ID = `${SITE_URL}/#website`;
 
+const OG_IMAGE_BY_ASSET: Record<string, string> = {
+  "/assets/images/hero-operations-facility.webp": "/og/og-default.jpg",
+  "/assets/images/solution-reconciliation-photo.webp": "/og/og-reconciliation.jpg",
+  "/assets/images/service-engineering-photo.webp": "/og/og-services.jpg",
+  "/assets/images/service-agents-photo.webp": "/og/og-agents.jpg",
+  "/assets/images/service-documents-photo.webp": "/og/og-documents.jpg",
+  "/assets/images/service-governance-photo.webp": "/og/og-governance.jpg",
+  "/assets/images/service-bpa-photo.webp": "/og/og-bpa.jpg",
+  "/assets/images/service-integration-photo.webp": "/og/og-integration.jpg",
+  "/assets/images/industry-manufacturing-photo.webp": "/og/og-manufacturing.jpg",
+  "/assets/images/industry-supply-chain-photo.webp": "/og/og-supply-chain.jpg",
+  "/assets/images/industry-financial-operations-photo.webp": "/og/og-finance.jpg",
+  "/assets/images/industry-logistics-photo.webp": "/og/og-logistics.jpg",
+  "/assets/images/industry-professional-services-photo.webp": "/og/og-professional.jpg",
+};
+
+export function resolveOgImagePath(imagePath?: string): string {
+  if (!imagePath) return "/og/og-default.jpg";
+  if (imagePath.startsWith("/og/") || imagePath.startsWith("http")) return imagePath;
+  return OG_IMAGE_BY_ASSET[imagePath] || "/og/og-default.jpg";
+}
+
+export function getOrganizationSameAs(): string[] {
+  const raw = (import.meta.env.VITE_ORGANIZATION_SAME_AS || "").trim();
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((u: string) => u.trim())
+    .filter((u: string) => /^https:\/\//i.test(u));
+}
+
+const SAME_AS_URLS = getOrganizationSameAs();
+
 export const PUBLISHER_ORGANIZATION = {
   "@type": "Organization",
   "@id": ORGANIZATION_ID,
@@ -14,6 +47,7 @@ export const PUBLISHER_ORGANIZATION = {
     "@type": "ImageObject",
     url: `${SITE_URL}/ratvic-logo.png`,
   },
+  ...(SAME_AS_URLS.length > 0 ? { sameAs: SAME_AS_URLS } : {}),
 };
 
 export interface BreadcrumbJsonLdItem {
@@ -56,9 +90,9 @@ export function useSeo({
   description,
   path = "/",
   type = "website",
-  image = "/assets/images/hero-operations-facility.webp",
+  image = "/og/og-default.jpg",
   imageAlt,
-  twitterCard,
+  twitterCard = "summary_large_image",
   publishedTime,
   modifiedTime,
   noindex = false,
@@ -68,9 +102,10 @@ export function useSeo({
     const cleanPath = path === "/" ? "/" : `/${path.replace(/^\/+|\/+$/g, "")}`;
     const canonicalUrl = `${SITE_URL}${cleanPath}`;
     const fullTitle = title.includes("RATVIC") ? title : `${title} | RATVIC`;
-    const imageUrl = image.startsWith("http") ? image : `${SITE_URL}${image}`;
+    const ogImagePath = resolveOgImagePath(image);
+    const imageUrl = ogImagePath.startsWith("http") ? ogImagePath : `${SITE_URL}${ogImagePath}`;
     const resolvedAlt = imageAlt || `${fullTitle} visual overview`;
-    const resolvedCard = twitterCard ?? (image === "/ratvic-logo.png" ? "summary" : "summary_large_image");
+    const resolvedCard = twitterCard;
     document.title = fullTitle;
 
     const setMeta = (selector: string, attr: string, value: string) => {
@@ -102,6 +137,9 @@ export function useSeo({
     setMeta('meta[property="og:description"]', "content", description);
     setMeta('meta[property="og:url"]', "content", canonicalUrl);
     setMeta('meta[property="og:image"]', "content", imageUrl);
+    setMeta('meta[property="og:image:type"]', "content", "image/jpeg");
+    setMeta('meta[property="og:image:width"]', "content", "1200");
+    setMeta('meta[property="og:image:height"]', "content", "630");
     setMeta('meta[property="og:image:alt"]', "content", resolvedAlt);
     setMeta('meta[name="twitter:card"]', "content", resolvedCard);
     setMeta('meta[name="twitter:title"]', "content", fullTitle);

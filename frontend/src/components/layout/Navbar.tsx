@@ -17,6 +17,7 @@ import {
 } from "../../../../packages/ui/src";
 import { useAuth } from "../../context/AuthContext";
 import { DASHBOARD_URL } from "../../lib/api";
+import { trackPublicEvent } from "../../lib/analytics";
 import { AiSearchModal } from "../interactive/AiSearchModal";
 
 type MenuKey = "solutions" | "industries" | "platform" | "company" | null;
@@ -270,6 +271,7 @@ export function Navbar() {
                 </Link>
                 <Link
                   to="/book-consultation"
+                  onClick={() => trackPublicEvent("book_consultation_click", { cta_location: "navbar" })}
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                 >
                   Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />

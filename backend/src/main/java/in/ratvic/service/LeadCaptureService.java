@@ -28,20 +28,28 @@ public class LeadCaptureService {
     private final ConsultationRequestRepository consultationRepository;
     private final CrmLeadRepository crmLeadRepository;
     private final EmailService emailService;
+    private final TurnstileVerificationService turnstileVerificationService;
 
     public LeadCaptureService(
             ContactEnquiryRepository contactRepository,
             ConsultationRequestRepository consultationRepository,
             CrmLeadRepository crmLeadRepository,
-            EmailService emailService) {
+            EmailService emailService,
+            TurnstileVerificationService turnstileVerificationService) {
         this.contactRepository = contactRepository;
         this.consultationRepository = consultationRepository;
         this.crmLeadRepository = crmLeadRepository;
         this.emailService = emailService;
+        this.turnstileVerificationService = turnstileVerificationService;
     }
 
     @Transactional
     public LeadSubmissionResponse submitContactEnquiry(ContactEnquiryRequest req) {
+        return submitContactEnquiry(req, null);
+    }
+
+    @Transactional
+    public LeadSubmissionResponse submitContactEnquiry(ContactEnquiryRequest req, String remoteIp) {
         if (StringUtils.hasText(req.website())) {
             // Silently ignore automated honeypot spam without storing or sending mail
             return new LeadSubmissionResponse(
@@ -50,6 +58,7 @@ public class LeadCaptureService {
                     "Your enquiry has been logged with the RATVIC engineering desk.",
                     Instant.now());
         }
+        turnstileVerificationService.verifyOrThrow(req.captchaToken(), remoteIp);
 
         String normalizedEmail = req.workEmail().trim().toLowerCase();
         String topic = req.topic().trim();
@@ -101,6 +110,11 @@ public class LeadCaptureService {
 
     @Transactional
     public LeadSubmissionResponse submitConsultation(ConsultationBookingRequest req) {
+        return submitConsultation(req, null);
+    }
+
+    @Transactional
+    public LeadSubmissionResponse submitConsultation(ConsultationBookingRequest req, String remoteIp) {
         if (StringUtils.hasText(req.website())) {
             return new LeadSubmissionResponse(
                     UUID.randomUUID(),
@@ -108,6 +122,7 @@ public class LeadCaptureService {
                     "Consultation request recorded. A solutions architect will confirm your calendar slot.",
                     Instant.now());
         }
+        turnstileVerificationService.verifyOrThrow(req.captchaToken(), remoteIp);
 
         ZoneId zone;
         try {

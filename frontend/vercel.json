@@ -1,6 +1,17 @@
 {
   "cleanUrls": true,
   "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.ratvic.in"
+        }
+      ],
+      "destination": "https://ratvic.in/:path*",
+      "statusCode": 301
+    },
     { "source": "/privacy", "destination": "/legal/privacy-policy", "permanent": true },
     { "source": "/terms", "destination": "/legal/terms", "permanent": true },
     { "source": "/cookies", "destination": "/legal/cookie-policy", "permanent": true },
@@ -94,7 +105,7 @@
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://ratvic.in https://*.ratvic.in https://ratvic-g.onrender.com https://www.google-analytics.com https://region1.google-analytics.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://ratvic.in"
+          "value": "default-src 'self'; script-src 'self' https://www.googletagmanager.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; frame-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://ratvic.in https://*.ratvic.in https://ratvic-g.onrender.com https://www.google-analytics.com https://region1.google-analytics.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://ratvic.in"
         }
       ]
     },

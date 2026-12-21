@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, Check, ChevronDown } from "lucide-react";
 import { Accordion, Icon3DBadge } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
+import { trackPublicEvent } from "../lib/analytics";
 import { ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 const OperationsHero3D = lazy(() =>
@@ -363,6 +364,7 @@ export default function HomePage() {
                 </Link>
                 <Link
                   to="/book-consultation"
+                  onClick={() => trackPublicEvent("book_consultation_click", { cta_location: "hero" })}
                   className="inline-flex min-h-[48px] items-center gap-2 rounded-md border border-[#334155] bg-[#141A20]/80 px-6 py-3 text-sm font-medium text-[#E8EDF2] backdrop-blur-sm transition-colors hover:border-[#3DDC97] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                 >
                   Book a Demo
@@ -732,6 +734,7 @@ export default function HomePage() {
           <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
             <Link
               to="/book-consultation"
+              onClick={() => trackPublicEvent("book_consultation_click", { cta_location: "final_cta" })}
               className="inline-flex min-h-[48px] items-center gap-2 border border-[#007A74] bg-[#007A74] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
             >
               Book a Demo <ArrowRight className="h-4 w-4" />

@@ -57,7 +57,11 @@ const LEGAL_COPY: Record<
         body: "RATVIC uses HttpOnly, Secure, SameSite cookies (ratvic_access and ratvic_refresh) exclusively to maintain authenticated user sessions without exposing tokens in browser localStorage.",
       },
       {
-        heading: "2. No Third-Party Ad Trackers",
+        heading: "2. Optional Analytics Consent",
+        body: "When Google Analytics 4 is enabled on ratvic.in, analytics scripts only load after you explicitly click Accept Analytics in our Cookie Preferences bar (recorded in the ratvic_consent cookie). Selecting Essential Only keeps analytics inactive.",
+      },
+      {
+        heading: "3. No Third-Party Ad Trackers",
         body: "ratvic.in does not embed third-party advertising trackers or cross-site behavioral profiling cookies.",
       },
     ],

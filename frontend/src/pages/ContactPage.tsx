@@ -7,7 +7,9 @@ import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { Breadcrumb } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api, ApiError } from "../lib/api";
+import { trackPublicEvent } from "../lib/analytics";
 import { useToast } from "../context/ToastContext";
+import { TurnstileWidget, isTurnstileUiEnabled } from "../components/interactive/TurnstileWidget";
 import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 const contactSchema = z.object({
@@ -55,6 +57,8 @@ export default function ContactPage() {
   const { pushToast } = useToast();
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
 
   const {
     register,
@@ -68,9 +72,20 @@ export default function ContactPage() {
 
   const onSubmit = async (values: ContactFormValues) => {
     setSubmitError(null);
+    if (isTurnstileUiEnabled() && !captchaToken) {
+      setSubmitError("Please complete the security verification check before submitting.");
+      return;
+    }
     try {
-      const res = await api.submitContact({ ...values, sourcePage: "/contact" });
+      const res = await api.submitContact({
+        ...values,
+        sourcePage: "/contact",
+        ...(captchaToken ? { captchaToken } : {}),
+      });
       setSubmittedId(res.id);
+      setCaptchaReset((v) => v + 1);
+      trackPublicEvent("generate_lead", { form_name: "contact_enquiry", topic: values.topic });
+      trackPublicEvent("contact_submit", { topic: values.topic });
       reset({ topic: "Invoice & PO Reconciliation", website: "" });
       pushToast({
         variant: "success",
@@ -80,6 +95,7 @@ export default function ContactPage() {
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Failed to submit enquiry.";
       setSubmitError(msg);
+      setCaptchaReset((v) => v + 1);
       pushToast({ variant: "error", title: "Submission failed", description: msg });
     }
   };
@@ -290,6 +306,8 @@ export default function ContactPage() {
                       </p>
                     )}
                   </div>
+
+                  <TurnstileWidget resetCounter={captchaReset} onTokenChange={setCaptchaToken} />
 
                   <button
                     type="submit"

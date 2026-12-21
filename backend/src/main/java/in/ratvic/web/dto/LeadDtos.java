@@ -21,7 +21,8 @@ public final class LeadDtos {
             @NotBlank @Size(max = 120) String topic,
             @NotBlank @Size(min = 10, max = 4000) String message,
             @Size(max = 160) String sourcePage,
-            @Size(max = 160) String website
+            @Size(max = 160) String website,
+            @Size(max = 4096) String captchaToken
     ) {}
 
     public record ConsultationBookingRequest(
@@ -36,7 +37,8 @@ public final class LeadDtos {
             @NotBlank @Size(max = 160) String focusArea,
             @Size(max = 200) String erpStack,
             @Size(max = 2000) String notes,
-            @Size(max = 160) String website
+            @Size(max = 160) String website,
+            @Size(max = 4096) String captchaToken
     ) {}
 
     public record LeadSubmissionResponse(

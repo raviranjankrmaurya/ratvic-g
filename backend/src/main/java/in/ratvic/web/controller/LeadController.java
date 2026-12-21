@@ -2,9 +2,11 @@ package in.ratvic.web.controller;
 
 import in.ratvic.service.LeadCaptureService;
 import in.ratvic.web.dto.LeadDtos.*;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -18,13 +20,30 @@ public class LeadController {
     }
 
     @PostMapping("/contact")
-    public ResponseEntity<LeadSubmissionResponse> submitContact(@Valid @RequestBody ContactEnquiryRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(leadCaptureService.submitContactEnquiry(request));
+    public ResponseEntity<LeadSubmissionResponse> submitContact(
+            @Valid @RequestBody ContactEnquiryRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(leadCaptureService.submitContactEnquiry(request, extractClientIp(httpRequest)));
     }
 
     @PostMapping("/consultations")
     public ResponseEntity<LeadSubmissionResponse> submitConsultation(
-            @Valid @RequestBody ConsultationBookingRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(leadCaptureService.submitConsultation(request));
+            @Valid @RequestBody ConsultationBookingRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(leadCaptureService.submitConsultation(request, extractClientIp(httpRequest)));
+    }
+
+    private String extractClientIp(HttpServletRequest request) {
+        if (request == null) {
+            return null;
+        }
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (StringUtils.hasText(forwarded)) {
+            int commaIdx = forwarded.indexOf(',');
+            return (commaIdx > 0 ? forwarded.substring(0, commaIdx) : forwarded).trim();
+        }
+        return request.getRemoteAddr();
     }
 }

@@ -42,7 +42,8 @@ import { INDUSTRY_EXTENSIONS, SERVICE_DIAGRAMS, SOLUTION_DETAILS } from "../data
 import { ARTICLE_AEO_GUIDES } from "../data/aeoArticles";
 import { FALLBACK_ARTICLES } from "../data/catalogFallback";
 import { buildStaticRouteSnapshots } from "../seo/staticRoutes";
-import { useSeo } from "../lib/seo";
+import { useSeo, resolveOgImagePath } from "../lib/seo";
+import { CookieConsentBanner } from "../components/interactive/CookieConsentBanner";
 import sitemapXml from "../../public/sitemap.xml?raw";
 import publicRobots from "../../public/robots-public.txt?raw";
 import privateRobots from "../../public/robots-private.txt?raw";
@@ -524,6 +525,12 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
     expect(document.querySelector('meta[property="article:published_time"]')?.getAttribute("content")).toBe(
       "2026-12-08"
     );
+    expect(document.querySelector('meta[property="og:image"]')?.getAttribute("content")).toBe(
+      "https://ratvic.in/og/og-reconciliation.jpg"
+    );
+    expect(document.querySelector('meta[property="og:image:width"]')?.getAttribute("content")).toBe("1200");
+    expect(document.querySelector('meta[property="og:image:height"]')?.getAttribute("content")).toBe("630");
+    expect(resolveOgImagePath("/assets/images/unknown.webp")).toBe("/og/og-default.jpg");
     expect(document.getElementById("ratvic-route-jsonld")?.textContent).toContain("BlogPosting");
 
     rerender(
@@ -538,5 +545,22 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
     expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex,nofollow");
     expect(document.querySelector('link[rel="canonical"]')).toBeNull();
     expect(document.getElementById("ratvic-route-jsonld")).toBeNull();
+  });
+
+  it("renders CookieConsentBanner and persists ratvic_consent cookie on decision", () => {
+    document.cookie = "ratvic_consent=; Path=/; Max-Age=0";
+    render(
+      <MemoryRouter>
+        <CookieConsentBanner />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("complementary", { name: /Cookie and Privacy Preferences/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Essential Only/i }));
+    expect(document.cookie).toContain("ratvic_consent=essential");
+    expect(
+      screen.queryByRole("complementary", { name: /Cookie and Privacy Preferences/i })
+    ).not.toBeInTheDocument();
+    document.cookie = "ratvic_consent=; Path=/; Max-Age=0";
   });
 });

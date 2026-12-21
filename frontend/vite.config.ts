@@ -19,14 +19,35 @@ function escapeText(val: string): string {
   return val.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+function resolveOgPath(raw?: string): string {
+  const map: Record<string, string> = {
+    "/assets/images/hero-operations-facility.webp": "/og/og-default.jpg",
+    "/assets/images/solution-reconciliation-photo.webp": "/og/og-reconciliation.jpg",
+    "/assets/images/service-engineering-photo.webp": "/og/og-services.jpg",
+    "/assets/images/service-agents-photo.webp": "/og/og-agents.jpg",
+    "/assets/images/service-documents-photo.webp": "/og/og-documents.jpg",
+    "/assets/images/service-governance-photo.webp": "/og/og-governance.jpg",
+    "/assets/images/service-bpa-photo.webp": "/og/og-bpa.jpg",
+    "/assets/images/service-integration-photo.webp": "/og/og-integration.jpg",
+    "/assets/images/industry-manufacturing-photo.webp": "/og/og-manufacturing.jpg",
+    "/assets/images/industry-supply-chain-photo.webp": "/og/og-supply-chain.jpg",
+    "/assets/images/industry-financial-operations-photo.webp": "/og/og-finance.jpg",
+    "/assets/images/industry-logistics-photo.webp": "/og/og-logistics.jpg",
+    "/assets/images/industry-professional-services-photo.webp": "/og/og-professional.jpg",
+  };
+  if (!raw) return "/og/og-default.jpg";
+  if (raw.startsWith("/og/") || raw.startsWith("http")) return raw;
+  return map[raw] || "/og/og-default.jpg";
+}
+
 function applyRouteMetadata(baseHtml: string, snap: StaticRouteSnapshot, rawSiteUrl: string): string {
   const siteUrl = rawSiteUrl.replace(/\/$/, "");
   const cleanPath = snap.path === "/" ? "/" : `/${snap.path.replace(/^\/+|\/+$/g, "")}`;
   const canonicalUrl = `${siteUrl}${cleanPath}`;
-  const imagePath = snap.image || "/assets/images/hero-operations-facility.webp";
+  const imagePath = resolveOgPath(snap.image);
   const imageUrl = imagePath.startsWith("http") ? imagePath : `${siteUrl}${imagePath}`;
   const imageAlt = snap.imageAlt || snap.title;
-  const twitterCard = imagePath === "/ratvic-logo.png" ? "summary" : "summary_large_image";
+  const twitterCard = "summary_large_image";
   const robotsValue = snap.noindex ? "noindex,nofollow" : "index,follow";
 
   let html = baseHtml;
@@ -151,14 +172,29 @@ function ratvicSeoStaticPlugin(): Plugin {
       const tags: string[] = [];
       const gsc = (process.env.VITE_GSC_VERIFICATION || "").trim();
       const bing = (process.env.VITE_BING_VERIFICATION || "").trim();
+      const sameAsRaw = (process.env.VITE_ORGANIZATION_SAME_AS || "").trim();
+      let updatedHtml = html;
+      if (sameAsRaw) {
+        const sameAsList = sameAsRaw
+          .split(",")
+          .map((u) => u.trim())
+          .filter((u) => /^https:\/\//i.test(u));
+        if (sameAsList.length > 0) {
+          const sameAsJson = JSON.stringify(sameAsList).replace(/</g, "\\u003c");
+          updatedHtml = updatedHtml.replace(
+            '"description": "Governed AI operations infrastructure, deterministic workflow engines, and enterprise software engineering."',
+            `"sameAs": ${sameAsJson},\n            "description": "Governed AI operations infrastructure, deterministic workflow engines, and enterprise software engineering."`
+          );
+        }
+      }
       if (safeToken.test(gsc)) {
         tags.push(`<meta name="google-site-verification" content="${escapeAttr(gsc)}" />`);
       }
       if (safeToken.test(bing)) {
         tags.push(`<meta name="msvalidate.01" content="${escapeAttr(bing)}" />`);
       }
-      if (tags.length === 0) return html;
-      return html.replace("</head>", `    ${tags.join("\n    ")}\n  </head>`);
+      if (tags.length === 0) return updatedHtml;
+      return updatedHtml.replace("</head>", `    ${tags.join("\n    ")}\n  </head>`);
     },
     closeBundle() {
       const distDir = path.resolve(__dirname, "dist");

@@ -7,7 +7,9 @@ import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { Breadcrumb } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api, ApiError } from "../lib/api";
+import { trackPublicEvent } from "../lib/analytics";
 import { useToast } from "../context/ToastContext";
+import { TurnstileWidget, isTurnstileUiEnabled } from "../components/interactive/TurnstileWidget";
 import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 function getTodayInTimezone(tz: string): string {
@@ -64,6 +66,8 @@ export default function BookConsultationPage() {
   const { pushToast } = useToast();
   const [bookedId, setBookedId] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
   const detectedTz = useMemo(() => {
     const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
     return TIMEZONES.includes(local) ? local : "Asia/Kolkata";
@@ -118,9 +122,23 @@ export default function BookConsultationPage() {
 
   const onSubmit = async (values: FormValues) => {
     setSubmitError(null);
+    if (isTurnstileUiEnabled() && !captchaToken) {
+      setSubmitError("Please complete the security verification check before scheduling.");
+      return;
+    }
     try {
-      const res = await api.submitConsultation(values);
+      const res = await api.submitConsultation({
+        ...values,
+        ...(captchaToken ? { captchaToken } : {}),
+      });
       setBookedId(res.id);
+      setCaptchaReset((v) => v + 1);
+      trackPublicEvent("generate_lead", {
+        form_name: "consultation_booking",
+        industry: values.industry,
+        focus_area: values.focusArea,
+      });
+      trackPublicEvent("consultation_submit", { industry: values.industry });
       reset({
         industry: "Manufacturing",
         timezone: selectedTz,
@@ -137,6 +155,7 @@ export default function BookConsultationPage() {
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Failed to book consultation.";
       setSubmitError(msg);
+      setCaptchaReset((v) => v + 1);
       pushToast({ variant: "error", title: "Booking error", description: msg });
     }
   };
@@ -412,6 +431,8 @@ export default function BookConsultationPage() {
                     className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                   />
                 </div>
+
+                <TurnstileWidget resetCounter={captchaReset} onTokenChange={setCaptchaToken} />
 
                 <button
                   type="submit"
