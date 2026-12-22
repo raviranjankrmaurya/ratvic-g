@@ -192,7 +192,7 @@ test.describe("RATVIC Platform E2E", () => {
 
     // Verify interactive workflow & delivery tabs
     await page.getByRole("tab", { name: /4\. Exception & Variance Detection/i }).click();
-    await expect(page.getByText(/PRICE_VARIANCE_EXCEEDED/i)).toBeVisible();
+    await expect(page.getByText("PRICE_VARIANCE_EXCEEDED (+5.14%)")).toBeVisible();
     await page.getByRole("tab", { name: /Pilot/i }).click();
     await expect(page.getByText(/Verified Pilot Evaluation Report/i)).toBeVisible();
 
