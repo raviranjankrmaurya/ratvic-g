@@ -196,6 +196,17 @@ test.describe("RATVIC Platform E2E", () => {
     await page.getByRole("tab", { name: /Pilot/i }).click();
     await expect(page.getByText(/Verified Pilot Evaluation Report/i)).toBeVisible();
 
+    // Verify Dark/Light toggle (no System option) & Antigravity Language selector
+    const themeToggle = page.getByRole("button", { name: /Theme:/i }).first();
+    await expect(themeToggle).toHaveAttribute("data-theme-pref", /^(dark|light)$/);
+    await themeToggle.click();
+    const langBtn = page.getByRole("button", { name: /Language:/i }).first();
+    await langBtn.click();
+    await page.getByRole("menuitemradio", { name: /Deutsch/i }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Unternehmensabläufe");
+    await page.getByRole("button", { name: /Language:/i }).first().click();
+    await page.getByRole("menuitemradio", { name: /English \(United States\)/i }).click();
+
     for (const width of [320, 360, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
       await page.setViewportSize({ width, height: 812 });
       await page.goto("/");
@@ -467,7 +478,7 @@ test.describe("RATVIC Platform E2E", () => {
     await appPage.emulateMedia({ colorScheme: "dark" });
     await expect(appPage.locator("html")).toHaveClass(/\bdark\b/);
 
-    // Explicit Light selection persists across refresh even under OS Dark, then System restores OS Dark
+    // Explicit Light selection persists across refresh, then Dark restores dark theme (Light/Dark only)
     await appPage.getByRole("radio", { name: /Light/i }).first().click();
     await expect(appPage.locator("html")).toHaveClass(/\blight\b/);
     await appPage.goto(`${appOrigin}/`);
@@ -476,7 +487,7 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(appPage.locator("html")).toHaveClass(/\blight\b/);
 
     await appPage.goto(`${appOrigin}/settings`);
-    await appPage.getByRole("radio", { name: /System/i }).first().click();
+    await appPage.getByRole("radio", { name: /Dark/i }).first().click();
     await expect(appPage.locator("html")).toHaveClass(/\bdark\b/);
     await appCtx.close();
 

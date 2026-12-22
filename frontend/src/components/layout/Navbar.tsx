@@ -11,6 +11,18 @@ import {
   ExternalLink,
   LogOut,
   User as UserIcon,
+  FileCheck2,
+  Cpu,
+  ShieldCheck,
+  Workflow,
+  Boxes,
+  Code2,
+  Factory,
+  Ship,
+  Landmark,
+  Truck,
+  Briefcase,
+  Layers,
 } from "lucide-react";
 import {
   MegaMenu,
@@ -21,45 +33,63 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { DASHBOARD_URL } from "../../lib/api";
 import { trackPublicEvent } from "../../lib/analytics";
+import { usePublicLocale } from "../../lib/i18n";
 import { AiSearchModal } from "../interactive/AiSearchModal";
+import { LanguageSelector } from "../interactive/LanguageSelector";
 
 type MenuKey = "solutions" | "industries" | "platform" | "company" | null;
 
-const SOLUTION_LINKS = [
-  { to: "/solutions", title: "All Applied Solutions", desc: "Production blueprints engineered for deterministic verification." },
-  { to: "/solutions/invoice-po-reconciliation", title: "Invoice & PO Reconciliation", desc: "3-way matching backed by Rust fixed-point arithmetic." },
-  { to: "/solutions/document-processing", title: "Document Processing", desc: "Schema-bounded extraction with checksum validation." },
-  { to: "/solutions/approval-workflows", title: "Approval Workflows", desc: "Human-in-the-loop thresholds and signed audit trails." },
-  { to: "/solutions/enterprise-workflow-automation", title: "Enterprise Workflow Automation", desc: "Idempotent transactional state machines and SLA queues." },
-  { to: "/services/artificial-intelligence", title: "Applied Artificial Intelligence", desc: "Structured extraction integrated with deterministic policy gates." },
-];
-
-const INDUSTRY_LINKS = [
-  { to: "/industries", title: "All Industry Blueprints", desc: "Sector architectures designed around physical operations." },
-  { to: "/industries/manufacturing", title: "Manufacturing", desc: "Procurement matching, mill certificates, and plant QA." },
-  { to: "/industries/export-supply-chain", title: "Export & Supply Chain", desc: "Pre-customs document parity and shipment audit gates." },
-  { to: "/industries/financial-operations", title: "Financial Operations", desc: "AP tolerance gates, tax verification, and controller sign-off." },
-  { to: "/industries/logistics", title: "Logistics", desc: "Carrier freight bill vs contracted lane rate-card audit." },
-  { to: "/industries/professional-services", title: "Professional Services", desc: "Vendor SOW verification and milestone approval governance." },
-];
-
-const PLATFORM_LINKS = [
-  { to: "/services/ai-agent-development", title: "AI Agent Development", desc: "Task-bounded agents with typed tool schemas & spend caps." },
-  { to: "/services/document-intelligence", title: "Document Intelligence", desc: "Multi-page commercial invoice & packing list parsing." },
-  { to: "/services/ai-integration", title: "AI Integration & Adapters", desc: "ERP, WMS, and internal API bridges with failover gates." },
-  { to: "/services/business-process-automation", title: "Process Automation", desc: "Event-driven workflows backed by PostgreSQL outboxes." },
-  { to: "/services/software-engineering", title: "Enterprise Engineering", desc: "Java 21 Spring Boot, Rust, PostgreSQL, and TypeScript." },
-  { to: "/services/ai-governance-operations", title: "AI Governance & Operations", desc: "Policy enforcement, SHA-256 digests, and audit controls." },
-];
-
-const COMPANY_LINKS = [
-  { to: "/services", title: "Services & Capabilities", desc: "Seven engineering disciplines uniting AI and systems architecture." },
-  { to: "/case-studies", title: "Case Studies", desc: "Reference implementations and verified concept blueprints." },
-  { to: "/insights", title: "Engineering Insights", desc: "Architecture briefs from RATVIC systems engineering teams." },
-  { to: "/about", title: "About RATVIC", desc: "Engineering-first principles and operational discipline." },
-  { to: "/contact", title: "Contact Engineers", desc: "Scope a system integration, pilot, or operational audit." },
-  { to: "/book-consultation", title: "Book a Demo", desc: "Schedule a live technical walkthrough with RATVIC." },
-];
+const MEGA_MENU_CONFIG = {
+  solutions: {
+    introTitle: "Explore verifiable RATVIC solutions",
+    introDesc: "Deterministic verification systems combining document normalization with policy gates.",
+    overviewTo: "/solutions",
+    items: [
+      { to: "/solutions/invoice-po-reconciliation", title: "Invoice & PO Reconciliation", desc: "3-way matching backed by Rust fixed-point arithmetic", icon: FileCheck2 },
+      { to: "/solutions/document-processing", title: "Document Processing", desc: "Schema-bounded extraction with checksum gates", icon: Layers },
+      { to: "/solutions/approval-workflows", title: "Approval Workflows", desc: "Human-in-the-loop queues and SHA-256 digests", icon: ShieldCheck },
+      { to: "/solutions/enterprise-workflow-automation", title: "Enterprise Workflow Automation", desc: "Transactional state machines and SLA queues", icon: Workflow },
+      { to: "/services/artificial-intelligence", title: "Applied Artificial Intelligence", desc: "Structured extraction gated by typed rules", icon: Cpu },
+    ],
+  },
+  industries: {
+    introTitle: "Sector architectures for physical operations",
+    introDesc: "Workflow blueprints aligned to manufacturing, customs trade, finance, logistics, and advisory teams.",
+    overviewTo: "/industries",
+    items: [
+      { to: "/industries/manufacturing", title: "Manufacturing", desc: "Three-way procurement matching and plant QA", icon: Factory },
+      { to: "/industries/export-supply-chain", title: "Export & Supply Chain", desc: "Pre-customs invoice & packing list parity", icon: Ship },
+      { to: "/industries/financial-operations", title: "Financial Operations", desc: "Accounts payable tolerances and tax checks", icon: Landmark },
+      { to: "/industries/logistics", title: "Logistics", desc: "Carrier freight bill vs lane rate-card audit", icon: Truck },
+      { to: "/industries/professional-services", title: "Professional Services", desc: "Vendor SOW verification and milestone gates", icon: Briefcase },
+    ],
+  },
+  platform: {
+    introTitle: "Governed AI & systems engineering stack",
+    introDesc: "Enterprise microservices built with Java 21, Rust, PostgreSQL RLS, and TypeScript.",
+    overviewTo: "/services",
+    items: [
+      { to: "/services/ai-agent-development", title: "AI Agent Development", desc: "Task-bounded agents with typed tool schemas", icon: Cpu },
+      { to: "/services/document-intelligence", title: "Document Intelligence", desc: "Commercial invoice & manifest extraction", icon: FileCheck2 },
+      { to: "/services/ai-integration", title: "AI Integration & Adapters", desc: "Resilient SAP, NetSuite & REST connectors", icon: Boxes },
+      { to: "/services/business-process-automation", title: "Process Automation", desc: "Event-driven PostgreSQL outbox workflows", icon: Workflow },
+      { to: "/services/software-engineering", title: "Enterprise Engineering", desc: "Java 21, Rust Axum, PostgreSQL & React", icon: Code2 },
+      { to: "/services/ai-governance-operations", title: "AI Governance & Operations", desc: "Policy enforcement, SHA-256 digests & telemetry", icon: ShieldCheck },
+    ],
+  },
+  company: {
+    introTitle: "Engineering principles, documentation & proof",
+    introDesc: "Honest technical artifacts, reference architectures, and direct engineer scoping.",
+    overviewTo: "/about",
+    items: [
+      { to: "/case-studies", title: "Case Studies & Demos", desc: "Product demonstrations and concept blueprints", icon: Layers },
+      { to: "/insights", title: "Engineering Insights", desc: "Briefs from RATVIC systems engineering teams", icon: FileCheck2 },
+      { to: "/about", title: "About RATVIC", desc: "Engineering-first principles and auditability", icon: ShieldCheck },
+      { to: "/contact", title: "Contact Engineers", desc: "Scope an ERP adapter or workflow audit", icon: Workflow },
+      { to: "/book-consultation", title: "Book a Technical Demo", desc: "Schedule a live architectural walkthrough", icon: ArrowRight },
+    ],
+  },
+} as const;
 
 export function Navbar() {
   const [openMenu, setOpenMenu] = useState<MenuKey>(null);
@@ -76,6 +106,7 @@ export function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isAuthenticated, logout } = useAuth();
+  const { copy } = usePublicLocale();
 
   useEffect(() => {
     setOpenMenu(null);
@@ -124,39 +155,28 @@ export function Navbar() {
         .join("")
     : "RV";
 
-  const activeLinks =
-    openMenu === "solutions"
-      ? SOLUTION_LINKS
-      : openMenu === "industries"
-        ? INDUSTRY_LINKS
-        : openMenu === "platform"
-          ? PLATFORM_LINKS
-          : openMenu === "company"
-            ? COMPANY_LINKS
-            : null;
-
   const isGroupActive = (key: Exclude<MenuKey, null>): boolean => {
     const path = location.pathname;
     if (key === "solutions") return path.startsWith("/solutions") || path === "/services/artificial-intelligence";
     if (key === "industries") return path.startsWith("/industries");
     if (key === "platform") return path.startsWith("/services") && path !== "/services/artificial-intelligence";
-    return path === "/about" || path === "/contact" || path === "/book-consultation" || path.startsWith("/case-studies") || path.startsWith("/insights");
-  };
-
-  const navTriggerCls = (key: Exclude<MenuKey, null>) => {
-    const isOpen = openMenu === key;
-    const isCurrent = isGroupActive(key);
-    return `relative flex min-h-[40px] items-center gap-1 rounded px-2.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
-      isOpen || isCurrent ? "text-[#E8EDF2]" : "text-[#94A3B8] hover:text-[#E8EDF2]"
-    }`;
+    return (
+      path === "/about" ||
+      path === "/contact" ||
+      path === "/book-consultation" ||
+      path.startsWith("/case-studies") ||
+      path.startsWith("/insights")
+    );
   };
 
   const navTriggers: Array<{ key: Exclude<MenuKey, null>; label: string }> = [
-    { key: "solutions", label: "Solutions" },
-    { key: "industries", label: "Industries" },
-    { key: "platform", label: "Platform" },
-    { key: "company", label: "Company" },
+    { key: "solutions", label: copy.nav.solutions },
+    { key: "industries", label: copy.nav.industries },
+    { key: "platform", label: copy.nav.platform },
+    { key: "company", label: copy.nav.company },
   ];
+
+  const activeConfig = openMenu ? MEGA_MENU_CONFIG[openMenu] : null;
 
   return (
     <>
@@ -178,7 +198,7 @@ export function Navbar() {
           </Link>
         }
         navSlot={
-          <nav className="hidden lg:flex items-center gap-1" aria-label="Primary Navigation">
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary Navigation">
             {navTriggers.map(({ key, label }) => {
               const active = openMenu === key;
               const currentSection = isGroupActive(key);
@@ -192,57 +212,55 @@ export function Navbar() {
                   onClick={() => setOpenMenu(active ? null : key)}
                   aria-expanded={active}
                   aria-current={currentSection ? "true" : undefined}
-                  className={navTriggerCls(key)}
+                  className={`relative flex min-h-[38px] items-center gap-1 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+                    active || currentSection
+                      ? "bg-[#141A20] text-[#E8EDF2]"
+                      : "text-[#94A3B8] hover:bg-[#141A20]/60 hover:text-[#E8EDF2]"
+                  }`}
                 >
                   <span>{label}</span>
                   <ChevronDown
                     className={`h-3.5 w-3.5 transition-transform duration-200 ${active ? "rotate-180 text-[#007A74]" : ""}`}
                     strokeWidth={1.75}
                   />
-                  {(active || currentSection) && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute bottom-0.5 left-2.5 right-2.5 h-[2px] rounded-full bg-[#007A74]"
-                    />
-                  )}
                 </button>
               );
             })}
           </nav>
         }
         actionsSlot={
-          <div className="hidden lg:flex items-center gap-2.5">
+          <div className="hidden items-center gap-2 lg:flex">
             <ThemeSwitcher compact />
 
             {isAuthenticated && user ? (
               <div className="relative flex items-center gap-2">
                 <a
                   href={DASHBOARD_URL}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded bg-[#007A74] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#007A74] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
-                  Dashboard <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {copy.nav.dashboard} <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </a>
                 <button
                   type="button"
                   onClick={() => setAccountMenuOpen((v) => !v)}
                   aria-expanded={accountMenuOpen}
-                  className="flex min-h-[38px] items-center gap-2 rounded bg-[#141A20] px-2.5 py-1.5 text-left text-sm text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  className="flex min-h-[38px] items-center gap-2 rounded-full border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-left text-sm text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
                   {user.avatarUrl ? (
-                    <img src={user.avatarUrl} alt={user.fullName} className="h-6 w-6 rounded object-cover" />
+                    <img src={user.avatarUrl} alt={user.fullName} className="h-5 w-5 rounded-full object-cover" />
                   ) : (
-                    <span className="flex h-6 w-6 items-center justify-center rounded bg-[#007A74] text-xs font-semibold text-white">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#007A74] text-[10px] font-semibold text-white">
                       {initials}
                     </span>
                   )}
-                  <span className="max-w-[100px] truncate text-xs font-medium text-[#E8EDF2]">
+                  <span className="max-w-[96px] truncate text-xs font-medium text-[#E8EDF2]">
                     {user.fullName}
                   </span>
                   <ChevronDown className="h-3.5 w-3.5 text-[#94A3B8]" strokeWidth={1.75} />
                 </button>
 
                 {accountMenuOpen && (
-                  <div className="absolute right-0 top-12 z-50 w-64 rounded-md border border-[#26313B] bg-[#141A20] p-2 shadow-lg">
+                  <div className="absolute right-0 top-12 z-50 w-64 rounded-2xl border border-[#26313B] bg-[#141A20] p-2 shadow-xl">
                     <div className="px-3 py-2">
                       <p className="truncate text-xs font-semibold text-[#E8EDF2]">{user.fullName}</p>
                       <p className="truncate text-xs text-[#94A3B8]">{user.email}</p>
@@ -252,20 +270,20 @@ export function Navbar() {
                     </div>
                     <Link
                       to="/onboarding"
-                      className="mt-1 flex items-center gap-2 rounded px-3 py-2 text-xs text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                      className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2 text-xs text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       <UserIcon className="h-3.5 w-3.5" strokeWidth={1.75} /> Workspace Setup
                     </Link>
                     <a
                       href={DASHBOARD_URL}
-                      className="flex items-center gap-2 rounded px-3 py-2 text-xs text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                      className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} /> Go to Dashboard
                     </a>
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs text-[#EF4444] hover:bg-[#1B232B]"
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs text-[#EF4444] hover:bg-[#1B232B]"
                     >
                       <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} /> Log Out
                     </button>
@@ -276,19 +294,26 @@ export function Navbar() {
               <>
                 <Link
                   to="/login"
-                  className="inline-flex min-h-[40px] items-center justify-center rounded bg-[#141A20] px-3.5 py-2 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  className="inline-flex min-h-[38px] items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] px-4 py-1.5 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
-                  Sign In
+                  {copy.nav.signIn}
                 </Link>
                 <Link
                   to="/book-consultation"
-                  onClick={() => trackPublicEvent("nav_cta_click", { cta_location: "navbar_desktop", target: "/book-consultation" })}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[#007A74] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  onClick={() =>
+                    trackPublicEvent("nav_cta_click", {
+                      cta_location: "navbar_desktop",
+                      target: "/book-consultation",
+                    })
+                  }
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#007A74] px-5 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
-                  Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {copy.nav.bookDemo} <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </Link>
               </>
             )}
+
+            <LanguageSelector align="right" />
           </div>
         }
         mobileToggleSlot={
@@ -296,16 +321,16 @@ export function Navbar() {
             {isAuthenticated && user ? (
               <a
                 href={DASHBOARD_URL}
-                className="inline-flex min-h-[44px] items-center justify-center rounded bg-[#007A74] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:px-3.5 sm:text-sm"
+                className="inline-flex min-h-[40px] items-center justify-center rounded-full bg-[#007A74] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:text-sm"
               >
-                Dashboard
+                {copy.nav.dashboard}
               </a>
             ) : (
               <Link
                 to="/login"
-                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:px-4 sm:text-sm"
+                className="inline-flex min-h-[40px] items-center justify-center whitespace-nowrap rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:px-4 sm:text-sm"
               >
-                Sign In
+                {copy.nav.signIn}
               </Link>
             )}
             <button
@@ -314,7 +339,7 @@ export function Navbar() {
               aria-expanded={mobileOpen}
               aria-controls="mobile-nav-drawer"
               aria-label="Toggle navigation menu"
-              className="flex h-11 w-11 items-center justify-center rounded bg-[#141A20] text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
             >
               {mobileOpen ? <X className="h-5 w-5" strokeWidth={1.75} /> : <Menu className="h-5 w-5" strokeWidth={1.75} />}
             </button>
@@ -322,33 +347,61 @@ export function Navbar() {
         }
         megaMenuSlot={
           <AnimatePresence>
-            {activeLinks ? (
+            {activeConfig ? (
               <MegaMenu
                 key={openMenu}
-                links={activeLinks}
-                columns={3}
-                renderLink={(item) => {
-                  const isCurrentItem = location.pathname === item.to;
-                  return (
-                    <Link
-                      key={item.to + item.title}
-                      to={item.to}
-                      onClick={() => setOpenMenu(null)}
-                      aria-current={isCurrentItem ? "page" : undefined}
-                      className={`group rounded p-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
-                        isCurrentItem
-                          ? "border-l-2 border-[#007A74] bg-[#1B232B]"
-                          : "bg-[#0B0F14] hover:bg-[#1B232B]"
-                      }`}
-                    >
-                      <p className="flex items-center justify-between text-sm font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
-                        <span>{item.title}</span>
-                        <ArrowRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" strokeWidth={1.75} />
+                introSlot={
+                  <div className="flex h-full flex-col justify-between pr-2">
+                    <div>
+                      <p className="text-xl font-semibold text-[#E8EDF2]">{activeConfig.introTitle}</p>
+                      <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8]">
+                        {activeConfig.introDesc}
                       </p>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">{item.desc}</p>
-                    </Link>
-                  );
-                }}
+                    </div>
+                    <div className="mt-6">
+                      <Link
+                        to={activeConfig.overviewTo}
+                        onClick={() => setOpenMenu(null)}
+                        className="inline-flex min-h-[38px] items-center gap-2 rounded-full bg-[#1B232B] px-4 py-2 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#007A74] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                      >
+                        <span>{copy.nav.seeOverview}</span>
+                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </Link>
+                    </div>
+                  </div>
+                }
+                contentSlot={
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {activeConfig.items.map((item) => {
+                      const Icon = item.icon;
+                      const isCurrentItem = location.pathname === item.to;
+                      return (
+                        <Link
+                          key={item.to + item.title}
+                          to={item.to}
+                          onClick={() => setOpenMenu(null)}
+                          aria-current={isCurrentItem ? "page" : undefined}
+                          className={`group flex items-start gap-3 rounded-xl px-3.5 py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+                            isCurrentItem ? "bg-[#1B232B]" : "hover:bg-[#0B0F14]"
+                          }`}
+                        >
+                          <Icon
+                            className={`mt-0.5 h-4 w-4 shrink-0 ${
+                              isCurrentItem ? "text-[#007A74]" : "text-[#94A3B8] group-hover:text-[#007A74]"
+                            }`}
+                            strokeWidth={1.75}
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-[#E8EDF2] group-hover:text-[#007A74]">
+                              {item.title}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[#94A3B8]">{item.desc}</p>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                }
               />
             ) : null}
           </AnimatePresence>
@@ -356,39 +409,40 @@ export function Navbar() {
         mobileNavSlot={
           <MobileNavigation open={mobileOpen}>
             <div id="mobile-nav-drawer" className="space-y-4">
-              <div className="flex items-center justify-between pb-1">
-                <span className="text-xs font-medium text-[#94A3B8]">
-                  Appearance
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
                 <div className="flex items-center gap-2">
                   <ThemeSwitcher />
-                  {!isAuthenticated && (
-                    <Link
-                      to="/book-consultation"
-                      onClick={() => trackPublicEvent("nav_cta_click", { cta_location: "navbar_tablet", target: "/book-consultation" })}
-                      className="hidden min-h-[38px] items-center justify-center gap-1 rounded bg-[#007A74] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#006863] sm:inline-flex"
-                    >
-                      Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </Link>
-                  )}
+                  <LanguageSelector align="left" />
                 </div>
+                {!isAuthenticated && (
+                  <Link
+                    to="/book-consultation"
+                    onClick={() =>
+                      trackPublicEvent("nav_cta_click", {
+                        cta_location: "navbar_tablet",
+                        target: "/book-consultation",
+                      })
+                    }
+                    className="hidden min-h-[38px] items-center justify-center gap-1 rounded-full bg-[#007A74] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#006863] sm:inline-flex"
+                  >
+                    {copy.nav.bookDemo} <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </Link>
+                )}
               </div>
 
               <nav aria-label="Mobile Navigation" className="grid gap-4 sm:grid-cols-3">
                 <div>
-                  <p className="mb-2 text-xs font-semibold text-[#007A74]">
-                    Solutions
-                  </p>
+                  <p className="mb-2 text-xs font-semibold text-[#007A74]">{copy.nav.solutions}</p>
                   <div className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2 sm:grid-cols-1">
                     <Link
                       to="/solutions"
-                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
+                      className="flex min-h-[40px] items-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       All Solutions
                     </Link>
                     <Link
                       to="/solutions/invoice-po-reconciliation"
-                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                      className="flex min-h-[40px] items-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       Invoice &amp; PO Reconciliation
                     </Link>
@@ -396,31 +450,29 @@ export function Navbar() {
                 </div>
 
                 <div>
-                  <p className="mb-2 text-xs font-semibold text-[#007A74]">
-                    Industries
-                  </p>
+                  <p className="mb-2 text-xs font-semibold text-[#007A74]">{copy.nav.industries}</p>
                   <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1">
                     <Link
                       to="/industries"
-                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
+                      className="flex min-h-[40px] items-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       All Industries
                     </Link>
                     <Link
                       to="/industries/manufacturing"
-                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                      className="flex min-h-[40px] items-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       Manufacturing
                     </Link>
                     <Link
                       to="/industries/export-supply-chain"
-                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                      className="flex min-h-[40px] items-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       Export &amp; Supply Chain
                     </Link>
                     <Link
                       to="/industries/financial-operations"
-                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                      className="flex min-h-[40px] items-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       Financial Operations
                     </Link>
@@ -429,36 +481,36 @@ export function Navbar() {
 
                 <div>
                   <p className="mb-2 text-xs font-semibold text-[#007A74]">
-                    Platform &amp; Company
+                    {copy.nav.platform} &amp; {copy.nav.company}
                   </p>
                   <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1">
                     <Link
                       to="/services"
-                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
+                      className="flex min-h-[40px] items-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       Services
                     </Link>
                     <Link
                       to="/case-studies"
-                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
+                      className="flex min-h-[40px] items-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       Case Studies
                     </Link>
                     <Link
                       to="/insights"
-                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
+                      className="flex min-h-[40px] items-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       Insights
                     </Link>
                     <Link
                       to="/about"
-                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
+                      className="flex min-h-[40px] items-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       About RATVIC
                     </Link>
                     <Link
                       to="/contact"
-                      className="col-span-2 flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] sm:col-span-1"
+                      className="col-span-2 flex min-h-[40px] items-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] sm:col-span-1"
                     >
                       Contact Engineers
                     </Link>
@@ -468,21 +520,21 @@ export function Navbar() {
 
               {isAuthenticated && user ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                  <div className="min-w-0 rounded bg-[#0B0F14] px-3 py-1.5">
+                  <div className="min-w-0 rounded-xl bg-[#0B0F14] px-3 py-1.5">
                     <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
                     <p className="truncate text-xs text-[#94A3B8]">{user.email}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Link
                       to="/onboarding"
-                      className="flex min-h-[40px] items-center justify-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2]"
+                      className="flex min-h-[40px] items-center justify-center rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2]"
                     >
                       Setup
                     </Link>
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="min-h-[40px] rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#EF4444]"
+                      className="min-h-[40px] rounded-xl bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#EF4444]"
                     >
                       Log Out
                     </button>
@@ -492,10 +544,15 @@ export function Navbar() {
                 <div className="pt-2 sm:hidden">
                   <Link
                     to="/book-consultation"
-                    onClick={() => trackPublicEvent("nav_cta_click", { cta_location: "navbar_mobile", target: "/book-consultation" })}
-                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded bg-[#007A74] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#006863]"
+                    onClick={() =>
+                      trackPublicEvent("nav_cta_click", {
+                        cta_location: "navbar_mobile",
+                        target: "/book-consultation",
+                      })
+                    }
+                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[#007A74] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#006863]"
                   >
-                    Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {copy.nav.bookDemo} <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </Link>
                 </div>
               )}

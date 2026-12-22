@@ -39,6 +39,7 @@ import { ToastProvider } from "../context/ToastContext";
 import LoginPage from "../pages/auth/LoginPage";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
 import { AiSearchModal } from "../components/interactive/AiSearchModal";
+import { LanguageSelector } from "../components/interactive/LanguageSelector";
 import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram";
 import { INDUSTRY_EXTENSIONS, SERVICE_DIAGRAMS, SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
 import { ARTICLE_AEO_GUIDES } from "../data/aeoArticles";
@@ -268,21 +269,18 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
           <button type="button" onClick={() => setPreference("dark")}>
             Set Dark
           </button>
-          <button type="button" onClick={() => setPreference("system")}>
-            Set System
-          </button>
         </div>
       );
     }
 
     try {
       render(<ThemeHarness />);
-      expect(readThemePreference()).toBe("system");
+      expect(readThemePreference()).toBe("light");
       expect(screen.getByTestId("eff")).toHaveTextContent("light");
       expect(document.documentElement.classList.contains("light")).toBe(true);
       expect(meta.getAttribute("content")).toBe("#F5F7FA");
 
-      // Live OS toggle from light -> dark while open
+      // Unpinned tab still follows OS light -> dark switch cleanly when no cookie is set
       act(() => {
         isDark = true;
         listeners.forEach((fn) => fn({ matches: true } as MediaQueryListEvent));
@@ -291,19 +289,19 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
       expect(document.documentElement.classList.contains("dark")).toBe(true);
       expect(meta.getAttribute("content")).toBe("#111820");
 
-      // Explicit Light override persists across OS dark mode
+      // Explicit Light selection persists across OS dark mode
       fireEvent.click(screen.getByRole("button", { name: "Set Light" }));
       expect(readThemePreference()).toBe("light");
       expect(screen.getByTestId("eff")).toHaveTextContent("light");
       expect(document.documentElement.classList.contains("light")).toBe(true);
 
-      // Re-selecting System immediately resolves current OS Dark preference
-      fireEvent.click(screen.getByRole("button", { name: "Set System" }));
-      expect(readThemePreference()).toBe("system");
+      // Explicit Dark selection switches directly back to Dark (no System mode)
+      fireEvent.click(screen.getByRole("button", { name: "Set Dark" }));
+      expect(readThemePreference()).toBe("dark");
       expect(screen.getByTestId("eff")).toHaveTextContent("dark");
       expect(document.documentElement.classList.contains("dark")).toBe(true);
 
-      writeThemePreference("system");
+      writeThemePreference("dark");
     } finally {
       Object.defineProperty(window, "matchMedia", {
         configurable: true,
@@ -313,7 +311,7 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
     }
   });
 
-  it("renders ThemeSwitcher radiogroup and AiSearchModal grounded suggestions", async () => {
+  it("renders ThemeSwitcher dark/light toggle and AiSearchModal grounded suggestions", async () => {
     expect(RATVIC_DARK_COLORS.bg).toBe("#111820");
     expect(RATVIC_LIGHT_COLORS.bg).toBe("#F5F7FA");
 
@@ -331,13 +329,11 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
       );
 
       const themeBtn = screen.getByRole("button", { name: /Theme:/i });
-      expect(themeBtn).toHaveAttribute("data-theme-pref", "system");
+      expect(themeBtn).toHaveAttribute("data-theme-pref", "dark");
       fireEvent.click(themeBtn);
       expect(themeBtn).toHaveAttribute("data-theme-pref", "light");
       fireEvent.click(themeBtn);
       expect(themeBtn).toHaveAttribute("data-theme-pref", "dark");
-      fireEvent.click(themeBtn);
-      expect(themeBtn).toHaveAttribute("data-theme-pref", "system");
 
       fireEvent.click(
         screen.getByRole("button", { name: /How does RATVIC automate invoice reconciliation/i })
@@ -357,6 +353,16 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it("switches UI language cleanly via Antigravity-style LanguageSelector", () => {
+    document.cookie = "ratvic_locale=; Path=/; Max-Age=0";
+    render(<LanguageSelector />);
+    const trigger = screen.getByRole("button", { name: /Language: English \(United States\)/i });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Deutsch/i }));
+    expect(document.documentElement.lang).toBe("de-DE");
+    expect(screen.getByRole("button", { name: /Language: Deutsch/i })).toBeInTheDocument();
   });
 
   it("enforces self-hosted Lexend Deca, Open Sans, and Roboto Mono typography stacks without Inter, JetBrains Mono, or Instrument Serif", () => {

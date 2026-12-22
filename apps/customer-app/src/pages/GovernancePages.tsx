@@ -685,17 +685,16 @@ export function OrganizationSettingsPage() {
           <div>
             <h2 className="text-sm font-semibold text-[#E8EDF2]">Appearance</h2>
             <p className="mt-0.5 text-xs text-[#94A3B8]">
-              Defaults to your operating system preference (currently {effectiveTheme}).
+              Choose Light or Dark theme surfaces (currently {effectiveTheme}).
             </p>
           </div>
           <span className="font-mono text-[11px] uppercase text-[#3DDC97]">
             {preference}
           </span>
         </div>
-        <div role="radiogroup" aria-label="Theme Preference" className="grid gap-2.5 sm:grid-cols-3">
+        <div role="radiogroup" aria-label="Theme Preference" className="grid gap-2.5 sm:grid-cols-2">
           {(
             [
-              { id: "system", label: "System", desc: "Follow OS setting" },
               { id: "light", label: "Light", desc: "Always light surfaces" },
               { id: "dark", label: "Dark", desc: "Always dark obsidian" },
             ] as { id: ThemePreference; label: string; desc: string }[]
