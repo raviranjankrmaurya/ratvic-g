@@ -58,10 +58,10 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
     {
       path: "/",
       outFile: "index.html",
-      title: "RATVIC — Intelligence Engineered for Operations",
+      title: "RATVIC — Verifiable AI & Deterministic Enterprise Workflows",
       description:
-        "We design, integrate, and operate deterministic AI systems that connect enterprise workflows—verified at every step.",
-      heading: "Intelligence engineered for operations",
+        "AI agents and deterministic workflow systems for procurement, finance, manufacturing and supply chains.",
+      heading: "Make enterprise operations verifiable",
       summary:
         "RATVIC builds governed AI systems, deterministic Rust financial verification, and ERP integrations with human approval gates.",
       image: "/assets/images/hero-operations-facility.webp",
@@ -71,9 +71,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
         {
           "@type": "WebPage",
           "@id": `${siteUrl}/#webpage`,
-          name: "RATVIC — Intelligence Engineered for Operations",
+          name: "RATVIC — Verifiable AI & Deterministic Enterprise Workflows",
           description:
-            "We design, integrate, and operate deterministic AI systems that connect enterprise workflows—verified at every step.",
+            "AI agents and deterministic workflow systems for procurement, finance, manufacturing and supply chains.",
           url: `${siteUrl}/`,
           inLanguage: "en",
           isPartOf: { "@id": `${siteUrl}/#website` },

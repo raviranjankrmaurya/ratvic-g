@@ -19,10 +19,14 @@
   h3,
   h4,
   h5,
-  h6,
+  h6 {
+    font-family: var(--ratvic-font-heading);
+    letter-spacing: 0;
+  }
+
   nav a,
   nav button {
-    font-family: var(--ratvic-font-heading);
+    font-family: var(--ratvic-font-body);
     letter-spacing: 0;
   }
 

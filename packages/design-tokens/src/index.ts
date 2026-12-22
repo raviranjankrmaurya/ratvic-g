@@ -36,19 +36,21 @@ export const RATVIC_LIGHT_COLORS = {
 
 export const RATVIC_COLORS = RATVIC_DARK_COLORS;
 
+const LEXEND_DECA_STACK = '"Lexend Deca Variable", "Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
 const OPEN_SANS_STACK = '"Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+const ROBOTO_MONO_STACK = '"Roboto Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 export const RATVIC_TYPOGRAPHY = {
-  display: OPEN_SANS_STACK,
-  heading: OPEN_SANS_STACK,
+  display: LEXEND_DECA_STACK,
+  heading: LEXEND_DECA_STACK,
   body: OPEN_SANS_STACK,
   sans: OPEN_SANS_STACK,
   label: OPEN_SANS_STACK,
   caption: OPEN_SANS_STACK,
   button: OPEN_SANS_STACK,
-  code: OPEN_SANS_STACK,
-  tech: OPEN_SANS_STACK,
-  mono: OPEN_SANS_STACK,
+  code: ROBOTO_MONO_STACK,
+  tech: ROBOTO_MONO_STACK,
+  mono: ROBOTO_MONO_STACK,
 } as const;
 
 export const RATVIC_BRAND = {

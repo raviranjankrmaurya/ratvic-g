@@ -107,7 +107,13 @@ export function trackPublicPageView(path: string, title: string): void {
 }
 
 export function trackPublicEvent(
-  eventName: "generate_lead" | "book_consultation_click" | "contact_submit" | "consultation_submit",
+  eventName:
+    | "generate_lead"
+    | "book_consultation_click"
+    | "solution_cta_click"
+    | "nav_cta_click"
+    | "contact_submit"
+    | "consultation_submit",
   params: Record<string, string | number | boolean> = {}
 ): void {
   if (

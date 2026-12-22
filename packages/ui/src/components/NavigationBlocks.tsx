@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
 import React from "react";
+import { motion } from "framer-motion";
 
 export interface MegaMenuLink {
   to: string;
@@ -18,13 +19,19 @@ export function MegaMenu({
   renderLink: (item: MegaMenuLink) => React.ReactNode;
 }) {
   return (
-    <div className="hidden bg-[#141A20] lg:block">
+    <motion.div
+      initial={{ opacity: 0.85, y: -4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -4 }}
+      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+      className="hidden border-b border-[#26313B] bg-[#141A20] lg:block"
+    >
       <div className="mx-auto max-w-7xl px-6 py-6">
-        <div className={`grid gap-4 ${columns === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+        <div className={`grid gap-3 ${columns === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
           {links.map((item) => renderLink(item))}
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -65,7 +72,7 @@ export function Navbar({
   return (
     <header
       ref={containerRef}
-      className="sticky top-0 z-40 bg-[#0B0F14]"
+      className="sticky top-0 z-40 border-b border-[#26313B]/60 bg-[#0B0F14]/90 backdrop-blur-sm"
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-7">
