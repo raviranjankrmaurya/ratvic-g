@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -5,7 +7,7 @@ import { Breadcrumb, CaseStudyCard, Tabs } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api } from "../lib/api";
 import { FALLBACK_CASE_STUDIES } from "../data/catalogFallback";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 export default function CaseStudiesPage() {
   useSeo({
@@ -13,6 +15,31 @@ export default function CaseStudiesPage() {
     description:
       "Transparent RATVIC Concept Projects and Product Demonstrations across reconciliation, customs parity, and governed procurement.",
     path: "/case-studies",
+    image: "/assets/images/solution-reconciliation-photo.webp",
+    imageAlt: "RATVIC engineering demonstrations and reference concept projects",
+    jsonLd: [
+      {
+        "@type": "CollectionPage",
+        "@id": `${SITE_URL}/case-studies#webpage`,
+        name: "Case Studies & Demonstrations | RATVIC",
+        description:
+          "Transparent RATVIC Concept Projects and Product Demonstrations across reconciliation, customs parity, and governed procurement.",
+        url: `${SITE_URL}/case-studies`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": ORGANIZATION_ID },
+        mainEntity: {
+          "@type": "ItemList",
+          itemListElement: FALLBACK_CASE_STUDIES.map((cs, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            name: cs.title,
+            url: `${SITE_URL}/case-studies/${cs.slug}`,
+          })),
+        },
+      },
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "Case Studies" }], "/case-studies"),
+    ],
   });
 
   const [filter, setFilter] = useState("All");
@@ -30,17 +57,14 @@ export default function CaseStudiesPage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Breadcrumb
             items={[{ label: "Home", href: "/" }, { label: "Case Studies" }]}
             renderLink={(href, label) => <Link to={href} className="hover:text-[#E8EDF2]">{label}</Link>}
           />
-          <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-            CASE STUDIES &amp; DEMONSTRATIONS
-          </p>
-          <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-            Product Demonstrations and Reference Concept Projects.
+          <h1 className="mt-6 max-w-3xl text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+            Product Demonstrations and Reference Concept Projects
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#94A3B8]">
             Every entry below is explicitly labeled as a runnable Product Demonstration or

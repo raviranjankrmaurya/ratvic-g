@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import type { ArchitectureDiagramSpec } from "../components/diagrams/ArchitectureDiagram";
 
 export interface SolutionDetailSpec {

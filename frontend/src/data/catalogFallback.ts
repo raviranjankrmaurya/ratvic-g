@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import type {
   ArticleItem,
   CaseStudyItem,
@@ -5,6 +7,7 @@ import type {
   ServiceItem,
   SolutionItem,
 } from "../types/api";
+import { NEW_GEO_AEO_ARTICLES } from "./aeoArticles";
 
 export const FALLBACK_SERVICES: ServiceItem[] = [
   {
@@ -537,6 +540,7 @@ export const FALLBACK_CASE_STUDIES: CaseStudyItem[] = [
 ];
 
 export const FALLBACK_ARTICLES: ArticleItem[] = [
+  ...NEW_GEO_AEO_ARTICLES,
   {
     id: "art-1",
     slug: "why-ai-workflows-need-deterministic-verification",

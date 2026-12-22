@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -9,7 +11,7 @@ import { PublicLayout } from "../components/layout/PublicLayout";
 import { api } from "../lib/api";
 import { FALLBACK_SOLUTIONS } from "../data/catalogFallback";
 import { SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 const DETAIL_SLUGS = new Set(SOLUTION_DETAILS.map((s) => s.slug));
 
@@ -19,6 +21,31 @@ export default function SolutionsPage() {
     description:
       "Applied enterprise automation solutions including deterministic Invoice & PO Reconciliation, Document Processing, Approval Workflows, and Enterprise Workflow Automation.",
     path: "/solutions",
+    image: "/assets/images/solution-reconciliation-photo.webp",
+    imageAlt: "RATVIC deterministic operational workflow solutions",
+    jsonLd: [
+      {
+        "@type": "CollectionPage",
+        "@id": `${SITE_URL}/solutions#webpage`,
+        name: "Solutions | RATVIC",
+        description:
+          "Applied enterprise automation solutions including deterministic Invoice & PO Reconciliation, Document Processing, Approval Workflows, and Enterprise Workflow Automation.",
+        url: `${SITE_URL}/solutions`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": ORGANIZATION_ID },
+        mainEntity: {
+          "@type": "ItemList",
+          itemListElement: SOLUTION_DETAILS.map((sol, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            name: sol.title,
+            url: `${SITE_URL}/solutions/${sol.slug}`,
+          })),
+        },
+      },
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "Solutions" }], "/solutions"),
+    ],
   });
 
   const { data: apiSolutions = FALLBACK_SOLUTIONS } = useQuery({
@@ -32,7 +59,7 @@ export default function SolutionsPage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Breadcrumb
             items={[{ label: "Home", href: "/" }, { label: "Solutions" }]}
@@ -44,11 +71,8 @@ export default function SolutionsPage() {
           />
 
           <div className="mt-6 max-w-3xl">
-            <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-              APPLIED SOLUTIONS
-            </p>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-              Operational workflows built around strict reconciliation rules.
+            <h1 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+              Operational workflows built around strict reconciliation rules
             </h1>
             <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
               Each solution pairs structured document extraction with deterministic rule execution and human approval gates.

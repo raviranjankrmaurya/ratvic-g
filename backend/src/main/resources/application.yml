@@ -100,6 +100,11 @@ ratvic:
     reputation-api-url: ${EMAIL_REPUTATION_API_URL:}
     reputation-api-key: ${EMAIL_REPUTATION_API_KEY:}
     reputation-api-timeout-ms: ${EMAIL_REPUTATION_API_TIMEOUT_MS:1500}
+  turnstile:
+    enabled: ${TURNSTILE_ENABLED:false}
+    secret-key: ${TURNSTILE_SECRET_KEY:}
+    verify-url: ${TURNSTILE_VERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
+    timeout-ms: ${TURNSTILE_TIMEOUT_MS:4000}
 
 management:
   endpoints:

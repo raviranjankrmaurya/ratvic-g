@@ -1,12 +1,18 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { Breadcrumb } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api, ApiError } from "../lib/api";
+import { trackPublicEvent } from "../lib/analytics";
 import { useToast } from "../context/ToastContext";
-import { useSeo } from "../lib/seo";
+import { TurnstileWidget, isTurnstileUiEnabled } from "../components/interactive/TurnstileWidget";
+import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 const contactSchema = z.object({
   fullName: z.string().trim().min(2, "Enter your full name (at least 2 characters)"),
@@ -32,11 +38,29 @@ export default function ContactPage() {
     description:
       "Reach RATVIC engineering for AI agent systems, ERP integrations, and deterministic workflow automation.",
     path: "/contact",
+    image: "/assets/images/service-integration-photo.webp",
+    imageAlt: "Contact RATVIC systems engineering team",
+    jsonLd: [
+      {
+        "@type": "ContactPage",
+        "@id": `${SITE_URL}/contact#webpage`,
+        name: "Contact Us | RATVIC",
+        description:
+          "Reach RATVIC engineering for AI agent systems, ERP integrations, and deterministic workflow automation.",
+        url: `${SITE_URL}/contact`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        mainEntity: { "@id": ORGANIZATION_ID },
+      },
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "Contact Us" }], "/contact"),
+    ],
   });
 
   const { pushToast } = useToast();
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
 
   const {
     register,
@@ -50,9 +74,20 @@ export default function ContactPage() {
 
   const onSubmit = async (values: ContactFormValues) => {
     setSubmitError(null);
+    if (isTurnstileUiEnabled() && !captchaToken) {
+      setSubmitError("Please complete the security verification check before submitting.");
+      return;
+    }
     try {
-      const res = await api.submitContact({ ...values, sourcePage: "/contact" });
+      const res = await api.submitContact({
+        ...values,
+        sourcePage: "/contact",
+        ...(captchaToken ? { captchaToken } : {}),
+      });
       setSubmittedId(res.id);
+      setCaptchaReset((v) => v + 1);
+      trackPublicEvent("generate_lead", { form_name: "contact_enquiry", topic: values.topic });
+      trackPublicEvent("contact_submit", { topic: values.topic });
       reset({ topic: "Invoice & PO Reconciliation", website: "" });
       pushToast({
         variant: "success",
@@ -62,33 +97,42 @@ export default function ContactPage() {
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Failed to submit enquiry.";
       setSubmitError(msg);
+      setCaptchaReset((v) => v + 1);
       pushToast({ variant: "error", title: "Submission failed", description: msg });
     }
   };
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
-        <div className="mx-auto grid max-w-7xl gap-12 px-4 sm:px-6 lg:grid-cols-12">
-          <div className="lg:col-span-5">
-            <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-              CONTACT ENGINEERING
-            </p>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-              Speak directly with our systems team.
+      <section className="py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="mb-8">
+            <Breadcrumb
+              items={[{ label: "Home", href: "/" }, { label: "Contact" }]}
+              renderLink={(href, label) => (
+                <Link to={href} className="hover:text-[#E8EDF2]">
+                  {label}
+                </Link>
+              )}
+            />
+          </div>
+          <div className="grid gap-12 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+            <h1 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+              Speak directly with our systems team
             </h1>
             <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
               Share your target ERP, document volume, or compliance requirements. All enquiries
               persist to our PostgreSQL intake queue and notify our engineering desk.
             </p>
 
-            <div className="mt-8 space-y-4 border-t border-[#26313B] pt-6 font-mono text-xs text-[#94A3B8]">
+            <div className="mt-8 space-y-4 pt-4 text-xs text-[#94A3B8]">
               <div>
-                <p className="text-[#E8EDF2]">GENERAL &amp; ARCHITECTURE</p>
+                <p className="font-semibold text-[#E8EDF2]">General &amp; Architecture</p>
                 <p className="mt-1">operations@ratvic.in</p>
               </div>
               <div>
-                <p className="text-[#E8EDF2]">SECURITY &amp; GOVERNANCE</p>
+                <p className="font-semibold text-[#E8EDF2]">Security &amp; Governance</p>
                 <p className="mt-1">security@ratvic.in</p>
               </div>
             </div>
@@ -262,6 +306,8 @@ export default function ContactPage() {
                     )}
                   </div>
 
+                  <TurnstileWidget resetCounter={captchaReset} onTokenChange={setCaptchaToken} />
+
                   <button
                     type="submit"
                     disabled={isSubmitting}
@@ -272,6 +318,7 @@ export default function ContactPage() {
                 </form>
               )}
             </div>
+          </div>
           </div>
         </div>
       </section>

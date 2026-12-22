@@ -1,3 +1,190 @@
+# RATVIC Public Website Crawler Policy (https://ratvic.in/robots.txt)
+# Security & Privacy Rule: Authentication, onboarding, customer dashboard, OAuth, and backend API routes
+# are disallowed across all crawlers so private portal workflows never enter search or AI indexes.
+
+# Core Search Engines (Indexing + Search Snippets + Google AI Overviews / Bing Copilot)
+User-agent: Googlebot
+Allow: /
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /onboarding
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /verification-success
+Disallow: /account-pending
+Disallow: /auth-error
+Disallow: /dashboard
+Disallow: /api/
+Disallow: /oauth2/
+Disallow: /login/oauth2/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /onboarding
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /verification-success
+Disallow: /account-pending
+Disallow: /auth-error
+Disallow: /dashboard
+Disallow: /api/
+Disallow: /oauth2/
+Disallow: /login/oauth2/
+
+User-agent: Applebot
+Allow: /
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /onboarding
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /verification-success
+Disallow: /account-pending
+Disallow: /auth-error
+Disallow: /dashboard
+Disallow: /api/
+Disallow: /oauth2/
+Disallow: /login/oauth2/
+
+# AI Search & Live Answer Retrieval Crawlers (Allowed on public content for accurate search citations)
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /onboarding
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /verification-success
+Disallow: /account-pending
+Disallow: /auth-error
+Disallow: /dashboard
+Disallow: /api/
+Disallow: /oauth2/
+Disallow: /login/oauth2/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /onboarding
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /verification-success
+Disallow: /account-pending
+Disallow: /auth-error
+Disallow: /dashboard
+Disallow: /api/
+Disallow: /oauth2/
+Disallow: /login/oauth2/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /onboarding
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /verification-success
+Disallow: /account-pending
+Disallow: /auth-error
+Disallow: /dashboard
+Disallow: /api/
+Disallow: /oauth2/
+Disallow: /login/oauth2/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /onboarding
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /verification-success
+Disallow: /account-pending
+Disallow: /auth-error
+Disallow: /dashboard
+Disallow: /api/
+Disallow: /oauth2/
+Disallow: /login/oauth2/
+
+# Foundation-Model Grounding Crawlers (Scoped to public documentation, solutions, and guides; legal boilerplate excluded)
+User-agent: Google-Extended
+Allow: /insights
+Allow: /solutions
+Allow: /services
+Allow: /industries
+Allow: /case-studies
+Allow: /about
+Disallow: /legal/
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /onboarding
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /verification-success
+Disallow: /account-pending
+Disallow: /auth-error
+Disallow: /dashboard
+Disallow: /api/
+
+User-agent: GPTBot
+Allow: /insights
+Allow: /solutions
+Allow: /services
+Allow: /industries
+Allow: /case-studies
+Allow: /about
+Disallow: /legal/
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /onboarding
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /verification-success
+Disallow: /account-pending
+Disallow: /auth-error
+Disallow: /dashboard
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /insights
+Allow: /solutions
+Allow: /services
+Allow: /industries
+Allow: /case-studies
+Allow: /about
+Disallow: /legal/
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /onboarding
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /verification-success
+Disallow: /account-pending
+Disallow: /auth-error
+Disallow: /dashboard
+Disallow: /api/
+
+# Undifferentiated Bulk Archival / Commercial Scrapers (Blocked)
+User-agent: CCBot
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+# Default Fallback Rule for Standard Web Crawlers
 User-agent: *
 Allow: /
 Disallow: /login
@@ -10,5 +197,8 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /api/
+Disallow: /oauth2/
+Disallow: /login/oauth2/
 
 Sitemap: https://ratvic.in/sitemap.xml

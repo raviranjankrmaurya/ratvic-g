@@ -1,14 +1,17 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import React from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import { Breadcrumb, ImageReveal } from "../../../packages/ui/src";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { Accordion, Breadcrumb, CTASection, ImageReveal } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
 import { api } from "../lib/api";
+import { ARTICLE_AEO_GUIDES } from "../data/aeoArticles";
 import { FALLBACK_ARTICLES } from "../data/catalogFallback";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
   const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
@@ -45,39 +48,76 @@ export default function ArticleDetailPage() {
     retry: false,
   });
   const article = fetchedArticle ?? fallback;
+  const guide = article ? ARTICLE_AEO_GUIDES[article.slug] : undefined;
+  const notFound = !isLoading && !article;
 
-  const { data: allArticles = FALLBACK_ARTICLES } = useQuery({
+  const { data: apiArticles = [] } = useQuery({
     queryKey: ["public", "articles"],
     queryFn: () => api.getArticles(),
     placeholderData: FALLBACK_ARTICLES,
   });
+  const mergedArticlesMap = new Map(FALLBACK_ARTICLES.map((a) => [a.slug, a]));
+  for (const item of apiArticles) mergedArticlesMap.set(item.slug, item);
+  const allArticles = Array.from(mergedArticlesMap.values()).sort((a, b) =>
+    b.publishedDate.localeCompare(a.publishedDate)
+  );
 
   useSeo({
-    title: article ? article.title : "Insight Article",
+    title: article ? article.title : notFound ? "Article Not Found" : "Insight Article",
     description: article?.excerpt || "RATVIC engineering insights.",
     path: `/insights/${slug}`,
-    type: "article",
+    type: article ? "article" : "website",
     image: article?.imagePath,
+    imageAlt: article ? `${article.title} editorial visual` : undefined,
+    publishedTime: article?.publishedDate,
+    modifiedTime: article?.publishedDate,
+    noindex: notFound,
     jsonLd: article
       ? [
           {
-            "@type": "Article",
+            "@type": "BlogPosting",
             headline: article.title,
-            description: article.excerpt,
+            description: guide?.directAnswer || article.excerpt,
+            articleSection: article.category,
             datePublished: article.publishedDate,
-            author: { "@type": "Person", name: article.authorName },
-            publisher: { "@type": "Organization", name: "RATVIC", url: "https://ratvic.in" },
-            image: `https://ratvic.in${article.imagePath}`,
-            mainEntityOfPage: `https://ratvic.in/insights/${article.slug}`,
+            dateModified: article.publishedDate,
+            author: {
+              "@type": "Organization",
+              name: article.authorName,
+              url: SITE_URL,
+            },
+            publisher: PUBLISHER_ORGANIZATION,
+            image: `${SITE_URL}${article.imagePath}`,
+            mainEntityOfPage: {
+              "@type": "WebPage",
+              "@id": `${SITE_URL}/insights/${article.slug}#webpage`,
+              url: `${SITE_URL}/insights/${article.slug}`,
+              isPartOf: { "@id": WEBSITE_ID },
+            },
           },
-          {
-            "@type": "BreadcrumbList",
-            itemListElement: [
-              { "@type": "ListItem", position: 1, name: "Home", item: "https://ratvic.in/" },
-              { "@type": "ListItem", position: 2, name: "Insights", item: "https://ratvic.in/insights" },
-              { "@type": "ListItem", position: 3, name: article.title, item: `https://ratvic.in/insights/${article.slug}` },
+          ...(guide && guide.faqs.length > 0
+            ? [
+                {
+                  "@type": "FAQPage",
+                  mainEntity: guide.faqs.map((faq) => ({
+                    "@type": "Question",
+                    name: faq.title,
+                    acceptedAnswer: {
+                      "@type": "Answer",
+                      text: faq.content,
+                    },
+                  })),
+                },
+              ]
+            : []),
+          buildBreadcrumbList(
+            [
+              { name: "Home", path: "/" },
+              { name: "Insights", path: "/insights" },
+              { name: article.title },
             ],
-          },
+            `/insights/${article.slug}`
+          ),
         ]
       : undefined,
   });
@@ -131,13 +171,13 @@ export default function ArticleDetailPage() {
             )}
           />
 
-          <div className="mt-6 flex items-center gap-4 font-mono text-xs text-[#94A3B8]">
-            <span className="text-[#3DDC97]">{article.category}</span>
+          <div className="mt-6 flex items-center gap-4 text-xs text-[#94A3B8]">
+            <span className="font-medium text-[#007A74]">{article.category}</span>
             <span>{article.publishedDate}</span>
             <span>{article.readTimeMinutes} min read</span>
           </div>
 
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
+          <h1 className="mt-3 text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
             {article.title}
           </h1>
           <p className="mt-3 text-sm text-[#94A3B8]">
@@ -152,6 +192,18 @@ export default function ArticleDetailPage() {
               lazy={false}
             />
           </div>
+
+          {guide && (
+            <section
+              aria-labelledby="direct-answer-heading"
+              className="mt-8 rounded-md bg-[#141A20] p-6"
+            >
+              <h2 id="direct-answer-heading" className="text-lg font-semibold text-[#E8EDF2]">
+                {guide.question}
+              </h2>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#CBD5E1]">{guide.directAnswer}</p>
+            </section>
+          )}
 
           <div className="mt-10 space-y-5 text-base leading-relaxed text-[#E8EDF2]">
             {blocks.map((block, i) => {
@@ -180,16 +232,100 @@ export default function ArticleDetailPage() {
             })}
           </div>
 
-          <div className="mt-14 grid gap-4 border-t border-[#26313B] pt-8 sm:grid-cols-2">
+          {guide && (
+            <div className="mt-12 space-y-10 pt-6">
+              <section aria-labelledby="workflow-example-heading">
+                <h2 id="workflow-example-heading" className="text-xl font-semibold text-[#E8EDF2]">
+                  {guide.workflowTitle}
+                </h2>
+                <p className="mt-2 text-sm text-[#94A3B8]">{guide.workflowScenario}</p>
+                <ol className="mt-5 grid gap-3 sm:grid-cols-2">
+                  {guide.workflowSteps.map((step) => (
+                    <li
+                      key={step.stage}
+                      className="rounded-md bg-[#141A20] p-4"
+                    >
+                      <p className="text-xs font-semibold text-[#007A74]">{step.stage}</p>
+                      <p className="mt-1.5 text-sm leading-relaxed text-[#94A3B8]">
+                        {renderInlineMarkdown(step.detail)}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+
+              <section className="grid gap-6 sm:grid-cols-2" aria-label="Benefits and Limitations">
+                <div className="rounded-md bg-[#141A20] p-6">
+                  <h3 className="text-sm font-semibold text-[#E8EDF2]">
+                    Benefits
+                  </h3>
+                  <ul className="mt-4 space-y-2.5 text-sm text-[#CBD5E1]">
+                    {guide.benefits.map((b) => (
+                      <li key={b} className="flex items-start gap-2.5">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#007A74]" />
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-md bg-[#141A20] p-6">
+                  <h3 className="text-sm font-semibold text-[#E8EDF2]">
+                    Operational Limitations
+                  </h3>
+                  <ul className="mt-4 space-y-2.5 text-sm text-[#CBD5E1]">
+                    {guide.limitations.map((lim) => (
+                      <li key={lim} className="flex items-start gap-2.5">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" />
+                        <span>{lim}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+
+              {guide.faqs.length > 0 && (
+                <section aria-labelledby="article-faq-heading">
+                  <h2 id="article-faq-heading" className="mb-4 text-xl font-semibold text-[#E8EDF2]">
+                    Frequently Asked Questions
+                  </h2>
+                  <Accordion items={guide.faqs} />
+                </section>
+              )}
+
+              {guide.relatedLinks.length > 0 && (
+                <section aria-labelledby="related-services-heading">
+                  <h2 id="related-services-heading" className="text-sm font-semibold text-[#E8EDF2]">
+                    Related Services &amp; Solutions
+                  </h2>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                    {guide.relatedLinks.map((rel) => (
+                      <Link
+                        key={rel.to}
+                        to={rel.to}
+                        className="rounded-md bg-[#141A20] p-4 transition-colors hover:bg-[#1B232B]"
+                      >
+                        <p className="text-xs font-medium text-[#007A74]">
+                          {rel.tag}
+                        </p>
+                        <p className="mt-1.5 text-sm font-semibold text-[#E8EDF2]">{rel.label}</p>
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
+
+          <div className="mt-14 grid gap-4 pt-6 sm:grid-cols-2">
             {prevArticle ? (
               <Link
                 to={`/insights/${prevArticle.slug}`}
-                className="border border-[#26313B] bg-[#141A20] p-4 hover:border-[#007A74]"
+                className="rounded-md bg-[#141A20] p-4 hover:bg-[#1B232B]"
               >
-                <p className="flex items-center gap-1.5 font-mono text-[11px] text-[#94A3B8]">
+                <p className="flex items-center gap-1.5 text-xs font-medium text-[#94A3B8]">
                   <ArrowLeft className="h-3 w-3" /> PREVIOUS ARTICLE
                 </p>
-                <p className="mt-1.5 line-clamp-1 text-sm font-medium text-[#E8EDF2]">
+                <p className="mt-1.5 line-clamp-1 text-sm font-semibold text-[#E8EDF2]">
                   {prevArticle.title}
                 </p>
               </Link>
@@ -199,12 +335,12 @@ export default function ArticleDetailPage() {
             {nextArticle && (
               <Link
                 to={`/insights/${nextArticle.slug}`}
-                className="border border-[#26313B] bg-[#141A20] p-4 text-right hover:border-[#007A74]"
+                className="rounded-md bg-[#141A20] p-4 text-right hover:bg-[#1B232B]"
               >
-                <p className="flex items-center justify-end gap-1.5 font-mono text-[11px] text-[#94A3B8]">
+                <p className="flex items-center justify-end gap-1.5 text-xs font-medium text-[#94A3B8]">
                   NEXT ARTICLE <ArrowRight className="h-3 w-3" />
                 </p>
-                <p className="mt-1.5 line-clamp-1 text-sm font-medium text-[#E8EDF2]">
+                <p className="mt-1.5 line-clamp-1 text-sm font-semibold text-[#E8EDF2]">
                   {nextArticle.title}
                 </p>
               </Link>
@@ -212,6 +348,28 @@ export default function ArticleDetailPage() {
           </div>
         </div>
       </article>
+      {guide && (
+        <CTASection
+          headline="Put governed deterministic workflows into production"
+          description="Scope your ERP adapters, tolerance rules, or extraction pipeline directly with RATVIC engineers."
+          primaryAction={
+            <Link
+              to={guide.ctaTo}
+              className="rounded bg-[#007A74] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#006863]"
+            >
+              {guide.ctaLabel}
+            </Link>
+          }
+          secondaryAction={
+            <Link
+              to="/contact"
+              className="rounded bg-[#0B0F14] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
+            >
+              Contact Engineers
+            </Link>
+          }
+        />
+      )}
     </PublicLayout>
   );
 }

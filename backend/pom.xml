@@ -16,6 +16,20 @@
     <version>1.0.0</version>
     <name>ratvic-backend</name>
     <description>RATVIC Enterprise AI &amp; Automation Operations Infrastructure Backend</description>
+    <licenses>
+        <license>
+            <name>Proprietary — Copyright (c) 2026 Raviranjan Kumar (RATVIC)</name>
+            <url>https://ratvic.in/legal/terms</url>
+        </license>
+    </licenses>
+    <developers>
+        <developer>
+            <name>Raviranjan Kumar</name>
+            <email>operations@ratvic.in</email>
+            <organization>RATVIC</organization>
+            <organizationUrl>https://ratvic.in</organizationUrl>
+        </developer>
+    </developers>
 
     <properties>
         <java.version>21</java.version>

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import {
   Bot,
   Briefcase,
@@ -86,27 +88,14 @@ export function Icon3DBadge({
 }) {
   const resolved = hint && variant === "default" ? infer3DVariant(hint) : variant;
   const Icon = ICON_MAP[resolved] || Layers;
-  const boxSize = size === "sm" ? "h-8 w-8" : "h-10 w-10";
-  const iconSize = size === "sm" ? "h-4 w-4" : "h-[18px] w-[18px]";
+  const iconSize = size === "sm" ? "h-4 w-4" : "h-5 w-5";
 
   return (
     <span
       aria-hidden="true"
-      className={`ratvic-icon-3d relative inline-flex shrink-0 items-center justify-center ${boxSize} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center text-[#007A74] ${className}`}
     >
-      {/* Isometric 3D extruded shadow plate */}
-      <span
-        className="ratvic-icon-3d-plate absolute inset-0 translate-x-[3px] translate-y-[3px] rounded-xl transition-transform duration-300 group-hover:translate-x-[4px] group-hover:translate-y-[4px]"
-      />
-      {/* Isometric facet container */}
-      <span
-        className="ratvic-icon-3d-face relative z-10 flex h-full w-full items-center justify-center rounded-xl transition-transform duration-300 group-hover:-translate-x-[1px] group-hover:-translate-y-[1px]"
-      >
-        <Icon
-          className={`ratvic-icon-3d-glyph transition-transform duration-300 group-hover:scale-110 ${iconSize}`}
-          strokeWidth={1.75}
-        />
-      </span>
+      <Icon className={iconSize} strokeWidth={1.75} />
     </span>
   );
 }

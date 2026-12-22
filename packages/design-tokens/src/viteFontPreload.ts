@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import type { Plugin } from "vite";
 
 const CRITICAL_FONT_PREFIXES = [

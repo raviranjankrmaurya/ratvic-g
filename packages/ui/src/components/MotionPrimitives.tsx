@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import React from "react";
 
 export function AnimatedText({
@@ -74,7 +76,7 @@ export function ImageReveal({
   const srcSet = buildResponsiveSrcSet(resolvedSrc);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-[#26313B] bg-[#141A20]">
+    <div className="overflow-hidden rounded-md bg-[#141A20]">
       <img
         src={resolvedSrc}
         srcSet={srcSet}

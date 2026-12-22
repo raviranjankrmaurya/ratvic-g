@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import type {
   AdminAgentItem,
   AdminCmsArticleItem,
@@ -18,6 +20,8 @@ import type {
   AuthMessageResponse,
   AuthSessionItem,
   AutomationWorkflowItem,
+  BatchReconcileRequest,
+  BatchReconcileResponse,
   BillingInvoiceItem,
   BillingSubscriptionItem,
   BillingWorkspaceResponse,
@@ -46,6 +50,8 @@ import type {
   CrmTaskItem,
   CustomerAnalyticsSummary,
   CustomerOverviewStats,
+  DocumentChecksumRequest,
+  DocumentChecksumResponse,
   DocumentRecordItem,
   EmailCampaignItem,
   EmailDeliveryRecord,
@@ -260,6 +266,26 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       }),
     reconcilePreview: (body: ReconcileRequest) =>
       request<ReconcileResponse>("/api/v1/public/reconcile-preview", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    reconcileBatchPreview: (body: BatchReconcileRequest) =>
+      request<BatchReconcileResponse>("/api/v1/public/batch-reconcile-preview", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    verifyDocumentChecksumPreview: (body: DocumentChecksumRequest) =>
+      request<DocumentChecksumResponse>("/api/v1/public/document-checksum", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    reconcileBatch: (body: BatchReconcileRequest) =>
+      request<BatchReconcileResponse>("/api/v1/reconcile/batch", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    verifyDocumentChecksum: (body: DocumentChecksumRequest) =>
+      request<DocumentChecksumResponse>("/api/v1/reconcile/document-checksum", {
         method: "POST",
         body: JSON.stringify(body),
       }),

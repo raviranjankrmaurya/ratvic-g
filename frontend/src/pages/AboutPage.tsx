@@ -1,26 +1,43 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { Link } from "react-router-dom";
-import { Breadcrumb, CTASection, Icon3DBadge, ImageReveal, SectionHeading, TestimonialCard } from "../../../packages/ui/src";
+import { Breadcrumb, CTASection, ImageReveal, SectionHeading, TestimonialCard } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 export default function AboutPage() {
   useSeo({
     title: "About RATVIC",
     description: "RATVIC builds governed AI operations infrastructure with deterministic verification and enterprise software engineering.",
     path: "/about",
+    image: "/assets/images/hero-operations-facility.webp",
+    imageAlt: "RATVIC governed operations facility and robotics automation",
+    jsonLd: [
+      {
+        "@type": "AboutPage",
+        "@id": `${SITE_URL}/about#webpage`,
+        name: "About RATVIC",
+        description:
+          "RATVIC builds governed AI operations infrastructure with deterministic verification and enterprise software engineering.",
+        url: `${SITE_URL}/about`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": PUBLISHER_ORGANIZATION["@id"] },
+      },
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "About RATVIC" }], "/about"),
+    ],
   });
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Breadcrumb
             items={[{ label: "Home", href: "/" }, { label: "About RATVIC" }]}
             renderLink={(href, label) => <Link to={href} className="hover:text-[#E8EDF2]">{label}</Link>}
           />
-          <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">ABOUT RATVIC</p>
-          <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-            Inspectable, deterministic software built for enterprise operations.
+          <h1 className="mt-6 max-w-3xl text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+            Inspectable, deterministic software built for enterprise operations
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#94A3B8]">
             Probabilistic AI handles messy inputs. Fixed-point code and human approval gates govern financial execution.
@@ -36,12 +53,8 @@ export default function AboutPage() {
               />
             </div>
             <div className="space-y-6 lg:col-span-6">
-              <div className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-mono text-xs text-[#3DDC97]">01 // DETERMINISM FIRST</p>
-                  <Icon3DBadge variant="reconciliation" size="sm" />
-                </div>
-                <h2 className="mt-2 text-lg font-medium text-[#E8EDF2]">
+              <div className="rounded-md bg-[#141A20] p-6">
+                <h2 className="text-lg font-semibold text-[#E8EDF2]">
                   No probabilistic guesswork in financial math
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">
@@ -49,12 +62,8 @@ export default function AboutPage() {
                   tolerance enforcement, and approval gates execute in deterministic Rust code.
                 </p>
               </div>
-              <div className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-mono text-xs text-[#3DDC97]">02 // ZERO-TRUST SESSIONS</p>
-                  <Icon3DBadge variant="security" size="sm" />
-                </div>
-                <h2 className="mt-2 text-lg font-medium text-[#E8EDF2]">
+              <div className="rounded-md bg-[#141A20] p-6">
+                <h2 className="text-lg font-semibold text-[#E8EDF2]">
                   Enterprise security without friction
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">
@@ -67,11 +76,10 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="bg-[#141A20]/50 py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <SectionHeading
-            eyebrow="OPERATING PRINCIPLES"
-            title="Build. Integrate. Automate. Govern."
+            title="Build, integrate, automate, and govern"
           />
           <div className="mt-8 grid gap-6 md:grid-cols-3">
             {[
@@ -79,11 +87,8 @@ export default function AboutPage() {
               { t: "Human Escalation", d: "Exceptions above tolerance pause automatically with line-level variance explanations." },
               { t: "Maintainable Handoff", d: "Containerized deployments, Flyway migrations, and Testcontainers coverage included." },
             ].map((item) => (
-              <div key={item.t} className="ratvic-card-3d group rounded-xl border border-[#26313B] bg-[#141A20] p-6">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">{item.t}</h3>
-                  <Icon3DBadge hint={item.t} size="sm" />
-                </div>
+              <div key={item.t} className="rounded-md bg-[#141A20] p-6">
+                <h3 className="text-base font-semibold text-[#E8EDF2]">{item.t}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">{item.d}</p>
               </div>
             ))}
@@ -107,16 +112,15 @@ export default function AboutPage() {
       </section>
 
       <CTASection
-        eyebrow="START AN ENGAGEMENT"
-        headline="Let's build something intelligent."
+        headline="Build reliable operational systems"
         description="Speak with RATVIC architects about ERP integration, deterministic automation, or governed AI deployment."
         primaryAction={
-          <Link to="/book-consultation" className="border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2]">
+          <Link to="/book-consultation" className="rounded bg-[#007A74] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#006863]">
             Book a Consultation
           </Link>
         }
         secondaryAction={
-          <Link to="/contact" className="border border-[#26313B] bg-[#0B0F14] px-5 py-2.5 text-sm font-medium text-[#E8EDF2]">
+          <Link to="/contact" className="rounded bg-[#0B0F14] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#1B232B]">
             Start a Conversation
           </Link>
         }

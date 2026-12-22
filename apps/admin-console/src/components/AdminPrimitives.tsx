@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import React, { useState } from "react";
 import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Search, ShieldAlert } from "lucide-react";
 import { Modal, PrimaryButton, SecondaryButton } from "../../../../packages/ui/src";

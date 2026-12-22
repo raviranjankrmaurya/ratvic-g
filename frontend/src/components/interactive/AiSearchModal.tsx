@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Clock, Search, Sparkles, X } from "lucide-react";
@@ -228,11 +230,11 @@ export function AiSearchModal({
       role="dialog"
       aria-modal="true"
       aria-label="RATVIC AI Search"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 px-4 pt-16 sm:pt-24 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 px-4 pt-16 sm:pt-24"
       onClick={onClose}
     >
       <div
-        className="ratvic-glass-card w-full max-w-2xl overflow-hidden rounded-xl"
+        className="w-full max-w-2xl overflow-hidden rounded-md border border-[#26313B] bg-[#141A20] shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Row */}

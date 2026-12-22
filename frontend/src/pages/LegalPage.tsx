@@ -1,5 +1,9 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
+import { Link } from "react-router-dom";
+import { Breadcrumb } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
-import { useSeo } from "../lib/seo";
+import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 type LegalKind = "privacy" | "terms" | "cookies";
 
@@ -55,7 +59,11 @@ const LEGAL_COPY: Record<
         body: "RATVIC uses HttpOnly, Secure, SameSite cookies (ratvic_access and ratvic_refresh) exclusively to maintain authenticated user sessions without exposing tokens in browser localStorage.",
       },
       {
-        heading: "2. No Third-Party Ad Trackers",
+        heading: "2. Optional Analytics Consent",
+        body: "When Google Analytics 4 is enabled on ratvic.in, analytics scripts only load after you explicitly click Accept Analytics in our Cookie Preferences bar (recorded in the ratvic_consent cookie). Selecting Essential Only keeps analytics inactive.",
+      },
+      {
+        heading: "3. No Third-Party Ad Trackers",
         body: "ratvic.in does not embed third-party advertising trackers or cross-site behavioral profiling cookies.",
       },
     ],
@@ -69,13 +77,35 @@ export default function LegalPage({ kind }: { kind: LegalKind }) {
     title: doc.title,
     description: `${doc.title} for RATVIC (ratvic.in).`,
     path: doc.path,
+    jsonLd: [
+      {
+        "@type": "WebPage",
+        "@id": `${SITE_URL}${doc.path}#webpage`,
+        name: `${doc.title} | RATVIC`,
+        description: `${doc.title} for RATVIC (ratvic.in).`,
+        url: `${SITE_URL}${doc.path}`,
+        dateModified: doc.updated,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        publisher: PUBLISHER_ORGANIZATION,
+      },
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: doc.title }], doc.path),
+    ],
   });
 
   return (
     <PublicLayout>
       <section className="border-b border-[#26313B] py-16 sm:py-20">
         <div className="mx-auto max-w-3xl px-4 sm:px-6">
-          <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
+          <Breadcrumb
+            items={[{ label: "Home", href: "/" }, { label: doc.title }]}
+            renderLink={(href, label) => (
+              <Link to={href} className="hover:text-[#E8EDF2]">
+                {label}
+              </Link>
+            )}
+          />
+          <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
             LEGAL &amp; COMPLIANCE
           </p>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#E8EDF2]">

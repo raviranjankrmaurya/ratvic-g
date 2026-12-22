@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { ApiError, createRatvicApiClient, resolveBrowserApiBaseUrl } from "../../../packages/api-client/src";
 import {
   FALLBACK_ARTICLES,

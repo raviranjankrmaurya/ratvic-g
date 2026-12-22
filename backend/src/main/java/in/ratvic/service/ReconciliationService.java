@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 package in.ratvic.service;
 
 import in.ratvic.security.JwtService;
@@ -50,6 +52,68 @@ public class ReconciliationService {
         } catch (Exception ex) {
             log.debug("Rust engine offline during preview; executing deterministic Java BigDecimal fallback");
             return deterministicPreviewFallback(effective);
+        }
+    }
+
+    public BatchReconcileResponseDto reconcileBatchAuthenticated(
+            UUID userId, BatchReconcileRequestDto request, String ipAddress) {
+        if (request.items().size() > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BATCH_LIMIT_EXCEEDED",
+                    "Maximum 100 purchase order and invoice pairs per batch.");
+        }
+        List<ReconcileRequestDto> normalized = request.items().stream()
+                .map(this::resolveConfiguredDefaults)
+                .toList();
+        try {
+            BatchReconcileResponseDto res = rustEngineClient.reconcileBatch(new BatchReconcileRequestDto(normalized));
+            auditService.record(userId, "RECONCILIATION_BATCH_EVALUATED", "BATCH", res.batchDigestSha256(),
+                    res.holdForHumanApprovalCount() > 0 ? "HOLD_PRESENT" : "CLEAR", ipAddress,
+                    Map.of("totalItems", res.totalItems(), "holdCount", res.holdForHumanApprovalCount()));
+            return res;
+        } catch (Exception ex) {
+            log.error("Rust batch reconciliation engine call failed: {}", ex.getMessage());
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "RECONCILIATION_ENGINE_UNAVAILABLE",
+                    "Deterministic batch verification engine is temporarily unavailable.");
+        }
+    }
+
+    public BatchReconcileResponseDto reconcileBatchPreview(BatchReconcileRequestDto request) {
+        if (request.items().size() > 50) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BATCH_LIMIT_EXCEEDED",
+                    "Maximum 50 pairs in public batch preview.");
+        }
+        List<ReconcileRequestDto> normalized = request.items().stream()
+                .map(this::resolveConfiguredDefaults)
+                .toList();
+        try {
+            return rustEngineClient.reconcileBatch(new BatchReconcileRequestDto(normalized));
+        } catch (Exception ex) {
+            log.debug("Rust engine offline during batch preview; executing Java BigDecimal fallback");
+            return deterministicBatchFallback(normalized);
+        }
+    }
+
+    public DocumentChecksumResponseDto verifyDocumentChecksumAuthenticated(
+            UUID userId, DocumentChecksumRequestDto request, String ipAddress) {
+        try {
+            DocumentChecksumResponseDto res = rustEngineClient.verifyDocumentChecksum(request);
+            auditService.record(userId, "DOCUMENT_CHECKSUM_VERIFIED", "DOCUMENT", request.documentNumber(),
+                    res.arithmeticValid() ? "VALID" : "DISCREPANCY", ipAddress,
+                    Map.of("digest", res.canonicalSha256(), "warningCount", res.warnings().size()));
+            return res;
+        } catch (Exception ex) {
+            log.error("Rust document checksum engine call failed: {}", ex.getMessage());
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "RECONCILIATION_ENGINE_UNAVAILABLE",
+                    "Deterministic document checksum engine is temporarily unavailable.");
+        }
+    }
+
+    public DocumentChecksumResponseDto verifyDocumentChecksumPreview(DocumentChecksumRequestDto request) {
+        try {
+            return rustEngineClient.verifyDocumentChecksum(request);
+        } catch (Exception ex) {
+            log.debug("Rust engine offline during checksum preview; executing Java BigDecimal fallback");
+            return deterministicChecksumFallback(request);
         }
     }
 
@@ -180,6 +244,97 @@ public class ReconciliationService {
                 poSubtotal.setScale(2, RoundingMode.HALF_UP), invSubtotal.setScale(2, RoundingMode.HALF_UP),
                 req.poTaxTotal().setScale(2, RoundingMode.HALF_UP), req.invoiceTaxTotal().setScale(2, RoundingMode.HALF_UP),
                 poGrand, invGrand, totalVariance, exceptions, comparisons, digest,
+                Instant.now().toString(), "1.0.0-fallback", "JAVA_FALLBACK");
+    }
+
+    private BatchReconcileResponseDto deterministicBatchFallback(List<ReconcileRequestDto> items) {
+        List<ReconcileResponseDto> results = items.stream()
+                .map(this::deterministicPreviewFallback)
+                .toList();
+        int autoApproved = 0;
+        int withinTolerance = 0;
+        int hold = 0;
+        BigDecimal poSum = BigDecimal.ZERO;
+        BigDecimal invSum = BigDecimal.ZERO;
+        BigDecimal varSum = BigDecimal.ZERO;
+        Set<String> currencies = new TreeSet<>();
+        StringBuilder digestBuilder = new StringBuilder();
+        for (ReconcileResponseDto item : results) {
+            switch (item.decision()) {
+                case "AUTO_APPROVE" -> autoApproved++;
+                case "APPROVE_WITHIN_TOLERANCE" -> withinTolerance++;
+                default -> hold++;
+            }
+            poSum = poSum.add(item.poGrandTotal());
+            invSum = invSum.add(item.invoiceGrandTotal());
+            varSum = varSum.add(item.totalVariance());
+            currencies.add(item.currency().trim().toUpperCase(Locale.ROOT));
+            digestBuilder.append(item.auditDigestSha256()).append('|');
+        }
+        String batchDigest = JwtService.sha256Hex(
+                results.size() + "|" + poSum.setScale(2, RoundingMode.HALF_UP) + "|" + digestBuilder);
+        return new BatchReconcileResponseDto(
+                results.size(), autoApproved, withinTolerance, hold,
+                poSum.setScale(2, RoundingMode.HALF_UP),
+                invSum.setScale(2, RoundingMode.HALF_UP),
+                varSum.setScale(2, RoundingMode.HALF_UP),
+                List.copyOf(currencies),
+                results,
+                batchDigest,
+                Instant.now().toString(),
+                "1.0.0-fallback",
+                "JAVA_FALLBACK");
+    }
+
+    private DocumentChecksumResponseDto deterministicChecksumFallback(DocumentChecksumRequestDto req) {
+        BigDecimal tolerance = (req.toleranceAbs() != null ? req.toleranceAbs().abs() : new BigDecimal("0.05"))
+                .setScale(2, RoundingMode.HALF_UP);
+        List<String> warnings = new ArrayList<>();
+        BigDecimal computedSub = BigDecimal.ZERO;
+        BigDecimal computedTax = BigDecimal.ZERO;
+        boolean hasLineRates = false;
+        for (LineItemDto line : req.lines()) {
+            if (line.quantity().signum() <= 0) {
+                warnings.add("SKU " + line.sku() + " has non-positive quantity " + line.quantity());
+            }
+            if (line.unitPrice().signum() < 0) {
+                warnings.add("SKU " + line.sku() + " has negative unit price " + line.unitPrice());
+            }
+            BigDecimal rate = line.taxRatePct() != null ? line.taxRatePct() : BigDecimal.ZERO;
+            if (rate.signum() != 0) hasLineRates = true;
+            if (rate.signum() < 0 || rate.compareTo(new BigDecimal("100")) > 0) {
+                warnings.add("SKU " + line.sku() + " has out-of-range tax rate " + rate + "%");
+            }
+            BigDecimal lineSub = line.quantity().multiply(line.unitPrice()).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal lineTax = lineSub.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+            computedSub = computedSub.add(lineSub);
+            computedTax = computedTax.add(lineTax);
+        }
+        computedSub = computedSub.setScale(2, RoundingMode.HALF_UP);
+        computedTax = computedTax.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal claimedSub = req.claimedSubtotal().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal claimedTax = req.claimedTaxTotal().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal claimedGrand = req.claimedGrandTotal().setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal subDelta = claimedSub.subtract(computedSub).setScale(2, RoundingMode.HALF_UP);
+        if (subDelta.abs().compareTo(tolerance) > 0) {
+            warnings.add("Claimed subtotal " + claimedSub + " differs from line sum " + computedSub);
+        }
+        BigDecimal taxDelta = claimedTax.subtract(computedTax).setScale(2, RoundingMode.HALF_UP);
+        if (hasLineRates && taxDelta.abs().compareTo(tolerance) > 0) {
+            warnings.add("Claimed tax " + claimedTax + " differs from line tax calculation " + computedTax);
+        }
+        BigDecimal computedGrand = computedSub.add(claimedTax).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal grandDelta = claimedGrand.subtract(computedGrand).setScale(2, RoundingMode.HALF_UP);
+        if (grandDelta.abs().compareTo(tolerance) > 0) {
+            warnings.add("Claimed grand total " + claimedGrand + " differs from expected " + computedGrand);
+        }
+        boolean valid = warnings.isEmpty();
+        String digest = JwtService.sha256Hex(req.documentNumber() + "|" + computedSub + "|" + claimedTax + "|" + valid);
+        return new DocumentChecksumResponseDto(
+                req.documentNumber(), req.documentType(), req.currency(), valid, req.lines().size(),
+                computedSub, claimedSub, subDelta, computedTax, claimedTax, taxDelta,
+                computedGrand, claimedGrand, grandDelta, warnings, digest,
                 Instant.now().toString(), "1.0.0-fallback", "JAVA_FALLBACK");
     }
 }

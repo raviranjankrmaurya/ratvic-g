@@ -1,12 +1,18 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { Breadcrumb } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { api, ApiError } from "../lib/api";
+import { trackPublicEvent } from "../lib/analytics";
 import { useToast } from "../context/ToastContext";
-import { useSeo } from "../lib/seo";
+import { TurnstileWidget, isTurnstileUiEnabled } from "../components/interactive/TurnstileWidget";
+import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 function getTodayInTimezone(tz: string): string {
   try {
@@ -38,11 +44,32 @@ export default function BookConsultationPage() {
     title: "Book a Consultation",
     description: "Schedule a timezone-aware technical architecture consultation with RATVIC engineers.",
     path: "/book-consultation",
+    image: "/assets/images/solution-reconciliation-photo.webp",
+    imageAlt: "Schedule a technical architecture consultation with RATVIC engineers",
+    jsonLd: [
+      {
+        "@type": "WebPage",
+        "@id": `${SITE_URL}/book-consultation#webpage`,
+        name: "Book a Consultation | RATVIC",
+        description:
+          "Schedule a timezone-aware technical architecture consultation with RATVIC engineers.",
+        url: `${SITE_URL}/book-consultation`,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": ORGANIZATION_ID },
+      },
+      buildBreadcrumbList(
+        [{ name: "Home", path: "/" }, { name: "Book a Consultation" }],
+        "/book-consultation"
+      ),
+    ],
   });
 
   const { pushToast } = useToast();
   const [bookedId, setBookedId] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
   const detectedTz = useMemo(() => {
     const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
     return TIMEZONES.includes(local) ? local : "Asia/Kolkata";
@@ -97,9 +124,23 @@ export default function BookConsultationPage() {
 
   const onSubmit = async (values: FormValues) => {
     setSubmitError(null);
+    if (isTurnstileUiEnabled() && !captchaToken) {
+      setSubmitError("Please complete the security verification check before scheduling.");
+      return;
+    }
     try {
-      const res = await api.submitConsultation(values);
+      const res = await api.submitConsultation({
+        ...values,
+        ...(captchaToken ? { captchaToken } : {}),
+      });
       setBookedId(res.id);
+      setCaptchaReset((v) => v + 1);
+      trackPublicEvent("generate_lead", {
+        form_name: "consultation_booking",
+        industry: values.industry,
+        focus_area: values.focusArea,
+      });
+      trackPublicEvent("consultation_submit", { industry: values.industry });
       reset({
         industry: "Manufacturing",
         timezone: selectedTz,
@@ -116,6 +157,7 @@ export default function BookConsultationPage() {
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Failed to book consultation.";
       setSubmitError(msg);
+      setCaptchaReset((v) => v + 1);
       pushToast({ variant: "error", title: "Booking error", description: msg });
     }
   };
@@ -127,12 +169,19 @@ export default function BookConsultationPage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
-          <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-            ARCHITECTURE CONSULTATION
-          </p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
+          <div className="mb-6">
+            <Breadcrumb
+              items={[{ label: "Home", href: "/" }, { label: "Book Consultation" }]}
+              renderLink={(href, label) => (
+                <Link to={href} className="hover:text-[#E8EDF2]">
+                  {label}
+                </Link>
+              )}
+            />
+          </div>
+          <h1 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
             Schedule a technical consultation
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[#94A3B8]">
@@ -140,7 +189,7 @@ export default function BookConsultationPage() {
             are blocked automatically on both client and server.
           </p>
 
-          <div className="mt-8 border border-[#26313B] bg-[#141A20] p-6 sm:p-8">
+          <div className="mt-8 rounded-md bg-[#141A20] p-6 sm:p-8">
             {bookedId ? (
               <div className="py-6" role="status" aria-live="polite">
                 <CheckCircle2 className="h-8 w-8 text-[#22C55E]" />
@@ -381,6 +430,8 @@ export default function BookConsultationPage() {
                     className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
                   />
                 </div>
+
+                <TurnstileWidget resetCounter={captchaReset} onTokenChange={setCaptchaToken} />
 
                 <button
                   type="submit"

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import React, { useState } from "react";
 import { AlertCircle, CheckCircle2, AlertTriangle, Info, ChevronDown, Inbox, X } from "lucide-react";
 
@@ -18,10 +20,10 @@ export function Modal({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
     >
-      <div className="ratvic-glass-card w-full max-w-lg rounded-xl border border-[#26313B] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#26313B] px-5 py-4">
+      <div className="w-full max-w-lg rounded-md border border-[#26313B] bg-[#141A20] shadow-lg">
+        <div className="flex items-center justify-between px-5 pt-5 pb-3">
           <h3 className="text-base font-semibold text-[#E8EDF2]">{title}</h3>
           <button
             type="button"
@@ -51,9 +53,9 @@ export function Drawer({
 }) {
   if (!open) return null;
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
-      <div className="ratvic-glass flex h-full w-full max-w-md flex-col border-l border-[#26313B]">
-        <div className="flex items-center justify-between border-b border-[#26313B] px-5 py-4">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex justify-end bg-black/70">
+      <div className="flex h-full w-full max-w-md flex-col bg-[#141A20]">
+        <div className="flex items-center justify-between px-5 pt-5 pb-3">
           <h3 className="text-base font-semibold text-[#E8EDF2]">{title}</h3>
           <button
             type="button"
@@ -80,7 +82,7 @@ export function Tabs({
   onChange: (id: string) => void;
 }) {
   return (
-    <div role="tablist" className="flex flex-wrap gap-1 border-b border-[#26313B]">
+    <div role="tablist" className="flex flex-wrap gap-2">
       {items.map((item) => {
         const active = item.id === activeId;
         return (
@@ -90,10 +92,10 @@ export function Tabs({
             aria-selected={active}
             type="button"
             onClick={() => onChange(item.id)}
-            className={`border-b-2 px-4 py-2.5 font-mono text-xs transition-colors ${
+            className={`rounded px-4 py-2 text-xs font-medium transition-colors ${
               active
-                ? "border-[#3DDC97] text-[#E8EDF2]"
-                : "border-transparent text-[#94A3B8] hover:text-[#E8EDF2]"
+                ? "bg-[#007A74] text-white"
+                : "bg-[#141A20] text-[#94A3B8] hover:text-[#E8EDF2]"
             }`}
           >
             {item.label}
@@ -107,21 +109,25 @@ export function Tabs({
 export function Accordion({ items }: { items: { id: string; title: string; content: string }[] }) {
   const [openId, setOpenId] = useState<string | null>(items[0]?.id || null);
   return (
-    <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+    <div className="space-y-2.5">
       {items.map((item) => {
         const open = openId === item.id;
         return (
-          <div key={item.id}>
+          <div key={item.id} className="overflow-hidden rounded-md bg-[#0B0F14]">
             <button
               type="button"
               aria-expanded={open}
               onClick={() => setOpenId(open ? null : item.id)}
-              className="flex w-full items-center justify-between px-5 py-4 text-left text-sm font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
+              className="flex w-full items-center justify-between px-5 py-4 text-left text-sm font-semibold text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
             >
               <span>{item.title}</span>
-              <ChevronDown className={`h-4 w-4 text-[#94A3B8] transition-transform ${open ? "rotate-180" : ""}`} />
+              <ChevronDown className={`h-4 w-4 shrink-0 text-[#94A3B8] transition-transform duration-200 ${open ? "rotate-180 text-[#007A74]" : ""}`} />
             </button>
-            {open && <div className="border-t border-[#26313B] px-5 py-4 text-sm leading-relaxed text-[#94A3B8]">{item.content}</div>}
+            {open && (
+              <div className="px-5 pb-4 pt-1 text-sm leading-relaxed text-[#94A3B8]">
+                {item.content}
+              </div>
+            )}
           </div>
         );
       })}
