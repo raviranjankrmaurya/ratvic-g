@@ -152,7 +152,7 @@ test.describe("RATVIC Platform E2E", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Make enterprise operations verifiable");
     await expect(page.getByRole("link", { name: "Book a Technical Demo" }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Explore Solutions" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Explore Solutions" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Sign In" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Book a Demo" }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Solutions/ })).toBeVisible();
