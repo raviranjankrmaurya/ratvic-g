@@ -524,8 +524,13 @@ html.light .ratvic-media-surface .bg-\[\#0B0F14\] {
   background-color: #111820 !important;
 }
 html.light .ratvic-media-surface .bg-\[\#141A20\]\/80,
-html.light .ratvic-media-surface .bg-\[\#141A20\]\/85 {
+html.light .ratvic-media-surface .bg-\[\#141A20\]\/85,
+html.light .ratvic-media-surface .bg-\[\#141A20\],
+html.light .ratvic-media-surface .bg-\[\#19232D\] {
   background-color: #19232D !important;
+}
+html.light .ratvic-media-surface .hover\:bg-\[\#202D39\]:hover {
+  background-color: #202D39 !important;
 }
 html.light .ratvic-media-surface .border-\[\#26313B\] {
   border-color: #344250 !important;
