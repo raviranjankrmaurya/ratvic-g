@@ -3,15 +3,15 @@
 :root,
 html.dark {
   color-scheme: dark;
-  --ratvic-font-display: "Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --ratvic-font-heading: "Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --ratvic-font-display: "Lexend Deca Variable", "Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --ratvic-font-heading: "Lexend Deca Variable", "Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --ratvic-font-body: "Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --ratvic-font-sans: var(--ratvic-font-body);
   --ratvic-font-label: var(--ratvic-font-body);
   --ratvic-font-caption: var(--ratvic-font-body);
   --ratvic-font-button: var(--ratvic-font-body);
-  --ratvic-font-code: var(--ratvic-font-body);
-  --ratvic-font-tech: var(--ratvic-font-body);
+  --ratvic-font-code: "Roboto Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --ratvic-font-tech: var(--ratvic-font-code);
   --ratvic-text-hero: clamp(2rem, 1.55rem + 1.8vw, 3.25rem);
   --ratvic-text-h2: clamp(1.5rem, 1.25rem + 1.05vw, 2.25rem);
   --ratvic-text-h3: clamp(1.25rem, 1.12rem + 0.5vw, 1.625rem);
@@ -466,13 +466,19 @@ html.light .ratvic-glass-card {
   border: 1px solid #DCE3E9;
 }
 
-/* Neutralize neon cyan text accents across shared components to single brand teal */
+/* Ensure WCAG AA readable teal accents in Dark mode while keeping Light mode #007A74 */
 html.dark .text-\[\#3DDC97\],
 :root:not(.light) .text-\[\#3DDC97\],
 html.dark .hover\:text-\[\#3DDC97\]:hover,
 :root:not(.light) .hover\:text-\[\#3DDC97\]:hover,
 html.dark .group:hover .group-hover\:text-\[\#3DDC97\],
-:root:not(.light) .group:hover .group-hover\:text-\[\#3DDC97\] {
+:root:not(.light) .group:hover .group-hover\:text-\[\#3DDC97\],
+html.dark .text-\[\#007A74\],
+:root:not(.light) .text-\[\#007A74\],
+html.dark .hover\:text-\[\#007A74\]:hover,
+:root:not(.light) .hover\:text-\[\#007A74\]:hover,
+html.dark .group:hover .group-hover\:text-\[\#007A74\],
+:root:not(.light) .group:hover .group-hover\:text-\[\#007A74\] {
   color: #24B6A6 !important;
 }
 

@@ -3,6 +3,7 @@
 import type { Plugin } from "vite";
 
 const CRITICAL_FONT_PREFIXES = [
+  "assets/lexend-deca-latin-wght-normal-",
   "assets/open-sans-latin-wght-normal-",
 ];
 

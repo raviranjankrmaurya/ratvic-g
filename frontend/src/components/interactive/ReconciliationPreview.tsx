@@ -281,8 +281,8 @@ export function ReconciliationPreview() {
     <div className="overflow-hidden rounded-md bg-[#141A20]">
       <div className="flex flex-col gap-5 bg-[#1B232B] p-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-[#94A3B8]">
-            Deterministic verification sandbox
+          <p className="font-mono text-xs font-medium text-[#94A3B8]">
+            Illustrative sandbox fixture · Deterministic verification evaluator
           </p>
           <h3 className="mt-1 text-lg font-semibold text-[#E8EDF2]">
             PO-to-Invoice Deterministic Evaluator

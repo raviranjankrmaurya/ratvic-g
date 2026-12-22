@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { AnimatePresence } from "framer-motion";
 import {
   ArrowRight,
   ChevronDown,
@@ -66,6 +67,12 @@ export function Navbar() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
+  const triggerRefs = useRef<Record<Exclude<MenuKey, null>, HTMLButtonElement | null>>({
+    solutions: null,
+    industries: null,
+    platform: null,
+    company: null,
+  });
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isAuthenticated, logout } = useAuth();
@@ -88,6 +95,9 @@ export function Navbar() {
         e.preventDefault();
         setSearchOpen((v) => !v);
       } else if (e.key === "Escape") {
+        if (openMenu && triggerRefs.current[openMenu]) {
+          triggerRefs.current[openMenu]?.focus();
+        }
         setOpenMenu(null);
         setMobileOpen(false);
         setAccountMenuOpen(false);
@@ -99,7 +109,7 @@ export function Navbar() {
       document.removeEventListener("mousedown", onDocClick);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [openMenu]);
 
   const handleLogout = async () => {
     await logout();
@@ -125,10 +135,28 @@ export function Navbar() {
             ? COMPANY_LINKS
             : null;
 
-  const navTriggerCls = (key: MenuKey) =>
-    `flex min-h-[40px] items-center gap-1 rounded px-2.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
-      openMenu === key ? "text-[#007A74]" : "text-[#94A3B8] hover:text-[#E8EDF2]"
+  const isGroupActive = (key: Exclude<MenuKey, null>): boolean => {
+    const path = location.pathname;
+    if (key === "solutions") return path.startsWith("/solutions") || path === "/services/artificial-intelligence";
+    if (key === "industries") return path.startsWith("/industries");
+    if (key === "platform") return path.startsWith("/services") && path !== "/services/artificial-intelligence";
+    return path === "/about" || path === "/contact" || path === "/book-consultation" || path.startsWith("/case-studies") || path.startsWith("/insights");
+  };
+
+  const navTriggerCls = (key: Exclude<MenuKey, null>) => {
+    const isOpen = openMenu === key;
+    const isCurrent = isGroupActive(key);
+    return `relative flex min-h-[40px] items-center gap-1 rounded px-2.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+      isOpen || isCurrent ? "text-[#E8EDF2]" : "text-[#94A3B8] hover:text-[#E8EDF2]"
     }`;
+  };
+
+  const navTriggers: Array<{ key: Exclude<MenuKey, null>; label: string }> = [
+    { key: "solutions", label: "Solutions" },
+    { key: "industries", label: "Industries" },
+    { key: "platform", label: "Platform" },
+    { key: "company", label: "Company" },
+  ];
 
   return (
     <>
@@ -151,54 +179,35 @@ export function Navbar() {
         }
         navSlot={
           <nav className="hidden lg:flex items-center gap-1" aria-label="Primary Navigation">
-            <button
-              type="button"
-              onClick={() => setOpenMenu(openMenu === "solutions" ? null : "solutions")}
-              aria-expanded={openMenu === "solutions"}
-              className={navTriggerCls("solutions")}
-            >
-              Solutions
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform duration-200 ${openMenu === "solutions" ? "rotate-180" : ""}`}
-                strokeWidth={1.75}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpenMenu(openMenu === "industries" ? null : "industries")}
-              aria-expanded={openMenu === "industries"}
-              className={navTriggerCls("industries")}
-            >
-              Industries
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform duration-200 ${openMenu === "industries" ? "rotate-180" : ""}`}
-                strokeWidth={1.75}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpenMenu(openMenu === "platform" ? null : "platform")}
-              aria-expanded={openMenu === "platform"}
-              className={navTriggerCls("platform")}
-            >
-              Platform
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform duration-200 ${openMenu === "platform" ? "rotate-180" : ""}`}
-                strokeWidth={1.75}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpenMenu(openMenu === "company" ? null : "company")}
-              aria-expanded={openMenu === "company"}
-              className={navTriggerCls("company")}
-            >
-              Company
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform duration-200 ${openMenu === "company" ? "rotate-180" : ""}`}
-                strokeWidth={1.75}
-              />
-            </button>
+            {navTriggers.map(({ key, label }) => {
+              const active = openMenu === key;
+              const currentSection = isGroupActive(key);
+              return (
+                <button
+                  key={key}
+                  ref={(el) => {
+                    triggerRefs.current[key] = el;
+                  }}
+                  type="button"
+                  onClick={() => setOpenMenu(active ? null : key)}
+                  aria-expanded={active}
+                  aria-current={currentSection ? "true" : undefined}
+                  className={navTriggerCls(key)}
+                >
+                  <span>{label}</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${active ? "rotate-180 text-[#007A74]" : ""}`}
+                    strokeWidth={1.75}
+                  />
+                  {(active || currentSection) && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0.5 left-2.5 right-2.5 h-[2px] rounded-full bg-[#007A74]"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </nav>
         }
         actionsSlot={
@@ -273,7 +282,7 @@ export function Navbar() {
                 </Link>
                 <Link
                   to="/book-consultation"
-                  onClick={() => trackPublicEvent("book_consultation_click", { cta_location: "navbar" })}
+                  onClick={() => trackPublicEvent("nav_cta_click", { cta_location: "navbar_desktop", target: "/book-consultation" })}
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[#007A74] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
                   Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -312,25 +321,37 @@ export function Navbar() {
           </div>
         }
         megaMenuSlot={
-          activeLinks ? (
-            <MegaMenu
-              links={activeLinks}
-              columns={3}
-              renderLink={(item) => (
-                <Link
-                  key={item.to + item.title}
-                  to={item.to}
-                  className="group rounded bg-[#0B0F14] p-4 transition-colors hover:bg-[#1B232B]"
-                >
-                  <p className="flex items-center justify-between text-sm font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
-                    <span>{item.title}</span>
-                    <ArrowRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" strokeWidth={1.75} />
-                  </p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">{item.desc}</p>
-                </Link>
-              )}
-            />
-          ) : null
+          <AnimatePresence>
+            {activeLinks ? (
+              <MegaMenu
+                key={openMenu}
+                links={activeLinks}
+                columns={3}
+                renderLink={(item) => {
+                  const isCurrentItem = location.pathname === item.to;
+                  return (
+                    <Link
+                      key={item.to + item.title}
+                      to={item.to}
+                      onClick={() => setOpenMenu(null)}
+                      aria-current={isCurrentItem ? "page" : undefined}
+                      className={`group rounded p-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+                        isCurrentItem
+                          ? "border-l-2 border-[#007A74] bg-[#1B232B]"
+                          : "bg-[#0B0F14] hover:bg-[#1B232B]"
+                      }`}
+                    >
+                      <p className="flex items-center justify-between text-sm font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
+                        <span>{item.title}</span>
+                        <ArrowRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" strokeWidth={1.75} />
+                      </p>
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">{item.desc}</p>
+                    </Link>
+                  );
+                }}
+              />
+            ) : null}
+          </AnimatePresence>
         }
         mobileNavSlot={
           <MobileNavigation open={mobileOpen}>
@@ -344,6 +365,7 @@ export function Navbar() {
                   {!isAuthenticated && (
                     <Link
                       to="/book-consultation"
+                      onClick={() => trackPublicEvent("nav_cta_click", { cta_location: "navbar_tablet", target: "/book-consultation" })}
                       className="hidden min-h-[38px] items-center justify-center gap-1 rounded bg-[#007A74] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#006863] sm:inline-flex"
                     >
                       Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -470,6 +492,7 @@ export function Navbar() {
                 <div className="pt-2 sm:hidden">
                   <Link
                     to="/book-consultation"
+                    onClick={() => trackPublicEvent("nav_cta_click", { cta_location: "navbar_mobile", target: "/book-consultation" })}
                     className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded bg-[#007A74] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#006863]"
                   >
                     Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />

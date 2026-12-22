@@ -359,15 +359,16 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
     }
   });
 
-  it("enforces single self-hosted Open Sans Variable font stack across all typography tokens without Inter or JetBrains Mono", () => {
-    expect(RATVIC_TYPOGRAPHY.display).toContain("Open Sans Variable");
-    expect(RATVIC_TYPOGRAPHY.heading).toContain("Open Sans Variable");
+  it("enforces self-hosted Lexend Deca, Open Sans, and Roboto Mono typography stacks without Inter, JetBrains Mono, or Instrument Serif", () => {
+    expect(RATVIC_TYPOGRAPHY.display).toContain("Lexend Deca Variable");
+    expect(RATVIC_TYPOGRAPHY.heading).toContain("Lexend Deca Variable");
     expect(RATVIC_TYPOGRAPHY.label).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.body).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.sans).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.caption).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.button).toContain("Open Sans Variable");
-    expect(RATVIC_TYPOGRAPHY.code).toContain("Open Sans Variable");
+    expect(RATVIC_TYPOGRAPHY.code).toContain("Roboto Mono Variable");
+    expect(RATVIC_TYPOGRAPHY.tech).toContain("Roboto Mono Variable");
 
     for (const stack of Object.values(RATVIC_TYPOGRAPHY)) {
       expect(stack).not.toMatch(/\bInter\b/i);

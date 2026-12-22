@@ -150,8 +150,9 @@ test.describe("RATVIC Platform E2E", () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Intelligence");
-    await expect(page.getByRole("link", { name: "Explore Platform" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Make enterprise operations verifiable");
+    await expect(page.getByRole("link", { name: "Book a Technical Demo" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Explore Solutions" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Sign In" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Book a Demo" }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Solutions/ })).toBeVisible();
@@ -168,15 +169,15 @@ test.describe("RATVIC Platform E2E", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "RATVIC AI Search" })).toBeHidden();
 
-    for (const serviceHeading of [
-      "AI Agent Development",
-      "Business Process Automation",
-      "AI Integration",
+    for (const solutionHeading of [
+      "Invoice and PO Reconciliation",
       "Document Intelligence",
-      "Enterprise Software Engineering",
-      "AI Governance & Operations",
+      "Approval Workflows",
+      "Enterprise Workflow Automation",
+      "AI Agent Development",
+      "AI Governance and Operations",
     ]) {
-      await expect(page.getByRole("heading", { name: serviceHeading })).toBeVisible();
+      await expect(page.getByRole("heading", { name: solutionHeading }).first()).toBeVisible();
     }
 
     for (const industryHeading of [
@@ -188,6 +189,12 @@ test.describe("RATVIC Platform E2E", () => {
     ]) {
       await expect(page.getByRole("heading", { name: industryHeading })).toBeVisible();
     }
+
+    // Verify interactive workflow & delivery tabs
+    await page.getByRole("tab", { name: /4\. Exception & Variance Detection/i }).click();
+    await expect(page.getByText(/PRICE_VARIANCE_EXCEEDED/i)).toBeVisible();
+    await page.getByRole("tab", { name: /Pilot/i }).click();
+    await expect(page.getByText(/Verified Pilot Evaluation Report/i)).toBeVisible();
 
     for (const width of [320, 360, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
       await page.setViewportSize({ width, height: 812 });

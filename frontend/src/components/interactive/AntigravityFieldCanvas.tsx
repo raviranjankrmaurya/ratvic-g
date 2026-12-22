@@ -35,6 +35,7 @@ export function AntigravityFieldCanvas() {
     let height = 0;
     let dpr = 1;
     let rafId = 0;
+    let isVisible = true;
     let nodes: ParticleNode[] = [];
 
     const pointer = { x: -9999, y: -9999, active: false };
@@ -43,22 +44,21 @@ export function AntigravityFieldCanvas() {
       const isLight = document.documentElement.classList.contains("light");
       return isLight
         ? {
-            primaryDot: "rgba(0, 122, 116, 0.55)",
-            neutralDot: "rgba(84, 97, 117, 0.28)",
-            lineColor: "rgba(0, 122, 116, 0.14)",
+            primaryDot: "rgba(0, 122, 116, 0.45)",
+            neutralDot: "rgba(84, 97, 117, 0.22)",
+            lineColor: "rgba(0, 122, 116, 0.11)",
           }
         : {
-            primaryDot: "rgba(36, 182, 166, 0.62)",
-            neutralDot: "rgba(165, 178, 191, 0.26)",
-            lineColor: "rgba(36, 182, 166, 0.16)",
+            primaryDot: "rgba(36, 182, 166, 0.55)",
+            neutralDot: "rgba(148, 163, 184, 0.22)",
+            lineColor: "rgba(36, 182, 166, 0.13)",
           };
     };
 
     const seedNodes = () => {
-      const count = width < 640 ? 34 : width < 1024 ? 52 : 76;
+      const count = width < 640 ? 28 : width < 1024 ? 46 : 68;
       const seeded: ParticleNode[] = [];
       for (let i = 0; i < count; i++) {
-        // Deterministic spatial distribution (Halton-like spread so hero stays evenly balanced)
         const rx = ((i * 0.61803398875) % 1) * width;
         const ry = (((i * 0.38196601125) + (i % 5) * 0.17) % 1) * height;
         seeded.push({
@@ -68,10 +68,10 @@ export function AntigravityFieldCanvas() {
           y: ry,
           vx: 0,
           vy: 0,
-          radius: i % 5 === 0 ? 2.4 : i % 2 === 0 ? 1.7 : 1.25,
+          radius: i % 5 === 0 ? 2.2 : i % 2 === 0 ? 1.6 : 1.2,
           phase: i * 0.43,
-          speed: 0.00055 + (i % 7) * 0.00012,
-          orbitRadius: 10 + (i % 6) * 5,
+          speed: 0.00048 + (i % 7) * 0.0001,
+          orbitRadius: 8 + (i % 6) * 4.5,
           isPrimary: i % 3 === 0,
         });
       }
@@ -83,7 +83,8 @@ export function AntigravityFieldCanvas() {
       if (!rect.width || !rect.height) return;
       width = rect.width;
       height = rect.height;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const maxDpr = width < 640 ? 1.5 : 2;
+      dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -173,24 +174,65 @@ export function AntigravityFieldCanvas() {
     window.addEventListener("pointerleave", onPointerLeave, { passive: true });
 
     const themeObserver = new MutationObserver(() => {
-      if (reducedMotion) renderFrame(0);
+      renderFrame(performance.now());
     });
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
-    if (!reducedMotion) {
+    const startLoop = () => {
+      if (reducedMotion || rafId || document.hidden || !isVisible) return;
       const tick = (t: number) => {
+        if (document.hidden || !isVisible) {
+          rafId = 0;
+          return;
+        }
         renderFrame(t);
         rafId = window.requestAnimationFrame(tick);
       };
       rafId = window.requestAnimationFrame(tick);
+    };
+
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          isVisible = entries[0]?.isIntersecting ?? true;
+          if (isVisible) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { threshold: 0.01 }
+      );
+      intersectionObserver.observe(canvas);
     }
+
+    startLoop();
 
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerleave", onPointerLeave);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       themeObserver.disconnect();
-      if (rafId) window.cancelAnimationFrame(rafId);
+      intersectionObserver?.disconnect();
+      stopLoop();
     };
   }, []);
 
