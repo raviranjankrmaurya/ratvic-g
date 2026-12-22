@@ -2,21 +2,11 @@
 
 import { useEffect, useState } from "react";
 
-export type ThemePreference = "system" | "light" | "dark";
+export type ThemePreference = "light" | "dark";
 export type EffectiveTheme = "light" | "dark";
 
 const THEME_COOKIE_NAME = "ratvic_theme";
 const THEME_EVENT = "ratvic-theme-change";
-
-export function readThemePreference(): ThemePreference {
-  if (typeof document === "undefined") return "system";
-  const match = document.cookie.match(/(?:^|;\s*)ratvic_theme=([^;]+)/);
-  const val = match?.[1]?.toLowerCase();
-  if (val === "light" || val === "dark" || val === "system") {
-    return val;
-  }
-  return "system";
-}
 
 export function resolveSystemTheme(): EffectiveTheme {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -25,8 +15,25 @@ export function resolveSystemTheme(): EffectiveTheme {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+export function readThemePreference(): ThemePreference {
+  if (typeof document === "undefined") return "dark";
+  const match = document.cookie.match(/(?:^|;\s*)ratvic_theme=([^;]+)/);
+  const val = match?.[1]?.toLowerCase();
+  if (val === "light" || val === "dark") {
+    return val;
+  }
+  return resolveSystemTheme();
+}
+
+export function hasExplicitThemeCookie(): boolean {
+  if (typeof document === "undefined") return false;
+  const match = document.cookie.match(/(?:^|;\s*)ratvic_theme=([^;]+)/);
+  const val = match?.[1]?.toLowerCase();
+  return val === "light" || val === "dark";
+}
+
 export function resolveEffectiveTheme(pref: ThemePreference): EffectiveTheme {
-  return pref === "system" ? resolveSystemTheme() : pref;
+  return pref === "light" ? "light" : "dark";
 }
 
 export function applyThemePreference(pref: ThemePreference = readThemePreference()): EffectiveTheme {
@@ -35,7 +42,7 @@ export function applyThemePreference(pref: ThemePreference = readThemePreference
     const root = document.documentElement;
     root.classList.remove("light", "dark");
     root.classList.add(effective);
-    root.dataset.themePref = pref;
+    root.dataset.themePref = effective;
     root.style.colorScheme = effective;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
@@ -46,16 +53,17 @@ export function applyThemePreference(pref: ThemePreference = readThemePreference
 }
 
 export function writeThemePreference(pref: ThemePreference): EffectiveTheme {
+  const effective = resolveEffectiveTheme(pref);
   if (typeof document !== "undefined") {
     const isProdDomain =
       typeof window !== "undefined" &&
       (window.location.hostname === "ratvic.in" || window.location.hostname.endsWith(".ratvic.in"));
     const domainAttr = isProdDomain ? "; Domain=.ratvic.in; Secure" : "";
-    document.cookie = `${THEME_COOKIE_NAME}=${pref}; Path=/; Max-Age=31536000; SameSite=Lax${domainAttr}`;
+    document.cookie = `${THEME_COOKIE_NAME}=${effective}; Path=/; Max-Age=31536000; SameSite=Lax${domainAttr}`;
   }
-  const effective = applyThemePreference(pref);
+  applyThemePreference(effective);
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: { pref, effective } }));
+    window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: { pref: effective, effective } }));
   }
   return effective;
 }
@@ -66,18 +74,21 @@ export function useSystemThemeSync(): {
   setPreference: (next: ThemePreference) => void;
 } {
   const [preference, setPreferenceState] = useState<ThemePreference>(() => readThemePreference());
-  const [effectiveTheme, setEffectiveTheme] = useState<EffectiveTheme>(() =>
-    applyThemePreference(readThemePreference()),
-  );
 
   useEffect(() => {
-    const sync = () => {
-      const currentPref = readThemePreference();
-      setPreferenceState(currentPref);
-      setEffectiveTheme(applyThemePreference(currentPref));
+    const syncFromCookieOrOs = () => {
+      const next = readThemePreference();
+      setPreferenceState(next);
+      applyThemePreference(next);
     };
 
-    sync();
+    const syncOnOsChange = () => {
+      if (!hasExplicitThemeCookie()) {
+        syncFromCookieOrOs();
+      }
+    };
+
+    syncFromCookieOrOs();
 
     const mq =
       typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -86,30 +97,31 @@ export function useSystemThemeSync(): {
 
     if (mq) {
       if (typeof mq.addEventListener === "function") {
-        mq.addEventListener("change", sync);
+        mq.addEventListener("change", syncOnOsChange);
       } else if (typeof mq.addListener === "function") {
-        mq.addListener(sync);
+        mq.addListener(syncOnOsChange);
       }
     }
 
-    window.addEventListener(THEME_EVENT, sync);
+    window.addEventListener(THEME_EVENT, syncFromCookieOrOs);
 
     return () => {
       if (mq) {
         if (typeof mq.removeEventListener === "function") {
-          mq.removeEventListener("change", sync);
+          mq.removeEventListener("change", syncOnOsChange);
         } else if (typeof mq.removeListener === "function") {
-          mq.removeListener(sync);
+          mq.removeListener(syncOnOsChange);
         }
       }
-      window.removeEventListener(THEME_EVENT, sync);
+      window.removeEventListener(THEME_EVENT, syncFromCookieOrOs);
     };
   }, []);
 
   const setPreference = (next: ThemePreference) => {
-    setPreferenceState(next);
-    setEffectiveTheme(writeThemePreference(next));
+    const normalized = resolveEffectiveTheme(next);
+    setPreferenceState(normalized);
+    writeThemePreference(normalized);
   };
 
-  return { preference, effectiveTheme, setPreference };
+  return { preference, effectiveTheme: preference, setPreference };
 }

@@ -13,23 +13,34 @@ export function MegaMenu({
   links,
   columns = 3,
   renderLink,
+  introSlot,
+  contentSlot,
 }: {
-  links: MegaMenuLink[];
+  links?: MegaMenuLink[];
   columns?: 2 | 3;
-  renderLink: (item: MegaMenuLink) => React.ReactNode;
+  renderLink?: (item: MegaMenuLink) => React.ReactNode;
+  introSlot?: React.ReactNode;
+  contentSlot?: React.ReactNode;
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0.85, y: -4 }}
+      initial={{ opacity: 0.88, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
+      exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-      className="hidden border-b border-[#26313B] bg-[#141A20] lg:block"
+      className="hidden rounded-b-3xl border-b border-[#26313B] bg-[#141A20] shadow-xl lg:block"
     >
-      <div className="mx-auto max-w-7xl px-6 py-6">
-        <div className={`grid gap-3 ${columns === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
-          {links.map((item) => renderLink(item))}
-        </div>
+      <div className="mx-auto max-w-7xl px-6 py-8">
+        {introSlot && contentSlot ? (
+          <div className="grid gap-10 lg:grid-cols-12">
+            <div className="lg:col-span-4">{introSlot}</div>
+            <div className="border-l border-[#26313B]/70 pl-10 lg:col-span-8">{contentSlot}</div>
+          </div>
+        ) : (
+          <div className={`grid gap-3 ${columns === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+            {links && renderLink ? links.map((item) => renderLink(item)) : null}
+          </div>
+        )}
       </div>
     </motion.div>
   );
@@ -45,7 +56,7 @@ export function MobileNavigation({
   if (!open) return null;
   return (
     <div className="absolute inset-x-0 top-full z-50 px-3 pt-2 sm:px-6 lg:hidden">
-      <div className="mx-auto max-h-[calc(100dvh-5.25rem)] max-w-4xl overflow-y-auto rounded-md border border-[#26313B] bg-[#141A20] p-4 shadow-lg sm:p-5">
+      <div className="mx-auto max-h-[calc(100dvh-5.25rem)] max-w-4xl overflow-y-auto rounded-2xl border border-[#26313B] bg-[#141A20] p-4 shadow-xl sm:p-5">
         {children}
       </div>
     </div>
@@ -72,7 +83,7 @@ export function Navbar({
   return (
     <header
       ref={containerRef}
-      className="sticky top-0 z-40 border-b border-[#26313B]/60 bg-[#0B0F14]/90 backdrop-blur-sm"
+      className="sticky top-0 z-40 border-b border-[#26313B]/50 bg-[#0B0F14]/90 backdrop-blur-md"
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-7">

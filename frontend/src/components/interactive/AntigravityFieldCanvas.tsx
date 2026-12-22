@@ -2,26 +2,33 @@
 
 import { useEffect, useRef } from "react";
 
-interface ParticleNode {
-  anchorX: number;
-  anchorY: number;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  radius: number;
-  phase: number;
-  speed: number;
-  orbitRadius: number;
+type FieldVariant = "burst" | "clusters";
+
+interface BurstParticle {
+  baseAngle: number;
+  baseRadius: number;
+  length: number;
+  thickness: number;
+  driftPhase: number;
+  driftSpeed: number;
   isPrimary: boolean;
 }
 
 /**
- * Lightweight 2D canvas particle field inspired by Google Antigravity motion language.
- * Adapts colors cleanly to dark/light themes, responds gently to pointer proximity,
- * and pauses animation automatically when prefers-reduced-motion is enabled.
+ * Antigravity-inspired lightweight HTML5 2D particle field canvas.
+ * Supports:
+ * - "burst": directional outward radial flecks around centered hero/CTA whitespace.
+ * - "clusters": structured telemetry rings & bracket clusters for dual audience showcase.
+ * Adapts to Dark/Light themes (or forceDark on dark feature bands) and pauses when hidden/offscreen
+ * or when prefers-reduced-motion is active.
  */
-export function AntigravityFieldCanvas() {
+export function AntigravityFieldCanvas({
+  variant = "burst",
+  forceDark = false,
+}: {
+  variant?: FieldVariant;
+  forceDark?: boolean;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -36,46 +43,41 @@ export function AntigravityFieldCanvas() {
     let dpr = 1;
     let rafId = 0;
     let isVisible = true;
-    let nodes: ParticleNode[] = [];
+    let particles: BurstParticle[] = [];
 
-    const pointer = { x: -9999, y: -9999, active: false };
+    const pointer = { x: 0.5, y: 0.5, active: false };
 
     const getPalette = () => {
-      const isLight = document.documentElement.classList.contains("light");
+      const isLight = !forceDark && document.documentElement.classList.contains("light");
       return isLight
         ? {
-            primaryDot: "rgba(0, 122, 116, 0.45)",
-            neutralDot: "rgba(84, 97, 117, 0.22)",
-            lineColor: "rgba(0, 122, 116, 0.11)",
+            primary: "rgba(0, 122, 116, 0.72)",
+            secondary: "rgba(52, 64, 84, 0.34)",
           }
         : {
-            primaryDot: "rgba(36, 182, 166, 0.55)",
-            neutralDot: "rgba(148, 163, 184, 0.22)",
-            lineColor: "rgba(36, 182, 166, 0.13)",
+            primary: "rgba(36, 182, 166, 0.78)",
+            secondary: "rgba(148, 163, 184, 0.32)",
           };
     };
 
-    const seedNodes = () => {
-      const count = width < 640 ? 28 : width < 1024 ? 46 : 68;
-      const seeded: ParticleNode[] = [];
+    const seed = () => {
+      const count = width < 640 ? 96 : width < 1024 ? 150 : 210;
+      const list: BurstParticle[] = [];
       for (let i = 0; i < count; i++) {
-        const rx = ((i * 0.61803398875) % 1) * width;
-        const ry = (((i * 0.38196601125) + (i % 5) * 0.17) % 1) * height;
-        seeded.push({
-          anchorX: rx,
-          anchorY: ry,
-          x: rx,
-          y: ry,
-          vx: 0,
-          vy: 0,
-          radius: i % 5 === 0 ? 2.2 : i % 2 === 0 ? 1.6 : 1.2,
-          phase: i * 0.43,
-          speed: 0.00048 + (i % 7) * 0.0001,
-          orbitRadius: 8 + (i % 6) * 4.5,
-          isPrimary: i % 3 === 0,
+        // Golden-ratio quasi-random polar distribution
+        const t = (i * 0.61803398875) % 1;
+        const rNorm = 0.24 + ((i * 0.38196601125) % 0.74);
+        list.push({
+          baseAngle: t * Math.PI * 2,
+          baseRadius: rNorm,
+          length: variant === "clusters" ? 2.4 : 4.5 + (i % 4) * 2.2,
+          thickness: i % 5 === 0 ? 2.1 : 1.5,
+          driftPhase: i * 0.57,
+          driftSpeed: 0.00045 + (i % 6) * 0.00009,
+          isPrimary: i % 3 !== 1,
         });
       }
-      nodes = seeded;
+      particles = list;
     };
 
     const resize = () => {
@@ -88,67 +90,102 @@ export function AntigravityFieldCanvas() {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      seedNodes();
+      seed();
+    };
+
+    const renderBurst = (timeMs: number) => {
+      const palette = getPalette();
+      const cx = width * (0.5 + (pointer.active && !reducedMotion ? (pointer.x - 0.5) * 0.025 : 0));
+      const cy = height * (0.48 + (pointer.active && !reducedMotion ? (pointer.y - 0.5) * 0.025 : 0));
+      const maxRx = Math.max(width * 0.54, 340);
+      const maxRy = Math.max(height * 0.52, 240);
+
+      ctx.lineCap = "round";
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const pulse = reducedMotion ? 0 : Math.sin(timeMs * p.driftSpeed + p.driftPhase) * 0.028;
+        const r = Math.min(1.02, p.baseRadius + pulse);
+        const angle = p.baseAngle + (reducedMotion ? 0 : Math.sin(timeMs * 0.0002 + p.driftPhase) * 0.018);
+
+        const x = cx + Math.cos(angle) * (r * maxRx);
+        const y = cy + Math.sin(angle) * (r * maxRy);
+
+        // Softly attenuate flecks inside the central typography safe-zone
+        const nx = (x - cx) / (width * 0.34);
+        const ny = (y - cy) / (height * 0.28);
+        if (nx * nx + ny * ny < 0.72) continue;
+
+        const dx = Math.cos(angle) * p.length;
+        const dy = Math.sin(angle) * p.length;
+
+        ctx.strokeStyle = p.isPrimary ? palette.primary : palette.secondary;
+        ctx.lineWidth = p.thickness;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + dx, y + dy);
+        ctx.stroke();
+      }
+    };
+
+    const renderClusters = (timeMs: number) => {
+      const palette = getPalette();
+      const half = width * 0.5;
+      const cy = height * 0.52;
+
+      // Ambient sparse field flecks across full panel
+      ctx.fillStyle = palette.secondary;
+      for (let i = 0; i < 120; i++) {
+        const fx = ((i * 0.61803398875) % 1) * width;
+        const fy = ((i * 0.75487766624) % 1) * height;
+        ctx.fillRect(fx, fy, 1.8, 1.8);
+      }
+
+      // Left cluster: dotted geometric bracket/halo framing Finance & Operations column
+      const lx = width < 768 ? width * 0.5 : width * 0.25;
+      const ly = width < 768 ? height * 0.26 : cy;
+      const bracketRadiusX = Math.min(width * 0.22, 220);
+      const bracketRadiusY = Math.min(height * 0.34, 150);
+      ctx.fillStyle = palette.primary;
+      for (let i = 0; i < 56; i++) {
+        const t = (i / 56) * Math.PI * 2;
+        const sway = reducedMotion ? 0 : Math.sin(timeMs * 0.0007 + i * 0.3) * 3;
+        const x = lx + Math.cos(t) * (bracketRadiusX + sway);
+        const y = ly + Math.sin(t) * (bracketRadiusY + sway * 0.6);
+        if (Math.abs(Math.cos(t)) < 0.32) continue;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Right cluster: subtle concentric orbital ring constellation framing Engineering column
+      const rx = width < 768 ? half : width * 0.75;
+      const ry = width < 768 ? height * 0.76 : cy;
+      const ringCenters = width < 768
+        ? [{ dx: 0, dy: 0, r: 90 }]
+        : [
+            { dx: -125, dy: -65, r: 62 },
+            { dx: 130, dy: -55, r: 54 },
+            { dx: 0, dy: 55, r: 74 },
+          ];
+      for (const ring of ringCenters) {
+        const dots = 28;
+        for (let j = 0; j < dots; j++) {
+          const a = (j / dots) * Math.PI * 2 + (reducedMotion ? 0 : timeMs * 0.00018);
+          const x = rx + ring.dx + Math.cos(a) * ring.r;
+          const y = ry + ring.dy + Math.sin(a) * ring.r;
+          ctx.beginPath();
+          ctx.arc(x, y, 1.35, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     };
 
     const renderFrame = (timeMs: number) => {
       ctx.clearRect(0, 0, width, height);
-      const palette = getPalette();
-      const maxConnectDist = width < 640 ? 96 : 132;
-
-      for (let i = 0; i < nodes.length; i++) {
-        const n = nodes[i];
-        const targetX = n.anchorX + Math.cos(timeMs * n.speed + n.phase) * n.orbitRadius;
-        const targetY = n.anchorY + Math.sin(timeMs * n.speed * 0.9 + n.phase) * n.orbitRadius;
-
-        if (pointer.active && !reducedMotion) {
-          const dx = n.x - pointer.x;
-          const dy = n.y - pointer.y;
-          const distSq = dx * dx + dy * dy;
-          const radius = 150;
-          if (distSq > 1 && distSq < radius * radius) {
-            const dist = Math.sqrt(distSq);
-            const force = ((radius - dist) / radius) * 1.45;
-            n.vx += (dx / dist) * force;
-            n.vy += (dy / dist) * force;
-          }
-        }
-
-        // Elastic return toward gentle orbit target
-        n.vx += (targetX - n.x) * 0.032;
-        n.vy += (targetY - n.y) * 0.032;
-        n.vx *= 0.86;
-        n.vy *= 0.86;
-        n.x += n.vx;
-        n.y += n.vy;
-      }
-
-      // Subtle architectural links between nearby orbital nodes
-      ctx.lineWidth = 0.8;
-      ctx.strokeStyle = palette.lineColor;
-      for (let i = 0; i < nodes.length; i++) {
-        const a = nodes[i];
-        for (let j = i + 1; j < nodes.length; j++) {
-          const b = nodes[j];
-          const dx = a.x - b.x;
-          const dy = a.y - b.y;
-          const dSq = dx * dx + dy * dy;
-          if (dSq < maxConnectDist * maxConnectDist) {
-            ctx.beginPath();
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(b.x, b.y);
-            ctx.stroke();
-          }
-        }
-      }
-
-      // Crisp orbital dots
-      for (let i = 0; i < nodes.length; i++) {
-        const n = nodes[i];
-        ctx.fillStyle = n.isPrimary ? palette.primaryDot : palette.neutralDot;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
-        ctx.fill();
+      if (variant === "clusters") {
+        renderClusters(timeMs);
+      } else {
+        renderBurst(timeMs);
       }
     };
 
@@ -157,12 +194,13 @@ export function AntigravityFieldCanvas() {
 
     const onResize = () => {
       resize();
-      if (reducedMotion) renderFrame(0);
+      renderFrame(performance.now());
     };
     const onPointerMove = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
-      pointer.x = e.clientX - rect.left;
-      pointer.y = e.clientY - rect.top;
+      if (!rect.width || !rect.height) return;
+      pointer.x = (e.clientX - rect.left) / rect.width;
+      pointer.y = (e.clientY - rect.top) / rect.height;
       pointer.active = true;
     };
     const onPointerLeave = () => {
@@ -234,7 +272,7 @@ export function AntigravityFieldCanvas() {
       intersectionObserver?.disconnect();
       stopLoop();
     };
-  }, []);
+  }, [variant, forceDark]);
 
   return (
     <canvas

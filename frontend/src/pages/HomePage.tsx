@@ -2,65 +2,84 @@
 
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Check } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Cpu,
+  Database,
+  FileCheck2,
+  FileSpreadsheet,
+  GitCompare,
+  Layers,
+  Lock,
+  Scale,
+  ShieldCheck,
+  Terminal,
+  Workflow,
+  CheckCircle2,
+} from "lucide-react";
 import { motion, useScroll, useSpring, useTransform } from "framer-motion";
 import { Accordion } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { AntigravityFieldCanvas } from "../components/interactive/AntigravityFieldCanvas";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
 import { trackPublicEvent } from "../lib/analytics";
+import { usePublicLocale } from "../lib/i18n";
 import { ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
-const HERO_PIPELINE_SUMMARY = [
-  { stage: "Extraction", detail: "Schema-bounded JSON from vendor PDFs" },
-  { stage: "Verification", detail: "Fixed-point decimal rules in Rust" },
-  { stage: "Approval Gate", detail: "Controller sign-off with SHA-256 digest" },
+const CAPABILITY_WAVE_ICONS = [
+  { label: "Invoices", Icon: FileSpreadsheet, offsetY: "translate-y-2" },
+  { label: "Agents", Icon: Cpu, offsetY: "-translate-y-2" },
+  { label: "Tolerance", Icon: Scale, offsetY: "-translate-y-5" },
+  { label: "Security", Icon: ShieldCheck, offsetY: "-translate-y-6" },
+  { label: "Matching", Icon: GitCompare, offsetY: "-translate-y-4" },
+  { label: "Isolation", Icon: Lock, offsetY: "translate-y-0" },
+  { label: "Ledger", Icon: Database, offsetY: "translate-y-3" },
+  { label: "State Flow", Icon: Workflow, offsetY: "translate-y-1" },
+  { label: "Rust Core", Icon: Terminal, offsetY: "-translate-y-3" },
+  { label: "Checksums", Icon: FileCheck2, offsetY: "-translate-y-5" },
+  { label: "Schemas", Icon: Layers, offsetY: "-translate-y-3" },
+  { label: "Sign-off", Icon: CheckCircle2, offsetY: "translate-y-1" },
 ];
 
 const OPERATIONAL_PROBLEMS = [
   {
     problem: "Invoice reconciliation errors",
-    impact: "Silent floating-point rounding drift and unflagged line-total mismatches slip past manual spreadsheet review.",
-    resolution: "Fixed-point rust_decimal arithmetic evaluates every SKU quantity, unit price, and tax total deterministically.",
+    impact: "Silent floating-point rounding drift and unflagged line deltas slip past spreadsheets.",
+    resolution: "Fixed-point rust_decimal arithmetic validates every quantity, unit price, and tax total.",
   },
   {
     problem: "Manual document verification",
-    impact: "Operations analysts re-key multi-page vendor invoices, packing lists, and goods receipts into ERP screens.",
-    resolution: "Layout-aware parsing normalizes commercial documents into canonical JSON validated by header-to-line checksums.",
+    impact: "Analysts re-key multi-page vendor PDFs, packing lists, and goods receipts into ERP tables.",
+    resolution: "Schema-bounded extraction normalizes documents into JSON checked by subtotal invariants.",
   },
   {
     problem: "Procurement discrepancies",
-    impact: "Unapproved freight surcharges, missing PO references, and duplicate billing surface after supplier settlement.",
-    resolution: "Two-way and three-way matching flags MISSING_PO_LINE and price breaches automatically prior to posting.",
+    impact: "Unapproved surcharges, missing PO lines, and duplicate billing surface after payment.",
+    resolution: "2-way and 3-way matching flags MISSING_PO_LINE and price breaches before ERP release.",
   },
   {
     problem: "Financial approval bottlenecks",
-    impact: "Controllers review clean invoices alongside complex exceptions without normalized line variance context.",
-    resolution: "Exact matches yield traceable candidates while policy breaches isolate cleanly in HOLD_FOR_HUMAN_APPROVAL queues.",
+    impact: "Controllers manually inspect clean invoices alongside exceptions without variance context.",
+    resolution: "Breaches route cleanly into HOLD_FOR_HUMAN_APPROVAL queues with line comparisons.",
   },
   {
     problem: "Fragmented enterprise workflows",
-    impact: "Critical procurement, compliance, and dispatch approvals scatter across email threads and static spreadsheets.",
-    resolution: "Transactional PostgreSQL state machines coordinate ERP, warehouse receipts, and review steps with idempotency.",
+    impact: "Critical procurement, customs, and finance sign-offs scatter across emails and scripts.",
+    resolution: "Transactional PostgreSQL state machines unify ERP, WMS, and review queues idempotently.",
   },
   {
     problem: "Lack of operational auditability",
-    impact: "Teams cannot reconstruct which rule fired, which data entered a check, or who approved a threshold override.",
-    resolution: "Every decision persists normalized inputs, rule parameters, actor identity, and a SHA-256 digest in PostgreSQL.",
+    impact: "Teams cannot trace which rule fired, which data ran, or who approved an override.",
+    resolution: "Every check persists inputs, engine version, operator identity, and a SHA-256 digest.",
   },
 ];
 
-interface ReconciliationStageItem {
-  id: string;
-  label: string;
-  runtime: string;
-  summary: string;
-  sampleFields: Array<{ key: string; value: string; highlight?: "positive" | "warning" | "neutral" }>;
-}
-
-const RECONCILIATION_WORKFLOW_STAGES: ReconciliationStageItem[] = [
+const RECONCILIATION_STAGES = [
   {
     id: "ingest",
     label: "1. Invoice & PO Ingestion",
@@ -71,7 +90,7 @@ const RECONCILIATION_WORKFLOW_STAGES: ReconciliationStageItem[] = [
       { key: "Sample Invoice", value: "INV-99813" },
       { key: "Sample PO", value: "PO-2026-1042" },
       { key: "Vendor", value: "Apex Industrial Components" },
-      { key: "Scope", value: "org_id bound via PostgreSQL RLS" },
+      { key: "Tenant Scope", value: "org_id bound via PostgreSQL RLS" },
     ],
   },
   {
@@ -96,7 +115,7 @@ const RECONCILIATION_WORKFLOW_STAGES: ReconciliationStageItem[] = [
     sampleFields: [
       { key: "PO Grand Total", value: "148,798.00 INR" },
       { key: "Invoice Grand Total", value: "154,403.00 INR" },
-      { key: "Net Variance", value: "+5,605.00 INR", highlight: "warning" },
+      { key: "Net Variance", value: "+5,605.00 INR", highlight: "warning" as const },
       { key: "Price Tolerance", value: "0.50% configured threshold" },
     ],
   },
@@ -107,10 +126,10 @@ const RECONCILIATION_WORKFLOW_STAGES: ReconciliationStageItem[] = [
     summary:
       "Evaluates unit price deltas, quantity over-billing, missing PO references, and tax variances against tenant policy thresholds.",
     sampleFields: [
-      { key: "CABLE-SHLD", value: "MATCHED (0.00 variance)", highlight: "positive" },
-      { key: "SENSOR-TX9", value: "PRICE_VARIANCE_EXCEEDED (+5.14%)", highlight: "warning" },
-      { key: "Tax Validation", value: "Tax delta +855.00 INR exceeds 1.00 INR", highlight: "warning" },
-      { key: "Decision", value: "HOLD_FOR_HUMAN_APPROVAL", highlight: "warning" },
+      { key: "CABLE-SHLD", value: "MATCHED (0.00 variance)", highlight: "positive" as const },
+      { key: "SENSOR-TX9", value: "PRICE_VARIANCE_EXCEEDED (+5.14%)", highlight: "warning" as const },
+      { key: "Tax Validation", value: "Tax delta +855.00 INR exceeds 1.00 INR", highlight: "warning" as const },
+      { key: "Decision", value: "HOLD_FOR_HUMAN_APPROVAL", highlight: "warning" as const },
     ],
   },
   {
@@ -120,7 +139,7 @@ const RECONCILIATION_WORKFLOW_STAGES: ReconciliationStageItem[] = [
     summary:
       "Blocks autonomous ERP posting whenever exceptions occur, routing exact line variances and source documents to authorized finance approvers.",
     sampleFields: [
-      { key: "Approval Status", value: "HOLD_FOR_HUMAN_APPROVAL", highlight: "warning" },
+      { key: "Approval Status", value: "HOLD_FOR_HUMAN_APPROVAL", highlight: "warning" as const },
       { key: "Required Role", value: "Authenticated Org Owner / Approver" },
       { key: "Action Options", value: "Approve with Reason · Reject Variance" },
       { key: "Autonomous Payment", value: "Blocked by policy gate" },
@@ -141,119 +160,70 @@ const RECONCILIATION_WORKFLOW_STAGES: ReconciliationStageItem[] = [
   },
 ];
 
-interface AppliedSolutionRow {
-  title: string;
-  problem: string;
-  approach: string;
-  capability: string;
-  ctaLabel: string;
-  to: string;
-}
-
-const CORE_SOLUTIONS: AppliedSolutionRow[] = [
+const CORE_SOLUTIONS = [
   {
     title: "Invoice and PO Reconciliation",
-    problem: "Multi-line supplier bills fail silent rounding, tax, and price-variance checks before AP settlement.",
-    approach: "Separates document normalization from exact fixed-point matching inside our Rust Axum verification engine.",
-    capability: "2-way and 3-way SKU matching, tax tolerance gates, and SHA-256 verdicts",
-    ctaLabel: "Inspect Reconciliation Architecture",
+    problem: "Multi-line supplier invoices fail rounding, tax, and price-variance checks.",
+    approach: "Deterministic fixed-point matching executed in our isolated Rust Axum engine.",
+    capability: "2-way & 3-way SKU matching + SHA-256 audit digests",
+    ctaLabel: "Inspect Architecture",
     to: "/solutions/invoice-po-reconciliation",
   },
   {
     title: "Document Intelligence",
-    problem: "Scanned PDFs, packing lists, and quality certificates break brittle template parsers across vendors.",
-    approach: "Combines schema-bounded AI extraction with arithmetic checksum cross-checks and quarantine queues.",
-    capability: "Canonical JSON contracts with line-sum and subtotal invariants",
-    ctaLabel: "Explore Document Intelligence",
+    problem: "Scanned PDFs, packing lists, and certificates break template parsers.",
+    approach: "Schema-bounded extraction verified by line-sum and subtotal invariants.",
+    capability: "Canonical JSON + quarantine review panes",
+    ctaLabel: "Explore Document AI",
     to: "/services/document-intelligence",
   },
   {
     title: "Approval Workflows",
-    problem: "Exception approvals sit in unindexed email threads without segregation of duties or decision history.",
-    approach: "Routes threshold breaches through role-scoped review queues requiring explicit operator sign-off.",
-    capability: "HOLD_FOR_HUMAN_APPROVAL queues backed by PostgreSQL audit logs",
-    ctaLabel: "View Approval Controls",
+    problem: "Threshold overrides sit in emails without clear accountability.",
+    approach: "Routes variance breaches into role-scoped human review queues.",
+    capability: "HOLD_FOR_HUMAN_APPROVAL gates & sign-off history",
+    ctaLabel: "View Controls",
     to: "/solutions/approval-workflows",
   },
   {
     title: "Enterprise Workflow Automation",
-    problem: "Fragile spreadsheets and manual webhooks drop state between ERP, warehouse, and finance teams.",
-    approach: "Executes durable PostgreSQL state machines with idempotency keys, retries, and dead-letter recovery.",
-    capability: "Transactional outbox coordination via Java 21 Spring Boot",
-    ctaLabel: "Review Workflow Automation",
+    problem: "Fragile spreadsheets drop state across ERP and warehouse systems.",
+    approach: "Durable PostgreSQL state machines with idempotency and dead-letter recovery.",
+    capability: "Transactional outbox coordination in Java 21",
+    ctaLabel: "Review Automation",
     to: "/solutions/enterprise-workflow-automation",
   },
   {
     title: "AI Agent Development",
-    problem: "Unconstrained model tool-calling risks unauthorized ERP edits and unpredictable downstream behavior.",
-    approach: "Bounds agents inside explicit state machines with typed schemas, spend limits, and policy validation.",
-    capability: "Action transcripts and mandatory human gates on state mutations",
-    ctaLabel: "Explore Agent Systems",
+    problem: "Unconstrained model calls risk unintended downstream writes.",
+    approach: "Bounds agents with typed tool schemas, spend caps, and approval gates.",
+    capability: "Deterministic policy validation per tool action",
+    ctaLabel: "Explore Agents",
     to: "/services/ai-agent-development",
   },
   {
     title: "AI Governance and Operations",
-    problem: "Operations teams need tenant isolation, predictable fail-closed defaults, and verifiable review records.",
-    approach: "Enforces PostgreSQL Row-Level Security, HttpOnly rotating sessions, and policy rule telemetry.",
-    capability: "Organization-isolated execution logs and regression policy gates",
-    ctaLabel: "Inspect Governance Controls",
+    problem: "Enterprise workloads demand strict isolation and inspectable telemetry.",
+    approach: "Enforces PostgreSQL Row-Level Security and rotating HttpOnly sessions.",
+    capability: "Tenant RLS policies & CI policy regression checks",
+    ctaLabel: "Inspect Governance",
     to: "/services/ai-governance-operations",
   },
 ];
 
 const DELIVERY_PHASES = [
-  {
-    id: "discover",
-    name: "Discover",
-    title: "Map operational bottlenecks and document flows",
-    description:
-      "Engineers review current vendor invoice volumes, ERP object schemas, approval authority matrices, and exception failure modes.",
-    checkpoint: "Identify where manual re-keying or spreadsheet tolerances expose financial risk.",
-    output: "System Boundary & Workflow Inventory",
-  },
-  {
-    id: "design",
-    name: "Design",
-    title: "Define canonical schemas and deterministic rules",
-    description:
-      "Establish strict JSON extraction contracts alongside explicit decimal tolerance rules, quarantine conditions, and human escalation routes.",
-    checkpoint: "Separate probabilistic parsing cleanly from deterministic arithmetic evaluation.",
-    output: "Schema Contract & Policy Matrix",
-  },
-  {
-    id: "pilot",
-    name: "Pilot",
-    title: "Verify live fixtures against sample ERP packets",
-    description:
-      "Run historical or synthetic PO, GRN, and invoice packets through the verification engine to inspect flagged exceptions side-by-side.",
-    checkpoint: "Controllers review real variance explanations and audit digests before production wiring.",
-    output: "Verified Pilot Evaluation Report",
-  },
-  {
-    id: "integrate",
-    name: "Integrate",
-    title: "Connect ERP adapters, auth, and review queues",
-    description:
-      "Deploy resilient SAP, NetSuite, or REST adapters backed by transactional state machines, idempotency keys, and tenant isolation.",
-    checkpoint: "Unverified records remain quarantined; exceptions hold cleanly for operator approval.",
-    output: "Production Integration & Approval Portal",
-  },
-  {
-    id: "govern",
-    name: "Govern",
-    title: "Operate with audit trails and policy visibility",
-    description:
-      "Monitor extraction quarantine rates, exception queue SLAs, engine health, and SHA-256 verification records across billing cycles.",
-    checkpoint: "Every policy override and release maintains role attribution and replayable state.",
-    output: "Continuous Operational Audit Ledger",
-  },
+  { id: "discover", name: "Discover", artifact: "Workflow & Bottleneck Inventory" },
+  { id: "design", name: "Design", artifact: "Schema Contract & Policy Matrix" },
+  { id: "pilot", name: "Pilot", artifact: "Verified Pilot Evaluation Report" },
+  { id: "integrate", name: "Integrate", artifact: "ERP Adapters & Review Portal" },
+  { id: "govern", name: "Govern", artifact: "Continuous Operational Audit Ledger" },
 ];
 
 const INDUSTRY_SOLUTIONS = [
   {
     slug: "manufacturing",
     title: "Manufacturing",
-    summary: "Three-way procurement matching across plant purchase orders, goods receipts, and supplier mill certificates.",
+    summary: "Three-way procurement matching, mill certificates, and plant QA visibility.",
     image: "/assets/images/industry-manufacturing-photo.webp",
     image400: "/assets/images/industry-manufacturing-photo-400.webp",
     alt: "5-axis CNC heavy precision manufacturing plant floor at twilight",
@@ -261,7 +231,7 @@ const INDUSTRY_SOLUTIONS = [
   {
     slug: "export-supply-chain",
     title: "Export & Supply Chain",
-    summary: "Pre-customs commercial invoice parity, packing list net-weight verification, and HS code consistency gates.",
+    summary: "Pre-customs commercial invoice parity and weight checks before port filing.",
     image: "/assets/images/industry-supply-chain-photo.webp",
     image400: "/assets/images/industry-supply-chain-photo-400.webp",
     alt: "Twilight maritime container port terminal representing export and supply chain operations",
@@ -269,7 +239,7 @@ const INDUSTRY_SOLUTIONS = [
   {
     slug: "financial-operations",
     title: "Financial Operations",
-    summary: "Accounts payable tolerance enforcement, tax variance detection, and dual-control approval ledgers.",
+    summary: "Accounts payable tolerance gates, tax checks, and dual-control ledgers.",
     image: "/assets/images/industry-financial-operations-photo.webp",
     image400: "/assets/images/industry-financial-operations-photo-400.webp",
     alt: "Dark architectural financial tower exterior at dusk",
@@ -277,96 +247,72 @@ const INDUSTRY_SOLUTIONS = [
   {
     slug: "logistics",
     title: "Logistics",
-    summary: "Carrier freight invoice auditing against contracted lane rate tables, duplicate waybills, and surcharge rules.",
+    summary: "Carrier freight bill auditing against lane rate tables and surcharge rules.",
     image: "/assets/images/industry-logistics-photo.webp",
     image400: "/assets/images/industry-logistics-photo-400.webp",
-    alt: "Modern concrete freight logistics loading bay at night with subtle light trails",
+    alt: "Modern concrete freight logistics loading bay at night",
   },
   {
     slug: "professional-services",
     title: "Professional Services",
-    summary: "Vendor SOW rate-card verification, milestone deliverable sign-offs, and engagement governance trails.",
+    summary: "Vendor SOW rate verification, milestone sign-offs, and governance trails.",
     image: "/assets/images/industry-professional-services-photo.webp",
     image400: "/assets/images/industry-professional-services-photo-400.webp",
     alt: "Minimalist dark concrete and glass advisory boardroom",
   },
 ];
 
-const ENGINEERING_CAPABILITIES = [
+const PROOF_ARTIFACTS = [
   {
-    component: "Java 21 & Spring Boot",
-    role: "Transactional Core",
-    detail: "Orchestrates document ingestion, RBAC authorization, transactional workflows, and Spring Security API boundaries.",
+    tag: "Product Demonstration",
+    title: "Deterministic Three-Way PO & Invoice Reconciliation",
+    meta: "Rust Engine · Live Sandbox",
+    image: "/assets/images/solution-reconciliation-photo.webp",
+    alt: "Financial purchase order and supplier invoice reconciliation desk",
+    to: "/case-studies/deterministic-three-way-invoice-reconciliation",
   },
   {
-    component: "Rust & Axum",
-    role: "Deterministic Verification",
-    detail: "Executes fixed-point rust_decimal line arithmetic, batch policy evaluations, and SHA-256 digest generation.",
+    tag: "Reference Architecture",
+    title: "Separating AI Extraction from Deterministic Financial Math",
+    meta: "Architecture · Core Principle",
+    image: "/assets/images/service-engineering-photo.webp",
+    alt: "Software systems engineering architecture studio",
+    to: "/insights/why-ai-workflows-need-deterministic-verification",
   },
   {
-    component: "PostgreSQL & RLS",
-    role: "Tenant Isolation",
-    detail: "Enforces organization-scoped data isolation via app.current_org_id Row-Level Security policies and durable audit logs.",
+    tag: "Concept Blueprint",
+    title: "Pre-Customs Export Document Parity & Compliance Gate",
+    meta: "Supply Chain · Concept Project",
+    image: "/assets/images/service-documents-photo.webp",
+    alt: "Precision caliper verification over dark technical grid",
+    to: "/case-studies/export-shipment-packet-verification",
   },
   {
-    component: "React & TypeScript",
-    role: "Operational Control UI",
-    detail: "Delivers accessible approval queues, reconciliation inspection views, and strict TypeScript schema validation.",
-  },
-  {
-    component: "ERP & API Adapters",
-    role: "External Integration",
-    detail: "Custom-engineered REST, SAP S/4HANA, NetSuite, and accounting system connectors with circuit breakers and retries.",
-  },
-  {
-    component: "Human-in-the-Loop Controls",
-    role: "Operational Safeguards",
-    detail: "Combines HttpOnly rotating cookie sessions with mandatory human sign-off on variance holds before posting.",
+    tag: "Technical Documentation",
+    title: "Rotating HttpOnly Refresh Families & PostgreSQL RLS",
+    meta: "Security · Session Architecture",
+    image: "/assets/images/service-governance-photo.webp",
+    alt: "Milled matte titanium lock mechanism symbolizing AI governance",
+    to: "/insights/rotating-refresh-tokens-and-httponly-sessions",
   },
 ];
 
-const TRUST_EVIDENCE_ITEMS = [
-  {
-    classification: "Product Demonstration",
-    title: "Three-Way PO & Invoice Reconciliation Sandbox",
-    summary:
-      "Runnable browser and Rust-engine demonstration evaluating exact matches, unit-price breaches, tax deltas, and unapproved surcharges.",
-    to: "/case-studies/deterministic-three-way-invoice-reconciliation",
-    cta: "Inspect Product Demonstration",
-  },
-  {
-    classification: "Reference Architecture",
-    title: "Separating AI Extraction from Deterministic Financial Math",
-    summary:
-      "Engineering blueprint detailing how typed extraction contracts prevent probabilistic models from making monetary decisions.",
-    to: "/insights/why-ai-workflows-need-deterministic-verification",
-    cta: "Read Reference Architecture",
-  },
-  {
-    classification: "Concept Blueprint",
-    title: "Pre-Customs Export Document Parity & Compliance Gate",
-    summary:
-      "Proposed cross-document validation pipeline comparing commercial invoices, packing lists, weights, and HS codes prior to EDI handoff.",
-    to: "/case-studies/export-shipment-packet-verification",
-    cta: "View Concept Blueprint",
-  },
-  {
-    classification: "Technical Documentation",
-    title: "Rotating HttpOnly Refresh Families Without LocalStorage",
-    summary:
-      "Architectural documentation of session cookie hardening, token-family reuse detection, and tenant RLS binding in production code.",
-    to: "/insights/rotating-refresh-tokens-and-httponly-sessions",
-    cta: "Review Security Notes",
-  },
+const ENGINEERING_STACK = [
+  { component: "Java 21 & Spring Boot", role: "Transactional Core", detail: "Orchestrates document APIs, RBAC, and workflow state." },
+  { component: "Rust & Axum", role: "Deterministic Verification", detail: "Fixed-point rust_decimal checks and SHA-256 digests." },
+  { component: "PostgreSQL & RLS", role: "Tenant Isolation", detail: "app.current_org_id Row-Level Security policies." },
+  { component: "React & TypeScript", role: "Control Plane UI", detail: "Accessible approval queues and strict Zod schemas." },
+  { component: "ERP & API Adapters", role: "SAP · NetSuite · REST", detail: "Circuit-broken connectors per engagement." },
+  { component: "Human Approval Gates", role: "Operational Safety", detail: "Mandatory operator review and HttpOnly sessions." },
 ];
 
 const ENGAGEMENT_STEPS = [
-  { step: "1", title: "Technical discovery", detail: "Review existing ERP landscape, document formats, and operational goals." },
-  { step: "2", title: "Workflow assessment", detail: "Inspect manual reconciliation bottlenecks, tax rules, and exception frequency." },
-  { step: "3", title: "Solution architecture", detail: "Specify JSON schemas, Rust verification rules, and approval boundaries." },
-  { step: "4", title: "Pilot scope", detail: "Validate real sample packets against the workflow with controller review." },
-  { step: "5", title: "Integration and deployment", detail: "Connect internal APIs, configure tenant isolation, and enable approval queues." },
-  { step: "6", title: "Ongoing governance and operations", detail: "Monitor verification health, review audit logs, and evolve rule sets safely." },
+  { id: "discover", label: "Technical discovery", detail: "Review ERP topology, document formats, and operational goals." },
+  { id: "assess", label: "Workflow assessment", detail: "Inspect invoice volumes, tax rules, and exception bottlenecks." },
+  { id: "architect", label: "Solution architecture", detail: "Define typed JSON schemas, Rust tolerances, and escalation gates." },
+  { id: "pilot", label: "Pilot scope", detail: "Validate representative PO and invoice packets with finance review." },
+  { id: "deploy", label: "Integration & deploy", detail: "Wire ERP connectors, PostgreSQL RLS isolation, and operator queues." },
+  { id: "operate", label: "Ongoing governance", detail: "Monitor verification telemetry, audit digests, and rule updates." },
 ];
 
 const HOMEPAGE_FAQ = [
@@ -415,6 +361,8 @@ const HOMEPAGE_FAQ = [
 ];
 
 export default function HomePage() {
+  const { copy } = usePublicLocale();
+
   useSeo({
     title: "RATVIC — Verifiable AI & Deterministic Enterprise Workflows",
     description:
@@ -448,56 +396,65 @@ export default function HomePage() {
     ],
   });
 
-  const [activeWorkflowId, setActiveWorkflowId] = useState<string>(RECONCILIATION_WORKFLOW_STAGES[2].id);
-  const activeWorkflowStage =
-    RECONCILIATION_WORKFLOW_STAGES.find((item) => item.id === activeWorkflowId) ||
-    RECONCILIATION_WORKFLOW_STAGES[0];
+  const [activeWorkflowId, setActiveWorkflowId] = useState<string>(RECONCILIATION_STAGES[3].id);
+  const activeStage =
+    RECONCILIATION_STAGES.find((s) => s.id === activeWorkflowId) || RECONCILIATION_STAGES[0];
 
-  const [activePhaseId, setActivePhaseId] = useState<string>(DELIVERY_PHASES[0].id);
-  const activeDeliveryPhase =
-    DELIVERY_PHASES.find((phase) => phase.id === activePhaseId) || DELIVERY_PHASES[0];
+  const [activePhaseId, setActivePhaseId] = useState<string>(DELIVERY_PHASES[2].id);
+  const activePhase = DELIVERY_PHASES.find((p) => p.id === activePhaseId) || DELIVERY_PHASES[0];
 
-  const heroShowcaseRef = useRef<HTMLDivElement>(null);
+  const [activeEngagementId, setActiveEngagementId] = useState<string>(ENGAGEMENT_STEPS[0].id);
+  const activeEngagement =
+    ENGAGEMENT_STEPS.find((s) => s.id === activeEngagementId) || ENGAGEMENT_STEPS[0];
+
+  const proofScrollRef = useRef<HTMLDivElement>(null);
+  const showcaseRef = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll();
   const smoothProgress = useSpring(scrollYProgress, { stiffness: 220, damping: 32, restDelta: 0.001 });
-
   const { scrollYProgress: showcaseProgress } = useScroll({
-    target: heroShowcaseRef,
+    target: showcaseRef,
     offset: ["start end", "end start"],
   });
-  const showcaseScale = useTransform(showcaseProgress, [0, 0.45], [0.97, 1]);
-  const showcaseY = useTransform(showcaseProgress, [0, 1], [12, -16]);
+  const showcaseY = useTransform(showcaseProgress, [0, 1], [10, -14]);
+
+  const scrollProofStrip = (dir: -1 | 1) => {
+    proofScrollRef.current?.scrollBy({ left: dir * 360, behavior: "smooth" });
+  };
 
   return (
     <PublicLayout>
-      {/* Top Scroll Reading Progress */}
+      {/* Top Scroll Progress */}
       <motion.div
         aria-hidden="true"
         style={{ scaleX: smoothProgress }}
         className="fixed left-0 right-0 top-0 z-50 h-[2px] origin-left bg-[#007A74]"
       />
 
-      {/* 1. Hero Section */}
-      <section className="relative overflow-hidden bg-[#0B0F14] pb-16 pt-14 sm:pb-24 sm:pt-20">
-        <AntigravityFieldCanvas />
+      {/* 1. Antigravity-Inspired Airy Hero with Directional Particle Field */}
+      <section className="relative flex min-h-[78vh] items-center overflow-hidden bg-[#0B0F14] py-20 sm:py-28">
+        <AntigravityFieldCanvas variant="burst" />
 
-        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="relative z-10 mx-auto w-full min-w-0 max-w-5xl px-4 text-center sm:px-6">
           <motion.div
             initial={{ y: 12 }}
             animate={{ y: 0 }}
             transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-            className="mx-auto max-w-3xl text-center"
+            className="min-w-0"
           >
-            <h1 className="text-[2.15rem] font-semibold leading-[1.12] text-[#E8EDF2] sm:text-[3.25rem] lg:text-[4rem]">
-              Make enterprise operations verifiable
+            <div className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-[#94A3B8]">
+              <img src="/ratvic-logo-64.png" alt="" aria-hidden="true" width={20} height={20} className="h-5 w-5 rounded" />
+              <span>RATVIC</span>
+            </div>
+
+            <h1 className="mx-auto max-w-4xl text-[2.25rem] font-medium leading-[1.08] text-[#E8EDF2] sm:text-[3.5rem] lg:text-[4.5rem]">
+              {copy.hero.title}
             </h1>
 
-            <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-[#94A3B8] sm:text-lg">
-              AI agents and deterministic workflow systems for procurement, finance, manufacturing and
-              supply chains.
+            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-[#94A3B8] sm:text-xl">
+              {copy.hero.subtitle}
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+            <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">
               <Link
                 to="/book-consultation"
                 onClick={() =>
@@ -506,9 +463,9 @@ export default function HomePage() {
                     target: "/book-consultation",
                   })
                 }
-                className="group inline-flex min-h-[48px] items-center gap-2 rounded bg-[#007A74] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                className="group inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#007A74] px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
               >
-                Book a Technical Demo
+                <span>{copy.hero.primaryCta}</span>
                 <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
               </Link>
               <Link
@@ -519,179 +476,149 @@ export default function HomePage() {
                     target: "/solutions",
                   })
                 }
-                className="inline-flex min-h-[48px] items-center gap-2 rounded border border-[#26313B] bg-[#141A20] px-6 py-3 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-[#26313B] bg-[#141A20] px-7 py-3 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
               >
-                Explore Solutions
+                {copy.hero.secondaryCta}
+              </Link>
+            </div>
+
+            {/* Capsule Entry Strip (Antigravity announcement bar pattern) */}
+            <div className="mt-9 flex justify-center">
+              <Link
+                to="/solutions/invoice-po-reconciliation"
+                className="group inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl border border-[#26313B] bg-[#141A20] px-4 py-2 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:flex-nowrap sm:rounded-full"
+              >
+                <span className="min-w-0 leading-relaxed sm:truncate">{copy.hero.bannerText}</span>
+                <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#007A74]">
+                  {copy.hero.bannerAction}
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </span>
               </Link>
             </div>
           </motion.div>
-
-          {/* Above-the-Fold Operational Product Showcase */}
-          <div ref={heroShowcaseRef} className="mx-auto mt-12 max-w-5xl sm:mt-16">
-            <motion.div
-              style={{ scale: showcaseScale, y: showcaseY }}
-              className="overflow-hidden rounded-md border border-[#26313B] bg-[#141A20] will-change-transform"
-            >
-              <img
-                src="/assets/images/hero-operations-facility.webp"
-                srcSet="/assets/images/hero-operations-facility-400.webp 400w, /assets/images/hero-operations-facility-800.webp 800w, /assets/images/hero-operations-facility.webp 1440w"
-                sizes="(max-width: 1024px) 94vw, 1024px"
-                alt="Automated industrial robotics and operations corridor representing deterministic RATVIC verification infrastructure"
-                width={1440}
-                height={810}
-                loading="eager"
-                decoding="sync"
-                fetchPriority="high"
-                className="aspect-[16/9] h-auto max-h-[480px] w-full object-cover"
-              />
-              <div className="grid gap-4 bg-[#141A20] p-4 sm:grid-cols-3 sm:p-5">
-                {HERO_PIPELINE_SUMMARY.map((item, idx) => (
-                  <div key={item.stage} className="min-w-0">
-                    <p className="font-mono text-xs font-medium text-[#007A74]">
-                      0{idx + 1} · {item.stage}
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">{item.detail}</p>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          </div>
         </div>
       </section>
 
-      {/* 2. Business Problems and Operational Safeguards */}
-      <section className="bg-[#141A20] py-16 sm:py-24">
+      {/* 2. Floating Node Ribbon + Large Editorial Statement (Antigravity Icon Wave pattern) */}
+      <section className="overflow-hidden bg-[#0B0F14] py-14 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
-            <div className="lg:col-span-5">
-              <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">
-                Operational failure points solved by deterministic engineering
-              </h2>
-              <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
-                Financial and supply-chain operations fail in the handoffs between unstructured vendor
-                documents and strict ERP ledgers. RATVIC replaces ad-hoc scripts with typed rules
-                and accountable human sign-off.
-              </p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                <Link
-                  to="/services/artificial-intelligence"
-                  className="inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#007A74] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-                >
-                  Artificial Intelligence Practice <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link
-                  to="/services/ai-integration"
-                  className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-[#94A3B8] hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-                >
-                  AI &amp; ERP Integration <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2 lg:col-span-7">
-              {OPERATIONAL_PROBLEMS.map((item) => (
-                <div
-                  key={item.problem}
-                  className="flex flex-col justify-between rounded-md bg-[#0B0F14] p-5"
-                >
-                  <div>
-                    <h3 className="text-base font-semibold text-[#E8EDF2]">{item.problem}</h3>
-                    <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">{item.impact}</p>
-                  </div>
-                  <p className="mt-4 font-mono text-xs leading-relaxed text-[#007A74]">
-                    {item.resolution}
-                  </p>
+          <div
+            aria-hidden="true"
+            className="mx-auto grid max-w-5xl grid-cols-6 gap-3 pb-10 sm:grid-cols-12 sm:gap-4"
+          >
+            {CAPABILITY_WAVE_ICONS.map(({ label, Icon, offsetY }) => (
+              <div key={label} className={`flex flex-col items-center ${offsetY}`}>
+                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#E8EDF2] shadow-sm sm:h-14 sm:w-14">
+                  <Icon className="h-5 w-5 text-[#007A74]" strokeWidth={1.75} />
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-6 max-w-4xl">
+            <h2 className="text-2xl font-medium leading-[1.2] text-[#E8EDF2] sm:text-4xl lg:text-[2.75rem]">
+              {copy.hero.statement}
+            </h2>
           </div>
         </div>
       </section>
 
-      {/* 3. Interactive Product Showcase + Live Rust Evaluator */}
-      <section className="bg-[#0B0F14] py-16 sm:py-24">
+      {/* 3. Asymmetric Split Workbench Showcase + Live Deterministic Evaluator */}
+      <section id="interactive-workflow" className="bg-[#0B0F14] py-14 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="max-w-3xl">
-            <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-4xl">
-              Interactive reconciliation workflow
-            </h2>
-            <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
-              Inspect each execution stage from raw vendor PDF ingestion through deterministic Rust
-              arithmetic, policy exception detection, human approval, and SHA-256 audit logging.
-            </p>
-          </div>
+          <div className="grid items-center gap-10 lg:grid-cols-12">
+            {/* Left Copy & 6-Stage Selector */}
+            <div className="lg:col-span-5">
+              <h2 className="text-2xl font-medium text-[#E8EDF2] sm:text-3xl">
+                {copy.sections.workbenchTitle}
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-[#94A3B8] sm:text-base">
+                {copy.sections.workbenchSubtitle}
+              </p>
 
-          <div className="mt-10 grid gap-8 lg:grid-cols-12">
-            {/* 6-Stage Selector */}
-            <div
-              className="space-y-2 lg:col-span-5"
-              role="tablist"
-              aria-label="Reconciliation Workflow Stages"
-            >
-              {RECONCILIATION_WORKFLOW_STAGES.map((stage) => {
-                const active = stage.id === activeWorkflowId;
-                return (
-                  <button
-                    key={stage.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setActiveWorkflowId(stage.id)}
-                    className={`relative flex w-full items-center justify-between rounded-md px-4 py-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
-                      active ? "bg-[#1B232B]" : "bg-[#141A20] hover:bg-[#1B232B]"
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="workflow-stage-indicator"
-                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                        aria-hidden="true"
-                        className="absolute bottom-1.5 left-0 top-1.5 w-[3px] rounded-full bg-[#007A74]"
-                      />
-                    )}
-                    <span
-                      className={`pl-2 text-sm font-semibold ${
-                        active ? "text-[#007A74]" : "text-[#E8EDF2]"
+              <div
+                className="mt-6 space-y-1.5"
+                role="tablist"
+                aria-label="Reconciliation Workflow Stages"
+              >
+                {RECONCILIATION_STAGES.map((stage) => {
+                  const active = stage.id === activeWorkflowId;
+                  return (
+                    <button
+                      key={stage.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setActiveWorkflowId(stage.id)}
+                      className={`relative flex w-full items-center justify-between rounded-xl px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+                        active ? "bg-[#141A20]" : "hover:bg-[#141A20]/60"
                       }`}
                     >
-                      {stage.label}
-                    </span>
-                    <span className="font-mono text-xs text-[#94A3B8]">{stage.id}</span>
-                  </button>
-                );
-              })}
+                      {active && (
+                        <motion.span
+                          layoutId="workbench-stage-pill"
+                          transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                          aria-hidden="true"
+                          className="absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-[#007A74]"
+                        />
+                      )}
+                      <span
+                        className={`pl-2 text-sm font-medium ${
+                          active ? "text-[#007A74]" : "text-[#E8EDF2]"
+                        }`}
+                      >
+                        {stage.label}
+                      </span>
+                      <span className="font-mono text-[11px] text-[#94A3B8]">{stage.id}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Active Stage Telemetry Inspection Panel */}
-            <div className="min-w-0 lg:col-span-7">
+            {/* Right Framed Product Visual + Illustrative Inspection Card */}
+            <div ref={showcaseRef} className="min-w-0 lg:col-span-7">
               <motion.div
-                key={activeWorkflowStage.id}
-                initial={{ opacity: 0.7, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-                className="flex h-full flex-col justify-between rounded-md border border-[#26313B] bg-[#141A20] p-6"
+                style={{ y: showcaseY }}
+                className="overflow-hidden rounded-3xl border border-[#26313B] bg-[#141A20] p-4 shadow-xl sm:p-6"
               >
-                <div>
+                <div className="overflow-hidden rounded-2xl bg-[#0B0F14]">
+                  <img
+                    src="/assets/images/hero-operations-facility.webp"
+                    srcSet="/assets/images/hero-operations-facility-400.webp 400w, /assets/images/hero-operations-facility-800.webp 800w, /assets/images/hero-operations-facility.webp 1440w"
+                    sizes="(max-width: 1023px) 92vw, 54vw"
+                    alt="Automated robotics and operations facility representing governed RATVIC workflows"
+                    width={1440}
+                    height={810}
+                    loading="eager"
+                    decoding="sync"
+                    fetchPriority="high"
+                    className="aspect-[16/8] h-auto w-full object-cover"
+                  />
+                </div>
+
+                <motion.div
+                  key={activeStage.id}
+                  initial={{ opacity: 0.75, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+                  className="mt-5 rounded-2xl bg-[#0B0F14] p-5"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-xs font-medium text-[#007A74]">
-                      {activeWorkflowStage.runtime}
+                      {activeStage.runtime}
                     </span>
-                    <span className="font-mono text-xs text-[#94A3B8]">
+                    <span className="font-mono text-[11px] text-[#94A3B8]">
                       Illustrative sample record · Not live customer data
                     </span>
                   </div>
+                  <h3 className="mt-2 text-lg font-semibold text-[#E8EDF2]">{activeStage.label}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[#94A3B8]">{activeStage.summary}</p>
 
-                  <h3 className="mt-3 text-xl font-semibold text-[#E8EDF2]">
-                    {activeWorkflowStage.label}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">
-                    {activeWorkflowStage.summary}
-                  </p>
-
-                  <dl className="mt-6 grid gap-3 sm:grid-cols-2">
-                    {activeWorkflowStage.sampleFields.map((field) => (
-                      <div key={field.key} className="rounded bg-[#0B0F14] p-3.5">
-                        <dt className="font-mono text-xs text-[#94A3B8]">{field.key}</dt>
+                  <dl className="mt-4 grid gap-2.5 sm:grid-cols-2">
+                    {activeStage.sampleFields.map((field) => (
+                      <div key={field.key} className="rounded-xl bg-[#141A20] p-3">
+                        <dt className="font-mono text-[11px] text-[#94A3B8]">{field.key}</dt>
                         <dd
                           className={`mt-1 break-words font-mono text-xs font-medium ${
                             field.highlight === "positive"
@@ -706,440 +633,396 @@ export default function HomePage() {
                       </div>
                     ))}
                   </dl>
-                </div>
-
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-4 pt-4">
-                  <Link
-                    to="/solutions/invoice-po-reconciliation"
-                    onClick={() =>
-                      trackPublicEvent("solution_cta_click", {
-                        cta_location: "workflow_showcase",
-                        target: "/solutions/invoice-po-reconciliation",
-                      })
-                    }
-                    className="group inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#007A74] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-                  >
-                    Inspect Invoice &amp; PO Reconciliation Solution
-                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-                  </Link>
-                </div>
+                </motion.div>
               </motion.div>
             </div>
           </div>
 
-          <div className="mt-10">
+          <div className="mt-10 overflow-hidden rounded-3xl border border-[#26313B]">
             <ReconciliationPreview />
           </div>
         </div>
       </section>
 
-      {/* 4. Core Solutions — Structured Business-to-Capability Directory */}
+      {/* 4. Business Problems & Applied Solutions Architecture */}
       <section className="bg-[#141A20] py-16 sm:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl">
-              <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-4xl">
-                Production systems designed around operational controls
+              <h2 className="text-2xl font-medium text-[#E8EDF2] sm:text-4xl">
+                {copy.sections.solutionsTitle}
               </h2>
               <p className="mt-3 text-base leading-relaxed text-[#94A3B8]">
-                Every deployment connects unstructured business inputs to deterministic verification,
-                role-scoped human review, and auditable persistence.
+                {copy.sections.solutionsSubtitle}
               </p>
             </div>
-            <Link
-              to="/solutions"
-              className="group inline-flex min-h-[44px] shrink-0 items-center gap-2 text-sm font-semibold text-[#007A74] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-            >
-              All Applied Solutions
-              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to="/services/artificial-intelligence"
+                className="text-xs font-medium text-[#94A3B8] hover:text-[#E8EDF2]"
+              >
+                Artificial Intelligence Practice
+              </Link>
+              <Link
+                to="/services/ai-integration"
+                className="text-xs font-medium text-[#94A3B8] hover:text-[#E8EDF2]"
+              >
+                AI Integration
+              </Link>
+              <Link
+                to="/solutions"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#26313B] bg-[#0B0F14] px-5 py-2 text-xs font-semibold text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
+              >
+                {copy.sections.allSolutions} <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           </div>
 
-          {/* Highlighted Flagship Solution Frame + Structured Solution Catalogue */}
-          <div className="mt-12 grid gap-8 lg:grid-cols-12">
-            <div className="overflow-hidden rounded-md bg-[#0B0F14] lg:col-span-5">
-              <img
-                src="/assets/images/solution-reconciliation-photo.webp"
-                srcSet="/assets/images/solution-reconciliation-photo-400.webp 400w, /assets/images/solution-reconciliation-photo-800.webp 800w, /assets/images/solution-reconciliation-photo.webp 1200w"
-                sizes="(max-width: 1023px) 92vw, 40vw"
-                alt="Indexed financial purchase order and supplier invoice reconciliation desk"
-                width={1200}
-                height={675}
-                loading="lazy"
-                decoding="async"
-                className="aspect-[16/10] h-auto w-full object-cover"
-              />
-              <div className="p-6">
-                <p className="font-mono text-xs text-[#007A74]">Flagship Solution · Two-Way &amp; Three-Way</p>
-                <h3 className="mt-2 text-xl font-semibold text-[#E8EDF2]">
-                  {CORE_SOLUTIONS[0].title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">
-                  {CORE_SOLUTIONS[0].problem} {CORE_SOLUTIONS[0].approach}
+          {/* 6 Operational Failure Points */}
+          <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {OPERATIONAL_PROBLEMS.map((item) => (
+              <div key={item.problem} className="rounded-2xl bg-[#0B0F14] p-5">
+                <h3 className="text-base font-semibold text-[#E8EDF2]">{item.problem}</h3>
+                <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">{item.impact}</p>
+                <p className="mt-3 font-mono text-xs leading-relaxed text-[#007A74]">
+                  {item.resolution}
                 </p>
-                <p className="mt-4 font-mono text-xs text-[#E8EDF2]">
-                  {CORE_SOLUTIONS[0].capability}
-                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* 6 Core Solutions */}
+          <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {CORE_SOLUTIONS.map((sol) => (
+              <div
+                key={sol.title}
+                className="flex flex-col justify-between rounded-2xl border border-[#26313B] bg-[#0B0F14] p-6"
+              >
+                <div>
+                  <h3 className="text-lg font-semibold text-[#E8EDF2]">{sol.title}</h3>
+                  <p className="mt-2.5 text-xs leading-relaxed text-[#94A3B8]">
+                    <strong className="font-medium text-[#E8EDF2]">Problem:</strong> {sol.problem}
+                  </p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">
+                    <strong className="font-medium text-[#E8EDF2]">Approach:</strong> {sol.approach}
+                  </p>
+                  <p className="mt-3 font-mono text-xs text-[#007A74]">{sol.capability}</p>
+                </div>
+                <div className="mt-5">
+                  <Link
+                    to={sol.to}
+                    onClick={() =>
+                      trackPublicEvent("solution_cta_click", {
+                        cta_location: "solutions_grid",
+                        target: sol.to,
+                      })
+                    }
+                    className="group inline-flex min-h-[38px] items-center gap-1.5 text-xs font-semibold text-[#007A74] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  >
+                    <span>{sol.ctaLabel}</span>
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Dual Audience Split over Particle Clusters + Interactive Delivery Workflow */}
+      <section className="relative overflow-hidden bg-[#0B0F14] py-20 sm:py-28">
+        <AntigravityFieldCanvas variant="clusters" />
+
+        <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="grid gap-14 text-center md:grid-cols-2 md:gap-12">
+            <div className="flex flex-col items-center">
+              <span className="rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-1 font-mono text-xs text-[#94A3B8]">
+                {copy.sections.dualLeftTag}
+              </span>
+              <h2 className="mt-4 max-w-md text-2xl font-medium text-[#E8EDF2] sm:text-4xl">
+                {copy.sections.dualLeftTitle}
+              </h2>
+              <div className="mt-7">
                 <Link
-                  to={CORE_SOLUTIONS[0].to}
-                  onClick={() =>
-                    trackPublicEvent("solution_cta_click", {
-                      cta_location: "solutions_featured",
-                      target: CORE_SOLUTIONS[0].to,
-                    })
-                  }
-                  className="mt-6 inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#007A74] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  to="/solutions/invoice-po-reconciliation"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#E8EDF2] px-6 py-2.5 text-sm font-semibold text-[#0B0F14] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
-                  {CORE_SOLUTIONS[0].ctaLabel}
-                  <ArrowRight className="h-4 w-4" />
+                  {copy.sections.dualLeftCta}
                 </Link>
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
-              {CORE_SOLUTIONS.slice(1).map((solution, idx) => (
-                <div
-                  key={solution.title}
-                  className={`flex flex-col justify-between rounded-md bg-[#0B0F14] p-5 ${
-                    idx === 4 ? "sm:col-span-2" : ""
-                  }`}
+            <div className="flex flex-col items-center">
+              <span className="rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-1 font-mono text-xs text-[#94A3B8]">
+                {copy.sections.dualRightTag}
+              </span>
+              <h2 className="mt-4 max-w-md text-2xl font-medium text-[#E8EDF2] sm:text-4xl">
+                {copy.sections.dualRightTitle}
+              </h2>
+              <div className="mt-7">
+                <Link
+                  to="/book-consultation"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-[#26313B] bg-[#141A20] px-6 py-2.5 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
-                  <div>
-                    <h3 className="text-lg font-semibold text-[#E8EDF2]">{solution.title}</h3>
-                    <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">
-                      <strong className="font-medium text-[#E8EDF2]">Problem:</strong> {solution.problem}
-                    </p>
-                    <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">
-                      <strong className="font-medium text-[#E8EDF2]">Approach:</strong> {solution.approach}
-                    </p>
-                    <p className="mt-3 font-mono text-xs text-[#007A74]">{solution.capability}</p>
-                  </div>
-                  <Link
-                    to={solution.to}
-                    onClick={() =>
-                      trackPublicEvent("solution_cta_click", {
-                        cta_location: "solutions_grid",
-                        target: solution.to,
-                      })
-                    }
-                    className="group mt-5 inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-[#007A74] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  {copy.sections.dualRightCta}
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive Delivery Strip: Discover -> Design -> Pilot -> Integrate -> Govern */}
+          <div className="mt-16 rounded-2xl border border-[#26313B] bg-[#141A20]/90 p-5 sm:p-6">
+            <div
+              className="grid grid-cols-2 gap-2 sm:grid-cols-5"
+              role="tablist"
+              aria-label="RATVIC Delivery Phases"
+            >
+              {DELIVERY_PHASES.map((phase, idx) => {
+                const active = phase.id === activePhaseId;
+                return (
+                  <button
+                    key={phase.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActivePhaseId(phase.id)}
+                    className={`rounded-xl px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+                      active ? "bg-[#007A74] text-white" : "bg-[#0B0F14] text-[#94A3B8] hover:text-[#E8EDF2]"
+                    }`}
                   >
-                    <span>{solution.ctaLabel}</span>
-                    <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
-                  </Link>
+                    <span className="block font-mono text-[11px] opacity-80">0{idx + 1}</span>
+                    <span className="block text-sm font-semibold">{phase.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+              <span className="text-[#94A3B8]">
+                Active Phase: <strong className="text-[#E8EDF2]">{activePhase.name}</strong>
+              </span>
+              <span className="font-mono text-[#007A74]">{activePhase.artifact}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Industries Grid + Antigravity Proof Gallery Carousel */}
+      <section className="bg-[#141A20] py-16 sm:py-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h2 className="text-2xl font-medium text-[#E8EDF2] sm:text-4xl">
+              {copy.sections.industriesTitle}
+            </h2>
+            <Link
+              to="/industries"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#26313B] bg-[#0B0F14] px-5 py-2 text-xs font-semibold text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
+            >
+              {copy.sections.allIndustries}
+            </Link>
+          </div>
+
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {INDUSTRY_SOLUTIONS.map((ind) => (
+              <Link
+                key={ind.slug}
+                to={`/industries/${ind.slug}`}
+                className="group flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+              >
+                <div className="aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#0B0F14]">
+                  <img
+                    src={ind.image}
+                    srcSet={`${ind.image400} 400w, ${ind.image} 800w`}
+                    sizes="(max-width: 767px) 92vw, (max-width: 1023px) 46vw, 31vw"
+                    alt={ind.alt}
+                    width={800}
+                    height={450}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transform-none"
+                  />
                 </div>
+                <h3 className="mt-4 text-xl font-semibold text-[#E8EDF2] transition-colors group-hover:text-[#007A74]">
+                  {ind.title}
+                </h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#94A3B8]">{ind.summary}</p>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#007A74]">
+                  Explore architecture <ChevronRight className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+            ))}
+          </div>
+
+          {/* Horizontal Proof & Reference Carousel (Screenshot 7 pattern) */}
+          <div className="mt-20">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="text-2xl font-medium text-[#E8EDF2] sm:text-3xl">
+                {copy.sections.proofTitle}
+              </h2>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => scrollProofStrip(-1)}
+                  aria-label="Scroll proof artifacts left"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-[#26313B] bg-[#0B0F14] text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollProofStrip(1)}
+                  aria-label="Scroll proof artifacts right"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-[#26313B] bg-[#0B0F14] text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={proofScrollRef}
+              className="mt-8 grid snap-x gap-6 overflow-x-auto pb-2 sm:grid-cols-2 lg:grid-cols-4"
+            >
+              {PROOF_ARTIFACTS.map((item) => (
+                <Link
+                  key={item.title}
+                  to={item.to}
+                  className="group flex snap-start flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                >
+                  <div className="aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#0B0F14]">
+                    <img
+                      src={item.image}
+                      alt={item.alt}
+                      width={800}
+                      height={450}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                    />
+                  </div>
+                  <p className="mt-3 font-mono text-[11px] font-medium text-[#22C55E]">{item.tag}</p>
+                  <h3 className="mt-1 text-base font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1 text-xs text-[#94A3B8]">{item.meta}</p>
+                  <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#007A74]">
+                    Inspect <ChevronRight className="h-3.5 w-3.5" />
+                  </span>
+                </Link>
               ))}
             </div>
           </div>
         </div>
       </section>
 
-      {/* 5. How RATVIC Works — Discover -> Design -> Pilot -> Integrate -> Govern */}
+      {/* 7. Architecture Stack, Engagement Selector Panel & Verification FAQ */}
       <section className="bg-[#0B0F14] py-16 sm:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="max-w-2xl">
-            <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-4xl">
-              How RATVIC delivers governed workflows
+          <div className="mb-14">
+            <h2 className="text-2xl font-medium text-[#E8EDF2] sm:text-3xl">
+              {copy.sections.architectureTitle}
             </h2>
-            <p className="mt-3 text-base leading-relaxed text-[#94A3B8]">
-              Every production rollout follows an engineering sequence built around measurable
-              verification rules and human accountability.
-            </p>
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {ENGINEERING_STACK.map((item) => (
+                <div key={item.component} className="rounded-2xl bg-[#141A20] p-5">
+                  <p className="font-mono text-xs font-medium text-[#007A74]">{item.role}</p>
+                  <h3 className="mt-1 text-base font-semibold text-[#E8EDF2]">{item.component}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">{item.detail}</p>
+                </div>
+              ))}
+            </div>
           </div>
 
-          <div
-            className="mt-10 grid grid-cols-2 gap-2 sm:grid-cols-5"
-            role="tablist"
-            aria-label="RATVIC Delivery Phases"
-          >
-            {DELIVERY_PHASES.map((phase, idx) => {
-              const active = phase.id === activePhaseId;
-              return (
-                <button
-                  key={phase.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActivePhaseId(phase.id)}
-                  className={`relative flex min-h-[56px] flex-col justify-center rounded-md px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
-                    active ? "bg-[#1B232B]" : "bg-[#141A20] hover:bg-[#1B232B]"
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="delivery-phase-indicator"
-                      transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                      aria-hidden="true"
-                      className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full bg-[#007A74]"
-                    />
-                  )}
-                  <span className="font-mono text-xs text-[#94A3B8]">0{idx + 1}</span>
-                  <span
-                    className={`mt-0.5 text-sm font-semibold ${
-                      active ? "text-[#007A74]" : "text-[#E8EDF2]"
+          {/* Rounded Surface Engagement Filter Panel (Screenshot 8 pattern) */}
+          <div className="rounded-3xl border border-[#26313B] bg-[#141A20] p-7 text-center sm:p-12">
+            <h2 className="text-2xl font-medium text-[#E8EDF2] sm:text-4xl">
+              {copy.sections.engagementTitle}
+            </h2>
+            <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-[#94A3B8]">
+              Select a milestone below to inspect how RATVIC transitions teams from initial workflow
+              discovery into governed production deployments.
+            </p>
+
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
+              {ENGAGEMENT_STEPS.map((step, idx) => {
+                const active = step.id === activeEngagementId;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => setActiveEngagementId(step.id)}
+                    className={`min-h-[38px] rounded-full px-4 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+                      active
+                        ? "bg-[#E8EDF2] text-[#0B0F14]"
+                        : "border border-[#26313B] bg-[#0B0F14] text-[#94A3B8] hover:text-[#E8EDF2]"
                     }`}
                   >
-                    {phase.name}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                    {idx + 1}. {step.label}
+                  </button>
+                );
+              })}
+            </div>
 
-          <motion.div
-            key={activeDeliveryPhase.id}
-            initial={{ opacity: 0.75, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-            className="mt-4 grid gap-6 rounded-md border border-[#26313B] bg-[#141A20] p-6 lg:grid-cols-12"
-          >
-            <div className="lg:col-span-7">
-              <h3 className="text-xl font-semibold text-[#E8EDF2]">{activeDeliveryPhase.title}</h3>
-              <p className="mt-3 text-sm leading-relaxed text-[#94A3B8]">
-                {activeDeliveryPhase.description}
+            <div className="mx-auto mt-6 max-w-2xl rounded-2xl bg-[#0B0F14] p-5">
+              <p className="font-mono text-xs text-[#007A74]">{activeEngagement.label}</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#E8EDF2]">
+                {activeEngagement.detail}
               </p>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:col-span-5">
-              <div className="rounded bg-[#0B0F14] p-4">
-                <p className="font-mono text-xs text-[#007A74]">Control Principle</p>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#E8EDF2]">
-                  {activeDeliveryPhase.checkpoint}
-                </p>
-              </div>
-              <div className="rounded bg-[#0B0F14] p-4">
-                <p className="font-mono text-xs text-[#94A3B8]">Phase Artifact</p>
-                <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#E8EDF2]">
-                  {activeDeliveryPhase.output}
-                </p>
-              </div>
-            </div>
-          </motion.div>
+          </div>
+
+          {/* 7-Item Verification FAQ Accordion */}
+          <div className="mx-auto mt-16 max-w-4xl">
+            <h2 className="mb-6 text-2xl font-medium text-[#E8EDF2] sm:text-3xl">
+              {copy.sections.faqTitle}
+            </h2>
+            <Accordion items={HOMEPAGE_FAQ} />
+          </div>
         </div>
       </section>
 
-      {/* 6. Industry Solutions */}
-      <section className="bg-[#141A20] py-16 sm:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-            <div className="max-w-2xl">
-              <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-4xl">
-                Engineered for physical supply chains and financial operations
-              </h2>
-              <p className="mt-3 text-base leading-relaxed text-[#94A3B8]">
-                Workflow architectures tailored to procurement tolerances, customs compliance, rate
-                cards, and contract governance across core operational sectors.
-              </p>
-            </div>
-            <Link
-              to="/industries"
-              className="group inline-flex min-h-[44px] shrink-0 items-center gap-2 text-sm font-semibold text-[#007A74] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-            >
-              All Industry Blueprints
-              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-            </Link>
-          </div>
-
-          <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {INDUSTRY_SOLUTIONS.map((ind, idx) => (
-              <motion.div
-                key={ind.slug}
-                initial={{ y: 12 }}
-                whileInView={{ y: 0 }}
-                whileHover={{ y: -3 }}
-                viewport={{ once: true, amount: "some" }}
-                transition={{ duration: 0.36, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
-                className="min-w-0"
+      {/* 8. High-Impact Dark Closing Card (Screenshot 9 pattern) */}
+      <section className="bg-[#0B0F14] px-4 pb-10 sm:px-6">
+        <div className="relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-[#111820] px-6 py-16 text-[#F4F7FA] sm:px-14 sm:py-24">
+          <AntigravityFieldCanvas variant="burst" forceDark />
+          <div className="relative z-10 max-w-2xl">
+            <h2 className="text-3xl font-medium leading-[1.14] text-[#F4F7FA] sm:text-5xl">
+              {copy.sections.closingTitle}
+            </h2>
+            <p className="mt-4 text-base leading-relaxed text-[#A5B2BF]">
+              {copy.sections.closingSubtitle}
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-3.5">
+              <Link
+                to="/book-consultation"
+                onClick={() =>
+                  trackPublicEvent("book_consultation_click", {
+                    cta_location: "final_cta",
+                    target: "/book-consultation",
+                  })
+                }
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-white px-7 py-3 text-sm font-semibold text-[#111820] transition-colors hover:bg-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#24B6A6]"
               >
-                <Link
-                  to={`/industries/${ind.slug}`}
-                  className="group flex h-full flex-col overflow-hidden rounded-md bg-[#0B0F14] transition-colors duration-200 hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-                >
-                  <div className="aspect-[16/10] w-full overflow-hidden bg-[#1B232B]">
-                    <img
-                      src={ind.image}
-                      srcSet={`${ind.image400} 400w, ${ind.image} 800w`}
-                      sizes="(max-width: 767px) 92vw, (max-width: 1023px) 46vw, 31vw"
-                      alt={ind.alt}
-                      width={800}
-                      height={450}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transform-none"
-                    />
-                  </div>
-                  <div className="flex flex-1 flex-col justify-between p-6">
-                    <div>
-                      <h3 className="text-xl font-semibold text-[#E8EDF2] transition-colors group-hover:text-[#007A74]">
-                        {ind.title}
-                      </h3>
-                      <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8]">{ind.summary}</p>
-                    </div>
-                    <div className="mt-6 flex items-center justify-between pt-2 text-xs font-semibold text-[#007A74]">
-                      <span>Explore Sector Architecture</span>
-                      <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1 motion-reduce:transform-none" />
-                    </div>
-                  </div>
-                </Link>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 7. Engineering Architecture & Security + Trust Evidence */}
-      <section className="bg-[#0B0F14] py-16 sm:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="grid gap-12 lg:grid-cols-12">
-            <div className="lg:col-span-6">
-              <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">
-                Architecture and security implemented in production code
-              </h2>
-              <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
-                Built for controllers and engineering teams requiring deterministic calculation,
-                database-enforced tenant boundaries, and verifiable audit trails.
-              </p>
-
-              <div className="mt-8 grid gap-3 sm:grid-cols-2">
-                {ENGINEERING_CAPABILITIES.map((item) => (
-                  <div key={item.component} className="rounded-md bg-[#141A20] p-4">
-                    <p className="font-mono text-xs font-medium text-[#007A74]">{item.role}</p>
-                    <h3 className="mt-1 text-sm font-semibold text-[#E8EDF2]">{item.component}</h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">{item.detail}</p>
-                  </div>
-                ))}
-              </div>
+                {copy.sections.closingPrimaryCta}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                to="/contact"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-[#344250] bg-[#19232D] px-7 py-3 text-sm font-medium text-[#F4F7FA] transition-colors hover:bg-[#202D39] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#24B6A6]"
+              >
+                {copy.sections.closingSecondaryCta}
+              </Link>
             </div>
-
-            <div className="lg:col-span-6">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">
-                  Demonstrations and technical proof
-                </h2>
-                <Link
-                  to="/case-studies"
-                  className="text-xs font-semibold text-[#007A74] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-                >
-                  Browse All Artifacts
-                </Link>
-              </div>
-              <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
-                Every example is labeled honestly as a runnable demonstration, reference architecture,
-                conceptual blueprint, or technical documentation—never misrepresented as client
-                metrics.
-              </p>
-
-              <div className="mt-8 grid gap-3 sm:grid-cols-2">
-                {TRUST_EVIDENCE_ITEMS.map((item) => (
-                  <Link
-                    key={item.title}
-                    to={item.to}
-                    className="group flex flex-col justify-between rounded-md bg-[#141A20] p-4 transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-                  >
-                    <div>
-                      <span className="font-mono text-xs font-medium text-[#22C55E]">
-                        {item.classification}
-                      </span>
-                      <h3 className="mt-1.5 text-sm font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
-                        {item.title}
-                      </h3>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">{item.summary}</p>
-                    </div>
-                    <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#007A74]">
-                      <span>{item.cta}</span>
-                      <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
-                    </span>
-                  </Link>
-                ))}
-              </div>
+            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#A5B2BF]">
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="h-3.5 w-3.5 text-[#24B6A6]" /> Rust decimal verification
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="h-3.5 w-3.5 text-[#24B6A6]" /> Human exception gates
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="h-3.5 w-3.5 text-[#24B6A6]" /> PostgreSQL tenant RLS
+              </span>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 8. Initial Engagement Process & Verification FAQ */}
-      <section className="bg-[#141A20] py-16 sm:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="grid gap-12 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">
-                How an initial engagement works
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-[#94A3B8]">
-                Following an initial consultation request, a systems engineer reviews your document
-                types, approval thresholds, and ERP endpoints to define a scoped technical pilot
-                before any integration begins.
-              </p>
-
-              <ol className="mt-6 space-y-3">
-                {ENGAGEMENT_STEPS.map((item) => (
-                  <li key={item.step} className="flex items-start gap-3 rounded-md bg-[#0B0F14] p-3.5">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#141A20] font-mono text-xs font-semibold text-[#007A74]">
-                      {item.step}
-                    </span>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-semibold text-[#E8EDF2]">{item.title}</h3>
-                      <p className="mt-0.5 text-xs leading-relaxed text-[#94A3B8]">{item.detail}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-
-            <div className="lg:col-span-7">
-              <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">
-                Architecture, security, and pilot FAQ
-              </h2>
-              <p className="mt-3 mb-6 text-sm leading-relaxed text-[#94A3B8]">
-                Common engineering questions regarding financial precision, tenant isolation, human
-                approval authority, and integration boundaries.
-              </p>
-              <Accordion items={HOMEPAGE_FAQ} />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 9. Final Conversion CTA */}
-      <section className="bg-[#0B0F14] py-16 sm:py-24">
-        <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
-          <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-4xl">
-            Bring control to your most critical workflows
-          </h2>
-          <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#94A3B8]">
-            Start with a technical conversation about the workflows, integrations and controls your
-            business needs.
-          </p>
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
-            <Link
-              to="/book-consultation"
-              onClick={() =>
-                trackPublicEvent("book_consultation_click", {
-                  cta_location: "final_cta",
-                  target: "/book-consultation",
-                })
-              }
-              className="group inline-flex min-h-[48px] items-center gap-2 rounded bg-[#007A74] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-            >
-              Book a Technical Demo
-              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-            </Link>
-            <Link
-              to="/contact"
-              className="inline-flex min-h-[48px] items-center gap-2 rounded border border-[#26313B] bg-[#141A20] px-6 py-3 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-            >
-              Contact RATVIC
-            </Link>
-          </div>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-[#94A3B8]">
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5 text-[#22C55E]" /> Fixed-point Rust verification
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5 text-[#22C55E]" /> Human exception approval gates
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5 text-[#22C55E]" /> PostgreSQL tenant isolation
-            </span>
           </div>
         </div>
       </section>
