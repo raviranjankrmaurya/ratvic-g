@@ -1,6 +1,14 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 package in.ratvic.service;
 
 import in.ratvic.config.RatvicProperties;
+import in.ratvic.web.dto.ReconcileDtos.AuditDigestRequestDto;
+import in.ratvic.web.dto.ReconcileDtos.AuditDigestResponseDto;
+import in.ratvic.web.dto.ReconcileDtos.BatchReconcileRequestDto;
+import in.ratvic.web.dto.ReconcileDtos.BatchReconcileResponseDto;
+import in.ratvic.web.dto.ReconcileDtos.DocumentChecksumRequestDto;
+import in.ratvic.web.dto.ReconcileDtos.DocumentChecksumResponseDto;
 import in.ratvic.web.dto.ReconcileDtos.ReconcileRequestDto;
 import in.ratvic.web.dto.ReconcileDtos.ReconcileResponseDto;
 import java.time.Duration;
@@ -98,19 +106,7 @@ public class RustEngineClient {
     }
 
     public ReconcileResponseDto reconcile(ReconcileRequestDto request) {
-        ReconcileResponseDto response;
-        try {
-            response = executeWithBoundedRetry(() -> callReconcile(restClient, request));
-        } catch (Exception ex) {
-            if (localFallbackClient == null) {
-                throw ex;
-            }
-            log.debug("Primary Rust engine unavailable ({}); trying loopback engine", ex.getMessage());
-            response = executeWithBoundedRetry(() -> callReconcile(localFallbackClient, request));
-        }
-        if (response == null) {
-            throw new IllegalStateException("Rust engine returned an empty reconciliation payload.");
-        }
+        ReconcileResponseDto response = postToRustEngine("/api/v1/reconcile", request, ReconcileResponseDto.class);
         return new ReconcileResponseDto(
                 response.purchaseOrderNumber(),
                 response.invoiceNumber(),
@@ -131,34 +127,91 @@ public class RustEngineClient {
                 "RUST_ENGINE");
     }
 
-    private ReconcileResponseDto callReconcile(RestClient client, ReconcileRequestDto request) {
-        return client.post()
-                .uri("/api/v1/reconcile")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(request)
-                .retrieve()
-                .body(ReconcileResponseDto.class);
+    public BatchReconcileResponseDto reconcileBatch(BatchReconcileRequestDto request) {
+        BatchReconcileResponseDto response =
+                postToRustEngine("/api/v1/batch-reconcile", request, BatchReconcileResponseDto.class);
+        var taggedResults = response.results().stream()
+                .map(r -> new ReconcileResponseDto(
+                        r.purchaseOrderNumber(), r.invoiceNumber(), r.currency(), r.decision(),
+                        r.poSubtotal(), r.invoiceSubtotal(), r.poTaxTotal(), r.invoiceTaxTotal(),
+                        r.poGrandTotal(), r.invoiceGrandTotal(), r.totalVariance(),
+                        r.exceptions(), r.lineComparisons(), r.auditDigestSha256(),
+                        r.evaluatedAtUtc(), r.engineVersion(), "RUST_ENGINE"))
+                .toList();
+        return new BatchReconcileResponseDto(
+                response.totalItems(),
+                response.autoApprovedCount(),
+                response.approveWithinToleranceCount(),
+                response.holdForHumanApprovalCount(),
+                response.totalPoGrandSum(),
+                response.totalInvoiceGrandSum(),
+                response.totalNetVarianceSum(),
+                response.currencies(),
+                taggedResults,
+                response.batchDigestSha256(),
+                response.evaluatedAtUtc(),
+                response.engineVersion(),
+                "RUST_ENGINE");
     }
 
-    public Map<String, Object> evaluatePolicy(Map<String, Object> policyRequest) {
+    public DocumentChecksumResponseDto verifyDocumentChecksum(DocumentChecksumRequestDto request) {
+        DocumentChecksumResponseDto response =
+                postToRustEngine("/api/v1/document-checksum", request, DocumentChecksumResponseDto.class);
+        return new DocumentChecksumResponseDto(
+                response.documentNumber(),
+                response.documentType(),
+                response.currency(),
+                response.arithmeticValid(),
+                response.lineCount(),
+                response.computedSubtotal(),
+                response.claimedSubtotal(),
+                response.subtotalDelta(),
+                response.computedTaxFromLines(),
+                response.claimedTaxTotal(),
+                response.taxDelta(),
+                response.computedGrandTotal(),
+                response.claimedGrandTotal(),
+                response.grandTotalDelta(),
+                response.warnings(),
+                response.canonicalSha256(),
+                response.evaluatedAtUtc(),
+                response.engineVersion(),
+                "RUST_ENGINE");
+    }
+
+    public AuditDigestResponseDto computeAuditDigest(AuditDigestRequestDto request) {
+        return postToRustEngine("/api/v1/audit/digest", request, AuditDigestResponseDto.class);
+    }
+
+    private <T> T postToRustEngine(String path, Object body, Class<T> responseType) {
+        T response;
         try {
-            return executeWithBoundedRetry(() -> callPolicy(restClient, policyRequest));
+            response = executeWithBoundedRetry(() -> postJson(restClient, path, body, responseType));
         } catch (Exception ex) {
             if (localFallbackClient == null) {
                 throw ex;
             }
-            return executeWithBoundedRetry(() -> callPolicy(localFallbackClient, policyRequest));
+            log.debug("Primary Rust engine unavailable for {} ({}); trying loopback engine", path, ex.getMessage());
+            response = executeWithBoundedRetry(() -> postJson(localFallbackClient, path, body, responseType));
         }
+        if (response == null) {
+            throw new IllegalStateException("Rust engine returned an empty payload for " + path + ".");
+        }
+        return response;
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> callPolicy(RestClient client, Map<String, Object> policyRequest) {
-        Map<String, Object> response = client.post()
-                .uri("/api/v1/policy-evaluate")
+    private <T> T postJson(RestClient client, String path, Object body, Class<T> responseType) {
+        return client.post()
+                .uri(path)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(policyRequest)
+                .body(body)
                 .retrieve()
-                .body(Map.class);
+                .body(responseType);
+    }
+
+    public Map<String, Object> evaluatePolicy(Map<String, Object> policyRequest) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> response = postToRustEngine("/api/v1/policy-evaluate", policyRequest, Map.class);
         return response != null ? response : Map.of("verdict", "REQUIRE_HUMAN_APPROVAL");
     }
 

@@ -1,4 +1,34 @@
 {
+  "cleanUrls": true,
+  "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.ratvic.in"
+        }
+      ],
+      "destination": "https://ratvic.in/",
+      "statusCode": 301
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.ratvic.in"
+        }
+      ],
+      "destination": "https://ratvic.in/:path*",
+      "statusCode": 301
+    },
+    { "source": "/privacy", "destination": "/legal/privacy-policy", "permanent": true },
+    { "source": "/terms", "destination": "/legal/terms", "permanent": true },
+    { "source": "/cookies", "destination": "/legal/cookie-policy", "permanent": true },
+    { "source": "/legal", "destination": "/legal/privacy-policy", "permanent": true },
+    { "source": "/solutions/export-compliance-copilot", "destination": "/industries/export-supply-chain", "permanent": true }
+  ],
   "rewrites": [
     {
       "source": "/robots.txt",
@@ -28,8 +58,27 @@
     },
     {
       "source": "/(.*)",
-      "destination": "/index.html"
-    }
+      "has": [
+        {
+          "type": "host",
+          "value": "(app|crm|console)\\.ratvic\\.in"
+        }
+      ],
+      "destination": "/"
+    },
+    { "source": "/login", "destination": "/" },
+    { "source": "/signup", "destination": "/" },
+    { "source": "/verify-email", "destination": "/" },
+    { "source": "/verification-success", "destination": "/" },
+    { "source": "/forgot-password", "destination": "/" },
+    { "source": "/reset-password", "destination": "/" },
+    { "source": "/account-pending", "destination": "/" },
+    { "source": "/auth-error", "destination": "/" },
+    { "source": "/onboarding", "destination": "/" },
+    { "source": "/dashboard", "destination": "/" },
+    { "source": "/dashboard/(.*)", "destination": "/" },
+    { "source": "/insights/(.*)", "destination": "/" },
+    { "source": "/case-studies/(.*)", "destination": "/" }
   ],
   "headers": [
     {
@@ -44,6 +93,19 @@
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]
     },
+    { "source": "/login", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/signup", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/verify-email", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/verification-success", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/forgot-password", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/reset-password", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/account-pending", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/auth-error", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/onboarding", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/dashboard", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/dashboard/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/404", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/404.html", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     {
       "source": "/(.*)",
       "headers": [
@@ -54,7 +116,7 @@
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://ratvic.in https://*.ratvic.in https://ratvic-g.onrender.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://ratvic.in"
+          "value": "default-src 'self'; script-src 'self' https://www.googletagmanager.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; frame-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://ratvic.in https://*.ratvic.in https://ratvic-g.onrender.com https://www.google-analytics.com https://region1.google-analytics.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://ratvic.in"
         }
       ]
     },

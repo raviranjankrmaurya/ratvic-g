@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Workflow } from "lucide-react";
 import { Icon3DBadge } from "../../../../packages/ui/src";

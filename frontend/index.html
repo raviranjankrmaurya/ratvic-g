@@ -3,33 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RATVIC — Intelligence that moves business forward</title>
+    <title>RATVIC — Verifiable AI &amp; Deterministic Enterprise Workflows</title>
     <meta
       name="description"
-      content="RATVIC builds governed AI operations infrastructure, deterministic workflow engines, and ERP-connected enterprise automation. Build. Integrate. Automate. Govern."
+      content="AI agents and deterministic workflow systems for procurement, finance, manufacturing and supply chains."
     />
     <meta name="robots" content="index,follow" />
     <link rel="canonical" href="https://ratvic.in/" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="RATVIC" />
-    <meta property="og:title" content="RATVIC — Governed AI Operations Infrastructure" />
+    <meta property="og:title" content="RATVIC — Verifiable AI &amp; Deterministic Enterprise Workflows" />
     <meta
       property="og:description"
       content="Build. Integrate. Automate. Govern. Enterprise AI systems with deterministic verification and cryptographic audit trails."
     />
     <meta property="og:url" content="https://ratvic.in/" />
-    <meta property="og:image" content="https://ratvic.in/ratvic-logo.png" />
-    <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="RATVIC — Governed AI Operations Infrastructure" />
+    <meta property="og:image" content="https://ratvic.in/og/og-default.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="RATVIC governed AI operations control plane and robotics environment" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="RATVIC — Intelligence. Engineered for Operations." />
     <meta
       name="twitter:description"
       content="Enterprise AI systems with deterministic Rust verification, ERP integration adapters, and organization-scoped governance."
     />
-    <meta name="twitter:image" content="https://ratvic.in/ratvic-logo.png" />
+    <meta name="twitter:image" content="https://ratvic.in/og/og-default.jpg" />
+    <meta name="twitter:image:alt" content="RATVIC governed AI operations control plane and robotics environment" />
     <meta name="theme-color" content="#0B0F14" />
     <link rel="manifest" href="/manifest.webmanifest" type="application/manifest+json" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/svg+xml" href="/ratvic-icon.svg" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
     <link rel="icon" type="image/png" sizes="64x64" href="/ratvic-logo-64.png" />
-    <link rel="apple-touch-icon" href="/ratvic-logo.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link
       rel="preload"
       as="image"
@@ -40,26 +51,43 @@
       fetchpriority="high"
     />
     <script src="/theme-init.js"></script>
-    <script type="application/ld+json">
+    <script id="ratvic-base-jsonld" type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@graph": [
           {
             "@type": "Organization",
+            "@id": "https://ratvic.in/#organization",
             "name": "RATVIC",
             "url": "https://ratvic.in",
-            "logo": "https://ratvic.in/ratvic-logo.png",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://ratvic.in/ratvic-logo.png"
+            },
             "email": "operations@ratvic.in",
+            "contactPoint": [
+              {
+                "@type": "ContactPoint",
+                "email": "operations@ratvic.in",
+                "contactType": "enterprise engineering"
+              }
+            ],
             "description": "Governed AI operations infrastructure, deterministic workflow engines, and enterprise software engineering."
           },
           {
             "@type": "WebSite",
+            "@id": "https://ratvic.in/#website",
             "name": "RATVIC",
-            "url": "https://ratvic.in"
+            "url": "https://ratvic.in",
+            "inLanguage": "en",
+            "publisher": {
+              "@id": "https://ratvic.in/#organization"
+            }
           }
         ]
       }
     </script>
+    <script id="ratvic-route-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://ratvic.in/#webpage","name":"RATVIC — Intelligence. Engineered for Operations.","url":"https://ratvic.in/","inLanguage":"en","isPartOf":{"@id":"https://ratvic.in/#website"},"about":{"@id":"https://ratvic.in/#organization"}}]}</script>
   </head>
   <body class="bg-[#0B0F14] text-[#E8EDF2] antialiased selection:bg-[#007A74]/40 selection:text-[#E8EDF2]">
     <div id="root"></div>

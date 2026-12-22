@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -39,17 +41,25 @@ import { ReconciliationPreview } from "../components/interactive/ReconciliationP
 import { AiSearchModal } from "../components/interactive/AiSearchModal";
 import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram";
 import { INDUSTRY_EXTENSIONS, SERVICE_DIAGRAMS, SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
+import { ARTICLE_AEO_GUIDES } from "../data/aeoArticles";
+import { FALLBACK_ARTICLES } from "../data/catalogFallback";
+import { buildStaticRouteSnapshots } from "../seo/staticRoutes";
+import { useSeo, resolveOgImagePath } from "../lib/seo";
+import { CookieConsentBanner } from "../components/interactive/CookieConsentBanner";
+import sitemapXml from "../../public/sitemap.xml?raw";
+import publicRobots from "../../public/robots-public.txt?raw";
+import privateRobots from "../../public/robots-private.txt?raw";
 import { resolveBrowserApiBaseUrl } from "../../../packages/api-client/src";
 
 describe("RATVIC Phase 2 Design System & Interactive Components", () => {
-  it("renders PrimaryButton and SectionHeading", () => {
+  it("renders PrimaryButton and SectionHeading cleanly", () => {
     render(
       <div>
-        <SectionHeading eyebrow="ARCHITECTURE" title="Control Plane" description="Verified" />
+        <SectionHeading title="Control Plane" description="Verified" />
         <PrimaryButton type="button">Execute</PrimaryButton>
       </div>
     );
-    expect(screen.getByText("ARCHITECTURE")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Control Plane" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Execute" })).toBeInTheDocument();
   });
 
@@ -208,16 +218,16 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
       bg: "#F5F7FA",
       surface: "#FFFFFF",
       primary: "#007A74",
-      accent: "#16A982",
+      accent: "#007A74",
       textPrimary: "#17212B",
-      textSecondary: "#667085",
-      border: "#E1E7ED",
+      textSecondary: "#546175",
+      border: "#DCE3E9",
     });
     expect(RATVIC_DARK_COLORS).toMatchObject({
       bg: "#111820",
       surface: "#19232D",
-      primary: "#24B6A6",
-      accent: "#3DDC97",
+      primary: "#007A74",
+      accent: "#007A74",
       textPrimary: "#F4F7FA",
     });
 
@@ -349,21 +359,21 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
     }
   });
 
-  it("enforces self-hosted Lexend Deca, Open Sans, and Roboto Mono typography tokens without Inter or JetBrains Mono", () => {
+  it("enforces self-hosted Lexend Deca, Open Sans, and Roboto Mono typography stacks without Inter, JetBrains Mono, or Instrument Serif", () => {
     expect(RATVIC_TYPOGRAPHY.display).toContain("Lexend Deca Variable");
     expect(RATVIC_TYPOGRAPHY.heading).toContain("Lexend Deca Variable");
-    expect(RATVIC_TYPOGRAPHY.label).toContain("Lexend Deca Variable");
+    expect(RATVIC_TYPOGRAPHY.label).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.body).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.sans).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.caption).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.button).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.code).toContain("Roboto Mono Variable");
     expect(RATVIC_TYPOGRAPHY.tech).toContain("Roboto Mono Variable");
-    expect(RATVIC_TYPOGRAPHY.mono).toContain("Roboto Mono Variable");
 
     for (const stack of Object.values(RATVIC_TYPOGRAPHY)) {
       expect(stack).not.toMatch(/\bInter\b/i);
       expect(stack).not.toMatch(/JetBrains/i);
+      expect(stack).not.toMatch(/Instrument Serif/i);
     }
   });
 
@@ -427,5 +437,132 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+});
+
+function SeoProbe(props: Parameters<typeof useSeo>[0]) {
+  useSeo(props);
+  return <div>seo-probe</div>;
+}
+
+describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
+  it("matches sitemap.xml URLs 1-to-1 with indexable static routes and excludes private URLs", () => {
+    const locs = Array.from(sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g), (m) => m[1]);
+
+    expect(locs.length).toBeGreaterThanOrEqual(35);
+    expect(new Set(locs).size).toBe(locs.length);
+
+    for (const loc of locs) {
+      expect(loc.startsWith("https://ratvic.in/")).toBe(true);
+      expect(loc).not.toMatch(/\/(login|signup|onboarding|dashboard|api|verify-email|reset-password)/);
+    }
+
+    const snapshots = buildStaticRouteSnapshots("https://ratvic.in");
+    const indexablePaths = snapshots
+      .filter((s) => !s.noindex)
+      .map((s) => (s.path === "/" ? "https://ratvic.in/" : `https://ratvic.in${s.path}`));
+
+    expect(locs.sort()).toEqual(indexablePaths.sort());
+
+    const notFoundSnap = snapshots.find((s) => s.outFile === "404.html");
+    expect(notFoundSnap?.noindex).toBe(true);
+    expect(notFoundSnap?.jsonLdGraph).toEqual([]);
+  });
+
+  it("enforces differentiated AI search and training rules in robots files", () => {
+
+    for (const agent of [
+      "User-agent: Googlebot",
+      "User-agent: OAI-SearchBot",
+      "User-agent: ChatGPT-User",
+      "User-agent: PerplexityBot",
+      "User-agent: Claude-SearchBot",
+      "User-agent: GPTBot",
+      "User-agent: ClaudeBot",
+      "User-agent: Google-Extended",
+      "User-agent: CCBot",
+      "User-agent: Bytespider",
+    ]) {
+      expect(publicRobots).toContain(agent);
+    }
+    expect(publicRobots).toContain("Disallow: /dashboard");
+    expect(publicRobots).toContain("Sitemap: https://ratvic.in/sitemap.xml");
+    expect(privateRobots).toContain("Disallow: /");
+  });
+
+  it("provides complete GEO/AEO guide sections and FAQs for every article", () => {
+    expect(FALLBACK_ARTICLES.length).toBe(8);
+    for (const art of FALLBACK_ARTICLES) {
+      const guide = ARTICLE_AEO_GUIDES[art.slug];
+      expect(guide, `Missing AEO guide for ${art.slug}`).toBeDefined();
+      expect(guide.question.length).toBeGreaterThan(15);
+      expect(guide.directAnswer.length).toBeGreaterThan(50);
+      expect(guide.workflowSteps.length).toBeGreaterThanOrEqual(4);
+      expect(guide.benefits.length).toBeGreaterThanOrEqual(2);
+      expect(guide.limitations.length).toBeGreaterThanOrEqual(1);
+      expect(guide.faqs.length).toBeGreaterThanOrEqual(1);
+      expect(guide.relatedLinks.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("sets canonical + article metadata and removes canonical when noindex is true", () => {
+    const { rerender } = render(
+      <SeoProbe
+        title="Invoice Guide"
+        description="Deterministic invoice reconciliation architecture."
+        path="/insights/invoice-and-purchase-order-reconciliation-guide"
+        type="article"
+        image="/assets/images/solution-reconciliation-photo.webp"
+        publishedTime="2026-12-08"
+        modifiedTime="2026-12-08"
+        jsonLd={{ "@type": "BlogPosting", headline: "Invoice Guide" }}
+      />
+    );
+
+    expect(document.title).toBe("Invoice Guide | RATVIC");
+    expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
+      "https://ratvic.in/insights/invoice-and-purchase-order-reconciliation-guide"
+    );
+    expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("index,follow");
+    expect(document.querySelector('meta[property="article:published_time"]')?.getAttribute("content")).toBe(
+      "2026-12-08"
+    );
+    expect(document.querySelector('meta[property="og:image"]')?.getAttribute("content")).toBe(
+      "https://ratvic.in/og/og-reconciliation.jpg"
+    );
+    expect(document.querySelector('meta[property="og:image:width"]')?.getAttribute("content")).toBe("1200");
+    expect(document.querySelector('meta[property="og:image:height"]')?.getAttribute("content")).toBe("630");
+    expect(resolveOgImagePath("/assets/images/unknown.webp")).toBe("/og/og-default.jpg");
+    expect(document.getElementById("ratvic-route-jsonld")?.textContent).toContain("BlogPosting");
+
+    rerender(
+      <SeoProbe
+        title="Page Not Found"
+        description="Missing route."
+        path="/404"
+        noindex
+      />
+    );
+
+    expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex,nofollow");
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+    expect(document.getElementById("ratvic-route-jsonld")).toBeNull();
+  });
+
+  it("renders CookieConsentBanner and persists ratvic_consent cookie on decision", () => {
+    document.cookie = "ratvic_consent=; Path=/; Max-Age=0";
+    render(
+      <MemoryRouter>
+        <CookieConsentBanner />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("complementary", { name: /Cookie and Privacy Preferences/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Essential Only/i }));
+    expect(document.cookie).toContain("ratvic_consent=essential");
+    expect(
+      screen.queryByRole("complementary", { name: /Cookie and Privacy Preferences/i })
+    ).not.toBeInTheDocument();
+    document.cookie = "ratvic_consent=; Path=/; Max-Age=0";
   });
 });

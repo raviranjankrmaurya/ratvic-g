@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 package in.ratvic.service;
 
 import com.fasterxml.jackson.databind.JsonNode;

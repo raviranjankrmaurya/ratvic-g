@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useEffect, useRef, useState } from "react";
 import { Building2, Check, ChevronDown, Plus } from "lucide-react";
 import type { OrganizationSummary } from "../../../../packages/types/src";

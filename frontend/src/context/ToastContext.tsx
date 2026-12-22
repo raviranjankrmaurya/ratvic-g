@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import React, { createContext, useCallback, useContext, useState } from "react";
 
 export type ToastVariant = "success" | "warning" | "error" | "info";

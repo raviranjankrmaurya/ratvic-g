@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import React from "react";
 
 interface BaseFieldProps {
@@ -21,7 +23,7 @@ export function TextInput({
       <input
         id={id}
         {...rest}
-        className={`mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] placeholder:text-[#94A3B8]/60 focus:border-[#007A74] focus:outline-none ${className}`}
+        className={`mt-1.5 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] placeholder:text-[#94A3B8]/60 focus:border-[#007A74] focus:outline-none ${className}`}
       />
       {error && <p className="mt-1 text-xs text-[#EF4444]">{error}</p>}
     </div>
@@ -45,7 +47,7 @@ export function SelectField({
       <select
         id={id}
         {...rest}
-        className={`mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none ${className}`}
+        className={`mt-1.5 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] focus:border-[#007A74] focus:outline-none ${className}`}
       >
         {children ??
           options?.map((opt) => (
@@ -74,7 +76,7 @@ export function TextAreaField({
       <textarea
         id={id}
         {...rest}
-        className={`mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] placeholder:text-[#94A3B8]/60 focus:border-[#007A74] focus:outline-none ${className}`}
+        className={`mt-1.5 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] placeholder:text-[#94A3B8]/60 focus:border-[#007A74] focus:outline-none ${className}`}
       />
       {error && <p className="mt-1 text-xs text-[#EF4444]">{error}</p>}
     </div>

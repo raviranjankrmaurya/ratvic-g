@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { ApiError, createRatvicApiClient } from "../../../../packages/api-client/src";
 
 export { ApiError };

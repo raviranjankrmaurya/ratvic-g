@@ -111,6 +111,95 @@ class RustEngineIntegrationTest extends AbstractPostgresIntegrationTest {
                     os.write(bytes);
                 }
             });
+            RUST_STUB.createContext("/api/v1/batch-reconcile", exchange -> {
+                if (!HEALTHY.get()) {
+                    byte[] err = "{\"error\":\"ENGINE_UNAVAILABLE\"}".getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(503, err.length);
+                    try (OutputStream os = exchange.getResponseBody()) {
+                        os.write(err);
+                    }
+                    return;
+                }
+                String ok = """
+                        {
+                          "totalItems": 1,
+                          "autoApprovedCount": 1,
+                          "approveWithinToleranceCount": 0,
+                          "holdForHumanApprovalCount": 0,
+                          "totalPoGrandSum": 1180.00,
+                          "totalInvoiceGrandSum": 1180.00,
+                          "totalNetVarianceSum": 0.00,
+                          "currencies": ["INR"],
+                          "results": [{
+                            "purchaseOrderNumber": "PO-RUST-100",
+                            "invoiceNumber": "INV-RUST-200",
+                            "currency": "INR",
+                            "decision": "AUTO_APPROVE",
+                            "poSubtotal": 1000.00,
+                            "invoiceSubtotal": 1000.00,
+                            "poTaxTotal": 180.00,
+                            "invoiceTaxTotal": 180.00,
+                            "poGrandTotal": 1180.00,
+                            "invoiceGrandTotal": 1180.00,
+                            "totalVariance": 0.00,
+                            "exceptions": [],
+                            "lineComparisons": [],
+                            "auditDigestSha256": "abc123rustdigest000000000000000000000000000000000000000000000001",
+                            "evaluatedAtUtc": "2026-12-12T16:40:00Z",
+                            "engineVersion": "1.0.0"
+                          }],
+                          "batchDigestSha256": "batchrustdigest0000000000000000000000000000000000000000000000001",
+                          "evaluatedAtUtc": "2026-12-12T16:40:00Z",
+                          "engineVersion": "1.0.0"
+                        }
+                        """;
+                byte[] bytes = ok.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(bytes);
+                }
+            });
+            RUST_STUB.createContext("/api/v1/document-checksum", exchange -> {
+                if (!HEALTHY.get()) {
+                    byte[] err = "{\"error\":\"ENGINE_UNAVAILABLE\"}".getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(503, err.length);
+                    try (OutputStream os = exchange.getResponseBody()) {
+                        os.write(err);
+                    }
+                    return;
+                }
+                String ok = """
+                        {
+                          "documentNumber": "INV-CHK-100",
+                          "documentType": "VENDOR_INVOICE",
+                          "currency": "INR",
+                          "arithmeticValid": true,
+                          "lineCount": 1,
+                          "computedSubtotal": 1000.00,
+                          "claimedSubtotal": 1000.00,
+                          "subtotalDelta": 0.00,
+                          "computedTaxFromLines": 180.00,
+                          "claimedTaxTotal": 180.00,
+                          "taxDelta": 0.00,
+                          "computedGrandTotal": 1180.00,
+                          "claimedGrandTotal": 1180.00,
+                          "grandTotalDelta": 0.00,
+                          "warnings": [],
+                          "canonicalSha256": "checksumdigest00000000000000000000000000000000000000000000000001",
+                          "evaluatedAtUtc": "2026-12-12T16:40:00Z",
+                          "engineVersion": "1.0.0"
+                        }
+                        """;
+                byte[] bytes = ok.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(bytes);
+                }
+            });
             RUST_STUB.start();
         } catch (IOException e) {
             throw new RuntimeException(e);
@@ -244,5 +333,32 @@ class RustEngineIntegrationTest extends AbstractPostgresIntegrationTest {
                         .content(payload))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.executionMode").value("RUST_ENGINE"));
+
+        String batchPayload = "{\"items\":[" + payload + "]}";
+        mockMvc.perform(post("/api/v1/reconcile/batch")
+                        .cookie(authCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(batchPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executionMode").value("RUST_ENGINE"))
+                .andExpect(jsonPath("$.totalItems").value(1));
+
+        String checksumPayload = objectMapper.writeValueAsString(Map.of(
+                "documentNumber", "INV-CHK-100",
+                "documentType", "VENDOR_INVOICE",
+                "currency", "INR",
+                "claimedSubtotal", 1000.00,
+                "claimedTaxTotal", 180.00,
+                "claimedGrandTotal", 1180.00,
+                "lines", List.of(Map.of(
+                        "sku", "VALVE-SS316", "description", "Steel Valve",
+                        "quantity", 10, "unitPrice", 100.00, "taxRatePct", 18.0))));
+        mockMvc.perform(post("/api/v1/reconcile/document-checksum")
+                        .cookie(authCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(checksumPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executionMode").value("RUST_ENGINE"))
+                .andExpect(jsonPath("$.arithmeticValid").value(true));
     }
 }

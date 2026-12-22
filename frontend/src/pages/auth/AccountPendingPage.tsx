@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { Link, useSearchParams } from "react-router-dom";
 import { Clock } from "lucide-react";
 import { AuthSplitLayout } from "../../components/layout/AuthSplitLayout";
