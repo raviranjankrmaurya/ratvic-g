@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check } from "lucide-react";
-import { AnimatePresence, MotionConfig, motion, useScroll, useSpring, useTransform } from "framer-motion";
+import { MotionConfig, motion, useScroll, useSpring, useTransform } from "framer-motion";
 import { Accordion } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { AntigravityFieldCanvas } from "../components/interactive/AntigravityFieldCanvas";
@@ -313,10 +313,10 @@ export default function HomePage() {
         <section id="services-showcase" className="bg-[#0B0F14] py-20 sm:py-28">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <motion.div
-              initial={{ opacity: 0.01, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+              initial={{ y: 12 }}
+              whileInView={{ y: 0 }}
+              viewport={{ once: true, amount: "some" }}
+              transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
               className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between"
             >
               <div className="max-w-2xl">
@@ -337,11 +337,11 @@ export default function HomePage() {
               {VISUAL_SERVICES.map((svc, idx) => (
                 <motion.div
                   key={svc.title}
-                  initial={{ opacity: 0.01, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
+                  initial={{ y: 14 }}
+                  whileInView={{ y: 0 }}
                   whileHover={{ y: -4 }}
-                  viewport={{ once: true, amount: 0.1 }}
-                  transition={{ duration: 0.42, delay: idx * 0.05, ease: EASE_OUT_EXPO }}
+                  viewport={{ once: true, amount: "some" }}
+                  transition={{ duration: 0.4, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
                 >
                   <Link
                     to={svc.to}
@@ -385,10 +385,10 @@ export default function HomePage() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="grid items-center gap-12 lg:grid-cols-12">
               <motion.div
-                initial={{ opacity: 0.01, x: -16 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{ duration: 0.48, ease: EASE_OUT_EXPO }}
+                initial={{ y: 14 }}
+                whileInView={{ y: 0 }}
+                viewport={{ once: true, amount: "some" }}
+                transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
                 className="min-w-0 lg:col-span-6"
               >
                 <div className="overflow-hidden rounded-md bg-[#0B0F14]">
@@ -407,10 +407,10 @@ export default function HomePage() {
               </motion.div>
 
               <motion.div
-                initial={{ opacity: 0.01, x: 16 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{ duration: 0.48, ease: EASE_OUT_EXPO }}
+                initial={{ y: 14 }}
+                whileInView={{ y: 0 }}
+                viewport={{ once: true, amount: "some" }}
+                transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
                 className="lg:col-span-6"
               >
                 <h2 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
@@ -438,8 +438,8 @@ export default function HomePage() {
                         {active && (
                           <motion.span
                             layoutId="active-stage-indicator"
-                            transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                            className="absolute bottom-0 left-0 top-0 w-1 bg-[#007A74]"
+                            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                            className="absolute bottom-1.5 left-0 top-1.5 w-[3px] rounded-full bg-[#007A74]"
                             aria-hidden="true"
                           />
                         )}
@@ -454,19 +454,16 @@ export default function HomePage() {
                   })}
                 </div>
 
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={activeStage.id}
-                    initial={{ opacity: 0.01, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-                    className="mt-4 rounded-md bg-[#0B0F14] p-4"
-                  >
-                    <p className="text-xs font-semibold text-[#007A74]">{activeStage.runtime}</p>
-                    <p className="mt-1.5 text-sm leading-relaxed text-[#E8EDF2]">{activeStage.guarantee}</p>
-                  </motion.div>
-                </AnimatePresence>
+                <motion.div
+                  key={activeStage.id}
+                  initial={{ opacity: 0.65, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                  className="mt-4 rounded-md bg-[#0B0F14] p-4"
+                >
+                  <p className="text-xs font-semibold text-[#007A74]">{activeStage.runtime}</p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[#E8EDF2]">{activeStage.guarantee}</p>
+                </motion.div>
 
                 <div className="mt-7 flex flex-wrap items-center gap-4">
                   <Link
@@ -481,10 +478,10 @@ export default function HomePage() {
             </div>
 
             <motion.div
-              initial={{ opacity: 0.01, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.08 }}
-              transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+              initial={{ y: 14 }}
+              whileInView={{ y: 0 }}
+              viewport={{ once: true, amount: "some" }}
+              transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
               className="mt-14"
             >
               <ReconciliationPreview />
@@ -496,10 +493,10 @@ export default function HomePage() {
         <section className="bg-[#0B0F14] py-20 sm:py-28">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <motion.div
-              initial={{ opacity: 0.01, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+              initial={{ y: 12 }}
+              whileInView={{ y: 0 }}
+              viewport={{ once: true, amount: "some" }}
+              transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
               className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between"
             >
               <div className="max-w-2xl">
@@ -520,11 +517,11 @@ export default function HomePage() {
               {VISUAL_INDUSTRIES.map((ind, idx) => (
                 <motion.div
                   key={ind.slug}
-                  initial={{ opacity: 0.01, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
+                  initial={{ y: 14 }}
+                  whileInView={{ y: 0 }}
                   whileHover={{ y: -4 }}
-                  viewport={{ once: true, amount: 0.1 }}
-                  transition={{ duration: 0.42, delay: idx * 0.05, ease: EASE_OUT_EXPO }}
+                  viewport={{ once: true, amount: "some" }}
+                  transition={{ duration: 0.4, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
                 >
                   <Link
                     to={`/industries/${ind.slug}`}
@@ -570,10 +567,10 @@ export default function HomePage() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="grid gap-12 lg:grid-cols-12">
               <motion.div
-                initial={{ opacity: 0.01, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+                initial={{ y: 12 }}
+                whileInView={{ y: 0 }}
+                viewport={{ once: true, amount: "some" }}
+                transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
                 className="lg:col-span-5"
               >
                 <h2 className="text-3xl font-semibold text-[#E8EDF2]">
@@ -604,10 +601,10 @@ export default function HomePage() {
               </motion.div>
 
               <motion.div
-                initial={{ opacity: 0.01, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{ duration: 0.45, delay: 0.08, ease: EASE_OUT_EXPO }}
+                initial={{ y: 12 }}
+                whileInView={{ y: 0 }}
+                viewport={{ once: true, amount: "some" }}
+                transition={{ duration: 0.42, delay: 0.06, ease: EASE_OUT_EXPO }}
                 className="lg:col-span-7"
               >
                 <h3 className="mb-4 text-base font-semibold text-[#E8EDF2]">
@@ -643,10 +640,10 @@ export default function HomePage() {
         {/* 6. Final Minimal CTA */}
         <section className="bg-[#0B0F14] py-20 sm:py-28">
           <motion.div
-            initial={{ opacity: 0.01, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+            initial={{ y: 14 }}
+            whileInView={{ y: 0 }}
+            viewport={{ once: true, amount: "some" }}
+            transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
             className="mx-auto max-w-4xl px-4 text-center sm:px-6"
           >
             <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-4xl">
