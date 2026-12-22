@@ -187,7 +187,7 @@ test.describe("RATVIC Platform E2E", () => {
       "Logistics",
       "Professional Services",
     ]) {
-      await expect(page.getByRole("heading", { name: industryHeading })).toBeVisible();
+      await expect(page.getByRole("heading", { name: industryHeading, exact: true })).toBeVisible();
     }
 
     // Verify interactive workflow & delivery tabs
