@@ -1,17 +1,19 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check } from "lucide-react";
+import { AnimatePresence, MotionConfig, motion, useScroll, useSpring, useTransform } from "framer-motion";
 import { Accordion } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
+import { AntigravityFieldCanvas } from "../components/interactive/AntigravityFieldCanvas";
 import { ReconciliationPreview } from "../components/interactive/ReconciliationPreview";
 import { trackPublicEvent } from "../lib/analytics";
 import { ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
+const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+
 interface ServiceVisualCard {
-  index: string;
-  tag: string;
   title: string;
   summary: string;
   to: string;
@@ -22,8 +24,6 @@ interface ServiceVisualCard {
 
 const VISUAL_SERVICES: ServiceVisualCard[] = [
   {
-    index: "01",
-    tag: "AUTONOMOUS SYSTEMS",
     title: "AI Agent Development",
     summary: "Task-bounded agents operating within typed tool schemas, spend caps, and human sign-off gates.",
     to: "/services/ai-agent-development",
@@ -32,8 +32,6 @@ const VISUAL_SERVICES: ServiceVisualCard[] = [
     alt: "Optical prism and converging beams representing deterministic AI agent orchestration",
   },
   {
-    index: "02",
-    tag: "WORKFLOW ENGINES",
     title: "Business Process Automation",
     summary: "Transactional state machines replacing fragile spreadsheets across finance and procurement.",
     to: "/services/business-process-automation",
@@ -42,8 +40,6 @@ const VISUAL_SERVICES: ServiceVisualCard[] = [
     alt: "Precision-machined stainless steel conveyor rollers representing industrial process automation",
   },
   {
-    index: "03",
-    tag: "ERP & API BRIDGES",
     title: "AI Integration",
     summary: "Resilient adapters connecting model inference directly into SAP, NetSuite, and core ledgers.",
     to: "/services/ai-integration",
@@ -52,8 +48,6 @@ const VISUAL_SERVICES: ServiceVisualCard[] = [
     alt: "Minimalist dark enterprise server corridor and steel fiber conduits representing AI integration",
   },
   {
-    index: "04",
-    tag: "EXTRACTION PIPELINES",
     title: "Document Intelligence",
     summary: "Layout-aware parsing and line-item verification for commercial invoices, POs, and manifests.",
     to: "/services/document-intelligence",
@@ -62,8 +56,6 @@ const VISUAL_SERVICES: ServiceVisualCard[] = [
     alt: "Precision caliper and laser verification line over dark technical grid for document intelligence",
   },
   {
-    index: "05",
-    tag: "CORE PLATFORMS",
     title: "Enterprise Software Engineering",
     summary: "High-reliability APIs and operational portals engineered in Java 21, Rust, and TypeScript.",
     to: "/services/software-engineering",
@@ -72,8 +64,6 @@ const VISUAL_SERVICES: ServiceVisualCard[] = [
     alt: "Dark architectural concrete and glass software engineering studio",
   },
   {
-    index: "06",
-    tag: "CONTROL PLANE",
     title: "AI Governance & Operations",
     summary: "Policy enforcement, SHA-256 execution digests, tenant RLS, and continuous accuracy telemetry.",
     to: "/services/ai-governance-operations",
@@ -84,11 +74,41 @@ const VISUAL_SERVICES: ServiceVisualCard[] = [
 ];
 
 const RECONCILIATION_STAGES = [
-  { step: "01", title: "Document Extraction", detail: "Normalize vendor invoices and packing lists into typed JSON." },
-  { step: "02", title: "Deterministic Matching", detail: "Fixed-point decimal checks in Rust eliminate rounding drift." },
-  { step: "03", title: "Exception Detection", detail: "Surface SKU, unit-price, quantity, and tax deltas instantly." },
-  { step: "04", title: "Human Approval", detail: "Variances route exclusively to authorized controllers." },
-  { step: "05", title: "Audit Trail", detail: "Every verdict carries an immutable SHA-256 digest." },
+  {
+    id: "extract",
+    title: "Document Extraction",
+    detail: "Normalize vendor invoices and packing lists into typed JSON.",
+    runtime: "Spring AI + PDFBox Parser",
+    guarantee: "Every extracted total and line item requires explicit source evidence before leaving quarantine.",
+  },
+  {
+    id: "match",
+    title: "Deterministic Matching",
+    detail: "Fixed-point decimal checks in Rust eliminate rounding drift.",
+    runtime: "Rust Axum + rust_decimal",
+    guarantee: "Evaluates 2-way (PO vs Invoice) and 3-way (PO vs GRN vs Invoice) arithmetic without floating-point error.",
+  },
+  {
+    id: "exception",
+    title: "Exception Detection",
+    detail: "Surface SKU, unit-price, quantity, and tax deltas instantly.",
+    runtime: "Configurable Policy Thresholds",
+    guarantee: "Detects unapproved surcharges, missing PO references, and tax variances above configured organization limits.",
+  },
+  {
+    id: "approval",
+    title: "Human Approval",
+    detail: "Variances route exclusively to authorized controllers.",
+    runtime: "PostgreSQL RLS + RBAC Queue",
+    guarantee: "No discrepancy or held invoice can release to ERP posting without an authenticated operator review.",
+  },
+  {
+    id: "audit",
+    title: "Audit Trail",
+    detail: "Every verdict carries an immutable SHA-256 digest.",
+    runtime: "Chained SHA-256 Digest Ledger",
+    guarantee: "Records normalized line comparisons, runtime version, actor identity, and canonical digest in PostgreSQL.",
+  },
 ];
 
 const VISUAL_INDUSTRIES = [
@@ -99,7 +119,6 @@ const VISUAL_INDUSTRIES = [
     image: "/assets/images/industry-manufacturing-photo.webp",
     image400: "/assets/images/industry-manufacturing-photo-400.webp",
     alt: "5-axis CNC heavy precision manufacturing plant floor at twilight",
-    featured: true,
   },
   {
     slug: "export-supply-chain",
@@ -108,7 +127,6 @@ const VISUAL_INDUSTRIES = [
     image: "/assets/images/industry-supply-chain-photo.webp",
     image400: "/assets/images/industry-supply-chain-photo-400.webp",
     alt: "Twilight maritime container port terminal representing export and supply chain operations",
-    featured: true,
   },
   {
     slug: "financial-operations",
@@ -117,7 +135,6 @@ const VISUAL_INDUSTRIES = [
     image: "/assets/images/industry-financial-operations-photo.webp",
     image400: "/assets/images/industry-financial-operations-photo-400.webp",
     alt: "Dark architectural financial tower exterior at dusk",
-    featured: false,
   },
   {
     slug: "logistics",
@@ -126,7 +143,6 @@ const VISUAL_INDUSTRIES = [
     image: "/assets/images/industry-logistics-photo.webp",
     image400: "/assets/images/industry-logistics-photo-400.webp",
     alt: "Modern concrete freight logistics loading bay at night with subtle light trails",
-    featured: false,
   },
   {
     slug: "professional-services",
@@ -135,7 +151,6 @@ const VISUAL_INDUSTRIES = [
     image: "/assets/images/industry-professional-services-photo.webp",
     image400: "/assets/images/industry-professional-services-photo-400.webp",
     alt: "Minimalist dark concrete and glass advisory boardroom",
-    featured: false,
   },
 ];
 
@@ -176,49 +191,6 @@ const GOVERNANCE_FAQ = [
   },
 ];
 
-function RevealSection({
-  children,
-  className = "",
-  id,
-}: {
-  children: React.ReactNode;
-  className?: string;
-  id?: string;
-}) {
-  const ref = useRef<HTMLElement>(null);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "0px 0px -60px 0px", threshold: 0.05 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <section
-      id={id}
-      ref={ref}
-      data-visible={visible ? "true" : "false"}
-      className={`ratvic-reveal-section ${className}`}
-    >
-      {children}
-    </section>
-  );
-}
-
 export default function HomePage() {
   useSeo({
     title: "RATVIC — Intelligence Engineered for Operations",
@@ -253,355 +225,456 @@ export default function HomePage() {
     ],
   });
 
-  const [heroParallaxY, setHeroParallaxY] = useState(0);
+  const [activeStageId, setActiveStageId] = useState<string>(RECONCILIATION_STAGES[1].id);
+  const activeStage = RECONCILIATION_STAGES.find((s) => s.id === activeStageId) || RECONCILIATION_STAGES[0];
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
+  const heroShowcaseRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll();
+  const smoothProgress = useSpring(scrollYProgress, { stiffness: 220, damping: 32, restDelta: 0.001 });
 
-    let rafId = 0;
-    const onScroll = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(() => {
-        const y = Math.min(window.scrollY, 800);
-        setHeroParallaxY(Math.round(y * 0.14));
-        rafId = 0;
-      });
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, []);
+  const { scrollYProgress: showcaseProgress } = useScroll({
+    target: heroShowcaseRef,
+    offset: ["start end", "end start"],
+  });
+  const showcaseScale = useTransform(showcaseProgress, [0, 0.45], [0.95, 1]);
+  const showcaseY = useTransform(showcaseProgress, [0, 1], [16, -20]);
 
   return (
-    <PublicLayout>
-      {/* 1. Clean Hero Section */}
-      <section className="ratvic-media-surface relative flex min-h-[540px] items-center overflow-hidden bg-[#111820] md:min-h-[calc(100svh-4rem)]">
-        <div
+    <MotionConfig reducedMotion="user">
+      <PublicLayout>
+        {/* Scroll Progress Hairline */}
+        <motion.div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden"
-          style={{
-            transform: `translate3d(0, ${heroParallaxY}px, 0) scale(1.03)`,
-            willChange: "transform",
-          }}
-        >
-          <img
-            src="/assets/images/hero-operations-facility.webp"
-            srcSet="/assets/images/hero-operations-facility-400.webp 400w, /assets/images/hero-operations-facility-800.webp 800w, /assets/images/hero-operations-facility.webp 1440w"
-            sizes="100vw"
-            alt="Architectural daylight-lit industrial robotics and logistics operations gallery with slate-blue steelwork and glass skylights"
-            width={1440}
-            height={810}
-            loading="eager"
-            decoding="sync"
-            fetchPriority="high"
-            className="h-full w-full object-cover object-[78%_68%] md:object-center"
-          />
-          <div className="absolute inset-0 bg-[#111820]/75" />
-        </div>
+          style={{ scaleX: smoothProgress }}
+          className="fixed left-0 right-0 top-0 z-50 h-[2px] origin-left bg-[#007A74]"
+        />
 
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 md:py-24">
-          <div className="max-w-3xl">
-            <h1 className="ratvic-hero-enter text-[2.25rem] font-semibold leading-[1.12] text-[#F4F7FA] sm:text-[3rem] lg:text-[3.5rem]">
-              Intelligence engineered for operations
-            </h1>
+        {/* 1. Google-Product / Antigravity Theme-Native Interactive Hero */}
+        <section className="relative overflow-hidden bg-[#0B0F14] pb-16 pt-14 sm:pb-24 sm:pt-24">
+          <AntigravityFieldCanvas />
 
-            <p className="ratvic-hero-enter-delay mt-5 max-w-xl text-base leading-relaxed text-[#CBD5E1] sm:text-lg">
-              AI systems that make complex operations more reliable, connected, and verifiable.
-            </p>
+          <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6">
+            <motion.div
+              initial={{ y: 14 }}
+              animate={{ y: 0 }}
+              transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+              className="mx-auto max-w-3xl text-center"
+            >
+              <h1 className="text-[2.25rem] font-semibold leading-[1.08] text-[#E8EDF2] sm:text-[3.35rem] lg:text-[4.25rem]">
+                Intelligence engineered for operations
+              </h1>
 
-            <div className="ratvic-hero-enter-delay mt-8 flex flex-wrap items-center gap-4">
-              <Link
-                to="/solutions"
-                className="inline-flex min-h-[48px] items-center gap-2.5 rounded bg-[#007A74] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+              <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-[#94A3B8] sm:text-xl">
+                AI systems that make complex operations more reliable, connected, and verifiable.
+              </p>
+
+              <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
+                <Link
+                  to="/solutions"
+                  className="group inline-flex min-h-[48px] items-center gap-2.5 rounded bg-[#007A74] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                >
+                  Explore Platform
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                </Link>
+                <Link
+                  to="/book-consultation"
+                  onClick={() => trackPublicEvent("book_consultation_click", { cta_location: "hero" })}
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded bg-[#141A20] px-6 py-3 text-sm font-medium text-[#E8EDF2] shadow-sm transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                >
+                  Book a Demo
+                </Link>
+              </div>
+            </motion.div>
+
+            {/* Scroll-choreographed Product Visual */}
+            <div ref={heroShowcaseRef} className="mx-auto mt-14 max-w-5xl sm:mt-20">
+              <motion.div
+                style={{ scale: showcaseScale, y: showcaseY }}
+                className="overflow-hidden rounded-md bg-[#141A20] shadow-lg will-change-transform"
               >
-                Explore Platform <ArrowRight className="h-4 w-4" />
+                <img
+                  src="/assets/images/hero-operations-facility.webp"
+                  srcSet="/assets/images/hero-operations-facility-400.webp 400w, /assets/images/hero-operations-facility-800.webp 800w, /assets/images/hero-operations-facility.webp 1440w"
+                  sizes="(max-width: 1024px) 94vw, 1024px"
+                  alt="Architectural industrial robotics and logistics operations gallery with slate steelwork and overhead skylights"
+                  width={1440}
+                  height={810}
+                  loading="eager"
+                  decoding="sync"
+                  fetchPriority="high"
+                  className="aspect-[16/9] h-auto max-h-[520px] w-full object-cover"
+                />
+              </motion.div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Core Services — Staggered Motion Cards */}
+        <section id="services-showcase" className="bg-[#0B0F14] py-20 sm:py-28">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <motion.div
+              initial={{ opacity: 0.01, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+              className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between"
+            >
+              <div className="max-w-2xl">
+                <h2 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+                  Six engineering practices built for production reliability
+                </h2>
+              </div>
+              <Link
+                to="/services"
+                className="group inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#007A74] hover:underline"
+              >
+                All Practices &amp; Architectures
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
               </Link>
+            </motion.div>
+
+            <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {VISUAL_SERVICES.map((svc, idx) => (
+                <motion.div
+                  key={svc.title}
+                  initial={{ opacity: 0.01, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  whileHover={{ y: -4 }}
+                  viewport={{ once: true, amount: 0.1 }}
+                  transition={{ duration: 0.42, delay: idx * 0.05, ease: EASE_OUT_EXPO }}
+                >
+                  <Link
+                    to={svc.to}
+                    className="group flex h-full flex-col overflow-hidden rounded-md bg-[#141A20] transition-colors duration-200 hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  >
+                    <div className="aspect-[16/10] w-full overflow-hidden bg-[#141A20]">
+                      <img
+                        src={svc.image}
+                        srcSet={`${svc.image400} 400w, ${svc.image} 800w`}
+                        sizes="(max-width: 767px) 92vw, (max-width: 1023px) 46vw, 31vw"
+                        alt={svc.alt}
+                        width={800}
+                        height={450}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transform-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-1 flex-col justify-between p-6">
+                      <div>
+                        <h3 className="text-xl font-semibold text-[#E8EDF2] transition-colors group-hover:text-[#007A74]">
+                          {svc.title}
+                        </h3>
+                        <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8]">{svc.summary}</p>
+                      </div>
+                      <div className="mt-6 flex items-center justify-between pt-2 text-xs font-semibold text-[#007A74]">
+                        <span>Inspect Practice</span>
+                        <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1 motion-reduce:transform-none" />
+                      </div>
+                    </div>
+                  </Link>
+                </motion.div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Featured Solution — Interactive Architecture Switcher + Live Rust Evaluator */}
+        <section className="bg-[#141A20] py-20 sm:py-28">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="grid items-center gap-12 lg:grid-cols-12">
+              <motion.div
+                initial={{ opacity: 0.01, x: -16 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.48, ease: EASE_OUT_EXPO }}
+                className="min-w-0 lg:col-span-6"
+              >
+                <div className="overflow-hidden rounded-md bg-[#0B0F14]">
+                  <img
+                    src="/assets/images/solution-reconciliation-photo.webp"
+                    srcSet="/assets/images/solution-reconciliation-photo-400.webp 400w, /assets/images/solution-reconciliation-photo-800.webp 800w, /assets/images/solution-reconciliation-photo.webp 1200w"
+                    sizes="(max-width: 1023px) 92vw, 48vw"
+                    alt="Dark marble financial reconciliation desk with indexed purchase order and invoice ledgers"
+                    width={1200}
+                    height={675}
+                    loading="lazy"
+                    decoding="async"
+                    className="aspect-[16/10] h-auto w-full object-cover"
+                  />
+                </div>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0.01, x: 16 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.48, ease: EASE_OUT_EXPO }}
+                className="lg:col-span-6"
+              >
+                <h2 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+                  Invoice &amp; Purchase Order Reconciliation
+                </h2>
+                <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
+                  Probabilistic models normalize unstructured vendor documents into schemas. Every
+                  line check, tax verification, and tolerance rule runs deterministically before human
+                  approval.
+                </p>
+
+                {/* Interactive Stage Selector with Shared Layout Motion Indicator */}
+                <div className="mt-8 space-y-2.5" role="tablist" aria-label="Reconciliation Execution Stages">
+                  {RECONCILIATION_STAGES.map((stage) => {
+                    const active = stage.id === activeStageId;
+                    return (
+                      <button
+                        key={stage.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setActiveStageId(stage.id)}
+                        className="relative flex w-full flex-col justify-between gap-1 overflow-hidden rounded-md bg-[#0B0F14] px-4 py-3.5 text-left transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:flex-row sm:items-center sm:gap-4"
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="active-stage-indicator"
+                            transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                            className="absolute bottom-0 left-0 top-0 w-1 bg-[#007A74]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className={`pl-1.5 text-sm font-semibold ${active ? "text-[#007A74]" : "text-[#E8EDF2]"}`}>
+                          {stage.title}
+                        </span>
+                        <span className="pl-1.5 text-xs text-[#94A3B8] sm:pl-0 sm:text-right">
+                          {stage.detail}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={activeStage.id}
+                    initial={{ opacity: 0.01, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                    className="mt-4 rounded-md bg-[#0B0F14] p-4"
+                  >
+                    <p className="text-xs font-semibold text-[#007A74]">{activeStage.runtime}</p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-[#E8EDF2]">{activeStage.guarantee}</p>
+                  </motion.div>
+                </AnimatePresence>
+
+                <div className="mt-7 flex flex-wrap items-center gap-4">
+                  <Link
+                    to="/solutions/invoice-po-reconciliation"
+                    className="group inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#007A74] hover:underline"
+                  >
+                    Inspect Full Architecture
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                  </Link>
+                </div>
+              </motion.div>
+            </div>
+
+            <motion.div
+              initial={{ opacity: 0.01, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.08 }}
+              transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+              className="mt-14"
+            >
+              <ReconciliationPreview />
+            </motion.div>
+          </div>
+        </section>
+
+        {/* 4. Industries — Staggered Photographic Grid */}
+        <section className="bg-[#0B0F14] py-20 sm:py-28">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <motion.div
+              initial={{ opacity: 0.01, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+              className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between"
+            >
+              <div className="max-w-2xl">
+                <h2 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+                  Designed for physical supply chains and financial control
+                </h2>
+              </div>
+              <Link
+                to="/industries"
+                className="group inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#007A74] hover:underline"
+              >
+                All Industry Blueprints
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+              </Link>
+            </motion.div>
+
+            <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {VISUAL_INDUSTRIES.map((ind, idx) => (
+                <motion.div
+                  key={ind.slug}
+                  initial={{ opacity: 0.01, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  whileHover={{ y: -4 }}
+                  viewport={{ once: true, amount: 0.1 }}
+                  transition={{ duration: 0.42, delay: idx * 0.05, ease: EASE_OUT_EXPO }}
+                >
+                  <Link
+                    to={`/industries/${ind.slug}`}
+                    className="group flex h-full flex-col overflow-hidden rounded-md bg-[#141A20] transition-colors duration-200 hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  >
+                    <div className="aspect-[16/10] w-full overflow-hidden bg-[#141A20]">
+                      <img
+                        src={ind.image}
+                        srcSet={`${ind.image400} 400w, ${ind.image} 800w`}
+                        sizes="(max-width: 767px) 92vw, (max-width: 1023px) 46vw, 31vw"
+                        alt={ind.alt}
+                        width={800}
+                        height={450}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transform-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-1 flex-col justify-between p-6">
+                      <div>
+                        <h3 className="text-xl font-semibold text-[#E8EDF2] transition-colors group-hover:text-[#007A74]">
+                          {ind.title}
+                        </h3>
+                        <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8]">
+                          {ind.summary}
+                        </p>
+                      </div>
+                      <div className="mt-6 flex items-center justify-between pt-2 text-xs font-semibold text-[#007A74]">
+                        <span>Explore Sector Architecture</span>
+                        <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1 motion-reduce:transform-none" />
+                      </div>
+                    </div>
+                  </Link>
+                </motion.div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 5. Technology, Architectural Trust & Verification FAQ */}
+        <section className="bg-[#141A20] py-20 sm:py-24">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="grid gap-12 lg:grid-cols-12">
+              <motion.div
+                initial={{ opacity: 0.01, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+                className="lg:col-span-5"
+              >
+                <h2 className="text-3xl font-semibold text-[#E8EDF2]">
+                  Disciplined systems engineering without shortcuts
+                </h2>
+                <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
+                  Built for controllers and engineering leaders who require mathematical precision,
+                  strict tenant isolation, and complete auditability.
+                </p>
+
+                <ul className="mt-6 space-y-2.5">
+                  {ARCHITECTURE_PILLARS.map((pillar) => (
+                    <li key={pillar} className="flex items-center gap-2.5 text-sm text-[#E8EDF2]">
+                      <Check className="h-4 w-4 shrink-0 text-[#007A74]" />
+                      <span>{pillar}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {RUNTIME_STACK.map((item) => (
+                    <div key={item.name} className="rounded bg-[#0B0F14] p-3.5 transition-transform duration-200 hover:-translate-y-0.5">
+                      <p className="text-xs font-semibold text-[#E8EDF2]">{item.name}</p>
+                      <p className="mt-1 text-xs text-[#94A3B8]">{item.role}</p>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0.01, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.45, delay: 0.08, ease: EASE_OUT_EXPO }}
+                className="lg:col-span-7"
+              >
+                <h3 className="mb-4 text-base font-semibold text-[#E8EDF2]">
+                  Verification and security architecture
+                </h3>
+                <Accordion items={GOVERNANCE_FAQ} />
+
+                <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                  <Link
+                    to="/case-studies"
+                    className="group flex items-center justify-between rounded-md bg-[#0B0F14] p-5 transition-colors hover:bg-[#1B232B]"
+                  >
+                    <span className="text-sm font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
+                      View Case Studies
+                    </span>
+                    <ArrowRight className="h-4 w-4 text-[#007A74] transition-transform duration-200 group-hover:translate-x-1" />
+                  </Link>
+                  <Link
+                    to="/insights"
+                    className="group flex items-center justify-between rounded-md bg-[#0B0F14] p-5 transition-colors hover:bg-[#1B232B]"
+                  >
+                    <span className="text-sm font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
+                      Read Engineering Insights
+                    </span>
+                    <ArrowRight className="h-4 w-4 text-[#007A74] transition-transform duration-200 group-hover:translate-x-1" />
+                  </Link>
+                </div>
+              </motion.div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. Final Minimal CTA */}
+        <section className="bg-[#0B0F14] py-20 sm:py-28">
+          <motion.div
+            initial={{ opacity: 0.01, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.25 }}
+            transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+            className="mx-auto max-w-4xl px-4 text-center sm:px-6"
+          >
+            <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-4xl">
+              Build intelligence your operations can verify
+            </h2>
+            <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#94A3B8]">
+              Partner with RATVIC engineers to deploy task-bounded AI agents, ERP integrations, or
+              deterministic financial workflows.
+            </p>
+            <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
               <Link
                 to="/book-consultation"
-                onClick={() => trackPublicEvent("book_consultation_click", { cta_location: "hero" })}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded bg-[#19232D] px-6 py-3 text-sm font-medium text-[#F4F7FA] transition-colors hover:bg-[#202D39] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                onClick={() => trackPublicEvent("book_consultation_click", { cta_location: "final_cta" })}
+                className="group inline-flex min-h-[48px] items-center gap-2 rounded bg-[#007A74] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
               >
                 Book a Demo
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
               </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Core Services — 6 Clean Photographic Cards */}
-      <RevealSection
-        id="services-showcase"
-        className="bg-[#0B0F14] py-20 sm:py-28"
-      >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-            <div className="max-w-2xl">
-              <h2 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
-                Six engineering practices built for production reliability
-              </h2>
-            </div>
-            <Link
-              to="/services"
-              className="inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#007A74] hover:underline"
-            >
-              All Practices &amp; Architectures <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-
-          <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {VISUAL_SERVICES.map((svc) => (
               <Link
-                key={svc.title}
-                to={svc.to}
-                className="group flex h-full flex-col overflow-hidden rounded-md bg-[#141A20] transition-colors duration-200 hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                to="/contact"
+                className="inline-flex min-h-[48px] items-center rounded bg-[#141A20] px-6 py-3 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
               >
-                <div className="aspect-[16/10] w-full overflow-hidden bg-[#141A20]">
-                  <img
-                    src={svc.image}
-                    srcSet={`${svc.image400} 400w, ${svc.image} 800w`}
-                    sizes="(max-width: 767px) 92vw, (max-width: 1023px) 46vw, 31vw"
-                    alt={svc.alt}
-                    width={800}
-                    height={450}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transform-none"
-                  />
-                </div>
-
-                <div className="flex flex-1 flex-col justify-between p-6">
-                  <div>
-                    <h3 className="text-xl font-semibold text-[#E8EDF2] transition-colors group-hover:text-[#007A74]">
-                      {svc.title}
-                    </h3>
-                    <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8]">{svc.summary}</p>
-                  </div>
-                  <div className="mt-6 flex items-center justify-between pt-2 text-xs font-semibold text-[#007A74]">
-                    <span>Inspect Practice</span>
-                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1 motion-reduce:transform-none" />
-                  </div>
-                </div>
+                Start a Conversation
               </Link>
-            ))}
-          </div>
-        </div>
-      </RevealSection>
-
-      {/* 3. Featured Solution — Invoice & Purchase Order Reconciliation */}
-      <RevealSection className="bg-[#141A20] py-20 sm:py-28">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="grid items-center gap-12 lg:grid-cols-12">
-            <div className="min-w-0 lg:col-span-6">
-              <div className="overflow-hidden rounded-md bg-[#0B0F14]">
-                <img
-                  src="/assets/images/solution-reconciliation-photo.webp"
-                  srcSet="/assets/images/solution-reconciliation-photo-400.webp 400w, /assets/images/solution-reconciliation-photo-800.webp 800w, /assets/images/solution-reconciliation-photo.webp 1200w"
-                  sizes="(max-width: 1023px) 92vw, 48vw"
-                  alt="Dark marble financial reconciliation desk with indexed purchase order and invoice ledgers"
-                  width={1200}
-                  height={675}
-                  loading="lazy"
-                  decoding="async"
-                  className="aspect-[16/10] h-auto w-full object-cover"
-                />
-              </div>
             </div>
-
-            <div className="lg:col-span-6">
-              <h2 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
-                Invoice &amp; Purchase Order Reconciliation
-              </h2>
-              <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
-                Probabilistic models normalize unstructured vendor documents into schemas. Every
-                line check, tax verification, and tolerance rule runs deterministically before human
-                approval.
-              </p>
-
-              <div className="mt-8 space-y-3">
-                {RECONCILIATION_STAGES.map((item) => (
-                  <div
-                    key={item.step}
-                    className="flex flex-col justify-between gap-1 rounded-md bg-[#0B0F14] px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4"
-                  >
-                    <h3 className="text-sm font-semibold text-[#E8EDF2]">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-[#94A3B8] sm:text-right">
-                      {item.detail}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-7 flex flex-wrap items-center gap-4">
-                <Link
-                  to="/solutions/invoice-po-reconciliation"
-                  className="inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#007A74] hover:underline"
-                >
-                  Inspect Full Architecture <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-14">
-            <ReconciliationPreview />
-          </div>
-        </div>
-      </RevealSection>
-
-      {/* 4. Industries — 5 Clean Photographic Cards */}
-      <RevealSection className="bg-[#0B0F14] py-20 sm:py-28">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-            <div className="max-w-2xl">
-              <h2 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
-                Designed for physical supply chains and financial control
-              </h2>
-            </div>
-            <Link
-              to="/industries"
-              className="inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#007A74] hover:underline"
-            >
-              All Industry Blueprints <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-
-          <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {VISUAL_INDUSTRIES.map((ind) => (
-              <Link
-                key={ind.slug}
-                to={`/industries/${ind.slug}`}
-                className="group flex h-full flex-col overflow-hidden rounded-md bg-[#141A20] transition-colors duration-200 hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-              >
-                <div className="aspect-[16/10] w-full overflow-hidden bg-[#141A20]">
-                  <img
-                    src={ind.image}
-                    srcSet={`${ind.image400} 400w, ${ind.image} 800w`}
-                    sizes="(max-width: 767px) 92vw, (max-width: 1023px) 46vw, 31vw"
-                    alt={ind.alt}
-                    width={800}
-                    height={450}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transform-none"
-                  />
-                </div>
-
-                <div className="flex flex-1 flex-col justify-between p-6">
-                  <div>
-                    <h3 className="text-xl font-semibold text-[#E8EDF2] transition-colors group-hover:text-[#007A74]">
-                      {ind.title}
-                    </h3>
-                    <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8]">
-                      {ind.summary}
-                    </p>
-                  </div>
-                  <div className="mt-6 flex items-center justify-between pt-2 text-xs font-semibold text-[#007A74]">
-                    <span>Explore Sector Architecture</span>
-                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1 motion-reduce:transform-none" />
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </RevealSection>
-
-      {/* 5. Technology, Architectural Trust & Verification FAQ */}
-      <RevealSection className="bg-[#141A20] py-20 sm:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="grid gap-12 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <h2 className="text-3xl font-semibold text-[#E8EDF2]">
-                Disciplined systems engineering without shortcuts
-              </h2>
-              <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
-                Built for controllers and engineering leaders who require mathematical precision,
-                strict tenant isolation, and complete auditability.
-              </p>
-
-              <ul className="mt-6 space-y-2.5">
-                {ARCHITECTURE_PILLARS.map((pillar) => (
-                  <li key={pillar} className="flex items-center gap-2.5 text-sm text-[#E8EDF2]">
-                    <Check className="h-4 w-4 shrink-0 text-[#007A74]" />
-                    <span>{pillar}</span>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {RUNTIME_STACK.map((item) => (
-                  <div key={item.name} className="rounded bg-[#0B0F14] p-3.5">
-                    <p className="text-xs font-semibold text-[#E8EDF2]">{item.name}</p>
-                    <p className="mt-1 text-xs text-[#94A3B8]">{item.role}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="lg:col-span-7">
-              <h3 className="mb-4 text-base font-semibold text-[#E8EDF2]">
-                Verification and security architecture
-              </h3>
-              <Accordion items={GOVERNANCE_FAQ} />
-
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                <Link
-                  to="/case-studies"
-                  className="group flex items-center justify-between rounded-md bg-[#0B0F14] p-5 transition-colors hover:bg-[#1B232B]"
-                >
-                  <span className="text-sm font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
-                    View Case Studies
-                  </span>
-                  <ArrowRight className="h-4 w-4 text-[#007A74]" />
-                </Link>
-                <Link
-                  to="/insights"
-                  className="group flex items-center justify-between rounded-md bg-[#0B0F14] p-5 transition-colors hover:bg-[#1B232B]"
-                >
-                  <span className="text-sm font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
-                    Read Engineering Insights
-                  </span>
-                  <ArrowRight className="h-4 w-4 text-[#007A74]" />
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      </RevealSection>
-
-      {/* 6. Final Minimal CTA */}
-      <section className="bg-[#0B0F14] py-20 sm:py-28">
-        <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
-          <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-4xl">
-            Build intelligence your operations can verify
-          </h2>
-          <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#94A3B8]">
-            Partner with RATVIC engineers to deploy task-bounded AI agents, ERP integrations, or
-            deterministic financial workflows.
-          </p>
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
-            <Link
-              to="/book-consultation"
-              onClick={() => trackPublicEvent("book_consultation_click", { cta_location: "final_cta" })}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded bg-[#007A74] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-            >
-              Book a Demo <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              to="/contact"
-              className="inline-flex min-h-[48px] items-center rounded bg-[#141A20] px-6 py-3 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
-            >
-              Start a Conversation
-            </Link>
-          </div>
-        </div>
-      </section>
-    </PublicLayout>
+          </motion.div>
+        </section>
+      </PublicLayout>
+    </MotionConfig>
   );
 }

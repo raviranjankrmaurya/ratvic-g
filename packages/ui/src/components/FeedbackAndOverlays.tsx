@@ -109,21 +109,25 @@ export function Tabs({
 export function Accordion({ items }: { items: { id: string; title: string; content: string }[] }) {
   const [openId, setOpenId] = useState<string | null>(items[0]?.id || null);
   return (
-    <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+    <div className="space-y-2.5">
       {items.map((item) => {
         const open = openId === item.id;
         return (
-          <div key={item.id}>
+          <div key={item.id} className="overflow-hidden rounded-md bg-[#0B0F14]">
             <button
               type="button"
               aria-expanded={open}
               onClick={() => setOpenId(open ? null : item.id)}
-              className="flex w-full items-center justify-between px-5 py-4 text-left text-sm font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
+              className="flex w-full items-center justify-between px-5 py-4 text-left text-sm font-semibold text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
             >
               <span>{item.title}</span>
-              <ChevronDown className={`h-4 w-4 text-[#94A3B8] transition-transform ${open ? "rotate-180" : ""}`} />
+              <ChevronDown className={`h-4 w-4 shrink-0 text-[#94A3B8] transition-transform duration-200 ${open ? "rotate-180 text-[#007A74]" : ""}`} />
             </button>
-            {open && <div className="border-t border-[#26313B] px-5 py-4 text-sm leading-relaxed text-[#94A3B8]">{item.content}</div>}
+            {open && (
+              <div className="px-5 pb-4 pt-1 text-sm leading-relaxed text-[#94A3B8]">
+                {item.content}
+              </div>
+            )}
           </div>
         );
       })}
