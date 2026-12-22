@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved. */
 
 @import "../../packages/design-tokens/src/tokens.css";
+@import "../../packages/design-tokens/src/design-rules.css";
 
 @tailwind base;
 @tailwind components;
@@ -13,7 +14,6 @@
     font-family: var(--ratvic-font-sans);
     scroll-behavior: smooth;
   }
-
   h1,
   h2,
   h3,
@@ -72,18 +72,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  .ratvic-hero-enter,
-  .ratvic-hero-enter-delay {
-    animation: none !important;
-  }
-  .ratvic-reveal-section,
-  .ratvic-reveal-section[data-visible="false"],
-  .ratvic-reveal-section[data-visible="true"] {
-    transition: none !important;
-    transform: none !important;
-    opacity: 1 !important;
+  html { scroll-behavior: auto; }
+  .ratvic-hero-enter, .ratvic-hero-enter-delay { animation: none !important; }
+  .ratvic-reveal-section, .ratvic-reveal-section[data-visible="false"], .ratvic-reveal-section[data-visible="true"] {
+    transition: none !important; transform: none !important; opacity: 1 !important;
   }
 }

@@ -1,33 +1,7 @@
 /* Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved. */
 
 @import "../../../packages/design-tokens/src/tokens.css";
+@import "../../../packages/design-tokens/src/design-rules.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-@layer base {
-  html {
-    background-color: var(--ratvic-bg);
-    color: var(--ratvic-text);
-    font-family: var(--ratvic-font-sans);
-  }
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  nav a,
-  nav button {
-    font-family: var(--ratvic-font-heading);
-  }
-  code,
-  pre,
-  kbd,
-  samp,
-  .font-mono,
-  .font-tech {
-    font-family: var(--ratvic-font-tech);
-    font-variant-numeric: tabular-nums lining-nums;
-  }
-}
