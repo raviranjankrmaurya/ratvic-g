@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useEffect, useState } from "react";
 
 export type ThemePreference = "system" | "light" | "dark";

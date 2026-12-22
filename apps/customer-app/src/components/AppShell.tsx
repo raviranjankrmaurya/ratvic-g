@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

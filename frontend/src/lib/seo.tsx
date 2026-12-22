@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useEffect } from "react";
 import { trackPublicPageView } from "./analytics";
 

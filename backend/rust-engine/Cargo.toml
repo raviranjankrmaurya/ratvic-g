@@ -1,8 +1,12 @@
+# Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 [package]
 name = "ratvic-rust-engine"
 version = "1.0.0"
 edition = "2021"
-description = "RATVIC deterministic PO-to-Invoice reconciliation and SHA-256 audit engine"
+authors = ["Raviranjan Kumar <operations@ratvic.in>"]
+license = "LicenseRef-Proprietary"
+description = "RATVIC deterministic PO-to-Invoice reconciliation, batch verification, document checksum, policy guardrail, and SHA-256 audit engine"
 
 [dependencies]
 axum = "0.7.9"

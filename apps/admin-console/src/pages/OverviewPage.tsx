@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { RefreshCw } from "lucide-react";

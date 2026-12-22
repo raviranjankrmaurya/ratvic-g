@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -57,7 +59,7 @@ export default function SolutionsPage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Breadcrumb
             items={[{ label: "Home", href: "/" }, { label: "Solutions" }]}
@@ -69,11 +71,8 @@ export default function SolutionsPage() {
           />
 
           <div className="mt-6 max-w-3xl">
-            <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-              APPLIED SOLUTIONS
-            </p>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-              Operational workflows built around strict reconciliation rules.
+            <h1 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+              Operational workflows built around strict reconciliation rules
             </h1>
             <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
               Each solution pairs structured document extraction with deterministic rule execution and human approval gates.

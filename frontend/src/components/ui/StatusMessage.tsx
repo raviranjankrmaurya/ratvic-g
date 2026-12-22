@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import React from "react";
 import { EmptyState, ErrorState } from "../../../../packages/ui/src";
 

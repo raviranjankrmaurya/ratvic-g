@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -163,6 +165,59 @@ export interface ReconcileResponse {
   exceptions: string[];
   lineComparisons: LineComparison[];
   auditDigestSha256: string;
+  evaluatedAtUtc: string;
+  engineVersion: string;
+  executionMode: string;
+}
+
+export interface BatchReconcileRequest {
+  items: ReconcileRequest[];
+}
+
+export interface BatchReconcileResponse {
+  totalItems: number;
+  autoApprovedCount: number;
+  approveWithinToleranceCount: number;
+  holdForHumanApprovalCount: number;
+  totalPoGrandSum: number;
+  totalInvoiceGrandSum: number;
+  totalNetVarianceSum: number;
+  currencies: string[];
+  results: ReconcileResponse[];
+  batchDigestSha256: string;
+  evaluatedAtUtc: string;
+  engineVersion: string;
+  executionMode: string;
+}
+
+export interface DocumentChecksumRequest {
+  documentNumber: string;
+  documentType: string;
+  currency: string;
+  claimedSubtotal: number;
+  claimedTaxTotal: number;
+  claimedGrandTotal: number;
+  toleranceAbs?: number;
+  lines: LineItemInput[];
+}
+
+export interface DocumentChecksumResponse {
+  documentNumber: string;
+  documentType: string;
+  currency: string;
+  arithmeticValid: boolean;
+  lineCount: number;
+  computedSubtotal: number;
+  claimedSubtotal: number;
+  subtotalDelta: number;
+  computedTaxFromLines: number;
+  claimedTaxTotal: number;
+  taxDelta: number;
+  computedGrandTotal: number;
+  claimedGrandTotal: number;
+  grandTotalDelta: number;
+  warnings: string[];
+  canonicalSha256: string;
   evaluatedAtUtc: string;
   engineVersion: string;
   executionMode: string;

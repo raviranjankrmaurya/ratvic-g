@@ -1,7 +1,9 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
-import { Breadcrumb, Icon3DBadge, resolveEditorialImagePath } from "../../../packages/ui/src";
+import { Breadcrumb, resolveEditorialImagePath } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { CardGridSkeleton } from "../components/ui/Skeleton";
 import { api } from "../lib/api";
@@ -52,7 +54,7 @@ export default function ServicesPage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Breadcrumb
             items={[{ label: "Home", href: "/" }, { label: "Services" }]}
@@ -62,11 +64,8 @@ export default function ServicesPage() {
               </Link>
             )}
           />
-          <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-            ENGINEERING SERVICES
-          </p>
-          <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-            Seven engineering practices for governed automation.
+          <h1 className="mt-6 max-w-3xl text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+            Seven engineering practices for governed automation
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#94A3B8]">
             Focused engineering sprints or full-platform delivery across ERPs, document pipelines, and policy control planes.
@@ -83,7 +82,7 @@ export default function ServicesPage() {
                   <Link
                     key={svc.slug}
                     to={`/services/${svc.slug}`}
-                    className="ratvic-card-3d group flex h-full flex-col justify-between rounded-xl border border-[#26313B] bg-[#141A20] p-6 transition-colors hover:border-[#007A74]"
+                    className="group flex h-full flex-col justify-between rounded-md bg-[#141A20] p-6 transition-colors hover:bg-[#1B232B]"
                   >
                     <div>
                       <img
@@ -99,25 +98,19 @@ export default function ServicesPage() {
                         height={450}
                         loading={idx < 2 ? "eager" : "lazy"}
                         decoding={idx < 2 ? "sync" : "async"}
-                        className="mb-5 aspect-video h-auto w-full rounded-lg border border-[#26313B] object-cover"
+                        className="mb-5 aspect-video h-auto w-full rounded object-cover"
                       />
-                      <div className="flex items-center justify-between gap-2 font-mono text-xs text-[#94A3B8]">
-                        <div className="flex items-center gap-2">
-                          <Icon3DBadge hint={`${svc.title} ${svc.category}`} size="sm" />
-                          <span>{String(idx + 1).padStart(2, "0")}</span>
-                        </div>
-                        <span>{svc.category}</span>
-                      </div>
-                      <h2 className="mt-2 line-clamp-1 text-lg font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">
+                      <p className="text-xs font-medium text-[#94A3B8]">{svc.category}</p>
+                      <h2 className="mt-2 line-clamp-1 text-lg font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
                         {svc.title}
                       </h2>
                       <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#94A3B8]">
                         {svc.summary}
                       </p>
                     </div>
-                    <div className="mt-6 flex items-center justify-between border-t border-[#26313B] pt-4 font-mono text-xs text-[#E8EDF2]">
+                    <div className="mt-6 flex items-center justify-between pt-4 text-xs font-medium text-[#007A74]">
                       <span>{svc.deliveryModel}</span>
-                      <ArrowRight className="h-3.5 w-3.5 text-[#3DDC97]" />
+                      <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                     </div>
                   </Link>
                   );

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -124,8 +126,8 @@ export function Navbar() {
             : null;
 
   const navTriggerCls = (key: MenuKey) =>
-    `flex min-h-[40px] items-center gap-1 rounded-md px-2.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
-      openMenu === key ? "text-[#3DDC97]" : "text-[#94A3B8] hover:text-[#E8EDF2]"
+    `flex min-h-[40px] items-center gap-1 rounded px-2.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+      openMenu === key ? "text-[#007A74]" : "text-[#94A3B8] hover:text-[#E8EDF2]"
     }`;
 
   return (
@@ -135,16 +137,16 @@ export function Navbar() {
         brandSlot={
           <Link
             to="/"
-            className="flex min-h-[44px] items-center gap-2.5 text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+            className="flex min-h-[44px] items-center gap-2.5 text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
           >
             <img
               src="/ratvic-logo-64.png"
               alt="RATVIC"
               width={28}
               height={28}
-              className="h-7 w-7 rounded-md object-contain"
+              className="h-7 w-7 rounded object-contain"
             />
-            <span className="text-sm font-semibold tracking-[0.16em]">RATVIC</span>
+            <span className="text-sm font-semibold text-[#E8EDF2]">RATVIC</span>
           </Link>
         }
         navSlot={
@@ -207,20 +209,20 @@ export function Navbar() {
               <div className="relative flex items-center gap-2">
                 <a
                   href={DASHBOARD_URL}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#007A74] bg-[#007A74]/20 px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#007A74]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded bg-[#007A74] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
-                  Dashboard <ExternalLink className="h-3.5 w-3.5 text-[#3DDC97]" strokeWidth={1.75} />
+                  Dashboard <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </a>
                 <button
                   type="button"
                   onClick={() => setAccountMenuOpen((v) => !v)}
                   aria-expanded={accountMenuOpen}
-                  className="flex min-h-[38px] items-center gap-2 rounded-lg border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-left text-sm text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                  className="flex min-h-[38px] items-center gap-2 rounded bg-[#141A20] px-2.5 py-1.5 text-left text-sm text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
                   {user.avatarUrl ? (
-                    <img src={user.avatarUrl} alt={user.fullName} className="h-6 w-6 rounded-md object-cover" />
+                    <img src={user.avatarUrl} alt={user.fullName} className="h-6 w-6 rounded object-cover" />
                   ) : (
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#007A74] font-mono text-xs font-medium text-white">
+                    <span className="flex h-6 w-6 items-center justify-center rounded bg-[#007A74] text-xs font-semibold text-white">
                       {initials}
                     </span>
                   )}
@@ -231,30 +233,30 @@ export function Navbar() {
                 </button>
 
                 {accountMenuOpen && (
-                  <div className="ratvic-glass-card absolute right-0 top-12 z-50 w-64 rounded-xl p-2 shadow-2xl">
-                    <div className="border-b border-[#26313B] px-3 py-2">
-                      <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
-                      <p className="truncate font-mono text-[11px] text-[#94A3B8]">{user.email}</p>
-                      <p className="mt-1 truncate font-mono text-[10px] text-[#3DDC97]">
+                  <div className="absolute right-0 top-12 z-50 w-64 rounded-md border border-[#26313B] bg-[#141A20] p-2 shadow-lg">
+                    <div className="px-3 py-2">
+                      <p className="truncate text-xs font-semibold text-[#E8EDF2]">{user.fullName}</p>
+                      <p className="truncate text-xs text-[#94A3B8]">{user.email}</p>
+                      <p className="mt-1 truncate text-xs text-[#007A74]">
                         {user.organizationName || "Workspace"} · {user.role}
                       </p>
                     </div>
                     <Link
                       to="/onboarding"
-                      className="mt-1 flex items-center gap-2 rounded-md px-3 py-2 text-xs text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                      className="mt-1 flex items-center gap-2 rounded px-3 py-2 text-xs text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       <UserIcon className="h-3.5 w-3.5" strokeWidth={1.75} /> Workspace Setup
                     </Link>
                     <a
                       href={DASHBOARD_URL}
-                      className="flex items-center gap-2 rounded-md px-3 py-2 text-xs text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                      className="flex items-center gap-2 rounded px-3 py-2 text-xs text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} /> Go to Dashboard
                     </a>
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-[#EF4444] hover:bg-[#1B232B]"
+                      className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs text-[#EF4444] hover:bg-[#1B232B]"
                     >
                       <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} /> Log Out
                     </button>
@@ -265,14 +267,14 @@ export function Navbar() {
               <>
                 <Link
                   to="/login"
-                  className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-[#26313B] bg-[#141A20]/80 px-3.5 py-2 text-sm font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                  className="inline-flex min-h-[40px] items-center justify-center rounded bg-[#141A20] px-3.5 py-2 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
                   Sign In
                 </Link>
                 <Link
                   to="/book-consultation"
                   onClick={() => trackPublicEvent("book_consultation_click", { cta_location: "navbar" })}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[#007A74] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
                   Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </Link>
@@ -285,14 +287,14 @@ export function Navbar() {
             {isAuthenticated && user ? (
               <a
                 href={DASHBOARD_URL}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[#007A74] bg-[#007A74] px-3 py-2 text-xs font-medium text-white shadow-sm transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] sm:px-3.5 sm:text-sm"
+                className="inline-flex min-h-[44px] items-center justify-center rounded bg-[#007A74] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:px-3.5 sm:text-sm"
               >
                 Dashboard
               </a>
             ) : (
               <Link
                 to="/login"
-                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-lg border border-[#26313B] bg-[#141A20]/80 px-3 py-2 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] sm:px-4 sm:text-sm"
+                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:px-4 sm:text-sm"
               >
                 Sign In
               </Link>
@@ -303,7 +305,7 @@ export function Navbar() {
               aria-expanded={mobileOpen}
               aria-controls="mobile-nav-drawer"
               aria-label="Toggle navigation menu"
-              className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#26313B] bg-[#141A20] text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+              className="flex h-11 w-11 items-center justify-center rounded bg-[#141A20] text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
             >
               {mobileOpen ? <X className="h-5 w-5" strokeWidth={1.75} /> : <Menu className="h-5 w-5" strokeWidth={1.75} />}
             </button>
@@ -318,9 +320,9 @@ export function Navbar() {
                 <Link
                   key={item.to + item.title}
                   to={item.to}
-                  className="group rounded-lg border border-[#26313B] bg-[#0B0F14]/80 p-4 transition-colors hover:border-[#007A74]"
+                  className="group rounded bg-[#0B0F14] p-4 transition-colors hover:bg-[#1B232B]"
                 >
-                  <p className="flex items-center justify-between text-sm font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">
+                  <p className="flex items-center justify-between text-sm font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
                     <span>{item.title}</span>
                     <ArrowRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" strokeWidth={1.75} />
                   </p>
@@ -332,9 +334,9 @@ export function Navbar() {
         }
         mobileNavSlot={
           <MobileNavigation open={mobileOpen}>
-            <div id="mobile-nav-drawer" className="space-y-3.5">
-              <div className="flex items-center justify-between border-b border-[#26313B] pb-2.5">
-                <span className="font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">
+            <div id="mobile-nav-drawer" className="space-y-4">
+              <div className="flex items-center justify-between pb-1">
+                <span className="text-xs font-medium text-[#94A3B8]">
                   Appearance
                 </span>
                 <div className="flex items-center gap-2">
@@ -342,7 +344,7 @@ export function Navbar() {
                   {!isAuthenticated && (
                     <Link
                       to="/book-consultation"
-                      className="hidden min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#007A74] bg-[#007A74] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#006863] sm:inline-flex"
+                      className="hidden min-h-[38px] items-center justify-center gap-1 rounded bg-[#007A74] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#006863] sm:inline-flex"
                     >
                       Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </Link>
@@ -350,21 +352,21 @@ export function Navbar() {
                 </div>
               </div>
 
-              <nav aria-label="Mobile Navigation" className="grid gap-3.5 sm:grid-cols-3 sm:gap-4">
+              <nav aria-label="Mobile Navigation" className="grid gap-4 sm:grid-cols-3">
                 <div>
-                  <p className="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">
+                  <p className="mb-2 text-xs font-semibold text-[#007A74]">
                     Solutions
                   </p>
                   <div className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2 sm:grid-cols-1">
                     <Link
                       to="/solutions"
-                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       All Solutions
                     </Link>
                     <Link
                       to="/solutions/invoice-po-reconciliation"
-                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       Invoice &amp; PO Reconciliation
                     </Link>
@@ -372,31 +374,31 @@ export function Navbar() {
                 </div>
 
                 <div>
-                  <p className="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">
+                  <p className="mb-2 text-xs font-semibold text-[#007A74]">
                     Industries
                   </p>
                   <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1">
                     <Link
                       to="/industries"
-                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       All Industries
                     </Link>
                     <Link
                       to="/industries/manufacturing"
-                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       Manufacturing
                     </Link>
                     <Link
                       to="/industries/export-supply-chain"
-                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       Export &amp; Supply Chain
                     </Link>
                     <Link
                       to="/industries/financial-operations"
-                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
                       Financial Operations
                     </Link>
@@ -404,37 +406,37 @@ export function Navbar() {
                 </div>
 
                 <div>
-                  <p className="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">
+                  <p className="mb-2 text-xs font-semibold text-[#007A74]">
                     Platform &amp; Company
                   </p>
                   <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1">
                     <Link
                       to="/services"
-                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       Services
                     </Link>
                     <Link
                       to="/case-studies"
-                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       Case Studies
                     </Link>
                     <Link
                       to="/insights"
-                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       Insights
                     </Link>
                     <Link
                       to="/about"
-                      className="flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                      className="flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
                     >
                       About RATVIC
                     </Link>
                     <Link
                       to="/contact"
-                      className="col-span-2 flex min-h-[40px] items-center rounded-lg border border-[#26313B]/70 bg-[#0B0F14]/60 px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:border-[#007A74] sm:col-span-1"
+                      className="col-span-2 flex min-h-[40px] items-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] sm:col-span-1"
                     >
                       Contact Engineers
                     </Link>
@@ -443,32 +445,32 @@ export function Navbar() {
               </nav>
 
               {isAuthenticated && user ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26313B] pt-3">
-                  <div className="min-w-0 rounded-lg border border-[#26313B] bg-[#0B0F14]/70 px-3 py-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <div className="min-w-0 rounded bg-[#0B0F14] px-3 py-1.5">
                     <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
-                    <p className="truncate font-mono text-[10px] text-[#3DDC97]">{user.email}</p>
+                    <p className="truncate text-xs text-[#94A3B8]">{user.email}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Link
                       to="/onboarding"
-                      className="flex min-h-[40px] items-center justify-center rounded-lg border border-[#26313B] bg-[#0B0F14]/70 px-3 py-1.5 text-xs font-medium text-[#E8EDF2]"
+                      className="flex min-h-[40px] items-center justify-center rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2]"
                     >
                       Setup
                     </Link>
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="min-h-[40px] rounded-lg border border-[#26313B] bg-[#0B0F14]/70 px-3 py-1.5 text-xs font-medium text-[#EF4444]"
+                      className="min-h-[40px] rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#EF4444]"
                     >
                       Log Out
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="border-t border-[#26313B] pt-3 sm:hidden">
+                <div className="pt-2 sm:hidden">
                   <Link
                     to="/book-consultation"
-                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#006863]"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded bg-[#007A74] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#006863]"
                   >
                     Book a Demo <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </Link>

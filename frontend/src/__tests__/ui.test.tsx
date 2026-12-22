@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -50,14 +52,14 @@ import privateRobots from "../../public/robots-private.txt?raw";
 import { resolveBrowserApiBaseUrl } from "../../../packages/api-client/src";
 
 describe("RATVIC Phase 2 Design System & Interactive Components", () => {
-  it("renders PrimaryButton and SectionHeading", () => {
+  it("renders PrimaryButton and SectionHeading cleanly", () => {
     render(
       <div>
-        <SectionHeading eyebrow="ARCHITECTURE" title="Control Plane" description="Verified" />
+        <SectionHeading title="Control Plane" description="Verified" />
         <PrimaryButton type="button">Execute</PrimaryButton>
       </div>
     );
-    expect(screen.getByText("ARCHITECTURE")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Control Plane" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Execute" })).toBeInTheDocument();
   });
 
@@ -216,16 +218,16 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
       bg: "#F5F7FA",
       surface: "#FFFFFF",
       primary: "#007A74",
-      accent: "#16A982",
+      accent: "#007A74",
       textPrimary: "#17212B",
-      textSecondary: "#667085",
-      border: "#E1E7ED",
+      textSecondary: "#546175",
+      border: "#DCE3E9",
     });
     expect(RATVIC_DARK_COLORS).toMatchObject({
       bg: "#111820",
       surface: "#19232D",
-      primary: "#24B6A6",
-      accent: "#3DDC97",
+      primary: "#007A74",
+      accent: "#007A74",
       textPrimary: "#F4F7FA",
     });
 
@@ -357,21 +359,20 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
     }
   });
 
-  it("enforces self-hosted Lexend Deca, Open Sans, and Roboto Mono typography tokens without Inter or JetBrains Mono", () => {
-    expect(RATVIC_TYPOGRAPHY.display).toContain("Lexend Deca Variable");
-    expect(RATVIC_TYPOGRAPHY.heading).toContain("Lexend Deca Variable");
-    expect(RATVIC_TYPOGRAPHY.label).toContain("Lexend Deca Variable");
+  it("enforces single self-hosted Open Sans Variable font stack across all typography tokens without Inter or JetBrains Mono", () => {
+    expect(RATVIC_TYPOGRAPHY.display).toContain("Open Sans Variable");
+    expect(RATVIC_TYPOGRAPHY.heading).toContain("Open Sans Variable");
+    expect(RATVIC_TYPOGRAPHY.label).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.body).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.sans).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.caption).toContain("Open Sans Variable");
     expect(RATVIC_TYPOGRAPHY.button).toContain("Open Sans Variable");
-    expect(RATVIC_TYPOGRAPHY.code).toContain("Roboto Mono Variable");
-    expect(RATVIC_TYPOGRAPHY.tech).toContain("Roboto Mono Variable");
-    expect(RATVIC_TYPOGRAPHY.mono).toContain("Roboto Mono Variable");
+    expect(RATVIC_TYPOGRAPHY.code).toContain("Open Sans Variable");
 
     for (const stack of Object.values(RATVIC_TYPOGRAPHY)) {
       expect(stack).not.toMatch(/\bInter\b/i);
       expect(stack).not.toMatch(/JetBrains/i);
+      expect(stack).not.toMatch(/Instrument Serif/i);
     }
   });
 

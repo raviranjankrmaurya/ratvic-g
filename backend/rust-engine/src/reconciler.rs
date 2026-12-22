@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 use chrono::Utc;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
@@ -127,6 +129,29 @@ pub struct ReconcileResponse {
     pub exceptions: Vec<String>,
     pub line_comparisons: Vec<LineComparison>,
     pub audit_digest_sha256: String,
+    pub evaluated_at_utc: String,
+    pub engine_version: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchReconcileRequest {
+    pub items: Vec<ReconcileRequest>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchReconcileResponse {
+    pub total_items: usize,
+    pub auto_approved_count: usize,
+    pub approve_within_tolerance_count: usize,
+    pub hold_for_human_approval_count: usize,
+    pub total_po_grand_sum: Decimal,
+    pub total_invoice_grand_sum: Decimal,
+    pub total_net_variance_sum: Decimal,
+    pub currencies: Vec<String>,
+    pub results: Vec<ReconcileResponse>,
+    pub batch_digest_sha256: String,
     pub evaluated_at_utc: String,
     pub engine_version: String,
 }
@@ -362,6 +387,60 @@ pub fn reconcile(req: &ReconcileRequest) -> ReconcileResponse {
     }
 }
 
+pub fn reconcile_batch(items: &[ReconcileRequest]) -> BatchReconcileResponse {
+    let mut results = Vec::with_capacity(items.len());
+    let mut auto_approved_count = 0usize;
+    let mut approve_within_tolerance_count = 0usize;
+    let mut hold_for_human_approval_count = 0usize;
+    let mut total_po_grand_sum = Decimal::ZERO;
+    let mut total_invoice_grand_sum = Decimal::ZERO;
+    let mut total_net_variance_sum = Decimal::ZERO;
+    let mut currency_set = std::collections::BTreeSet::new();
+    let mut item_digests = Vec::with_capacity(items.len());
+
+    for item in items {
+        let res = reconcile(item);
+        match res.decision {
+            ReconciliationDecision::AutoApprove => auto_approved_count += 1,
+            ReconciliationDecision::ApproveWithinTolerance => approve_within_tolerance_count += 1,
+            ReconciliationDecision::HoldForHumanApproval => hold_for_human_approval_count += 1,
+        }
+        total_po_grand_sum += res.po_grand_total;
+        total_invoice_grand_sum += res.invoice_grand_total;
+        total_net_variance_sum += res.total_variance;
+        currency_set.insert(res.currency.trim().to_uppercase());
+        item_digests.push(res.audit_digest_sha256.clone());
+        results.push(res);
+    }
+
+    let canonical = serde_json::json!({
+        "totalItems": results.len(),
+        "autoApprovedCount": auto_approved_count,
+        "approveWithinToleranceCount": approve_within_tolerance_count,
+        "holdForHumanApprovalCount": hold_for_human_approval_count,
+        "totalPoGrandSum": total_po_grand_sum.round_dp(2).to_string(),
+        "totalInvoiceGrandSum": total_invoice_grand_sum.round_dp(2).to_string(),
+        "itemDigests": item_digests,
+    });
+    let mut hasher = Sha256::new();
+    hasher.update(canonical.to_string().as_bytes());
+
+    BatchReconcileResponse {
+        total_items: results.len(),
+        auto_approved_count,
+        approve_within_tolerance_count,
+        hold_for_human_approval_count,
+        total_po_grand_sum: total_po_grand_sum.round_dp(2),
+        total_invoice_grand_sum: total_invoice_grand_sum.round_dp(2),
+        total_net_variance_sum: total_net_variance_sum.round_dp(2),
+        currencies: currency_set.into_iter().collect(),
+        results,
+        batch_digest_sha256: hex::encode(hasher.finalize()),
+        evaluated_at_utc: Utc::now().to_rfc3339(),
+        engine_version: env!("CARGO_PKG_VERSION").to_string(),
+    }
+}
+
 fn compute_audit_digest(
     req: &ReconcileRequest,
     decision: &ReconciliationDecision,
@@ -493,5 +572,44 @@ mod tests {
         let res = reconcile(&req);
         assert_eq!(res.decision, ReconciliationDecision::HoldForHumanApproval);
         assert!(res.exceptions.iter().any(|e| e.to_lowercase().contains("tax")));
+    }
+
+    #[test]
+    fn batch_reconcile_aggregates_counts_and_deterministic_digest() {
+        let ok_req = ReconcileRequest {
+            tenant_id: "ratvic-demo".to_string(),
+            purchase_order_number: "PO-2026-2001".to_string(),
+            invoice_number: "INV-2001".to_string(),
+            currency: "INR".to_string(),
+            unit_price_tolerance_pct: dec!(0.50),
+            quantity_tolerance_pct: dec!(0.00),
+            tax_tolerance_abs: dec!(1.00),
+            po_lines: vec![sample_line("VALVE-A", dec!(10), dec!(100.00))],
+            invoice_lines: vec![sample_line("VALVE-A", dec!(10), dec!(100.00))],
+            po_tax_total: dec!(180.00),
+            invoice_tax_total: dec!(180.00),
+        };
+        let hold_req = ReconcileRequest {
+            tenant_id: "ratvic-demo".to_string(),
+            purchase_order_number: "PO-2026-2002".to_string(),
+            invoice_number: "INV-2002".to_string(),
+            currency: "INR".to_string(),
+            unit_price_tolerance_pct: dec!(0.50),
+            quantity_tolerance_pct: dec!(0.00),
+            tax_tolerance_abs: dec!(1.00),
+            po_lines: vec![sample_line("SENSOR-B", dec!(10), dec!(100.00))],
+            invoice_lines: vec![sample_line("SENSOR-B", dec!(10), dec!(115.00))],
+            po_tax_total: dec!(180.00),
+            invoice_tax_total: dec!(207.00),
+        };
+
+        let batch = reconcile_batch(&[ok_req, hold_req]);
+        assert_eq!(batch.total_items, 2);
+        assert_eq!(batch.auto_approved_count, 1);
+        assert_eq!(batch.hold_for_human_approval_count, 1);
+        assert_eq!(batch.total_po_grand_sum, dec!(2360.00));
+        assert_eq!(batch.total_invoice_grand_sum, dec!(2537.00));
+        assert_eq!(batch.total_net_variance_sum, dec!(177.00));
+        assert_eq!(batch.batch_digest_sha256.len(), 64);
     }
 }

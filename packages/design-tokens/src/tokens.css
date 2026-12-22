@@ -1,15 +1,17 @@
+/* Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved. */
+
 :root,
 html.dark {
   color-scheme: dark;
-  --ratvic-font-display: "Lexend Deca Variable", "Open Sans Variable", system-ui, -apple-system, sans-serif;
-  --ratvic-font-heading: "Lexend Deca Variable", "Open Sans Variable", system-ui, -apple-system, sans-serif;
-  --ratvic-font-body: "Open Sans Variable", system-ui, -apple-system, sans-serif;
+  --ratvic-font-display: "Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --ratvic-font-heading: "Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --ratvic-font-body: "Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --ratvic-font-sans: var(--ratvic-font-body);
-  --ratvic-font-label: var(--ratvic-font-heading);
+  --ratvic-font-label: var(--ratvic-font-body);
   --ratvic-font-caption: var(--ratvic-font-body);
   --ratvic-font-button: var(--ratvic-font-body);
-  --ratvic-font-code: "Roboto Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --ratvic-font-tech: var(--ratvic-font-code);
+  --ratvic-font-code: var(--ratvic-font-body);
+  --ratvic-font-tech: var(--ratvic-font-body);
   --ratvic-text-hero: clamp(2rem, 1.55rem + 1.8vw, 3.25rem);
   --ratvic-text-h2: clamp(1.5rem, 1.25rem + 1.05vw, 2.25rem);
   --ratvic-text-h3: clamp(1.25rem, 1.12rem + 0.5vw, 1.625rem);
@@ -20,17 +22,17 @@ html.dark {
   --ratvic-elevated: #202D39;
   --ratvic-primary: #007A74;
   --ratvic-brand: #24B6A6;
-  --ratvic-accent: #3DDC97;
-  --ratvic-accent-text: #3DDC97;
+  --ratvic-accent: #24B6A6;
+  --ratvic-accent-text: #24B6A6;
   --ratvic-text: #F4F7FA;
   --ratvic-secondary: #A5B2BF;
-  --ratvic-border: #344250;
-  --ratvic-success: #3DDC97;
+  --ratvic-border: #26313B;
+  --ratvic-success: #22C55E;
   --ratvic-warning: #F59E0B;
   --ratvic-error: #EF4444;
   --ratvic-info: #38BDF8;
-  --ratvic-glass-bg: rgba(25, 35, 45, 0.78);
-  --ratvic-glass-border: rgba(244, 247, 250, 0.1);
+  --ratvic-glass-bg: #19232D;
+  --ratvic-glass-border: #26313B;
 }
 
 @media (prefers-color-scheme: light) {
@@ -42,17 +44,17 @@ html.dark {
     --ratvic-elevated: #EDF2F7;
     --ratvic-primary: #007A74;
     --ratvic-brand: #007A74;
-    --ratvic-accent: #16A982;
-    --ratvic-accent-text: #0D7A5E;
+    --ratvic-accent: #007A74;
+    --ratvic-accent-text: #007A74;
     --ratvic-text: #17212B;
-    --ratvic-secondary: #667085;
-    --ratvic-border: #E1E7ED;
-    --ratvic-success: #16A982;
+    --ratvic-secondary: #546175;
+    --ratvic-border: #DCE3E9;
+    --ratvic-success: #168B68;
     --ratvic-warning: #B45309;
     --ratvic-error: #B91C1C;
     --ratvic-info: #0369A1;
-    --ratvic-glass-bg: rgba(255, 255, 255, 0.82);
-    --ratvic-glass-border: rgba(23, 33, 43, 0.09);
+    --ratvic-glass-bg: #FFFFFF;
+    --ratvic-glass-border: #DCE3E9;
   }
 }
 
@@ -64,17 +66,17 @@ html.light {
   --ratvic-elevated: #EDF2F7;
   --ratvic-primary: #007A74;
   --ratvic-brand: #007A74;
-  --ratvic-accent: #16A982;
-  --ratvic-accent-text: #0D7A5E;
+  --ratvic-accent: #007A74;
+  --ratvic-accent-text: #007A74;
   --ratvic-text: #17212B;
-  --ratvic-secondary: #667085;
-  --ratvic-border: #E1E7ED;
-  --ratvic-success: #16A982;
+  --ratvic-secondary: #546175;
+  --ratvic-border: #DCE3E9;
+  --ratvic-success: #168B68;
   --ratvic-warning: #B45309;
   --ratvic-error: #B91C1C;
   --ratvic-info: #0369A1;
-  --ratvic-glass-bg: rgba(255, 255, 255, 0.82);
-  --ratvic-glass-border: rgba(23, 33, 43, 0.09);
+  --ratvic-glass-bg: #FFFFFF;
+  --ratvic-glass-border: #DCE3E9;
 }
 
 html {
@@ -123,19 +125,24 @@ h6 {
 }
 
 h1 {
-  letter-spacing: -0.025em;
-  line-height: 1.1;
+  letter-spacing: 0;
+  line-height: 1.15;
 }
 
 h2 {
-  letter-spacing: -0.02em;
-  line-height: 1.18;
+  letter-spacing: 0;
+  line-height: 1.22;
 }
 
 h3,
 h4 {
-  letter-spacing: -0.015em;
-  line-height: 1.28;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+.tracking-tight,
+.tracking-tighter {
+  letter-spacing: 0 !important;
 }
 
 table th,
@@ -434,111 +441,45 @@ html.light .shadow-2xl {
   box-shadow: 0 14px 36px -10px rgba(23, 33, 43, 0.14), 0 2px 8px -2px rgba(23, 33, 43, 0.06) !important;
 }
 
-/* Reusable Premium Glassmorphism & Animated 3D Cards */
+/* Clean solid surface elevation helpers (no stacked translucency or 3D tilt) */
 .ratvic-card-3d {
   position: relative;
-  transform-style: preserve-3d;
-  transition:
-    transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 220ms ease,
-    box-shadow 280ms cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
-}
-.ratvic-card-3d:hover {
-  transform: perspective(900px) translate3d(0, -4px, 0) rotateX(1.5deg) rotateY(-1.2deg);
-  box-shadow: 0 22px 42px -18px rgba(0, 122, 116, 0.25), 0 8px 20px -10px rgba(4, 9, 15, 0.45);
-}
-html.light .ratvic-card-3d:hover {
-  box-shadow: 0 20px 38px -16px rgba(0, 122, 116, 0.2), 0 8px 18px -10px rgba(23, 33, 43, 0.14);
-}
-.ratvic-icon-3d {
-  transform-style: preserve-3d;
-  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.ratvic-icon-3d-plate {
-  border: 1px solid rgba(36, 182, 166, 0.34);
-  background: rgba(0, 122, 116, 0.16);
-}
-
-.ratvic-icon-3d-face {
-  border: 1px solid rgba(36, 182, 166, 0.48);
-  background: linear-gradient(145deg, rgba(19, 44, 48, 0.96), rgba(17, 24, 32, 0.94));
-  box-shadow: inset 0 1px 0 rgba(61, 220, 151, 0.22);
-}
-
-.ratvic-icon-3d-glyph {
-  color: #3DDC97;
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 
 .ratvic-kpi-icon {
-  border-color: rgba(36, 182, 166, 0.36);
-  background: linear-gradient(145deg, rgba(0, 122, 116, 0.24), rgba(20, 28, 37, 0.92));
-}
-
-html.light .ratvic-icon-3d-plate {
-  border-color: rgba(0, 122, 116, 0.24);
-  background: rgba(0, 122, 116, 0.1);
-}
-
-html.light .ratvic-icon-3d-face {
-  border-color: rgba(0, 122, 116, 0.3);
-  background: linear-gradient(145deg, #F5FBFA, #E4F3F0);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
-}
-
-html.light .ratvic-icon-3d-glyph {
-  color: #006B65;
-}
-
-html.light .ratvic-kpi-icon {
-  border-color: rgba(0, 122, 116, 0.26);
-  background: linear-gradient(145deg, #F4FAF9, #E4F3F0);
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not(.dark):not(.light) .ratvic-icon-3d-plate {
-    border-color: rgba(0, 122, 116, 0.24);
-    background: rgba(0, 122, 116, 0.1);
-  }
-  :root:not(.dark):not(.light) .ratvic-icon-3d-face {
-    border-color: rgba(0, 122, 116, 0.3);
-    background: linear-gradient(145deg, #F5FBFA, #E4F3F0);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  }
-  :root:not(.dark):not(.light) .ratvic-icon-3d-glyph {
-    color: #006B65;
-  }
-  :root:not(.dark):not(.light) .ratvic-kpi-icon {
-    border-color: rgba(0, 122, 116, 0.26);
-    background: linear-gradient(145deg, #F4FAF9, #E4F3F0);
-  }
-}
-.group:hover .ratvic-icon-3d,
-.ratvic-card-3d:hover .ratvic-icon-3d {
-  transform: translate3d(0, -2px, 12px) rotateZ(-3deg);
+  background-color: var(--ratvic-elevated);
 }
 
 .ratvic-glass {
-  background-color: var(--ratvic-glass-bg);
-  border-color: var(--ratvic-glass-border);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  background-color: var(--ratvic-bg);
+  border-color: var(--ratvic-border);
 }
 
 .ratvic-glass-card {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015));
-  background-color: rgba(25, 35, 45, 0.72);
-  border: 1px solid rgba(244, 247, 250, 0.11);
-  box-shadow: 0 24px 48px -18px rgba(4, 9, 15, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background-color: var(--ratvic-surface);
+  border: 1px solid var(--ratvic-border);
 }
 
 html.light .ratvic-glass-card {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.92), rgba(245, 247, 250, 0.8));
-  border: 1px solid rgba(23, 33, 43, 0.1);
-  box-shadow: 0 24px 48px -18px rgba(23, 33, 43, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  background-color: #FFFFFF;
+  border: 1px solid #DCE3E9;
+}
+
+/* Neutralize neon cyan text accents across shared components to single brand teal */
+html.dark .text-\[\#3DDC97\],
+:root:not(.light) .text-\[\#3DDC97\],
+html.dark .hover\:text-\[\#3DDC97\]:hover,
+:root:not(.light) .hover\:text-\[\#3DDC97\]:hover,
+html.dark .group:hover .group-hover\:text-\[\#3DDC97\],
+:root:not(.light) .group:hover .group-hover\:text-\[\#3DDC97\] {
+  color: #24B6A6 !important;
+}
+
+html.light .text-\[\#3DDC97\],
+html.light .hover\:text-\[\#3DDC97\]:hover,
+html.light .group:hover .group-hover\:text-\[\#3DDC97\] {
+  color: #007A74 !important;
 }
 
 /* Ensure WCAG AA 5.20:1 contrast (#FFFFFF on #007A74) in both dark & light modes */
@@ -573,36 +514,24 @@ html.light .ratvic-media-surface .text-\[\#3DDC97\] {
   color: #3DDC97 !important;
 }
 html.light .ratvic-media-surface .ratvic-glass-card {
-  background: linear-gradient(155deg, rgba(25, 35, 45, 0.88), rgba(17, 24, 32, 0.82)) !important;
-  border: 1px solid rgba(244, 247, 250, 0.16) !important;
-  box-shadow: 0 24px 48px -18px rgba(4, 9, 15, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  background-color: #19232D !important;
+  border: 1px solid #344250 !important;
 }
 html.light .ratvic-media-surface .bg-\[\#0B0F14\]\/50,
 html.light .ratvic-media-surface .bg-\[\#0B0F14\]\/60,
 html.light .ratvic-media-surface .bg-\[\#0B0F14\]\/70,
 html.light .ratvic-media-surface .bg-\[\#0B0F14\] {
-  background-color: rgba(17, 24, 32, 0.78) !important;
+  background-color: #111820 !important;
 }
 html.light .ratvic-media-surface .bg-\[\#141A20\]\/80,
 html.light .ratvic-media-surface .bg-\[\#141A20\]\/85 {
-  background-color: rgba(17, 24, 32, 0.82) !important;
+  background-color: #19232D !important;
 }
 html.light .ratvic-media-surface .border-\[\#26313B\] {
-  border-color: rgba(255, 255, 255, 0.2) !important;
+  border-color: #344250 !important;
 }
 html.light .ratvic-media-surface .bg-\[\#3DDC97\] {
-  background-color: #3DDC97 !important;
-}
-
-html.light .ratvic-media-chip {
-  background-color: rgba(17, 24, 32, 0.84) !important;
-  color: #F4F7FA !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
-}
-
-html.light .hairline-grid {
-  background-image: linear-gradient(to right, rgba(23, 33, 43, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(23, 33, 43, 0.05) 1px, transparent 1px) !important;
+  background-color: #007A74 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

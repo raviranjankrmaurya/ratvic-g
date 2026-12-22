@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -94,6 +96,7 @@ export default function DocumentsPage() {
   const [editing, setEditing] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [verifyingDocument, setVerifyingDocument] = useState(false);
+  const [verifyingChecksum, setVerifyingChecksum] = useState(false);
   const [editType, setEditType] = useState("");
   const [editNumber, setEditNumber] = useState("");
   const [editVendor, setEditVendor] = useState("");
@@ -1008,17 +1011,64 @@ export default function DocumentsPage() {
                   )}
                 </div>
 
-                <PrimaryButton
-                  type="button"
-                  className="w-full py-2.5 text-xs"
-                  onClick={() => {
-                    const target = inspectDoc;
-                    setInspectDoc(null);
-                    navigate("/reconciliation", { state: { doc: target } });
-                  }}
-                >
-                  Run Purchase Order Matching <ArrowRight className="h-3.5 w-3.5" />
-                </PrimaryButton>
+                <div className="flex flex-wrap gap-2">
+                  <SecondaryButton
+                    type="button"
+                    className="flex-1 py-2.5 text-xs"
+                    disabled={verifyingChecksum || !(inspectDoc.lineItems && inspectDoc.lineItems.length > 0)}
+                    onClick={async () => {
+                      if (!inspectDoc || !inspectDoc.lineItems?.length) return;
+                      setVerifyingChecksum(true);
+                      try {
+                        const sub = Number(
+                          inspectDoc.lineItems
+                            .reduce((s, l) => s + l.quantity * l.unitPrice, 0)
+                            .toFixed(2)
+                        );
+                        const tax = Number((inspectDoc.totalAmount - sub).toFixed(2));
+                        const chk = await apiClient.verifyDocumentChecksum({
+                          documentNumber: inspectDoc.documentNumber,
+                          documentType: inspectDoc.documentType,
+                          currency: inspectDoc.currency,
+                          claimedSubtotal: sub,
+                          claimedTaxTotal: tax > 0 ? tax : 0,
+                          claimedGrandTotal: inspectDoc.totalAmount,
+                          lines: inspectDoc.lineItems,
+                        });
+                        setToast({
+                          variant: chk.arithmeticValid ? "success" : "warning",
+                          title: chk.arithmeticValid
+                            ? `Rust Checksum Valid (${chk.canonicalSha256.slice(0, 12)}...)`
+                            : `Checksum Discrepancy (${chk.warnings.length} alert)`,
+                          description: chk.arithmeticValid
+                            ? `Subtotal ${chk.currency} ${chk.computedSubtotal.toFixed(2)} verified in Rust engine.`
+                            : chk.warnings[0] || "Line arithmetic mismatch detected.",
+                        });
+                      } catch (err) {
+                        setToast({
+                          variant: "error",
+                          title: "Checksum check failed",
+                          description: err instanceof ApiError ? err.message : "Could not run Rust checksum.",
+                        });
+                      } finally {
+                        setVerifyingChecksum(false);
+                      }
+                    }}
+                  >
+                    {verifyingChecksum ? "Verifying..." : "Verify Checksum (Rust)"}
+                  </SecondaryButton>
+                  <PrimaryButton
+                    type="button"
+                    className="flex-1 py-2.5 text-xs"
+                    onClick={() => {
+                      const target = inspectDoc;
+                      setInspectDoc(null);
+                      navigate("/reconciliation", { state: { doc: target } });
+                    }}
+                  >
+                    Run Purchase Order Matching <ArrowRight className="h-3.5 w-3.5" />
+                  </PrimaryButton>
+                </div>
               </div>
             </div>
           </div>

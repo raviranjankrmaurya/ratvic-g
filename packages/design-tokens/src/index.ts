@@ -1,16 +1,18 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 export const RATVIC_DARK_COLORS = {
   bg: "#111820",
   sidebar: "#141C25",
   surface: "#19232D",
   elevated: "#202D39",
-  primary: "#24B6A6",
+  primary: "#007A74",
   cta: "#007A74",
-  accent: "#3DDC97",
-  accentText: "#3DDC97",
+  accent: "#007A74",
+  accentText: "#007A74",
   textPrimary: "#F4F7FA",
   textSecondary: "#A5B2BF",
-  border: "#344250",
-  success: "#3DDC97",
+  border: "#26313B",
+  success: "#22C55E",
   warning: "#F59E0B",
   error: "#EF4444",
 } as const;
@@ -22,29 +24,31 @@ export const RATVIC_LIGHT_COLORS = {
   elevated: "#EDF2F7",
   primary: "#007A74",
   cta: "#007A74",
-  accent: "#16A982",
-  accentText: "#0D7A5E",
+  accent: "#007A74",
+  accentText: "#007A74",
   textPrimary: "#17212B",
-  textSecondary: "#667085",
-  border: "#E1E7ED",
-  success: "#16A982",
+  textSecondary: "#546175",
+  border: "#DCE3E9",
+  success: "#168B68",
   warning: "#B45309",
   error: "#B91C1C",
 } as const;
 
 export const RATVIC_COLORS = RATVIC_DARK_COLORS;
 
+const OPEN_SANS_STACK = '"Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+
 export const RATVIC_TYPOGRAPHY = {
-  display: '"Lexend Deca Variable", "Open Sans Variable", system-ui, -apple-system, sans-serif',
-  heading: '"Lexend Deca Variable", "Open Sans Variable", system-ui, -apple-system, sans-serif',
-  body: '"Open Sans Variable", system-ui, -apple-system, sans-serif',
-  sans: '"Open Sans Variable", system-ui, -apple-system, sans-serif',
-  label: '"Lexend Deca Variable", "Open Sans Variable", system-ui, -apple-system, sans-serif',
-  caption: '"Open Sans Variable", system-ui, -apple-system, sans-serif',
-  button: '"Open Sans Variable", system-ui, -apple-system, sans-serif',
-  code: '"Roboto Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-  tech: '"Roboto Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-  mono: '"Roboto Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+  display: OPEN_SANS_STACK,
+  heading: OPEN_SANS_STACK,
+  body: OPEN_SANS_STACK,
+  sans: OPEN_SANS_STACK,
+  label: OPEN_SANS_STACK,
+  caption: OPEN_SANS_STACK,
+  button: OPEN_SANS_STACK,
+  code: OPEN_SANS_STACK,
+  tech: OPEN_SANS_STACK,
+  mono: OPEN_SANS_STACK,
 } as const;
 
 export const RATVIC_BRAND = {

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
@@ -102,7 +104,7 @@ export default function ContactPage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mb-8">
             <Breadcrumb
@@ -116,24 +118,21 @@ export default function ContactPage() {
           </div>
           <div className="grid gap-12 lg:grid-cols-12">
             <div className="lg:col-span-5">
-            <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-              CONTACT ENGINEERING
-            </p>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-              Speak directly with our systems team.
+            <h1 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+              Speak directly with our systems team
             </h1>
             <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
               Share your target ERP, document volume, or compliance requirements. All enquiries
               persist to our PostgreSQL intake queue and notify our engineering desk.
             </p>
 
-            <div className="mt-8 space-y-4 border-t border-[#26313B] pt-6 font-mono text-xs text-[#94A3B8]">
+            <div className="mt-8 space-y-4 pt-4 text-xs text-[#94A3B8]">
               <div>
-                <p className="text-[#E8EDF2]">GENERAL &amp; ARCHITECTURE</p>
+                <p className="font-semibold text-[#E8EDF2]">General &amp; Architecture</p>
                 <p className="mt-1">operations@ratvic.in</p>
               </div>
               <div>
-                <p className="text-[#E8EDF2]">SECURITY &amp; GOVERNANCE</p>
+                <p className="font-semibold text-[#E8EDF2]">Security &amp; Governance</p>
                 <p className="mt-1">security@ratvic.in</p>
               </div>
             </div>

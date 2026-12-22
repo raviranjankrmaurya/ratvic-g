@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Breadcrumb, IndustryCard } from "../../../packages/ui/src";
@@ -50,17 +52,14 @@ export default function IndustriesPage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Breadcrumb
             items={[{ label: "Home", href: "/" }, { label: "Industries" }]}
             renderLink={(href, label) => <Link to={href} className="hover:text-[#E8EDF2]">{label}</Link>}
           />
-          <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-            SECTOR ARCHITECTURE
-          </p>
-          <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-            Automation engineered for physical goods, finance, logistics, and client operations.
+          <h1 className="mt-6 max-w-3xl text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+            Automation engineered for physical goods, finance, logistics, and client operations
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#94A3B8]">
             Built around multi-tier supplier documents, ERP ledgers, and compliance checkpoints.

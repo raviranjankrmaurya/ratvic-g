@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -71,17 +73,14 @@ export default function InsightsPage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Breadcrumb
             items={[{ label: "Home", href: "/" }, { label: "Insights" }]}
             renderLink={(href, label) => <Link to={href} className="hover:text-[#E8EDF2]">{label}</Link>}
           />
-          <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-            ENGINEERING INSIGHTS
-          </p>
-          <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
-            Technical notes on governed AI and deterministic systems.
+          <h1 className="mt-6 max-w-3xl text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
+            Technical notes on governed AI and deterministic systems
           </h1>
 
           <div className="mt-8">

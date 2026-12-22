@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
@@ -167,7 +169,7 @@ export default function BookConsultationPage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
           <div className="mb-6">
             <Breadcrumb
@@ -179,10 +181,7 @@ export default function BookConsultationPage() {
               )}
             />
           </div>
-          <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-            ARCHITECTURE CONSULTATION
-          </p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
+          <h1 className="text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
             Schedule a technical consultation
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[#94A3B8]">
@@ -190,7 +189,7 @@ export default function BookConsultationPage() {
             are blocked automatically on both client and server.
           </p>
 
-          <div className="mt-8 border border-[#26313B] bg-[#141A20] p-6 sm:p-8">
+          <div className="mt-8 rounded-md bg-[#141A20] p-6 sm:p-8">
             {bookedId ? (
               <div className="py-6" role="status" aria-live="polite">
                 <CheckCircle2 className="h-8 w-8 text-[#22C55E]" />

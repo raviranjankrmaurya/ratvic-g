@@ -1,7 +1,9 @@
-import { useState } from "react";
-import { Play, ShieldAlert, CheckCircle2, AlertTriangle } from "lucide-react";
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
+import { useEffect, useState } from "react";
+import { Play, ShieldAlert, CheckCircle2, AlertTriangle, Layers } from "lucide-react";
 import { api } from "../../lib/api";
-import type { ReconcileRequest, ReconcileResponse } from "../../types/api";
+import type { BatchReconcileResponse, ReconcileRequest, ReconcileResponse } from "../../types/api";
 
 interface ScenarioPreset {
   id: string;
@@ -194,9 +196,11 @@ export function ReconciliationPreview() {
   const [selectedId, setSelectedId] = useState<string>("variance");
   const [tolerancePct, setTolerancePct] = useState<number>(0.5);
   const [loading, setLoading] = useState(false);
+  const [batchLoading, setBatchLoading] = useState(false);
   const [result, setResult] = useState<ReconcileResponse>(() =>
     computeLocalFallback(PRESETS[1].payload)
   );
+  const [batchResult, setBatchResult] = useState<BatchReconcileResponse | null>(null);
 
   const activePreset = PRESETS.find((p) => p.id === selectedId) || PRESETS[0];
 
@@ -205,17 +209,67 @@ export function ReconciliationPreview() {
       ...preset.payload,
       unitPriceTolerancePct: tol,
     };
+    setBatchResult(null);
     setResult(computeLocalFallback(payload));
     setLoading(true);
     try {
       const live = await api.reconcilePreview(payload);
       setResult(live);
     } catch {
-      // Deterministic local preview result is already displayed
+      // Deterministic local preview fallback stays visible if server is unreachable
     } finally {
       setLoading(false);
     }
   };
+
+  const runBatchCheck = async () => {
+    setBatchLoading(true);
+    const items = PRESETS.map((preset) => ({
+      ...preset.payload,
+      unitPriceTolerancePct: tolerancePct,
+    }));
+    try {
+      const live = await api.reconcileBatchPreview({ items });
+      setBatchResult(live);
+    } catch {
+      const localResults = items.map(computeLocalFallback);
+      setBatchResult({
+        totalItems: localResults.length,
+        autoApprovedCount: localResults.filter((r) => r.decision === "AUTO_APPROVE").length,
+        approveWithinToleranceCount: localResults.filter((r) => r.decision === "APPROVE_WITHIN_TOLERANCE").length,
+        holdForHumanApprovalCount: localResults.filter((r) => r.decision === "HOLD_FOR_HUMAN_APPROVAL").length,
+        totalPoGrandSum: Number(localResults.reduce((s, r) => s + r.poGrandTotal, 0).toFixed(2)),
+        totalInvoiceGrandSum: Number(localResults.reduce((s, r) => s + r.invoiceGrandTotal, 0).toFixed(2)),
+        totalNetVarianceSum: Number(localResults.reduce((s, r) => s + r.totalVariance, 0).toFixed(2)),
+        currencies: ["INR", "USD"],
+        results: localResults,
+        batchDigestSha256: "local-preview-run-backend-for-batch-sha256-digest",
+        evaluatedAtUtc: new Date().toISOString(),
+        engineVersion: "1.0.0",
+        executionMode: "LOCAL_PREVIEW",
+      });
+    } finally {
+      setBatchLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const initialPayload: ReconcileRequest = {
+      ...PRESETS[1].payload,
+      unitPriceTolerancePct: 0.5,
+    };
+    api.reconcilePreview(initialPayload)
+      .then((live) => {
+        if (active) setResult(live);
+      })
+      .catch(() => {
+        // Offline/local dev preview keeps deterministic browser calculation
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSelectScenario = (preset: ScenarioPreset) => {
     setSelectedId(preset.id);
@@ -224,13 +278,13 @@ export function ReconciliationPreview() {
   };
 
   return (
-    <div className="overflow-hidden border border-[#26313B] bg-[#141A20]">
-      <div className="flex flex-col gap-4 border-b border-[#26313B] p-5 sm:flex-row sm:items-center sm:justify-between">
+    <div className="overflow-hidden rounded-md bg-[#141A20]">
+      <div className="flex flex-col gap-5 bg-[#1B232B] p-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#3DDC97]">
-            BACKEND VERIFICATION · LOCAL PREVIEW FALLBACK
+          <p className="text-xs font-medium text-[#94A3B8]">
+            Deterministic verification sandbox
           </p>
-          <h3 className="mt-1 text-base font-semibold text-[#E8EDF2]">
+          <h3 className="mt-1 text-lg font-semibold text-[#E8EDF2]">
             PO-to-Invoice Deterministic Evaluator
           </h3>
         </div>
@@ -240,37 +294,116 @@ export function ReconciliationPreview() {
               key={preset.id}
               type="button"
               onClick={() => handleSelectScenario(preset)}
-              className={`min-h-[40px] border px-3.5 py-2 font-sans text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
-                selectedId === preset.id
-                  ? "border-[#007A74] bg-[#007A74]/25 text-[#E8EDF2]"
-                  : "border-[#26313B] bg-[#0B0F14] text-[#94A3B8] hover:text-[#E8EDF2]"
+              className={`min-h-[40px] rounded px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+                selectedId === preset.id && !batchResult
+                  ? "bg-[#007A74] text-white"
+                  : "bg-[#141A20] text-[#94A3B8] hover:text-[#E8EDF2]"
               }`}
             >
               {preset.label}
             </button>
           ))}
+          <button
+            type="button"
+            disabled={batchLoading}
+            onClick={() => void runBatchCheck()}
+            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+              batchResult
+                ? "bg-[#007A74] text-white"
+                : "bg-[#141A20] text-[#E8EDF2] hover:bg-[#007A74]/20"
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            {batchLoading ? "Running Batch..." : "Batch Audit (3 Pairs)"}
+          </button>
         </div>
       </div>
 
-      <div className="grid divide-y divide-[#26313B] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+      {batchResult ? (
+        <div className="p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-5">
+            <div>
+              <h4 className="text-base font-semibold text-[#E8EDF2]">
+                Rust Batch Reconciliation Summary
+              </h4>
+              <p className="mt-1 text-xs text-[#94A3B8]">
+                Evaluated {batchResult.totalItems} PO-to-Invoice pairs · Execution: {batchResult.executionMode === "RUST_ENGINE" ? "Rust Engine" : batchResult.executionMode === "JAVA_FALLBACK" ? "Java Fallback" : "Local Preview"}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-6 text-xs">
+              <div>
+                <span className="text-[#94A3B8]">Auto-Approved: </span>
+                <strong className="tabular-nums text-[#22C55E]">{batchResult.autoApprovedCount}</strong>
+              </div>
+              <div>
+                <span className="text-[#94A3B8]">Held for Review: </span>
+                <strong className="tabular-nums text-[#EF4444]">{batchResult.holdForHumanApprovalCount}</strong>
+              </div>
+              <div>
+                <span className="text-[#94A3B8]">Total Invoice Sum: </span>
+                <strong className="tabular-nums text-[#E8EDF2]">{batchResult.totalInvoiceGrandSum.toFixed(2)}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="text-xs font-medium text-[#94A3B8]">
+                  <th className="py-2.5 pr-4">PO / Invoice</th>
+                  <th className="py-2.5 pr-4">PO Grand</th>
+                  <th className="py-2.5 pr-4">Invoice Grand</th>
+                  <th className="py-2.5 pr-4">Variance</th>
+                  <th className="py-2.5">Verdict</th>
+                </tr>
+              </thead>
+              <tbody>
+                {batchResult.results.map((item) => (
+                  <tr key={item.invoiceNumber}>
+                    <td className="py-3 pr-4 font-medium text-[#E8EDF2]">
+                      {item.purchaseOrderNumber} / {item.invoiceNumber}
+                    </td>
+                    <td className="py-3 pr-4 tabular-nums text-[#94A3B8]">
+                      {item.currency} {item.poGrandTotal.toFixed(2)}
+                    </td>
+                    <td className="py-3 pr-4 tabular-nums text-[#E8EDF2]">
+                      {item.currency} {item.invoiceGrandTotal.toFixed(2)}
+                    </td>
+                    <td className={`py-3 pr-4 tabular-nums ${item.totalVariance === 0 ? "text-[#22C55E]" : "text-[#F59E0B]"}`}>
+                      {item.totalVariance > 0 ? "+" : ""}{item.totalVariance.toFixed(2)}
+                    </td>
+                    <td className="py-3 font-medium text-[#E8EDF2]">{item.decision}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-5 bg-[#0B0F14] p-4 text-xs">
+            <span className="text-[#94A3B8]">Combined Batch SHA-256 Digest: </span>
+            <span className="break-all font-mono text-[#E8EDF2]">{batchResult.batchDigestSha256}</span>
+          </div>
+        </div>
+      ) : (
+      <div className="grid lg:grid-cols-12">
         {/* Controls & Line Comparison */}
-        <div className="min-w-0 p-5 lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#26313B] pb-4">
-            <div className="flex items-center gap-6 font-mono text-xs text-[#94A3B8]">
+        <div className="min-w-0 p-6 lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-5">
+            <div className="flex flex-wrap items-center gap-6 text-xs text-[#94A3B8]">
               <span>
                 PO: <strong className="text-[#E8EDF2]">{result.purchaseOrderNumber}</strong>
               </span>
               <span>
-                INV: <strong className="text-[#E8EDF2]">{result.invoiceNumber}</strong>
+                Invoice: <strong className="text-[#E8EDF2]">{result.invoiceNumber}</strong>
               </span>
               <span>
-                CCY: <strong className="text-[#E8EDF2]">{result.currency}</strong>
+                Currency: <strong className="text-[#E8EDF2]">{result.currency}</strong>
               </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <label htmlFor="tol-select" className="font-mono text-xs text-[#94A3B8]">
-                Price Tol:
+              <label htmlFor="tol-select" className="text-xs font-medium text-[#94A3B8]">
+                Price Tolerance
               </label>
               <select
                 id="tol-select"
@@ -280,7 +413,7 @@ export function ReconciliationPreview() {
                   setTolerancePct(val);
                   void runCheck(activePreset, val);
                 }}
-                className="min-h-[40px] border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 font-sans text-xs font-medium text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                className="min-h-[40px] rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
               >
                 <option value={0}>0.00%</option>
                 <option value={0.5}>0.50%</option>
@@ -291,32 +424,32 @@ export function ReconciliationPreview() {
                 type="button"
                 disabled={loading}
                 onClick={() => void runCheck(activePreset, tolerancePct)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 border border-[#007A74] bg-[#007A74] px-4 py-1.5 font-sans text-xs font-medium text-white hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[#007A74] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] disabled:opacity-50"
               >
                 <Play className="h-3.5 w-3.5" /> {loading ? "Evaluating..." : "Evaluate"}
               </button>
             </div>
           </div>
 
-          <div className="mt-3 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#94A3B8] sm:hidden">
+          <div className="mt-2 flex items-center justify-between text-xs text-[#94A3B8] sm:hidden">
             <span>Line Item Reconciliation</span>
-            <span className="text-[#3DDC97]">Swipe columns &rarr;</span>
+            <span className="text-[#007A74]">Swipe columns &rarr;</span>
           </div>
-          <div className="mt-2 overflow-x-auto border border-[#26313B] sm:mt-4 sm:border-0">
+          <div className="mt-2 overflow-x-auto sm:mt-2">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#26313B] font-mono text-[11px] uppercase text-[#94A3B8]">
-                  <th className="py-2 pr-3">SKU</th>
-                  <th className="py-2 pr-3">PO Total</th>
-                  <th className="py-2 pr-3">Invoice Total</th>
-                  <th className="py-2 pr-3">Variance</th>
-                  <th className="py-2">Status</th>
+                <tr className="text-xs font-medium text-[#94A3B8]">
+                  <th className="py-2.5 pr-3">SKU</th>
+                  <th className="py-2.5 pr-3">PO Total</th>
+                  <th className="py-2.5 pr-3">Invoice Total</th>
+                  <th className="py-2.5 pr-3">Variance</th>
+                  <th className="py-2.5">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#26313B] font-mono">
+              <tbody>
                 {result.lineComparisons.map((line) => (
-                  <tr key={line.sku}>
-                    <td className="py-3 pr-3 text-[#E8EDF2]">{line.sku}</td>
+                  <tr key={line.sku} className="tabular-nums">
+                    <td className="py-3 pr-3 font-medium text-[#E8EDF2]">{line.sku}</td>
                     <td className="py-3 pr-3 text-[#94A3B8]">
                       {line.poLineTotal.toFixed(2)}
                     </td>
@@ -331,15 +464,15 @@ export function ReconciliationPreview() {
                       {line.varianceAmount > 0 ? "+" : ""}
                       {line.varianceAmount.toFixed(2)}
                     </td>
-                    <td className="py-3">
+                    <td className="py-3 font-medium">
                       <span
-                        className={`inline-block border px-2 py-0.5 text-[10px] ${
+                        className={
                           line.status === "MATCHED"
-                            ? "border-[#22C55E]/40 text-[#22C55E]"
+                            ? "text-[#22C55E]"
                             : line.status === "VARIANCE_WITHIN_TOLERANCE"
-                              ? "border-[#F59E0B]/40 text-[#F59E0B]"
-                              : "border-[#EF4444]/40 text-[#EF4444]"
-                        }`}
+                              ? "text-[#F59E0B]"
+                              : "text-[#EF4444]"
+                        }
                       >
                         {line.status}
                       </span>
@@ -352,43 +485,43 @@ export function ReconciliationPreview() {
         </div>
 
         {/* Decision & SHA-256 Digest */}
-        <div className="min-w-0 flex flex-col justify-between bg-[#0B0F14] p-5 lg:col-span-4">
+        <div className="min-w-0 flex flex-col justify-between bg-[#0B0F14] p-6 lg:col-span-4">
           <div className="min-w-0">
-            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#94A3B8]">
-              DETERMINISTIC VERDICT
+            <p className="text-xs font-medium text-[#94A3B8]">
+              Deterministic Verdict
             </p>
             <div className="mt-3 flex items-start gap-2">
               {result.decision === "AUTO_APPROVE" ? (
-                <CheckCircle2 className="mt-0.5 h-5 w-5 text-[#22C55E] shrink-0" />
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#22C55E]" />
               ) : result.decision === "APPROVE_WITHIN_TOLERANCE" ? (
-                <AlertTriangle className="mt-0.5 h-5 w-5 text-[#F59E0B] shrink-0" />
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#F59E0B]" />
               ) : (
-                <ShieldAlert className="mt-0.5 h-5 w-5 text-[#EF4444] shrink-0" />
+                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#EF4444]" />
               )}
-              <span className="min-w-0 break-all font-mono text-xs font-semibold text-[#E8EDF2] sm:text-sm">
+              <span className="min-w-0 break-all text-sm font-semibold text-[#E8EDF2]">
                 {result.decision}
               </span>
             </div>
 
-            <dl className="mt-5 space-y-2 border-t border-[#26313B] pt-4 font-mono text-xs">
+            <dl className="mt-6 space-y-2.5 text-xs tabular-nums">
               <div className="flex justify-between">
                 <dt className="text-[#94A3B8]">PO Grand Total</dt>
-                <dd className="text-[#E8EDF2]">
+                <dd className="font-medium text-[#E8EDF2]">
                   {result.currency} {result.poGrandTotal.toFixed(2)}
                 </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-[#94A3B8]">Invoice Grand Total</dt>
-                <dd className="text-[#E8EDF2]">
+                <dd className="font-medium text-[#E8EDF2]">
                   {result.currency} {result.invoiceGrandTotal.toFixed(2)}
                 </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-[#94A3B8]">Net Variance</dt>
                 <dd
-                  className={
+                  className={`font-medium ${
                     result.totalVariance === 0 ? "text-[#22C55E]" : "text-[#F59E0B]"
-                  }
+                  }`}
                 >
                   {result.totalVariance > 0 ? "+" : ""}
                   {result.totalVariance.toFixed(2)}
@@ -397,11 +530,11 @@ export function ReconciliationPreview() {
             </dl>
 
             {result.exceptions.length > 0 && (
-              <div className="mt-4 border border-[#EF4444]/40 bg-[#141A20] p-3">
-                <p className="font-mono text-[10px] uppercase text-[#EF4444]">
+              <div className="mt-5 rounded bg-[#141A20] p-3.5">
+                <p className="text-xs font-semibold text-[#EF4444]">
                   Flagged Exceptions
                 </p>
-                <ul className="mt-1.5 space-y-1 text-xs text-[#E8EDF2]">
+                <ul className="mt-2 space-y-1 text-xs text-[#E8EDF2]">
                   {result.exceptions.map((ex, i) => (
                     <li key={i}>• {ex}</li>
                   ))}
@@ -410,16 +543,16 @@ export function ReconciliationPreview() {
             )}
           </div>
 
-          <div className="mt-6 border-t border-[#26313B] pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-mono text-[10px] uppercase text-[#94A3B8]">
+          <div className="mt-6 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <p className="text-[#94A3B8]">
                 Audit Digest ({result.executionMode})
               </p>
               <span
-                className={`border px-2 py-0.5 font-mono text-[10px] uppercase ${
+                className={`font-medium ${
                   result.executionMode === "RUST_ENGINE"
-                    ? "border-[#22C55E]/40 text-[#22C55E]"
-                    : "border-[#F59E0B]/40 text-[#F59E0B]"
+                    ? "text-[#22C55E]"
+                    : "text-[#F59E0B]"
                 }`}
               >
                 {result.executionMode === "RUST_ENGINE"
@@ -429,10 +562,10 @@ export function ReconciliationPreview() {
                   : "Local Preview"}
               </span>
             </div>
-            <p className="mt-1 break-all font-mono text-[11px] text-[#3DDC97]">
+            <p className="mt-1.5 break-all font-mono text-[11px] text-[#E8EDF2]">
               {result.auditDigestSha256}
             </p>
-            <p className="mt-2 text-[11px] leading-relaxed text-[#94A3B8]" role="status" aria-live="polite">
+            <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]" role="status" aria-live="polite">
               {result.executionMode === "RUST_ENGINE"
                 ? "Backend-verified execution: the server returned this result from the Rust reconciliation engine."
                 : result.executionMode === "JAVA_FALLBACK"
@@ -442,6 +575,7 @@ export function ReconciliationPreview() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

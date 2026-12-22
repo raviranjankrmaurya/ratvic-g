@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { ARTICLE_AEO_GUIDES } from "../data/aeoArticles";
 import {
   FALLBACK_ARTICLES,
@@ -56,10 +58,10 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
     {
       path: "/",
       outFile: "index.html",
-      title: "RATVIC — Intelligence. Engineered for Operations.",
+      title: "RATVIC — Intelligence Engineered for Operations",
       description:
         "We design, integrate, and operate deterministic AI systems that connect enterprise workflows—verified at every step.",
-      heading: "Intelligence. Engineered for Operations.",
+      heading: "Intelligence engineered for operations",
       summary:
         "RATVIC builds governed AI systems, deterministic Rust financial verification, and ERP integrations with human approval gates.",
       image: "/assets/images/hero-operations-facility.webp",
@@ -69,7 +71,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
         {
           "@type": "WebPage",
           "@id": `${siteUrl}/#webpage`,
-          name: "RATVIC — Intelligence. Engineered for Operations.",
+          name: "RATVIC — Intelligence Engineered for Operations",
           description:
             "We design, integrate, and operate deterministic AI systems that connect enterprise workflows—verified at every step.",
           url: `${siteUrl}/`,

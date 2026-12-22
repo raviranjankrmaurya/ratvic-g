@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { Link } from "react-router-dom";
 import { Breadcrumb } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";

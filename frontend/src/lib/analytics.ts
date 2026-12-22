@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 declare global {
   interface Window {
     dataLayer?: unknown[];

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 package in.ratvic.domain;
 
 import in.ratvic.web.dto.ReconcileDtos.LineComparisonDto;

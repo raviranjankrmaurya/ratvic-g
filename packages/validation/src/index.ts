@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { z } from "zod";
 
 const workEmailField = (msg: string) => z.string().trim().email(msg);

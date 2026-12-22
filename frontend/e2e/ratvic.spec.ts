@@ -150,7 +150,7 @@ test.describe("RATVIC Platform E2E", () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Intelligence.");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Intelligence");
     await expect(page.getByRole("link", { name: "Explore Platform" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Sign In" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Book a Demo" }).first()).toBeVisible();

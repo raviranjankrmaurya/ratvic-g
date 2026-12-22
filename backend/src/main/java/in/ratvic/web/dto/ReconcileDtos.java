@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 package in.ratvic.web.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -76,5 +78,81 @@ public final class ReconcileDtos {
             String evaluatedAtUtc,
             String engineVersion,
             String executionMode
+    ) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record BatchReconcileRequestDto(
+            @NotEmpty @Valid List<ReconcileRequestDto> items
+    ) {}
+
+    public record BatchReconcileResponseDto(
+            int totalItems,
+            int autoApprovedCount,
+            int approveWithinToleranceCount,
+            int holdForHumanApprovalCount,
+            BigDecimal totalPoGrandSum,
+            BigDecimal totalInvoiceGrandSum,
+            BigDecimal totalNetVarianceSum,
+            List<String> currencies,
+            List<ReconcileResponseDto> results,
+            String batchDigestSha256,
+            String evaluatedAtUtc,
+            String engineVersion,
+            String executionMode
+    ) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record DocumentChecksumRequestDto(
+            @NotBlank String documentNumber,
+            @NotBlank String documentType,
+            @NotBlank String currency,
+            @NotNull BigDecimal claimedSubtotal,
+            @NotNull BigDecimal claimedTaxTotal,
+            @NotNull BigDecimal claimedGrandTotal,
+            BigDecimal toleranceAbs,
+            @NotEmpty @Valid List<LineItemDto> lines
+    ) {}
+
+    public record DocumentChecksumResponseDto(
+            String documentNumber,
+            String documentType,
+            String currency,
+            boolean arithmeticValid,
+            int lineCount,
+            BigDecimal computedSubtotal,
+            BigDecimal claimedSubtotal,
+            BigDecimal subtotalDelta,
+            BigDecimal computedTaxFromLines,
+            BigDecimal claimedTaxTotal,
+            BigDecimal taxDelta,
+            BigDecimal computedGrandTotal,
+            BigDecimal claimedGrandTotal,
+            BigDecimal grandTotalDelta,
+            List<String> warnings,
+            String canonicalSha256,
+            String evaluatedAtUtc,
+            String engineVersion,
+            String executionMode
+    ) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AuditDigestRequestDto(
+            @NotBlank String organizationId,
+            @NotBlank String actorId,
+            @NotBlank String eventType,
+            @NotBlank String resourceType,
+            @NotBlank String resourceId,
+            @NotBlank String outcome,
+            String previousChainSha256,
+            java.util.Map<String, Object> metadata
+    ) {}
+
+    public record AuditDigestResponseDto(
+            String chainSha256,
+            String payloadSha256,
+            String previousChainSha256,
+            int redactedFieldCount,
+            String computedAtUtc,
+            String engineVersion
     ) {}
 }

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import type { ArticleItem } from "../types/api";
 
 export interface ArticleAeoWorkflowStep {

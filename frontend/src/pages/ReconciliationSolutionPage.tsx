@@ -1,10 +1,11 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check } from "lucide-react";
 import {
   Breadcrumb,
   CTASection,
-  DashboardPreview,
   ImageReveal,
   WorkflowVisualization,
 } from "../../../packages/ui/src";
@@ -100,7 +101,7 @@ export default function ReconciliationSolutionPage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-[#26313B] py-16 sm:py-20">
+      <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Breadcrumb
             items={[
@@ -115,15 +116,10 @@ export default function ReconciliationSolutionPage() {
             )}
           />
 
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#3DDC97]">
-              {solution.domain}
-            </p>
-            <span className="border border-[#007A74] bg-[#141A20] px-2.5 py-0.5 font-mono text-[10px] uppercase text-[#3DDC97]">
-              {spec.implementationStatus}
-            </span>
-          </div>
-          <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-[#E8EDF2] sm:text-4xl">
+          <p className="mt-6 text-xs font-medium text-[#94A3B8]">
+            {solution.domain} · {spec.implementationStatus}
+          </p>
+          <h1 className="mt-2 max-w-3xl text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
             {solution.title}
           </h1>
           <p className="mt-4 max-w-3xl text-base leading-relaxed text-[#94A3B8]">
@@ -131,22 +127,22 @@ export default function ReconciliationSolutionPage() {
           </p>
 
           <div className="mt-8 grid gap-6 lg:grid-cols-2">
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#F59E0B]">
-                BUSINESS PROBLEM
-              </p>
-              <p className="mt-2 text-sm leading-relaxed text-[#E8EDF2]">{spec.businessProblem}</p>
+            <div className="rounded-md bg-[#141A20] p-6">
+              <h2 className="text-sm font-semibold text-[#E8EDF2]">
+                Business Problem
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">{spec.businessProblem}</p>
             </div>
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                IMPLEMENTED SYSTEM VS REFERENCE INTEGRATIONS
-              </p>
-              <p className="mt-2 text-sm leading-relaxed text-[#E8EDF2]">{spec.architectureApproach}</p>
+            <div className="rounded-md bg-[#141A20] p-6">
+              <h2 className="text-sm font-semibold text-[#E8EDF2]">
+                Implemented System vs Reference Integrations
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">{spec.architectureApproach}</p>
             </div>
           </div>
 
           <div className="mt-10">
-            <p className="mb-3 font-mono text-xs uppercase tracking-[0.14em] text-[#94A3B8]">
+            <p className="mb-3 text-xs font-semibold text-[#94A3B8]">
               6-STAGE DETERMINISTIC EXECUTION PIPELINE
             </p>
             <WorkflowVisualization steps={PIPELINE_STEPS} />
@@ -158,11 +154,11 @@ export default function ReconciliationSolutionPage() {
 
           {/* Two-way & Three-way Matching Semantics */}
           <div className="mt-10 grid gap-6 md:grid-cols-2">
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                TWO-WAY MATCHING (PO &harr; INVOICE)
+            <div className="rounded-md bg-[#141A20] p-6">
+              <p className="text-xs font-semibold text-[#007A74]">
+                Two-Way Matching (PO &harr; Invoice)
               </p>
-              <h2 className="mt-2 text-lg font-medium text-[#E8EDF2]">
+              <h2 className="mt-2 text-lg font-semibold text-[#E8EDF2]">
                 Commercial Price, Line Math &amp; Tax Verification
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">
@@ -171,11 +167,11 @@ export default function ReconciliationSolutionPage() {
                 without physical warehouse receiving receipts.
               </p>
             </div>
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-                THREE-WAY MATCHING (PO &harr; GRN &harr; INVOICE)
+            <div className="rounded-md bg-[#141A20] p-6">
+              <p className="text-xs font-semibold text-[#007A74]">
+                Three-Way Matching (PO &harr; GRN &harr; Invoice)
               </p>
-              <h2 className="mt-2 text-lg font-medium text-[#E8EDF2]">
+              <h2 className="mt-2 text-lg font-semibold text-[#E8EDF2]">
                 Physical Goods Receipt Parity Against Billed Quantity
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">
@@ -188,9 +184,8 @@ export default function ReconciliationSolutionPage() {
 
           <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {solution.workflowSteps.map((ws) => (
-              <div key={ws.step} className="min-w-0 border border-[#26313B] bg-[#141A20] p-5">
-                <p className="font-mono text-xs text-[#3DDC97]">STEP {ws.step}</p>
-                <h2 className="mt-2 text-base font-medium text-[#E8EDF2]">
+              <div key={ws.step} className="min-w-0 rounded-md bg-[#141A20] p-5">
+                <h2 className="text-base font-semibold text-[#E8EDF2]">
                   {ws.title}
                 </h2>
                 <p className="mt-2 break-words text-sm leading-relaxed text-[#94A3B8]">{ws.detail}</p>
@@ -203,64 +198,61 @@ export default function ReconciliationSolutionPage() {
               <ReconciliationPreview />
             </div>
             <div className="lg:col-span-5">
-              <DashboardPreview
-                title="RECONCILIATION QUEUE CONSOLE"
-                subtitle="Production approval queue and variance inspection interface"
-              >
+              <div className="h-full rounded-md bg-[#141A20] p-6">
                 <ImageReveal
                   src="/assets/images/solution-reconciliation-photo.webp"
-                  alt="RATVIC Invoice and PO Reconciliation editorial operations workspace"
+                  alt="RATVIC Invoice and PO Reconciliation operations desk"
                   className="aspect-video"
                 />
-                <div className="mt-4 space-y-2 border-t border-[#26313B] pt-3 font-mono text-xs text-[#94A3B8]">
-                  <p className="text-[#E8EDF2]">Zero Floating-Point Drift Guarantee</p>
-                  <p>
+                <div className="mt-5 space-y-2">
+                  <h3 className="text-base font-semibold text-[#E8EDF2]">Zero Floating-Point Drift Guarantee</h3>
+                  <p className="text-sm leading-relaxed text-[#94A3B8]">
                     Every monetary comparison runs inside the isolated Rust verification service
                     using exact fixed-point decimal arithmetic before human approval commit.
                   </p>
                 </div>
-              </DashboardPreview>
+              </div>
             </div>
           </div>
 
           <div className="mt-12 grid gap-6 md:grid-cols-2">
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+            <div className="rounded-md bg-[#141A20] p-6">
+              <h2 className="text-base font-semibold text-[#E8EDF2]">
                 Deterministic Controls
               </h2>
               <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
                 {solution.controls.map((ctrl) => (
                   <li key={ctrl} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#3DDC97]" />
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#007A74]" />
                     <span>{ctrl}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="border border-[#26313B] bg-[#141A20] p-6">
-              <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
+            <div className="rounded-md bg-[#141A20] p-6">
+              <h2 className="text-base font-semibold text-[#E8EDF2]">
                 Integration Requirements &amp; Deliverables
               </h2>
               <ul className="mt-4 space-y-3 text-sm text-[#E8EDF2]">
                 {spec.integrationRequirements.map((req) => (
                   <li key={req} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#3DDC97]" />
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#007A74]" />
                     <span>{req}</span>
                   </li>
                 ))}
                 {spec.deliverables.slice(0, 2).map((deliv) => (
                   <li key={deliv} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#3DDC97]" />
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#007A74]" />
                     <span>{deliv}</span>
                   </li>
                 ))}
               </ul>
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-[#26313B] pt-4">
+              <div className="mt-5 flex flex-wrap gap-2 pt-2">
                 {solution.integrations.map((erp) => (
                   <span
                     key={erp}
-                    className="border border-[#26313B] bg-[#0B0F14] px-3 py-1 font-mono text-xs text-[#E8EDF2]"
+                    className="rounded bg-[#0B0F14] px-3 py-1 text-xs font-medium text-[#E8EDF2]"
                   >
                     {erp}
                   </span>
@@ -269,23 +261,23 @@ export default function ReconciliationSolutionPage() {
             </div>
           </div>
 
-          <div className="mt-12 border-t border-[#26313B] pt-8">
-            <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#3DDC97]">
-              RELATED ENGINEERING SERVICES
-            </p>
+          <div className="mt-12 pt-4">
+            <h2 className="text-sm font-semibold text-[#E8EDF2]">
+              Related Engineering Services
+            </h2>
             <div className="mt-4 grid gap-4 md:grid-cols-3">
               {spec.relatedServices.map((rel) => (
                 <Link
                   key={rel.slug}
                   to={`/services/${rel.slug}`}
-                  className="flex flex-col justify-between border border-[#26313B] bg-[#141A20] p-4 hover:border-[#007A74]"
+                  className="flex flex-col justify-between rounded-md bg-[#141A20] p-5 transition-colors hover:bg-[#1B232B]"
                 >
                   <div>
-                    <p className="text-sm font-medium text-[#E8EDF2]">{rel.title}</p>
-                    <p className="mt-1 text-xs text-[#94A3B8]">{rel.summary}</p>
+                    <p className="text-sm font-semibold text-[#E8EDF2]">{rel.title}</p>
+                    <p className="mt-1.5 text-xs text-[#94A3B8]">{rel.summary}</p>
                   </div>
-                  <span className="mt-3 inline-flex items-center gap-1 font-mono text-[11px] text-[#3DDC97]">
-                    Inspect Service <ArrowRight className="h-3 w-3" />
+                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#007A74]">
+                    Inspect Service <ArrowRight className="h-3.5 w-3.5" />
                   </span>
                 </Link>
               ))}
@@ -295,13 +287,12 @@ export default function ReconciliationSolutionPage() {
       </section>
 
       <CTASection
-        eyebrow="PRODUCTION ROLLOUT"
-        headline="Deploy governed 3-way reconciliation for your ERP."
+        headline="Deploy governed 3-way reconciliation for your ERP"
         description="Validate your sample purchase orders and vendor invoices against RATVIC's deterministic matching rules."
         primaryAction={
           <Link
             to="/book-consultation"
-            className="border border-[#007A74] bg-[#007A74] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#00645f]"
+            className="rounded bg-[#007A74] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#006863]"
           >
             Deploy for Your ERP
           </Link>
@@ -309,7 +300,7 @@ export default function ReconciliationSolutionPage() {
         secondaryAction={
           <Link
             to="/case-studies/deterministic-three-way-invoice-reconciliation"
-            className="border border-[#26313B] bg-[#0B0F14] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:border-[#3DDC97]"
+            className="rounded bg-[#0B0F14] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
           >
             Inspect Reference Architecture
           </Link>
