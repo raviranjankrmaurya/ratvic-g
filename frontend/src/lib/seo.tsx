@@ -17,7 +17,7 @@ export function useSeo({
   description,
   path = "/",
   type = "website",
-  image = "/og/ratvic-default.svg",
+  image = "/og/ratvic-default.png",
   noindex = false,
   jsonLd,
 }: SeoOptions) {
