@@ -118,7 +118,7 @@ export function ProductsPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((p) => (
-            <div key={p.id} className="flex flex-col justify-between border border-[#26313B] bg-[#141A20] p-4">
+            <div key={p.id} className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <span className="font-mono text-xs text-[#3DDC97]">{p.code}</span>
@@ -193,7 +193,7 @@ export function ProductsPage() {
       <Drawer open={Boolean(selected)} title={selected ? `${selected.name} (${selected.code})` : ""} onClose={() => setSelected(null)}>
         {selected && (
           <div className="space-y-5 text-xs">
-            <div className="space-y-3 border border-[#26313B] bg-[#141A20] p-4">
+            <div className="space-y-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[#3DDC97]">Pricing &amp; Release Control</span>
                 <StatusBadge status={selected.releaseStatus} />
@@ -245,7 +245,7 @@ export function ProductsPage() {
               <h4 className="mb-2 font-mono text-[11px] uppercase text-[#94A3B8]">Versioned Price History</h4>
               <div className="space-y-2">
                 {(selected.priceHistory || []).map((h) => (
-                  <div key={h.id} className="border border-[#26313B] bg-[#141A20] p-3">
+                  <div key={h.id} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3">
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[#E8EDF2]">v{h.version} · {formatMoney(h.monthlyAmount, h.currency)}</span>
                       <span className="font-mono text-[11px] text-[#94A3B8]">{formatTimestamp(h.changedAt)}</span>

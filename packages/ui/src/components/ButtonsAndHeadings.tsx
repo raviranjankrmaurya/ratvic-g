@@ -11,7 +11,7 @@ export function PrimaryButton({ children, className = "", ...rest }: ButtonProps
   return (
     <button
       {...rest}
-      className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded bg-[#007A74] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-[#007A74] px-5 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-[#006863] hover:shadow active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
       {children}
     </button>
@@ -22,7 +22,7 @@ export function SecondaryButton({ children, className = "", ...rest }: ButtonPro
   return (
     <button
       {...rest}
-      className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded bg-[#141A20] px-5 py-2.5 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full border border-[#26313B] bg-[#141A20] px-5 py-2 text-sm font-medium text-[#E8EDF2] transition-all duration-150 hover:bg-[#1B232B] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
       {children}
     </button>
@@ -46,7 +46,7 @@ export function SectionHeading({
           {title}
         </h2>
         {description && (
-          <p className="mt-3 text-base leading-relaxed text-[#94A3B8]">{description}</p>
+          <p className="mt-2.5 text-base leading-relaxed text-[#94A3B8]">{description}</p>
         )}
       </div>
       {rightSlot && <div className="shrink-0">{rightSlot}</div>}

@@ -334,7 +334,7 @@ export default function ReconciliationWorkbenchPage() {
       )}
 
       {/* 7-Stage Visual Workflow */}
-      <div className="overflow-x-auto rounded-md border border-[#26313B] bg-[#141A20] p-4">
+      <div className="overflow-x-auto rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
         <div className="flex min-w-[640px] items-center justify-between gap-2">
           {WORKFLOW_STAGES.map((stage, idx) => {
             const reached = idx <= activeStageIndex;
@@ -366,7 +366,7 @@ export default function ReconciliationWorkbenchPage() {
       </div>
 
       {/* Comparison Builder */}
-      <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-6">
+      <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-[#E8EDF2]">
@@ -414,7 +414,7 @@ export default function ReconciliationWorkbenchPage() {
                   const found = poDocs.find((d) => d.id === e.target.value);
                   if (found) applyDocument(found);
                 }}
-                className="mt-1 w-full rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
+                className="mt-1 w-full rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
               >
                 <option value="">Select Purchase Order ({poDocs.length})</option>
                 {poDocs.map((d) => (
@@ -435,7 +435,7 @@ export default function ReconciliationWorkbenchPage() {
                   const found = invDocs.find((d) => d.id === e.target.value);
                   if (found) applyDocument(found);
                 }}
-                className="mt-1 w-full rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
+                className="mt-1 w-full rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
               >
                 <option value="">Select Vendor Invoice ({invDocs.length})</option>
                 {invDocs.map((d) => (
@@ -479,7 +479,7 @@ export default function ReconciliationWorkbenchPage() {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
-          <div className="rounded-md border border-[#26313B] bg-[#0B0F14] p-4 space-y-3">
+          <div className="rounded-2xl border border-[#26313B] bg-[#0B0F14] p-4 space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-[#3DDC97]">
                 Purchase Order Lines ({poLines.length})
@@ -503,7 +503,7 @@ export default function ReconciliationWorkbenchPage() {
                   aria-label={`PO SKU ${idx + 1}`}
                   value={line.sku}
                   onChange={(e) => updateLine(setPoLines, idx, "sku", e.target.value)}
-                  className="col-span-4 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="SKU"
                 />
                 <input
@@ -511,7 +511,7 @@ export default function ReconciliationWorkbenchPage() {
                   type="number"
                   value={line.quantity}
                   onChange={(e) => updateLine(setPoLines, idx, "quantity", e.target.value)}
-                  className="col-span-3 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-3 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="Qty"
                 />
                 <input
@@ -520,7 +520,7 @@ export default function ReconciliationWorkbenchPage() {
                   step="0.01"
                   value={line.unitPrice}
                   onChange={(e) => updateLine(setPoLines, idx, "unitPrice", e.target.value)}
-                  className="col-span-4 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="Unit Price"
                 />
                 <button
@@ -536,7 +536,7 @@ export default function ReconciliationWorkbenchPage() {
             ))}
           </div>
 
-          <div className="rounded-md border border-[#26313B] bg-[#0B0F14] p-4 space-y-3">
+          <div className="rounded-2xl border border-[#26313B] bg-[#0B0F14] p-4 space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-[#3DDC97]">
                 Supplier Invoice Lines ({invoiceLines.length})
@@ -560,7 +560,7 @@ export default function ReconciliationWorkbenchPage() {
                   aria-label={`Invoice SKU ${idx + 1}`}
                   value={line.sku}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "sku", e.target.value)}
-                  className="col-span-4 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="SKU"
                 />
                 <input
@@ -568,7 +568,7 @@ export default function ReconciliationWorkbenchPage() {
                   type="number"
                   value={line.quantity}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "quantity", e.target.value)}
-                  className="col-span-3 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-3 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="Qty"
                 />
                 <input
@@ -577,7 +577,7 @@ export default function ReconciliationWorkbenchPage() {
                   step="0.01"
                   value={line.unitPrice}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "unitPrice", e.target.value)}
-                  className="col-span-4 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                   placeholder="Unit Price"
                 />
                 <button
@@ -606,7 +606,7 @@ export default function ReconciliationWorkbenchPage() {
 
         {previewResult && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs font-mono">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs font-mono">
               <span className="text-[#94A3B8]">
                 Execution Engine: <strong className="text-[#E8EDF2]">{previewResult.executionMode}</strong>
               </span>
@@ -708,7 +708,7 @@ export default function ReconciliationWorkbenchPage() {
             {filteredRuns.map((run) => (
               <div
                 key={run.id}
-                className="rounded-md border border-[#26313B] bg-[#141A20] p-5 space-y-4"
+                className="rounded-2xl border border-[#26313B] bg-[#141A20] p-5 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#26313B] pb-3">
                   <div>
@@ -799,7 +799,7 @@ export default function ReconciliationWorkbenchPage() {
             />
 
             {inspectRun.reviewedByEmail && (
-              <div className="rounded border border-[#26313B] bg-[#141A20] p-3 text-xs text-[#94A3B8]">
+              <div className="rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3 text-xs text-[#94A3B8]">
                 Reviewed by <strong className="text-[#E8EDF2]">{inspectRun.reviewedByEmail}</strong>
                 {inspectRun.reviewNotes ? ` — "${inspectRun.reviewNotes}"` : ""}
               </div>
@@ -830,7 +830,7 @@ export default function ReconciliationWorkbenchPage() {
               )}
             </div>
 
-            <div className="rounded border border-[#26313B] bg-[#141A20] p-3 font-mono text-[11px]">
+            <div className="rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3 font-mono text-[11px]">
               <p className="text-[10px] uppercase text-[#94A3B8]">Verification Reference</p>
               <p className="mt-1 break-all text-[#3DDC97]">{inspectRun.auditDigestSha256}</p>
             </div>

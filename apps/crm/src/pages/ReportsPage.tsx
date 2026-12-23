@@ -33,7 +33,7 @@ export default function ReportsPage() {
         description="Real-time commercial conversion rates, pipeline quality, proposal acceptance, and verified email deliverability."
         actions={
           <>
-            <div className="inline-flex border border-[#26313B] bg-[#141A20]">
+            <div className="inline-flex overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
               {[
                 { label: "30D", val: 30 },
                 { label: "90D", val: 90 },
@@ -55,14 +55,14 @@ export default function ReportsPage() {
               value={ownerEmail}
               onChange={(e) => setOwnerEmail(e.target.value)}
               placeholder="Filter owner email..."
-              className="border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
+              className="rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
             />
             <SecondaryButton type="button" onClick={() => window.print()}>
               <Printer className="mr-1.5 h-3.5 w-3.5" /> Print / PDF
             </SecondaryButton>
             <a
               href={apiClient.crm.exportReportsCsvUrl()}
-              className="inline-flex items-center gap-1.5 border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
             >
               <Download className="h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
             </a>
@@ -86,7 +86,7 @@ export default function ReportsPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="border border-[#26313B] bg-[#141A20] p-5">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-5">
           <p className="font-mono text-xs text-[#3DDC97]">ACQUISITION CHANNELS</p>
           <h2 className="mt-1 text-sm font-semibold text-[#E8EDF2]">Leads by Source</h2>
           <div className="mt-4 space-y-2.5 text-xs">
@@ -103,7 +103,7 @@ export default function ReportsPage() {
           </div>
         </div>
 
-        <div className="border border-[#26313B] bg-[#141A20] p-5">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-5">
           <p className="font-mono text-xs text-[#3DDC97]">OUTREACH &amp; COMPLIANCE FUNNEL</p>
           <h2 className="mt-1 text-sm font-semibold text-[#E8EDF2]">Resend Campaign Verification</h2>
           <div className="mt-4 space-y-2.5 text-xs">

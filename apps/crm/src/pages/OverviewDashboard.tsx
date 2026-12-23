@@ -58,7 +58,7 @@ export default function OverviewDashboard() {
         description="Unified pipeline, lead conversion, customer account health, proposals, and consented Resend campaign performance."
         actions={
           <>
-            <div className="inline-flex border border-[#26313B] bg-[#141A20]">
+            <div className="inline-flex rounded-full border border-[#26313B] bg-[#141A20] p-1">
               {[
                 { label: "7D", val: 7 },
                 { label: "30D", val: 30 },
@@ -69,9 +69,9 @@ export default function OverviewDashboard() {
                   key={opt.label}
                   type="button"
                   onClick={() => setRangeDays(opt.val)}
-                  className={`px-3 py-1.5 font-mono text-xs transition-colors ${
+                  className={`rounded-full px-3 py-1 font-mono text-xs transition-colors ${
                     rangeDays === opt.val
-                      ? "bg-[#007A74] text-[#E8EDF2]"
+                      ? "bg-[#007A74] text-white"
                       : "text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                   }`}
                 >
@@ -83,7 +83,7 @@ export default function OverviewDashboard() {
               value={ownerFilter}
               onChange={(e) => setOwnerFilter(e.target.value)}
               placeholder="Filter owner email..."
-              className="border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
+              className="rounded-full border border-[#26313B] bg-[#141A20] px-4 py-2 text-xs text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
             />
             <SecondaryButton type="button" onClick={() => void refetch()}>
               <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
@@ -126,17 +126,17 @@ export default function OverviewDashboard() {
 
       {/* Pipeline Funnel + Owner Performance */}
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="border border-[#26313B] bg-[#141A20] p-5 lg:col-span-2">
-          <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
+        <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 lg:col-span-2">
+          <div className="flex items-center justify-between border-b border-[#26313B] pb-3.5">
             <div>
-              <p className="font-mono text-[11px] text-[#3DDC97]">REVENUE PIPELINE FUNNEL</p>
-              <h2 className="text-sm font-semibold text-[#E8EDF2]">Stage Value Distribution</h2>
+              <p className="text-xs font-medium text-[#007A74]">Revenue Pipeline Funnel</p>
+              <h2 className="text-base font-semibold text-[#E8EDF2]">Stage Value Distribution</h2>
             </div>
-            <button type="button" onClick={() => navigate("/pipeline")} className="font-mono text-xs text-[#3DDC97] hover:underline">
+            <button type="button" onClick={() => navigate("/pipeline")} className="text-xs font-medium text-[#007A74] hover:underline">
               Open Kanban →
             </button>
           </div>
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 space-y-3.5">
             {pipelineFunnel.map((s) => {
               const pct = Math.max(4, Math.round((Number(s.valueUsd || 0) / maxStageVal) * 100));
               return (
@@ -147,14 +147,14 @@ export default function OverviewDashboard() {
                   className="block w-full text-left group"
                 >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#E8EDF2] group-hover:text-[#3DDC97]">{formatLabel(s.stage)}</span>
+                    <span className="font-medium text-[#E8EDF2] group-hover:text-[#007A74]">{formatLabel(s.stage)}</span>
                     <span className="font-mono text-[#94A3B8]">
                       {s.count} deal(s) • {formatMoney(s.valueUsd)}
                     </span>
                   </div>
-                  <div className="mt-1.5 h-2 w-full bg-[#0B0F14]">
+                  <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-[#0B0F14]">
                     <div
-                      className={`h-2 ${
+                      className={`h-full rounded-full transition-all duration-500 ${
                         s.stage === "CLOSED_WON"
                           ? "bg-[#22C55E]"
                           : s.stage === "CLOSED_LOST"
@@ -170,10 +170,10 @@ export default function OverviewDashboard() {
           </div>
         </div>
 
-        <div className="border border-[#26313B] bg-[#141A20] p-5">
-          <div className="border-b border-[#26313B] pb-3">
-            <p className="font-mono text-[11px] text-[#3DDC97]">TEAM PERFORMANCE</p>
-            <h2 className="text-sm font-semibold text-[#E8EDF2]">Owner Pipeline &amp; Closed Won</h2>
+        <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6">
+          <div className="border-b border-[#26313B] pb-3.5">
+            <p className="text-xs font-medium text-[#007A74]">Team Performance</p>
+            <h2 className="text-base font-semibold text-[#E8EDF2]">Owner Pipeline &amp; Closed Won</h2>
           </div>
           <div className="mt-3 divide-y divide-[#26313B]">
             {ownerPerformance.length === 0 ? (
@@ -197,10 +197,10 @@ export default function OverviewDashboard() {
 
       {/* Recent Leads & Upcoming Tasks */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="border border-[#26313B] bg-[#141A20] p-5">
-          <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
-            <h2 className="text-sm font-semibold text-[#E8EDF2]">Recent Inbound &amp; Sales Leads</h2>
-            <button type="button" onClick={() => navigate("/leads")} className="font-mono text-xs text-[#3DDC97] hover:underline">
+        <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6">
+          <div className="flex items-center justify-between border-b border-[#26313B] pb-3.5">
+            <h2 className="text-base font-semibold text-[#E8EDF2]">Recent Inbound &amp; Sales Leads</h2>
+            <button type="button" onClick={() => navigate("/leads")} className="text-xs font-medium text-[#007A74] hover:underline">
               View All →
             </button>
           </div>
@@ -223,10 +223,10 @@ export default function OverviewDashboard() {
           </div>
         </div>
 
-        <div className="border border-[#26313B] bg-[#141A20] p-5">
-          <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
-            <h2 className="text-sm font-semibold text-[#E8EDF2]">Upcoming Follow-up Tasks</h2>
-            <button type="button" onClick={() => navigate("/tasks")} className="font-mono text-xs text-[#3DDC97] hover:underline">
+        <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6">
+          <div className="flex items-center justify-between border-b border-[#26313B] pb-3.5">
+            <h2 className="text-base font-semibold text-[#E8EDF2]">Upcoming Follow-up Tasks</h2>
+            <button type="button" onClick={() => navigate("/tasks")} className="text-xs font-medium text-[#007A74] hover:underline">
               Manage Tasks →
             </button>
           </div>
@@ -248,7 +248,7 @@ export default function OverviewDashboard() {
                       await apiClient.crm.toggleTask(t.id);
                       await qc.invalidateQueries({ queryKey: ["crm"] });
                     }}
-                    className="inline-flex items-center gap-1 border border-[#26313B] px-2 py-1 font-mono text-[10px] text-[#3DDC97] hover:border-[#007A74]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#26313B] px-3 py-1 font-mono text-[10px] text-[#007A74] transition-colors hover:border-[#007A74]"
                   >
                     <CheckCircle2 className="h-3 w-3" /> Complete
                   </button>
@@ -261,16 +261,16 @@ export default function OverviewDashboard() {
 
       {/* Recent Deals, Proposals, Campaigns, Activities */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="border border-[#26313B] bg-[#141A20] p-5">
-          <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
-            <h2 className="text-sm font-semibold text-[#E8EDF2]">Recent Deals &amp; Proposals</h2>
-            <button type="button" onClick={() => navigate("/proposals")} className="font-mono text-xs text-[#3DDC97] hover:underline">
+        <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6">
+          <div className="flex items-center justify-between border-b border-[#26313B] pb-3.5">
+            <h2 className="text-base font-semibold text-[#E8EDF2]">Recent Deals &amp; Proposals</h2>
+            <button type="button" onClick={() => navigate("/proposals")} className="text-xs font-medium text-[#007A74] hover:underline">
               Proposals →
             </button>
           </div>
-          <div className="mt-3 space-y-2">
+          <div className="mt-3 space-y-2.5">
             {recentDeals.slice(0, 4).map((d) => (
-              <div key={d.id} className="flex items-center justify-between border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs">
+              <div key={d.id} className="flex items-center justify-between rounded-xl border border-[#26313B] bg-[#0B0F14] px-3.5 py-2.5 text-xs">
                 <div>
                   <p className="font-medium text-[#E8EDF2]">{d.title}</p>
                   <p className="font-mono text-[11px] text-[#94A3B8]">
@@ -281,7 +281,7 @@ export default function OverviewDashboard() {
               </div>
             ))}
             {recentProposals.slice(0, 2).map((p) => (
-              <div key={p.id} className="flex items-center justify-between border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs">
+              <div key={p.id} className="flex items-center justify-between rounded-xl border border-[#26313B] bg-[#0B0F14] px-3.5 py-2.5 text-xs">
                 <div>
                   <p className="font-medium text-[#E8EDF2]">{p.title}</p>
                   <p className="font-mono text-[11px] text-[#94A3B8]">
@@ -294,10 +294,10 @@ export default function OverviewDashboard() {
           </div>
         </div>
 
-        <div className="border border-[#26313B] bg-[#141A20] p-5">
-          <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
-            <h2 className="text-sm font-semibold text-[#E8EDF2]">Recent Activities &amp; Campaigns</h2>
-            <button type="button" onClick={() => navigate("/activities")} className="font-mono text-xs text-[#3DDC97] hover:underline">
+        <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6">
+          <div className="flex items-center justify-between border-b border-[#26313B] pb-3.5">
+            <h2 className="text-base font-semibold text-[#E8EDF2]">Recent Activities &amp; Campaigns</h2>
+            <button type="button" onClick={() => navigate("/activities")} className="text-xs font-medium text-[#007A74] hover:underline">
               Full Timeline →
             </button>
           </div>

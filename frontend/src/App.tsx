@@ -3,6 +3,7 @@
 import { Component, Suspense, lazy, useEffect, type ComponentType, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "framer-motion";
 import { AuthProvider } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import { ToastContainer } from "./components/ui/ToastContainer";
@@ -194,7 +195,8 @@ export default function App() {
   }
 
   return (
-    <AppErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <AppErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <ToastProvider>
             <AuthProvider>
@@ -313,5 +315,6 @@ export default function App() {
         </ToastProvider>
       </QueryClientProvider>
     </AppErrorBoundary>
+    </MotionConfig>
   );
 }

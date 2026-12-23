@@ -100,7 +100,7 @@ export function AgentsPage() {
       ) : (
         <div className="space-y-3">
           {filtered.map((a) => (
-            <div key={a.id} className="flex flex-wrap items-center justify-between gap-4 border border-[#26313B] bg-[#141A20] p-4">
+            <div key={a.id} className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={a.status} />
@@ -148,7 +148,7 @@ export function AgentsPage() {
       <Drawer open={Boolean(selected)} title={selected ? `Agent Governance: ${selected.name}` : ""} onClose={() => setSelected(null)}>
         {selected && (
           <div className="space-y-4 text-xs">
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[#E8EDF2]">{selected.organizationName || selected.organizationId}</span>
                 <StatusBadge status={selected.status} />
@@ -159,7 +159,7 @@ export function AgentsPage() {
               <p className="text-[#94A3B8]">Last Updated: <span className="font-mono text-[#E8EDF2]">{formatTimestamp(selected.updatedAt)}</span></p>
             </div>
 
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-3">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-3">
               <p className="font-mono text-[11px] uppercase text-[#94A3B8]">Tool Permissions Allowlist (Click to Revoke)</p>
               {selected.allowedTools.length === 0 ? (
                 <p className="text-[#94A3B8]">No tools permitted — agent execution denied by policy gate.</p>

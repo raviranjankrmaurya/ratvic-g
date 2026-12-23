@@ -71,7 +71,7 @@ export function SystemConfigPage() {
 
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {(data.healthChecks || []).map((probe) => (
-            <div key={probe.serviceName} className="border border-[#26313B] bg-[#141A20] p-4 text-xs">
+            <div key={probe.serviceName} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono font-medium text-[#E8EDF2]">{probe.serviceName}</span>
                 <StatusBadge status={probe.status} />
@@ -103,7 +103,7 @@ export function SystemConfigPage() {
 
         <div className="space-y-2.5">
           {data.configs.map((c) => (
-            <div key={c.configKey} className="flex flex-wrap items-center justify-between gap-4 border border-[#26313B] bg-[#141A20] p-4 text-xs">
+            <div key={c.configKey} className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 text-xs">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono font-medium text-[#3DDC97]">{c.configKey}</span>
@@ -134,7 +134,7 @@ export function SystemConfigPage() {
       </section>
 
       {/* Configuration Change History & Safe Rollback */}
-      <section className="border border-[#26313B] bg-[#141A20]">
+      <section className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
         <div className="border-b border-[#26313B] px-4 py-3">
           <h3 className="text-sm font-semibold text-[#E8EDF2]">Configuration Change History</h3>
         </div>

@@ -1,16 +1,30 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
 import React from "react";
+import { motion } from "framer-motion";
+
+const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export function AnimatedText({
   children,
+  delay = 0,
   className = "",
 }: {
   children: React.ReactNode;
   delay?: number;
   className?: string;
 }) {
-  return <div className={className}>{children}</div>;
+  return (
+    <motion.div
+      initial={{ opacity: 0.2, y: 16 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.08 }}
+      transition={{ duration: 0.48, delay, ease: EASE_OUT_EXPO }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
 }
 
 const WIREFRAME_TO_PHOTO_MAP: Record<string, string> = {
@@ -76,7 +90,13 @@ export function ImageReveal({
   const srcSet = buildResponsiveSrcSet(resolvedSrc);
 
   return (
-    <div className="overflow-hidden rounded-md bg-[#141A20]">
+    <motion.div
+      initial={{ opacity: 0.25, scale: 0.985 }}
+      whileInView={{ opacity: 1, scale: 1 }}
+      viewport={{ once: true, amount: 0.08 }}
+      transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+      className="overflow-hidden rounded-2xl bg-[#141A20]"
+    >
       <img
         src={resolvedSrc}
         srcSet={srcSet}
@@ -89,7 +109,7 @@ export function ImageReveal({
         fetchPriority={priority ? "high" : undefined}
         className={`block h-auto w-full object-cover ${className}`}
       />
-    </div>
+    </motion.div>
   );
 }
 
@@ -100,7 +120,24 @@ export function StaggerGroup({
   children: React.ReactNode;
   className?: string;
 }) {
-  return <div className={className}>{children}</div>;
+  return (
+    <motion.div
+      initial="hidden"
+      whileInView="show"
+      viewport={{ once: true, amount: 0.05 }}
+      variants={{
+        hidden: {},
+        show: {
+          transition: {
+            staggerChildren: 0.06,
+          },
+        },
+      }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
 }
 
 export function StaggerItem({
@@ -110,5 +147,15 @@ export function StaggerItem({
   children: React.ReactNode;
   className?: string;
 }) {
-  return <div className={className}>{children}</div>;
+  return (
+    <motion.div
+      variants={{
+        hidden: { opacity: 0.22, y: 18 },
+        show: { opacity: 1, y: 0, transition: { duration: 0.42, ease: EASE_OUT_EXPO } },
+      }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
 }

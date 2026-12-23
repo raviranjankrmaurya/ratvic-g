@@ -289,11 +289,11 @@ export function AppShell({
         return (
           <div key={section.group}>
             {!isCollapsed && (
-              <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#94A3B8]">
+              <p className="px-3.5 pb-1.5 text-[11px] font-medium text-[#94A3B8]">
                 {section.group}
               </p>
             )}
-            <div className={mobileSheet ? "grid grid-cols-2 gap-1 sm:grid-cols-1" : "space-y-0.5"}>
+            <div className={mobileSheet ? "grid grid-cols-2 gap-1 sm:grid-cols-1" : "space-y-1"}>
               {visibleItems.map((item) => {
                 const Icon = item.icon;
                 const badge =
@@ -312,11 +312,11 @@ export function AppShell({
                     title={isCollapsed ? item.label : undefined}
                     onClick={() => setMobileOpen(false)}
                     className={({ isActive }) =>
-                      `group relative flex items-center rounded-md ${
-                        isCollapsed ? "justify-center px-2" : "justify-between px-3"
-                      } py-2 text-xs font-medium transition-colors ${
+                      `group relative flex items-center rounded-full ${
+                        isCollapsed ? "justify-center px-2.5" : "justify-between px-3.5"
+                      } py-2.5 text-xs font-medium transition-colors ${
                         isActive
-                          ? "bg-[#1B232B] text-[#E8EDF2]"
+                          ? "bg-[#007A74]/14 text-[#E8EDF2]"
                           : "text-[#94A3B8] hover:bg-[#1B232B]/70 hover:text-[#E8EDF2]"
                       }`
                     }
@@ -324,23 +324,25 @@ export function AppShell({
                     {({ isActive }) => (
                       <>
                         {isActive && !isCollapsed && (
-                          <span
+                          <motion.span
+                            layoutId={mobileSheet ? "customer-mobile-pill" : "customer-nav-pill"}
+                            transition={{ type: "spring", stiffness: 420, damping: 34 }}
                             aria-hidden="true"
-                            className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[#3DDC97]"
+                            className="absolute inset-0 -z-0 rounded-full border border-[#007A74]/30 bg-[#007A74]/12"
                           />
                         )}
-                        <span className="flex items-center gap-2.5 min-w-0">
+                        <span className="relative z-10 flex items-center gap-2.5 min-w-0">
                           <Icon
                             className={`h-4 w-4 shrink-0 transition-colors ${
                               isActive
-                                ? "text-[#3DDC97]"
-                                : "text-[#94A3B8] group-hover:text-[#3DDC97]"
+                                ? "text-[#007A74]"
+                                : "text-[#94A3B8] group-hover:text-[#007A74]"
                             }`}
                           />
                           {!isCollapsed && <span className="truncate">{item.label}</span>}
                         </span>
                         {!isCollapsed && badge !== null && (
-                          <span className="rounded border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#F59E0B]">
+                          <span className="relative z-10 rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2 py-0.5 font-mono text-[10px] text-[#F59E0B]">
                             {badge}
                           </span>
                         )}
@@ -383,7 +385,7 @@ export function AppShell({
               onClick={() => setCollapsed((c) => !c)}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="rounded border border-[#26313B] bg-[#141A20] p-1 text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
             >
               {collapsed ? (
                 <PanelLeftOpen className="h-3.5 w-3.5" />
@@ -395,10 +397,10 @@ export function AppShell({
           <div className="flex-1 overflow-y-auto">{renderNavContent(collapsed)}</div>
         </div>
 
-        <div className="border-t border-[#26313B] p-3 space-y-2">
+        <div className="border-t border-[#26313B] p-3 space-y-2.5">
           {!collapsed && (
-            <div className="flex items-center gap-2.5 rounded-md border border-[#26313B] bg-[#141A20] px-2.5 py-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#007A74]/25 font-mono text-[11px] font-semibold text-[#3DDC97]">
+            <div className="flex items-center gap-2.5 rounded-2xl border border-[#26313B] bg-[#141A20] px-3 py-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#007A74]/20 font-mono text-[11px] font-semibold text-[#007A74]">
                 {userInitials(user.fullName)}
               </span>
               <div className="min-w-0">
@@ -416,14 +418,14 @@ export function AppShell({
               target="_blank"
               rel="noreferrer"
               title="Help & Documentation"
-              className="inline-flex items-center justify-center rounded border border-[#26313B] bg-[#141A20] p-1.5 text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
             >
               <HelpCircle className="h-3.5 w-3.5" />
             </a>
             <Link
               to="/settings"
               title="Organization Settings"
-              className="inline-flex items-center justify-center rounded border border-[#26313B] bg-[#141A20] p-1.5 text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
             >
               <Settings className="h-3.5 w-3.5" />
             </Link>
@@ -431,7 +433,7 @@ export function AppShell({
               type="button"
               onClick={() => void handleLogout()}
               title="Log Out"
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded border border-[#26313B] bg-[#141A20] px-2 py-1.5 text-xs font-medium text-[#EF4444] transition-colors hover:border-[#EF4444]/60"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs font-medium text-[#EF4444] transition-colors hover:border-[#EF4444]/60"
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" />
               {!collapsed && <span>Log Out</span>}
@@ -442,13 +444,13 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="ratvic-glass sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#26313B] px-4 lg:px-8">
+        <header className="ratvic-glass sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#26313B] px-4 backdrop-blur-md lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
               aria-label="Toggle workspace navigation"
-              className="rounded border border-[#26313B] bg-[#141A20] p-2 text-[#E8EDF2] lg:hidden"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#E8EDF2] lg:hidden"
             >
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -466,24 +468,25 @@ export function AppShell({
               className="hidden items-center gap-1.5 text-xs text-[#94A3B8] xl:flex"
             >
               <span>{currentNav.group}</span>
-              <ChevronRight className="h-3.5 w-3.5 text-[#26313B]" />
+              <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8]" />
               <span className="font-medium text-[#E8EDF2]">{currentNav.label}</span>
             </nav>
           </div>
 
           <div className="flex items-center gap-2">
-            <ThemeSwitcher compact />
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-2 rounded-md border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
+              className="inline-flex min-h-[38px] items-center gap-2.5 rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-1.5 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
             >
-              <Search className="h-3.5 w-3.5 text-[#3DDC97]" />
+              <Search className="h-3.5 w-3.5 text-[#007A74]" />
               <span className="hidden sm:inline">Search workspace...</span>
-              <kbd className="hidden rounded border border-[#26313B] bg-[#0B0F14] px-1.5 py-0.5 font-mono text-[10px] md:inline">
+              <kbd className="hidden rounded-full border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 font-mono text-[10px] md:inline">
                 ⌘K
               </kbd>
             </button>
+
+            <ThemeSwitcher compact />
 
             {/* Notifications */}
             <div ref={notifRef} className="relative">
@@ -491,24 +494,24 @@ export function AppShell({
                 type="button"
                 onClick={() => setNotifOpen((v) => !v)}
                 aria-label="Notification center"
-                className="relative rounded-md border border-[#26313B] bg-[#141A20] p-2 text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B]"
               >
                 <Bell className="h-4 w-4 text-[#94A3B8]" />
                 {unreadCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F59E0B] px-1 font-mono text-[9px] font-bold text-[#0B0F14]">
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F59E0B] px-1 font-mono text-[9px] font-bold text-[#0B0F14]">
                     {unreadCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 top-11 z-50 w-80 overflow-hidden rounded-md border border-[#26313B] bg-[#141A20] shadow-2xl">
-                  <div className="flex items-center justify-between border-b border-[#26313B] px-3.5 py-2.5">
+                <div className="absolute right-0 top-12 z-50 w-80 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-[#26313B] px-4 py-3">
                     <span className="text-xs font-semibold text-[#E8EDF2]">Notifications</span>
                     <button
                       type="button"
                       onClick={() => setReadNotifIds(notifications.map((n) => n.id))}
-                      className="text-[11px] font-medium text-[#3DDC97] hover:underline"
+                      className="text-[11px] font-medium text-[#007A74] hover:underline"
                     >
                       Mark all read
                     </button>
@@ -532,8 +535,8 @@ export function AppShell({
                               setNotifOpen(false);
                               navigate(n.to);
                             }}
-                            className={`block w-full px-3.5 py-2.5 text-left transition-colors hover:bg-[#1B232B] ${
-                              unread ? "border-l-2 border-l-[#3DDC97]" : ""
+                            className={`block w-full px-4 py-3 text-left transition-colors hover:bg-[#1B232B] ${
+                              unread ? "border-l-2 border-l-[#007A74]" : ""
                             }`}
                           >
                             <p className="text-xs font-medium text-[#E8EDF2]">{n.title}</p>
@@ -554,9 +557,9 @@ export function AppShell({
                 onClick={() => setProfileOpen((v) => !v)}
                 aria-expanded={profileOpen}
                 aria-label="User account menu"
-                className="inline-flex items-center gap-2 rounded-md border border-[#26313B] bg-[#141A20] px-2 py-1.5 text-xs text-[#E8EDF2] transition-colors hover:border-[#007A74]"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs text-[#E8EDF2] transition-colors hover:border-[#007A74] hover:bg-[#1B232B]"
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#007A74]/25 font-mono text-[10px] font-semibold text-[#3DDC97]">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#007A74]/20 font-mono text-[10px] font-semibold text-[#007A74]">
                   {userInitials(user.fullName)}
                 </span>
                 <span className="hidden max-w-[110px] truncate font-medium sm:inline">
@@ -566,11 +569,11 @@ export function AppShell({
               </button>
 
               {profileOpen && (
-                <div className="absolute right-0 top-11 z-50 w-64 overflow-hidden rounded-md border border-[#26313B] bg-[#141A20] shadow-2xl">
-                  <div className="border-b border-[#26313B] px-3.5 py-3">
+                <div className="absolute right-0 top-12 z-50 w-64 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] shadow-2xl">
+                  <div className="border-b border-[#26313B] px-4 py-3">
                     <p className="truncate text-xs font-semibold text-[#E8EDF2]">{user.fullName}</p>
                     <p className="truncate text-[11px] text-[#94A3B8]">{user.email}</p>
-                    <span className="mt-1.5 inline-flex items-center gap-1 rounded border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 font-mono text-[10px] text-[#3DDC97]">
+                    <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#26313B] bg-[#0B0F14] px-2.5 py-0.5 font-mono text-[10px] text-[#007A74]">
                       <Shield className="h-2.5 w-2.5" /> {effectiveOrgRole}
                     </span>
                   </div>
@@ -581,7 +584,7 @@ export function AppShell({
                         setProfileOpen(false);
                         navigate("/settings");
                       }}
-                      className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-xs text-[#E8EDF2] hover:bg-[#1B232B]"
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs text-[#E8EDF2] hover:bg-[#1B232B]"
                     >
                       <Settings className="h-3.5 w-3.5 text-[#94A3B8]" /> Organization Settings
                     </button>
@@ -590,7 +593,7 @@ export function AppShell({
                       target="_blank"
                       rel="noreferrer"
                       onClick={() => setProfileOpen(false)}
-                      className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-xs text-[#E8EDF2] hover:bg-[#1B232B]"
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs text-[#E8EDF2] hover:bg-[#1B232B]"
                     >
                       <HelpCircle className="h-3.5 w-3.5 text-[#94A3B8]" /> Help & Documentation
                     </a>
@@ -601,7 +604,7 @@ export function AppShell({
                         setProfileOpen(false);
                         void handleLogout();
                       }}
-                      className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-xs font-medium text-[#EF4444] hover:bg-[#1B232B]"
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#EF4444] hover:bg-[#1B232B]"
                     >
                       <LogOut className="h-3.5 w-3.5" /> Log Out
                     </button>
@@ -616,10 +619,10 @@ export function AppShell({
         <AnimatePresence>
           {mobileOpen && (
             <motion.div
-              initial={{ opacity: 0, y: -8 }}
+              initial={{ opacity: 0.25, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.16 }}
+              transition={{ duration: 0.18 }}
               className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-[#26313B] bg-[#10161D] shadow-xl lg:hidden"
             >
               {renderNavContent(false, true)}
@@ -631,7 +634,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs font-medium text-[#EF4444]"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-1.5 text-xs font-medium text-[#EF4444]"
                 >
                   <LogOut className="h-3.5 w-3.5" /> Log Out
                 </button>
@@ -640,14 +643,20 @@ export function AppShell({
           )}
         </AnimatePresence>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <motion.main
+          key={location.pathname}
+          initial={{ opacity: 0.4, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="flex-1 p-4 sm:p-6 lg:p-8"
+        >
           {orgToast && (
             <div className="mb-4">
               <Toast variant="success" title={orgToast} onDismiss={() => setOrgToast(null)} />
             </div>
           )}
           {children}
-        </main>
+        </motion.main>
       </div>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />

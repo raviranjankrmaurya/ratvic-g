@@ -117,7 +117,7 @@ export default function ProposalsPage() {
       ) : error ? (
         <ErrorState description="Failed to load proposals." onRetry={() => void refetch()} />
       ) : (
-        <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {proposals.length === 0 ? (
             <p className="p-8 text-center text-xs text-[#94A3B8]">No proposals found.</p>
           ) : (
@@ -225,7 +225,7 @@ export default function ProposalsPage() {
       >
         {detail?.proposal && (
           <div className="space-y-5 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 border border-[#26313B] bg-[#141A20] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
               <div>
                 <p className="font-mono text-lg font-semibold text-[#3DDC97]">
                   {formatMoney(detail.proposal.totalValueUsd, detail.proposal.currency || "USD")}
@@ -252,7 +252,7 @@ export default function ProposalsPage() {
               </div>
             </div>
 
-            <div className="space-y-3 border border-[#26313B] bg-[#141A20] p-4">
+            <div className="space-y-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
               <p className="font-mono text-[11px] text-[#3DDC97]">SCOPE &amp; TERMS</p>
               <p className="text-[#E8EDF2] whitespace-pre-wrap">{detail.proposal.scopeSummary || "No scope summary added."}</p>
               <p className="font-mono text-[11px] text-[#94A3B8] pt-2">DELIVERABLES</p>
@@ -261,7 +261,7 @@ export default function ProposalsPage() {
               <p className="text-[#E8EDF2]">{detail.proposal.paymentTerms || "Standard net 30"}</p>
             </div>
 
-            <div className="space-y-2 border border-[#26313B] bg-[#141A20] p-4">
+            <div className="space-y-2 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
               <p className="font-mono text-[11px] text-[#3DDC97]">VERSION HISTORY</p>
               {detail.versions.map((v) => (
                 <div key={v.id} className="border-b border-[#26313B] pb-2 last:border-0">

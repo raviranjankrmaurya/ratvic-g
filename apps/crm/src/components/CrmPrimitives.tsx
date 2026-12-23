@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
 import type { ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 
 export const CRM_ROLES = new Set(["ADMIN", "CRM_MANAGER", "SALES_REP", "MARKETING_MANAGER", "VIEWER"]);
@@ -117,7 +118,7 @@ export function StatusPill({ status }: { status?: string | null }) {
   const key = (status ?? "").toUpperCase();
   const cls = TONE_CLASSES[key] ?? "border-[#26313B] bg-[#1B232B] text-[#94A3B8]";
   return (
-    <span className={`inline-flex items-center border px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide ${cls}`}>
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium whitespace-nowrap ${cls}`}>
       {formatLabel(status)}
     </span>
   );
@@ -135,10 +136,10 @@ export function CrmPageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 border-b border-[#26313B] pb-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#3DDC97]">{eyebrow}</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#E8EDF2]">{title}</h1>
+        <p className="text-xs font-medium text-[#007A74]">{eyebrow}</p>
+        <h1 className="mt-1 text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">{title}</h1>
         <p className="mt-1 text-sm text-[#94A3B8]">{description}</p>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -171,7 +172,7 @@ export function KpiCard({
       : "text-[#E8EDF2]";
   const inner = (
     <>
-      <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#94A3B8]">{label}</p>
+      <p className="text-xs font-medium text-[#94A3B8]">{label}</p>
       <p className={`mt-2 text-2xl font-semibold tabular-nums ${accentText}`}>{value}</p>
       {hint && <p className="mt-1.5 text-[11px] text-[#94A3B8]">{hint}</p>}
     </>
@@ -181,13 +182,13 @@ export function KpiCard({
       <button
         type="button"
         onClick={onClick}
-        className="w-full border border-[#26313B] bg-[#141A20] p-4 text-left transition-colors hover:border-[#007A74] hover:bg-[#1B232B]"
+        className="w-full rounded-2xl border border-[#26313B] bg-[#141A20] p-5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#007A74]/70 hover:bg-[#1B232B] hover:shadow-md"
       >
         {inner}
       </button>
     );
   }
-  return <div className="border border-[#26313B] bg-[#141A20] p-4">{inner}</div>;
+  return <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-5">{inner}</div>;
 }
 
 export function CrmToast({
@@ -207,9 +208,9 @@ export function CrmToast({
       ? "border-[#EF4444]/60 text-[#EF4444]"
       : variant === "success"
       ? "border-[#22C55E]/60 text-[#22C55E]"
-      : "border-[#007A74] text-[#3DDC97]";
+      : "border-[#007A74] text-[#007A74]";
   return (
-    <div className={`flex items-start justify-between gap-3 border bg-[#141A20] px-4 py-3 ${border}`}>
+    <div className={`flex items-start justify-between gap-3 rounded-2xl border bg-[#141A20] px-4 py-3 shadow-lg ${border}`}>
       <div className="flex items-start gap-2.5">
         <Icon className="mt-0.5 h-4 w-4 shrink-0" />
         <div>
@@ -217,7 +218,7 @@ export function CrmToast({
           {description && <p className="mt-0.5 text-xs text-[#94A3B8]">{description}</p>}
         </div>
       </div>
-      <button type="button" onClick={onDismiss} className="text-[#94A3B8] hover:text-[#E8EDF2]">
+      <button type="button" onClick={onDismiss} aria-label="Dismiss toast" className="flex h-7 w-7 items-center justify-center rounded-full text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]">
         <X className="h-3.5 w-3.5" />
       </button>
     </div>
@@ -235,18 +236,40 @@ export function ModalShell({
   onClose: () => void;
   children: ReactNode;
 }) {
-  if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-[#26313B] bg-[#141A20] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#26313B] px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-[#E8EDF2]">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close modal" className="text-[#94A3B8] hover:text-[#E8EDF2]">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="p-5">{children}</div>
-      </div>
-    </div>
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+        >
+          <motion.div
+            initial={{ opacity: 0.4, scale: 0.97, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#26313B] bg-[#141A20] shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#26313B] px-6 py-4">
+              <h2 className="text-base font-semibold text-[#E8EDF2]">{title}</h2>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close modal"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-6">{children}</div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

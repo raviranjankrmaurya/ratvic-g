@@ -54,7 +54,7 @@ export function TasksPage() {
       {toast && <CrmToast {...toast} onDismiss={() => setToast(null)} />}
 
       <form
-        className="grid gap-3 border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-6"
+        className="grid gap-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-6"
         onSubmit={async (e) => {
           e.preventDefault();
           try {
@@ -124,7 +124,7 @@ export function TasksPage() {
       ) : error ? (
         <ErrorState description="Failed to load tasks." onRetry={() => void refetch()} />
       ) : (
-        <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {tasks.length === 0 ? (
             <p className="p-8 text-center text-xs text-[#94A3B8]">No tasks match the current filter.</p>
           ) : (
@@ -198,7 +198,7 @@ export function ActivitiesPage() {
       {toast && <CrmToast {...toast} onDismiss={() => setToast(null)} />}
 
       <form
-        className="space-y-3 border border-[#26313B] bg-[#141A20] p-4"
+        className="space-y-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4"
         onSubmit={async (e) => {
           e.preventDefault();
           try {
@@ -245,7 +245,7 @@ export function ActivitiesPage() {
           aria-label="Filter activity type"
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
-          className="border border-[#26313B] bg-[#141A20] px-3 py-1.5 font-mono text-xs text-[#E8EDF2]"
+          className="rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-1.5 font-mono text-xs text-[#E8EDF2]"
         >
           <option value="">All Activity Types</option>
           {ACTIVITY_TYPES.map((t) => (
@@ -264,7 +264,7 @@ export function ActivitiesPage() {
       ) : error ? (
         <ErrorState description="Failed to load activities." onRetry={() => void refetch()} />
       ) : (
-        <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {activities.map((a) => (
             <div key={a.id} className="space-y-1 p-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">

@@ -533,7 +533,7 @@ export function ExceptionsPage() {
           {visible.map((r) => (
             <div
               key={r.id}
-              className="rounded-md border border-[#26313B] bg-[#141A20] p-5 transition-colors hover:border-[#007A74]"
+              className="rounded-2xl border border-[#26313B] bg-[#141A20] p-5 transition-colors hover:border-[#007A74]"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>

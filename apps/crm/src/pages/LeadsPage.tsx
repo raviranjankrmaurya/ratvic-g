@@ -112,7 +112,7 @@ export default function LeadsPage() {
             </SecondaryButton>
             <a
               href={apiClient.crm.exportLeadsCsvUrl()}
-              className="inline-flex items-center gap-1.5 border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
             >
               <Download className="h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
             </a>
@@ -126,7 +126,7 @@ export default function LeadsPage() {
       {toast && <CrmToast {...toast} onDismiss={() => setToast(null)} />}
 
       {/* Filter Bar */}
-      <div className="grid gap-3 border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
+      <div className="grid gap-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
         <div className="sm:col-span-2">
           <TextInput
             id="lead-search"
@@ -211,12 +211,12 @@ export default function LeadsPage() {
       ) : error ? (
         <ErrorState description="Failed to load CRM leads." onRetry={() => void refetch()} />
       ) : leads.length === 0 ? (
-        <div className="border border-[#26313B] bg-[#141A20] p-10 text-center">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-10 text-center">
           <p className="text-sm font-medium text-[#E8EDF2]">No leads match your filters</p>
           <p className="mt-1 text-xs text-[#94A3B8]">Create a lead manually, import via CSV, or clear filters.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto border border-[#26313B] bg-[#141A20]">
+        <div className="overflow-x-auto rounded-2xl border border-[#26313B] bg-[#141A20]">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
               <tr>
@@ -455,7 +455,7 @@ export default function LeadsPage() {
       >
         {leadDetail?.lead && (
           <div className="space-y-5 text-xs">
-            <div className="flex items-center justify-between border border-[#26313B] bg-[#141A20] p-3">
+            <div className="flex items-center justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3">
               <div>
                 <p className="font-medium text-[#E8EDF2]">{leadDetail.lead.companyName}</p>
                 <p className="font-mono text-[11px] text-[#94A3B8]">{leadDetail.lead.email}</p>
@@ -469,7 +469,7 @@ export default function LeadsPage() {
               </div>
             )}
 
-            <div className="space-y-3 border border-[#26313B] bg-[#141A20] p-4">
+            <div className="space-y-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
               <p className="font-mono text-[11px] text-[#3DDC97]">QUALIFICATION &amp; ASSIGNMENT</p>
               <SelectField
                 id="ld-stage"
@@ -513,7 +513,7 @@ export default function LeadsPage() {
               </PrimaryButton>
             </div>
 
-            <div className="space-y-2 border border-[#26313B] bg-[#141A20] p-4">
+            <div className="space-y-2 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
               <p className="font-mono text-[11px] text-[#3DDC97]">QUALIFICATION HISTORY</p>
               {leadDetail.history.length === 0 ? (
                 <p className="text-[#94A3B8]">No transitions yet.</p>

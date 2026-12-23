@@ -589,17 +589,17 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
 
       {/* Analytics + Pending Actions */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 lg:col-span-7 space-y-5">
+        <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 lg:col-span-7 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">
+              <p className="text-xs font-medium text-[#007A74]">
                 Reconciliation Overview
               </p>
               <h2 className="mt-1 text-base font-semibold text-[#E8EDF2]">
                 Transaction Status Distribution
               </h2>
             </div>
-            <Link to="/analytics" className="text-xs font-medium text-[#3DDC97] hover:underline">
+            <Link to="/analytics" className="text-xs font-medium text-[#007A74] hover:underline">
               View Analytics &rarr;
             </Link>
           </div>
@@ -612,7 +612,7 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
               onRetry={() => void handleRefreshAll()}
             />
           ) : metrics.totalRuns === 0 && metrics.processingDocs === 0 && metrics.failedDocs === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-[#26313B] bg-[#0B0F14] px-6 py-10 text-center">
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#26313B] bg-[#0B0F14] px-6 py-10 text-center">
               <div className="rounded-full border border-[#26313B] bg-[#141A20] p-3">
                 <Scale className="h-5 w-5 text-[#3DDC97]" />
               </div>
@@ -680,19 +680,19 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
               </div>
 
               <div className="grid gap-3 border-t border-[#26313B] pt-4 sm:grid-cols-3 text-xs">
-                <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3">
+                <div className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3.5">
                   <p className="text-[#94A3B8]">Purchase Orders Evaluated</p>
                   <p className="mt-1 font-mono text-sm font-semibold text-[#E8EDF2]">
                     {metrics.totalPoValue.toFixed(2)}
                   </p>
                 </div>
-                <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3">
+                <div className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3.5">
                   <p className="text-[#94A3B8]">Invoices Evaluated</p>
                   <p className="mt-1 font-mono text-sm font-semibold text-[#E8EDF2]">
                     {metrics.totalInvValue.toFixed(2)}
                   </p>
                 </div>
-                <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3">
+                <div className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3.5">
                   <p className="text-[#94A3B8]">Total Variance</p>
                   <p className="mt-1 font-mono text-sm font-semibold text-[#F59E0B]">
                     {metrics.totalVariance.toFixed(2)}
@@ -705,7 +705,7 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
 
         {/* Dedicated Pending Actions & Recent Activity */}
         <div className="space-y-6 lg:col-span-5">
-          <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4">
+          <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-[#E8EDF2]">Pending Actions</h2>
               {!runsQuery.isError && !integrationsQuery.isError && !docsQuery.isError && (
@@ -723,7 +723,7 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
                 onRetry={() => void handleRefreshAll()}
               />
             ) : pendingActions.length === 0 ? (
-              <div className="flex items-center gap-3 rounded border border-[#26313B] bg-[#0B0F14] p-4 text-xs">
+              <div className="flex items-center gap-3 rounded-xl border border-[#26313B] bg-[#0B0F14] p-4 text-xs">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-[#22C55E]" />
                 <div>
                   <p className="font-medium text-[#E8EDF2]">You&apos;re all caught up.</p>
@@ -738,7 +738,7 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
                     <Link
                       key={act.id}
                       to={act.to}
-                      className="flex items-center justify-between gap-3 rounded-md border border-[#26313B] bg-[#0B0F14] p-3.5 transition-colors hover:border-[#007A74]"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#26313B] bg-[#0B0F14] p-3.5 transition-colors hover:border-[#007A74]"
                     >
                       <div className="flex min-w-0 items-start gap-3">
                         <Icon
@@ -751,7 +751,7 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
                           <p className="mt-0.5 text-[11px] text-[#94A3B8]">{act.subtitle}</p>
                         </div>
                       </div>
-                      <span className="shrink-0 font-mono text-[11px] text-[#3DDC97]">
+                      <span className="shrink-0 font-mono text-[11px] text-[#007A74]">
                         {act.countLabel}
                       </span>
                     </Link>
@@ -761,10 +761,10 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
             )}
           </div>
 
-          <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4">
+          <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-[#E8EDF2]">Recent Activity</h2>
-              <Link to="/audit-logs" className="text-xs font-medium text-[#3DDC97] hover:underline">
+              <Link to="/audit-logs" className="text-xs font-medium text-[#007A74] hover:underline">
                 View All &rarr;
               </Link>
             </div>

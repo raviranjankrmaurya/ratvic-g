@@ -22,10 +22,10 @@ export function OverviewPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#3DDC97]">
-            CONTROL PLANE TELEMETRY
+          <p className="text-xs font-medium text-[#007A74]">
+            Control Plane Telemetry
           </p>
-          <h2 className="mt-1 text-lg font-semibold text-[#E8EDF2]">
+          <h2 className="mt-1 text-xl font-semibold text-[#E8EDF2]">
             Platform Operations &amp; Governance Overview
           </h2>
         </div>
@@ -97,20 +97,20 @@ export function OverviewPage() {
 
       {/* Runtime Health Probes & Security Signals */}
       <div className="grid gap-5 lg:grid-cols-2">
-        <section className="border border-[#26313B] bg-[#141A20]">
-          <div className="flex items-center justify-between border-b border-[#26313B] px-4 py-3">
+        <section className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
+          <div className="flex items-center justify-between border-b border-[#26313B] px-5 py-3.5">
             <h3 className="text-sm font-semibold text-[#E8EDF2]">Infrastructure &amp; Runtime Probes</h3>
             <button
               type="button"
               onClick={() => navigate("/system-config")}
-              className="font-mono text-[11px] text-[#3DDC97] hover:underline"
+              className="text-xs font-medium text-[#007A74] hover:underline"
             >
               Manage Runtime →
             </button>
           </div>
           <div className="divide-y divide-[#26313B]">
             {(data.runtimeHealth || []).map((probe) => (
-              <div key={probe.serviceName} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+              <div key={probe.serviceName} className="flex items-center justify-between gap-3 px-5 py-3 text-xs">
                 <div className="min-w-0">
                   <p className="font-mono text-[#E8EDF2]">{probe.serviceName}</p>
                   <p className="truncate text-[11px] text-[#94A3B8]">
@@ -128,13 +128,13 @@ export function OverviewPage() {
           </div>
         </section>
 
-        <section className="border border-[#26313B] bg-[#141A20]">
-          <div className="flex items-center justify-between border-b border-[#26313B] px-4 py-3">
+        <section className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
+          <div className="flex items-center justify-between border-b border-[#26313B] px-5 py-3.5">
             <h3 className="text-sm font-semibold text-[#E8EDF2]">Open &amp; Recent Security Alerts</h3>
             <button
               type="button"
               onClick={() => navigate("/audit-security")}
-              className="font-mono text-[11px] text-[#3DDC97] hover:underline"
+              className="text-xs font-medium text-[#007A74] hover:underline"
             >
               Audit Center →
             </button>
@@ -142,7 +142,7 @@ export function OverviewPage() {
           {data.securityAlerts && data.securityAlerts.length > 0 ? (
             <div className="divide-y divide-[#26313B]">
               {data.securityAlerts.map((a) => (
-                <div key={a.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                <div key={a.id} className="flex items-center justify-between gap-3 px-5 py-3 text-xs">
                   <div className="min-w-0">
                     <p className="truncate font-medium text-[#E8EDF2]">{a.summary}</p>
                     <p className="font-mono text-[11px] text-[#94A3B8]">
@@ -165,8 +165,8 @@ export function OverviewPage() {
       </div>
 
       {/* Recent Admin Activity */}
-      <section className="border border-[#26313B] bg-[#141A20]">
-        <div className="flex items-center justify-between border-b border-[#26313B] px-4 py-3">
+      <section className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
+        <div className="flex items-center justify-between border-b border-[#26313B] px-5 py-3.5">
           <h3 className="text-sm font-semibold text-[#E8EDF2]">Recent Platform Audit Stream</h3>
           <span className="font-mono text-[11px] text-[#94A3B8]">
             Billing statuses: {Object.entries(data.subscriptionBreakdown || {}).map(([k, v]) => `${k}:${v}`).join(" · ") || "none"}

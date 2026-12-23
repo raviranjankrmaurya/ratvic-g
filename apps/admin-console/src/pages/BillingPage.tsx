@@ -116,7 +116,7 @@ export function BillingPage() {
       />
 
       {tab === "subscriptions" && (
-        <div className="border border-[#26313B] bg-[#141A20] overflow-x-auto">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
               <tr>
@@ -155,7 +155,7 @@ export function BillingPage() {
       )}
 
       {tab === "invoices" && (
-        <div className="border border-[#26313B] bg-[#141A20] overflow-x-auto">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
               <tr>
@@ -196,12 +196,12 @@ export function BillingPage() {
       {tab === "adjustments" && (
         <div className="space-y-2">
           {data.adjustments.length === 0 ? (
-            <p className="border border-[#26313B] bg-[#141A20] p-6 text-center text-xs text-[#94A3B8]">
+            <p className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-6 text-center text-xs text-[#94A3B8]">
               No billing adjustments recorded.
             </p>
           ) : (
             data.adjustments.map((a) => (
-              <div key={a.id} className="border border-[#26313B] bg-[#141A20] p-4 text-xs">
+              <div key={a.id} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[#E8EDF2]">{a.adjustmentType} · {formatMoney(a.amount, a.currency)}</span>
                   <span className="font-mono text-[11px] text-[#94A3B8]">{formatTimestamp(a.createdAt)}</span>

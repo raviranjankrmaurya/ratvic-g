@@ -85,7 +85,7 @@ export function AuditSecurityPage() {
             <KpiCard label="Critical Events" value={data.criticalEventsCount} accent={data.criticalEventsCount > 0 ? "red" : "teal"} />
             <KpiCard label="High Severity Events" value={data.highSeverityEventsCount} accent={data.highSeverityEventsCount > 0 ? "amber" : "teal"} />
           </div>
-          <div className="flex items-center gap-2 border border-[#26313B] bg-[#141A20] px-4 py-2.5 text-xs text-[#94A3B8]">
+          <div className="flex items-center gap-2 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-4 py-2.5 text-xs text-[#94A3B8]">
             <ShieldCheck className="h-4 w-4 shrink-0 text-[#3DDC97]" />
             <span>{data.ledgerGuaranteeNote} Secret values (passwords, tokens, API keys) are strictly redacted before display or export.</span>
           </div>
@@ -156,7 +156,7 @@ export function AuditSecurityPage() {
           ) : !data || data.items.length === 0 ? (
             <EmptyStateBox title="No audit events match filter" description="Broaden severity, outcome, or text filters to inspect control-plane logs." />
           ) : (
-            <div className="border border-[#26313B] bg-[#141A20]">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
@@ -204,7 +204,7 @@ export function AuditSecurityPage() {
             <EmptyStateBox title="No security alerts flagged" description="High-severity authentication, role escalation, or policy-block events automatically open alerts here." />
           ) : (
             data.alerts.map((alert) => (
-              <div key={alert.id} className="flex flex-wrap items-center justify-between gap-4 border border-[#26313B] bg-[#141A20] p-4 text-xs">
+              <div key={alert.id} className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 text-xs">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={alert.severity} />
@@ -270,7 +270,7 @@ export function AuditSecurityPage() {
                   hint="Recent denied registrations/updates"
                 />
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 border border-[#26313B] bg-[#141A20] p-4 text-xs text-[#94A3B8]">
+              <div className="flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 text-xs text-[#94A3B8]">
                 <p className="min-w-0 flex-1">{disposableAuditQuery.data.policyNote}</p>
                 <SecondaryButton
                   onClick={() => refreshBlocklist.mutate()}
@@ -288,7 +288,7 @@ export function AuditSecurityPage() {
                   description="All scanned accounts use non-disposable or approved email domains."
                 />
               ) : (
-                <div className="border border-[#26313B] bg-[#141A20]">
+                <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
@@ -331,7 +331,7 @@ export function AuditSecurityPage() {
       >
         {inspectedLog && (
           <div className="space-y-4 text-xs">
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <StatusBadge status={inspectedLog.severity || "INFO"} />
                 <StatusBadge status={inspectedLog.outcome} />
