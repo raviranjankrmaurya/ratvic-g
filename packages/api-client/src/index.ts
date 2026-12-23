@@ -435,6 +435,10 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "POST",
           body: JSON.stringify(body),
         }),
+      retryAgentWorkflowResume: (id: string) =>
+        request<AgentWorkflowRunItem>(`/api/v1/app/agent-workflows/${id}/retry-resume`, {
+          method: "POST",
+        }),
       getAiGatewayPolicy: () => request<Record<string, unknown>>("/api/v1/app/ai-settings/policy"),
       updateAiGatewayPolicy: (body: Record<string, unknown>) =>
         request<Record<string, unknown>>("/api/v1/app/ai-settings/policy", {

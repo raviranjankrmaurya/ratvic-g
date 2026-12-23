@@ -102,6 +102,21 @@ public class AgentWorkflowRunEntity {
     @Column(name = "completed_at")
     private Instant completedAt;
 
+    @Column(name = "resume_status", nullable = false, length = 32)
+    private String resumeStatus = "NOT_REQUIRED";
+
+    @Column(name = "resume_attempts", nullable = false)
+    private int resumeAttempts = 0;
+
+    @Column(name = "resume_last_error", length = 1000)
+    private String resumeLastError;
+
+    @Column(name = "resume_dispatched_at")
+    private Instant resumeDispatchedAt;
+
+    @Column(name = "resume_next_attempt_at")
+    private Instant resumeNextAttemptAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -164,6 +179,16 @@ public class AgentWorkflowRunEntity {
     public void setStartedAt(Instant startedAt) { this.startedAt = startedAt; }
     public Instant getCompletedAt() { return completedAt; }
     public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
+    public String getResumeStatus() { return resumeStatus; }
+    public void setResumeStatus(String resumeStatus) { this.resumeStatus = resumeStatus; }
+    public int getResumeAttempts() { return resumeAttempts; }
+    public void setResumeAttempts(int resumeAttempts) { this.resumeAttempts = resumeAttempts; }
+    public String getResumeLastError() { return resumeLastError; }
+    public void setResumeLastError(String resumeLastError) { this.resumeLastError = resumeLastError; }
+    public Instant getResumeDispatchedAt() { return resumeDispatchedAt; }
+    public void setResumeDispatchedAt(Instant resumeDispatchedAt) { this.resumeDispatchedAt = resumeDispatchedAt; }
+    public Instant getResumeNextAttemptAt() { return resumeNextAttemptAt; }
+    public void setResumeNextAttemptAt(Instant resumeNextAttemptAt) { this.resumeNextAttemptAt = resumeNextAttemptAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

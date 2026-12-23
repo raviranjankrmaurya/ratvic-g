@@ -191,13 +191,26 @@ public class AgentOrchestrationService {
         wf.setStatus("RUNNING");
         wf.setCurrentStage("DOCUMENT_VALIDATION");
         wf.setExecutionMode(orchestratorClient.isEnabled() ? "LANGGRAPH_RUST" : "CONTROL_PLANE_GUARD");
+        wf.setResumeStatus("NOT_REQUIRED");
         wf.setTriggeredByUserId(userId);
         wf.setStartedAt(Instant.now());
         wf = workflowRunRepo.save(wf);
 
-        Map<String, Object> graphOutput = orchestratorClient.isEnabled()
-                ? invokeRemoteLangGraph(wf, agent, po, invoice, reconRun)
-                : runLocalDeterministicStages(wf, po, invoice, reconRun);
+        Map<String, Object> graphOutput;
+        try {
+            graphOutput = orchestratorClient.isEnabled()
+                    ? invokeRemoteLangGraph(wf, agent, po, invoice, reconRun)
+                    : runLocalDeterministicStages(wf, po, invoice, reconRun);
+        } catch (Exception ex) {
+            wf.setStatus("FAILED");
+            wf.setErrorCode("ORCHESTRATOR_UNAVAILABLE");
+            wf.setErrorMessage(truncateError("LangGraph orchestrator failed: " + ex.getClass().getSimpleName()));
+            workflowRunRepo.save(wf);
+            auditService.record(orgId, userId, "AGENT_WORKFLOW_FAILED", "AGENT_WORKFLOW",
+                    wf.getId().toString(), "FAILED", ip, Map.of("errorType", ex.getClass().getSimpleName()));
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "AGENT_ORCHESTRATOR_UNAVAILABLE",
+                    "Could not start durable workflow orchestration; please retry.");
+        }
 
         String traceId = graphOutput.get("langfuseTraceId") != null
                 ? String.valueOf(graphOutput.get("langfuseTraceId"))
@@ -248,47 +261,244 @@ public class AgentOrchestrationService {
         jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgId.toString());
         List<AgentWorkflowRunEntity> runs = workflowRunRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId).stream()
                 .filter(r -> reconciliationRunId.equals(r.getReconciliationRunId())
-                        && "AWAITING_HUMAN_APPROVAL".equals(r.getStatus()))
+                        && Set.of("AWAITING_HUMAN_APPROVAL", "RESUME_PENDING", "RESUME_FAILED").contains(r.getStatus()))
                 .toList();
         for (AgentWorkflowRunEntity wf : runs) {
-            List<AgentWorkflowStepEntity> existingSteps =
-                    workflowStepRepo.findByOrganizationIdAndWorkflowRunIdOrderByStepOrderAsc(orgId, wf.getId());
-            if (orchestratorClient.isEnabled()) {
-                try {
-                    orchestratorClient.resumeReconciliationWorkflow(Map.of(
-                            "workflowRunId", wf.getId().toString(),
-                            "organizationId", orgId.toString(),
-                            "decision", decision,
-                            "notes", notes == null ? "" : notes,
-                            "existingStepsCount", existingSteps.size()));
-                } catch (Exception ignored) {
-                    // PostgreSQL completion proceeds cleanly after authoritative human decision.
-                }
-            }
-            AgentWorkflowStepEntity completion = new AgentWorkflowStepEntity();
-            completion.setOrganizationId(orgId);
-            completion.setWorkflowRunId(wf.getId());
-            completion.setStepOrder(existingSteps.size() + 1);
-            completion.setStageName("WORKFLOW_COMPLETION");
-            completion.setStatus("SUCCEEDED");
-            completion.setDurationMs(1);
-            completion.setToolName("human_approval_gate");
-            completion.setSummary("Completed after explicit human decision: " + decision);
-            completion.setMetadata(Map.of("approvalDecision", decision));
-            workflowStepRepo.save(completion);
-
-            wf.setStatus("COMPLETED");
-            wf.setCurrentStage("WORKFLOW_COMPLETION");
             wf.setApprovedByUserId(reviewerUserId);
             wf.setApprovalDecision(decision);
             wf.setApprovalNotes(notes);
+            wf.setResumeStatus("HUMAN_DECISION_PERSISTED");
+
+            if (!"LANGGRAPH_RUST".equalsIgnoreCase(wf.getExecutionMode())) {
+                completeWorkflowLocally(orgId, wf, reconciliationRunId, reviewerUserId, decision, notes, ip);
+                continue;
+            }
+
+            upsertOutboxEntry(orgId, wf.getId(), reconciliationRunId, reviewerUserId, decision, notes);
+            dispatchResumeAttempt(orgId, wf, reviewerUserId, decision, notes, ip);
+        }
+    }
+
+    @Transactional
+    public Map<String, Object> retryWorkflowResume(UUID userId, UUID workflowRunId, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
+        AgentWorkflowRunEntity wf = workflowRunRepo.findByIdAndOrganizationId(workflowRunId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "WORKFLOW_NOT_FOUND",
+                        "Agent workflow run not found in this organization."));
+        if ("COMPLETED".equalsIgnoreCase(wf.getStatus())) {
+            return toDetailMap(wf, workflowStepRepo.findByOrganizationIdAndWorkflowRunIdOrderByStepOrderAsc(orgId, wf.getId()));
+        }
+        if (!StringUtils.hasText(wf.getApprovalDecision())) {
+            throw new ApiException(HttpStatus.CONFLICT, "HUMAN_DECISION_REQUIRED",
+                    "Approve or reject the linked reconciliation before retrying workflow resume.");
+        }
+        upsertOutboxEntry(orgId, wf.getId(), wf.getReconciliationRunId(), wf.getApprovedByUserId(),
+                wf.getApprovalDecision(), wf.getApprovalNotes());
+        dispatchResumeAttempt(orgId, wf, userId, wf.getApprovalDecision(), wf.getApprovalNotes(), ip);
+        return toDetailMap(wf, workflowStepRepo.findByOrganizationIdAndWorkflowRunIdOrderByStepOrderAsc(orgId, wf.getId()));
+    }
+
+    @Transactional
+    public boolean recoverNextPendingResume() {
+        List<Map<String, Object>> claimed = jdbc.queryForList("""
+                WITH candidate AS (
+                    SELECT id
+                    FROM agent_workflow_resume_outbox
+                    WHERE status IN ('PENDING', 'FAILED')
+                      AND attempt_count < max_attempts
+                      AND next_attempt_at <= NOW()
+                    ORDER BY next_attempt_at, created_at
+                    FOR UPDATE SKIP LOCKED
+                    LIMIT 1
+                )
+                UPDATE agent_workflow_resume_outbox o
+                SET updated_at = NOW()
+                FROM candidate
+                WHERE o.id = candidate.id
+                RETURNING o.id, o.organization_id, o.workflow_run_id, o.decision, o.notes,
+                          o.reviewer_user_id, o.attempt_count, o.max_attempts
+                """);
+        if (claimed.isEmpty()) {
+            return false;
+        }
+        Map<String, Object> row = claimed.get(0);
+        UUID orgId = (UUID) row.get("organization_id");
+        UUID wfId = (UUID) row.get("workflow_run_id");
+        UUID reviewerId = (UUID) row.get("reviewer_user_id");
+        String decision = String.valueOf(row.get("decision"));
+        String notes = row.get("notes") == null ? "" : String.valueOf(row.get("notes"));
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgId.toString());
+
+        AgentWorkflowRunEntity wf = workflowRunRepo.findByIdAndOrganizationId(wfId, orgId).orElse(null);
+        if (wf == null || "COMPLETED".equalsIgnoreCase(wf.getStatus())) {
+            jdbc.update("UPDATE agent_workflow_resume_outbox SET status = 'COMPLETED', updated_at = NOW() WHERE workflow_run_id = ?", wfId);
+            return true;
+        }
+        dispatchResumeAttempt(orgId, wf, reviewerId, decision, notes, "outbox-recovery");
+        return true;
+    }
+
+    private void completeWorkflowLocally(
+            UUID orgId,
+            AgentWorkflowRunEntity wf,
+            UUID reconciliationRunId,
+            UUID reviewerUserId,
+            String decision,
+            String notes,
+            String ip) {
+        List<AgentWorkflowStepEntity> existingSteps =
+                workflowStepRepo.findByOrganizationIdAndWorkflowRunIdOrderByStepOrderAsc(orgId, wf.getId());
+        recordCompletionStep(orgId, wf.getId(), existingSteps.size() + 1, decision);
+        wf.setStatus("COMPLETED");
+        wf.setCurrentStage("WORKFLOW_COMPLETION");
+        wf.setResumeStatus("NOT_REQUIRED");
+        wf.setResumeLastError(null);
+        wf.setCompletedAt(Instant.now());
+        workflowRunRepo.save(wf);
+        auditService.record(orgId, reviewerUserId, "AGENT_WORKFLOW_COMPLETED", "AGENT_WORKFLOW",
+                wf.getId().toString(), decision, ip,
+                Map.of("reconciliationRunId", reconciliationRunId == null ? "" : reconciliationRunId.toString()));
+    }
+
+    private void dispatchResumeAttempt(
+            UUID orgId,
+            AgentWorkflowRunEntity wf,
+            UUID actorUserId,
+            String decision,
+            String notes,
+            String ip) {
+        int nextAttempt = wf.getResumeAttempts() + 1;
+        wf.setResumeAttempts(nextAttempt);
+        wf.setResumeDispatchedAt(Instant.now());
+        wf.setStatus("RESUME_PENDING");
+        wf.setResumeStatus("RESUME_PENDING");
+        workflowRunRepo.save(wf);
+
+        if (!orchestratorClient.isEnabled()) {
+            markResumeFailed(orgId, wf, actorUserId, ip,
+                    "LangGraph orchestrator is disabled or unconfigured; durable resume paused in outbox.");
+            return;
+        }
+
+        try {
+            Map<String, Object> remoteRes = orchestratorClient.resumeReconciliationWorkflow(Map.of(
+                    "workflowRunId", wf.getId().toString(),
+                    "organizationId", orgId.toString(),
+                    "decision", decision,
+                    "notes", notes == null ? "" : notes,
+                    "reviewerUserId", actorUserId == null ? "" : actorUserId.toString()));
+
+            String remoteStatus = String.valueOf(remoteRes.getOrDefault("status", ""));
+            if (!"COMPLETED".equalsIgnoreCase(remoteStatus)) {
+                markResumeFailed(orgId, wf, actorUserId, ip,
+                        "Orchestrator returned non-terminal status: " + remoteStatus);
+                return;
+            }
+
+            List<AgentWorkflowStepEntity> existingSteps =
+                    workflowStepRepo.findByOrganizationIdAndWorkflowRunIdOrderByStepOrderAsc(orgId, wf.getId());
+            if (existingSteps.stream().noneMatch(s -> "WORKFLOW_COMPLETION".equals(s.getStageName()))) {
+                recordCompletionStep(orgId, wf.getId(), existingSteps.size() + 1, decision);
+            }
+            wf.setStatus("COMPLETED");
+            wf.setCurrentStage("WORKFLOW_COMPLETION");
+            wf.setResumeStatus("RESUME_SUCCEEDED");
+            wf.setResumeLastError(null);
+            wf.setResumeNextAttemptAt(null);
             wf.setCompletedAt(Instant.now());
+            if (remoteRes.get("langfuseTraceId") != null) {
+                wf.setLangfuseTraceId(String.valueOf(remoteRes.get("langfuseTraceId")));
+            }
             workflowRunRepo.save(wf);
 
-            auditService.record(orgId, reviewerUserId, "AGENT_WORKFLOW_COMPLETED", "AGENT_WORKFLOW",
+            jdbc.update("""
+                    UPDATE agent_workflow_resume_outbox
+                    SET status = 'COMPLETED', attempt_count = ?, last_error = NULL, updated_at = NOW()
+                    WHERE workflow_run_id = ? AND organization_id = ?
+                    """, nextAttempt, wf.getId(), orgId);
+
+            auditService.record(orgId, actorUserId, "AGENT_WORKFLOW_COMPLETED", "AGENT_WORKFLOW",
                     wf.getId().toString(), decision, ip,
-                    Map.of("reconciliationRunId", reconciliationRunId.toString()));
+                    Map.of("reconciliationRunId", wf.getReconciliationRunId() == null ? "" : wf.getReconciliationRunId().toString(),
+                            "resumeAttempts", nextAttempt));
+        } catch (Exception ex) {
+            markResumeFailed(orgId, wf, actorUserId, ip,
+                    "LangGraph resume failed (" + ex.getClass().getSimpleName() + ")");
         }
+    }
+
+    private void markResumeFailed(
+            UUID orgId,
+            AgentWorkflowRunEntity wf,
+            UUID actorUserId,
+            String ip,
+            String reason) {
+        String safeReason = truncateError(reason);
+        Instant retryAt = Instant.now().plusSeconds(Math.min(300, 30L * Math.max(1, wf.getResumeAttempts())));
+        wf.setStatus("RESUME_FAILED");
+        wf.setResumeStatus("RESUME_FAILED");
+        wf.setResumeLastError(safeReason);
+        wf.setResumeNextAttemptAt(retryAt);
+        workflowRunRepo.save(wf);
+
+        jdbc.update("""
+                UPDATE agent_workflow_resume_outbox
+                SET attempt_count = ?,
+                    status = CASE WHEN ? >= max_attempts THEN 'DEAD_LETTER' ELSE 'FAILED' END,
+                    next_attempt_at = NOW() + INTERVAL '30 seconds',
+                    last_error = ?,
+                    updated_at = NOW()
+                WHERE workflow_run_id = ? AND organization_id = ?
+                """, wf.getResumeAttempts(), wf.getResumeAttempts(), safeReason, wf.getId(), orgId);
+
+        auditService.record(orgId, actorUserId, "AGENT_WORKFLOW_RESUME_FAILED", "AGENT_WORKFLOW",
+                wf.getId().toString(), "RESUME_FAILED", ip,
+                Map.of("attempt", wf.getResumeAttempts(), "reason", safeReason));
+    }
+
+    private void upsertOutboxEntry(
+            UUID orgId,
+            UUID wfId,
+            UUID reconciliationRunId,
+            UUID reviewerUserId,
+            String decision,
+            String notes) {
+        if (reconciliationRunId == null) {
+            return;
+        }
+        jdbc.update("""
+                INSERT INTO agent_workflow_resume_outbox
+                    (organization_id, workflow_run_id, reconciliation_run_id, decision, notes, reviewer_user_id, status, next_attempt_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'PENDING', NOW())
+                ON CONFLICT (workflow_run_id)
+                DO UPDATE SET decision = EXCLUDED.decision,
+                              notes = EXCLUDED.notes,
+                              reviewer_user_id = EXCLUDED.reviewer_user_id,
+                              status = CASE WHEN agent_workflow_resume_outbox.status = 'COMPLETED'
+                                            THEN 'COMPLETED' ELSE 'PENDING' END,
+                              next_attempt_at = NOW(),
+                              updated_at = NOW()
+                """, orgId, wfId, reconciliationRunId, decision, notes, reviewerUserId);
+    }
+
+    private void recordCompletionStep(UUID orgId, UUID wfId, int stepOrder, String decision) {
+        AgentWorkflowStepEntity completion = new AgentWorkflowStepEntity();
+        completion.setOrganizationId(orgId);
+        completion.setWorkflowRunId(wfId);
+        completion.setStepOrder(stepOrder);
+        completion.setStageName("WORKFLOW_COMPLETION");
+        completion.setStatus("SUCCEEDED");
+        completion.setDurationMs(1);
+        completion.setToolName("human_approval_gate");
+        completion.setSummary("Completed after explicit human decision: " + decision);
+        completion.setMetadata(Map.of("approvalDecision", decision));
+        workflowStepRepo.save(completion);
+    }
+
+    private static String truncateError(String msg) {
+        if (msg == null) return "Unknown error";
+        return msg.length() <= 950 ? msg : msg.substring(0, 950);
     }
 
     @Transactional(readOnly = true)
@@ -536,6 +746,9 @@ public class AgentOrchestrationService {
         map.put("exceptionSummary", wf.getExceptionSummary());
         map.put("langfuseTraceId", wf.getLangfuseTraceId());
         map.put("approvalDecision", wf.getApprovalDecision());
+        map.put("resumeStatus", wf.getResumeStatus());
+        map.put("resumeAttempts", wf.getResumeAttempts());
+        map.put("resumeLastError", wf.getResumeLastError());
         map.put("createdAt", wf.getCreatedAt());
         map.put("completedAt", wf.getCompletedAt());
         return map;

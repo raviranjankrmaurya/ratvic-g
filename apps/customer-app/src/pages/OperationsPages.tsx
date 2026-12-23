@@ -353,11 +353,38 @@ export function AgentsPage() {
                     Stage: {wf.currentStage}
                     {wf.discrepancyClassification ? ` · ${wf.discrepancyClassification}` : ""}
                     {wf.recommendedAction ? ` · Next: ${wf.recommendedAction}` : ""}
+                    {wf.resumeStatus && wf.resumeStatus !== "NOT_REQUIRED" ? ` · Resume: ${wf.resumeStatus}` : ""}
                   </p>
+                  {wf.resumeLastError && (
+                    <p className="text-[11px] text-[#EF4444]">{wf.resumeLastError}</p>
+                  )}
                 </div>
-                <span className="font-mono text-[11px] text-[#94A3B8]">
-                  {wf.executionMode}
-                </span>
+                <div className="flex items-center gap-2">
+                  {wf.status === "RESUME_FAILED" && (
+                    <SecondaryButton
+                      type="button"
+                      className="py-1 text-[11px]"
+                      onClick={async () => {
+                        try {
+                          await apiClient.app.retryAgentWorkflowResume(wf.id);
+                          await qc.invalidateQueries({ queryKey: ["app"] });
+                          await refetchWorkflows();
+                          setToast({ variant: "success", title: "Workflow resume retried cleanly." });
+                        } catch (err) {
+                          setToast({
+                            variant: "error",
+                            title: err instanceof ApiError ? err.message : "Resume retry failed",
+                          });
+                        }
+                      }}
+                    >
+                      Retry Resume
+                    </SecondaryButton>
+                  )}
+                  <span className="font-mono text-[11px] text-[#94A3B8]">
+                    {wf.executionMode}
+                  </span>
+                </div>
               </div>
             ))}
           </div>

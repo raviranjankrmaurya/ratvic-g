@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import hmac
 import os
+from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.graph import ReconciliationAgentGraph
+from app.checkpointer import CheckpointerHandle, create_postgres_checkpointer
+from app.graph import (
+    ApprovalConflictError,
+    CheckpointNotFoundError,
+    ReconciliationAgentGraph,
+    TenantIsolationError,
+)
 from app.schemas import (
     OrchestrationRunInput,
     PolicyContextInput,
@@ -71,31 +78,118 @@ class ResumeWorkflowRequest(BaseModel):
     organizationId: str
     decision: str
     notes: str = ""
-    existingStepsCount: int = 11
+    reviewerUserId: str = ""
+
+
+def get_internal_secret() -> str:
+    return os.getenv("RATVIC_AGENT_ORCHESTRATOR_SECRET", "").strip()
+
+
+def validate_internal_secret_configured() -> None:
+    if not get_internal_secret():
+        raise RuntimeError(
+            "RATVIC_AGENT_ORCHESTRATOR_SECRET must be configured with a non-empty secret before starting agent-orchestrator."
+        )
 
 
 def verify_internal_secret(x_internal_service_secret: str | None = Header(default=None)) -> None:
-    expected = os.getenv("RATVIC_AGENT_ORCHESTRATOR_SECRET", "").strip()
+    expected = get_internal_secret()
     if not expected:
-        return
-    if not x_internal_service_secret or not hmac.compare_digest(x_internal_service_secret, expected):
-        raise HTTPException(status_code=401, detail={"code": "UNAUTHORIZED", "message": "Invalid internal credential."})
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "INTERNAL_AUTH_MISCONFIGURED",
+                "message": "Internal service authentication is not configured.",
+            },
+        )
+    if not x_internal_service_secret or not x_internal_service_secret.strip():
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "UNAUTHORIZED", "message": "Missing internal service credential."},
+        )
+    if not hmac.compare_digest(x_internal_service_secret.strip(), expected):
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "UNAUTHORIZED", "message": "Invalid internal service credential."},
+        )
 
 
-def create_app(graph: ReconciliationAgentGraph | None = None) -> FastAPI:
-    app = FastAPI(title="RATVIC LangGraph Agent Orchestrator", version="1.0.0")
-    runner = graph or ReconciliationAgentGraph()
+def create_app(
+    graph: ReconciliationAgentGraph | None = None,
+    checkpointer: Any | None = None,
+) -> FastAPI:
+    state_holder: dict[str, Any] = {
+        "runner": graph,
+        "handle": None,
+    }
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        validate_internal_secret_configured()
+        if state_holder["runner"] is None:
+            if checkpointer is not None:
+                state_holder["runner"] = ReconciliationAgentGraph(
+                    checkpointer=checkpointer,
+                    backend_name="CUSTOM_CHECKPOINTER",
+                )
+            else:
+                handle: CheckpointerHandle = create_postgres_checkpointer()
+                state_holder["handle"] = handle
+                state_holder["runner"] = ReconciliationAgentGraph(
+                    checkpointer=handle.saver,
+                    backend_name=handle.backend_name,
+                )
+        try:
+            yield
+        finally:
+            if state_holder["handle"] is not None:
+                state_holder["handle"].close()
+
+    def get_runner() -> ReconciliationAgentGraph:
+        if state_holder["runner"] is None:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "ORCHESTRATOR_NOT_INITIALIZED",
+                    "message": "Agent orchestrator checkpointer is not initialized.",
+                },
+            )
+        return state_holder["runner"]
+
+    app = FastAPI(
+        title="RATVIC LangGraph Agent Orchestrator",
+        version="2.0.0",
+        lifespan=lifespan,
+    )
 
     @app.get("/health")
     def health() -> dict[str, Any]:
+        # Intentionally unauthenticated for private Docker/orchestrator liveness probes only.
+        runner = state_holder["runner"]
         return {
             "status": "UP",
             "service": "ratvic-agent-orchestrator",
-            "langgraphCompiled": runner._compiled_graph is not None,
+            "authConfigured": bool(get_internal_secret()),
+            "langgraphCompiled": runner is not None and runner._compiled_graph is not None,
+            "checkpointerBackend": runner.backend_name if runner is not None else "UNINITIALIZED",
         }
+
+    @app.get("/api/v1/workflows/reconciliation/{workflow_run_id}", dependencies=[Depends(verify_internal_secret)])
+    def get_workflow_checkpoint(
+        workflow_run_id: str,
+        organization_id: str = Query(..., min_length=1),
+    ) -> dict[str, Any]:
+        runner = get_runner()
+        try:
+            return runner.get_workflow_state(workflow_run_id, organization_id)
+        except CheckpointNotFoundError as exc:
+            raise HTTPException(status_code=404, detail={"code": "CHECKPOINT_NOT_FOUND", "message": str(exc)}) from exc
+        except TenantIsolationError as exc:
+            raise HTTPException(status_code=403, detail={"code": "TENANT_ACCESS_DENIED", "message": str(exc)}) from exc
 
     @app.post("/api/v1/workflows/reconciliation/run", dependencies=[Depends(verify_internal_secret)])
     def run_workflow(req: RunWorkflowRequest) -> dict[str, Any]:
+        runner = get_runner()
         input_data = OrchestrationRunInput(
             workflow_run_id=req.workflowRunId,
             organization_id=req.organizationId,
@@ -152,18 +246,28 @@ def create_app(graph: ReconciliationAgentGraph | None = None) -> FastAPI:
             if req.deterministicVerdict
             else None,
         )
-        return runner.run(input_data)
+        try:
+            return runner.run(input_data)
+        except TenantIsolationError as exc:
+            raise HTTPException(status_code=403, detail={"code": "TENANT_ACCESS_DENIED", "message": str(exc)}) from exc
 
     @app.post("/api/v1/workflows/reconciliation/resume", dependencies=[Depends(verify_internal_secret)])
     def resume_workflow(req: ResumeWorkflowRequest) -> dict[str, Any]:
+        runner = get_runner()
         try:
             return runner.resume_after_human_decision(
                 workflow_run_id=req.workflowRunId,
                 organization_id=req.organizationId,
                 decision=req.decision,
                 notes=req.notes,
-                existing_steps_count=req.existingStepsCount,
+                reviewer_user_id=req.reviewerUserId,
             )
+        except CheckpointNotFoundError as exc:
+            raise HTTPException(status_code=404, detail={"code": "CHECKPOINT_NOT_FOUND", "message": str(exc)}) from exc
+        except TenantIsolationError as exc:
+            raise HTTPException(status_code=403, detail={"code": "TENANT_ACCESS_DENIED", "message": str(exc)}) from exc
+        except ApprovalConflictError as exc:
+            raise HTTPException(status_code=409, detail={"code": "APPROVAL_CONFLICT", "message": str(exc)}) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail={"code": "INVALID_DECISION", "message": str(exc)}) from exc
 
