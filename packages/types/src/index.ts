@@ -1234,9 +1234,9 @@ export interface CrmEmailDiagnosticsResponse {
 }
 
 export interface CrmDuplicatesResponse {
-  duplicateLeadEmails: Array<{ email: string; count: number; leads: CrmLeadItem[] }>;
-  duplicateCompanyDomains: Array<{ domain: string; count: number; companies: CrmCompanyItem[] }>;
-  duplicateCompanyNames: Array<{ name: string; count: number; companies: CrmCompanyItem[] }>;
+  duplicateLeads: Array<{ email: string; count: number; leads: CrmLeadItem[] }>;
+  duplicateCompanies: Array<{ normalizedKey: string; count: number; companies: CrmCompanyItem[] }>;
+  policyNote?: string;
 }
 
 export interface AgentWorkflowStepItem {

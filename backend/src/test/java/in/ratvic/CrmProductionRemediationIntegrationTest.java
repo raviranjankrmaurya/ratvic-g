@@ -128,7 +128,7 @@ class CrmProductionRemediationIntegrationTest extends AbstractPostgresIntegratio
                         .cookie(crmMgr)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "name", "Kaveri Precision Exports",
+                                "name", "Kaveri Precision Exports.",
                                 "country", "India",
                                 "industry", "Manufacturing"))))
                 .andExpect(status().isCreated())
@@ -178,7 +178,7 @@ class CrmProductionRemediationIntegrationTest extends AbstractPostgresIntegratio
         // 4. Non-destructive duplicate detection & safe company merge
         mockMvc.perform(get("/api/v1/crm/duplicates").cookie(crmMgr))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.duplicateCompanyNames.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+                .andExpect(jsonPath("$.duplicateCompanies.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
 
         mockMvc.perform(post("/api/v1/crm/companies/merge")
                         .cookie(crmMgr)
@@ -187,7 +187,8 @@ class CrmProductionRemediationIntegrationTest extends AbstractPostgresIntegratio
                                 "primaryCompanyId", coPrimaryId,
                                 "duplicateCompanyId", coDupId))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.archivedDuplicateCompanyId").value(coDupId))
+                .andExpect(jsonPath("$.archivedDuplicate.id").value(coDupId))
+                .andExpect(jsonPath("$.archivedDuplicate.relationshipStatus").value("INACTIVE"))
                 .andExpect(jsonPath("$.movedDeals").value(1));
 
         // 5. Tasks UTC Overdue + Reminders + Completed tasks NEVER overdue

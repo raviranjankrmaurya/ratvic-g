@@ -60,14 +60,8 @@ export default function CompaniesPage() {
     queryFn: apiClient.crm.getDuplicates,
   });
   const duplicateCount =
-    (duplicates?.duplicateCompanyDomains?.length ?? 0) +
-    (duplicates?.duplicateCompanyNames?.length ?? 0) +
-    (duplicates?.duplicateLeadEmails?.length ?? 0);
-        q: q.trim() || undefined,
-        relationshipStatus: statusFilter || undefined,
-        industry: industryFilter.trim() || undefined,
-      }),
-  });
+    (duplicates?.duplicateCompanies?.length ?? 0) +
+    (duplicates?.duplicateLeads?.length ?? 0);
 
   return (
     <div className="space-y-5">
@@ -199,9 +193,9 @@ export default function CompaniesPage() {
           <p className="text-[#94A3B8]">
             Duplicate company domains/names and lead emails are surfaced here for explicit review. Merging reassigns contacts, deals, and proposals to the primary company and marks the duplicate INACTIVE with an audit entry.
           </p>
-          {duplicates?.duplicateCompanyDomains?.map((grp) => (
-            <div key={grp.domain} className="space-y-2 rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3">
-              <p className="font-mono text-[#3DDC97]">Domain match: {grp.domain} ({grp.count})</p>
+          {duplicates?.duplicateCompanies?.map((grp) => (
+            <div key={grp.normalizedKey} className="space-y-2 rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3">
+              <p className="font-mono text-[#F59E0B]">Matched key: {grp.normalizedKey} ({grp.count})</p>
               {grp.companies.length >= 2 && (
                 <SecondaryButton
                   type="button"
@@ -218,26 +212,7 @@ export default function CompaniesPage() {
               )}
             </div>
           ))}
-          {duplicates?.duplicateCompanyNames?.map((grp) => (
-            <div key={grp.name} className="space-y-2 rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3">
-              <p className="font-mono text-[#F59E0B]">Name match: {grp.name} ({grp.count})</p>
-              {grp.companies.length >= 2 && (
-                <SecondaryButton
-                  type="button"
-                  onClick={() =>
-                    setMergePair({
-                      primaryId: grp.companies[0].id,
-                      duplicateId: grp.companies[1].id,
-                      label: `Merge "${grp.companies[1].name}" into "${grp.companies[0].name}"`,
-                    })
-                  }
-                >
-                  <GitMerge className="mr-1 h-3.5 w-3.5" /> Merge into {grp.companies[0].name}
-                </SecondaryButton>
-              )}
-            </div>
-          ))}
-          {duplicates?.duplicateLeadEmails?.map((grp) => (
+          {duplicates?.duplicateLeads?.map((grp) => (
             <div key={grp.email} className="rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3">
               <p className="font-mono text-[#E8EDF2]">Duplicate Lead Email: {grp.email} ({grp.count} records)</p>
             </div>

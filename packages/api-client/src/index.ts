@@ -717,7 +717,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       },
       getDuplicates: () => request<CrmDuplicatesResponse>("/api/v1/crm/duplicates"),
       mergeCompanies: (primaryCompanyId: string, duplicateCompanyId: string) =>
-        request<{ primaryCompany: CrmCompanyItem; archivedDuplicateCompanyId: string; movedContacts: number; movedDeals: number; movedProposals: number }>(
+        request<{ primaryCompany: CrmCompanyItem; archivedDuplicate: CrmCompanyItem; movedContacts: number; movedDeals: number; movedProposals: number }>(
           "/api/v1/crm/companies/merge",
           { method: "POST", body: JSON.stringify({ primaryCompanyId, duplicateCompanyId }) },
         ),
