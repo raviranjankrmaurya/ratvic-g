@@ -13,6 +13,18 @@ WORKFLOW_VERSION = "v1"
 REQUIRED_TOOLS = {"erp_read_po", "reconcile_invoice", "flag_exception"}
 
 
+class CheckpointNotFoundError(LookupError):
+    """Raised when no persisted checkpoint exists for the given thread."""
+
+
+class TenantIsolationError(PermissionError):
+    """Raised when a caller attempts to access or resume another organization's workflow."""
+
+
+class ApprovalConflictError(ValueError):
+    """Raised when a completed workflow receives a conflicting approval decision."""
+
+
 class ReconciliationGraphState(TypedDict, total=False):
     workflow_run_id: str
     organization_id: str
@@ -37,6 +49,10 @@ class ReconciliationGraphState(TypedDict, total=False):
     langfuse_trace_id: str
     approval_decision: str | None
     approval_notes: str | None
+
+
+def thread_id_for(organization_id: str, workflow_run_id: str) -> str:
+    return f"ratvic:{organization_id}:{workflow_run_id}"
 
 
 def _record_step(
@@ -65,28 +81,31 @@ def _record_step(
 
 class ReconciliationAgentGraph:
     """
-    Explicit 12-stage LangGraph workflow for Invoice <-> PO reconciliation.
-    Never computes or mutates money directly: numeric math comes from the Rust engine
-    and every run pauses at AWAITING_HUMAN_APPROVAL until an authorized human decides.
+    Durable 12-stage LangGraph workflow for Invoice <-> PO reconciliation backed by PostgreSQL checkpoints.
+    Pauses using real LangGraph interrupt() at HUMAN_APPROVAL_HANDOFF and resumes via Command(resume=...).
+    Never computes or mutates financial amounts directly.
     """
 
     def __init__(
         self,
+        checkpointer: Any,
         telemetry: SanitizedLangfuseReporter | None = None,
         explanation_fn: Callable[[dict[str, Any]], str] | None = None,
+        backend_name: str = "POSTGRES_SAVER",
     ) -> None:
+        if checkpointer is None:
+            raise ValueError("A durable LangGraph checkpointer is required.")
+        self.checkpointer = checkpointer
+        self.backend_name = backend_name
         self.telemetry = telemetry or SanitizedLangfuseReporter()
         self.explanation_fn = explanation_fn or self._optional_litellm_explanation
-        self._compiled_graph = self._try_build_langgraph()
+        self._compiled_graph = self._build_langgraph()
 
-    def _try_build_langgraph(self):
-        try:
-            from langgraph.graph import END, StateGraph  # type: ignore
-        except ImportError:
-            return None
+    def _build_langgraph(self):
+        from langgraph.graph import END, StateGraph  # type: ignore
 
         builder = StateGraph(ReconciliationGraphState)
-        nodes = [
+        pre_interrupt_nodes = [
             ("DOCUMENT_VALIDATION", self._node_document_validation),
             ("DOCUMENT_CLASSIFICATION", self._node_document_classification),
             ("EXTRACTION_COMPLETENESS", self._node_extraction_completeness),
@@ -98,22 +117,56 @@ class ReconciliationAgentGraph:
             ("EXCEPTION_EXPLANATION", self._node_exception_explanation),
             ("RECOMMENDED_NEXT_ACTION", self._node_recommended_next_action),
             ("HUMAN_APPROVAL_HANDOFF", self._node_human_approval_handoff),
+            ("WORKFLOW_COMPLETION", self._node_workflow_completion),
         ]
-        for name, fn in nodes:
+        for name, fn in pre_interrupt_nodes:
             builder.add_node(name, fn)
 
-        builder.set_entry_point(nodes[0][0])
-        for idx in range(len(nodes) - 1):
-            curr = nodes[idx][0]
-            nxt = nodes[idx + 1][0]
+        builder.set_entry_point("DOCUMENT_VALIDATION")
+        for idx in range(len(pre_interrupt_nodes) - 1):
+            curr = pre_interrupt_nodes[idx][0]
+            nxt = pre_interrupt_nodes[idx + 1][0]
             builder.add_conditional_edges(
                 curr,
                 lambda st, target=nxt: END if st.get("status") in ("FAILED", "BLOCKED_POLICY") else target,
             )
-        builder.add_edge(nodes[-1][0], END)
-        return builder.compile()
+        builder.add_edge("WORKFLOW_COMPLETION", END)
+        return builder.compile(checkpointer=self.checkpointer)
+
+    @staticmethod
+    def _config(organization_id: str, workflow_run_id: str) -> dict[str, Any]:
+        return {
+            "configurable": {
+                "thread_id": thread_id_for(organization_id, workflow_run_id),
+            }
+        }
+
+    def get_workflow_state(self, workflow_run_id: str, organization_id: str) -> dict[str, Any]:
+        config = self._config(organization_id, workflow_run_id)
+        snapshot = self._compiled_graph.get_state(config)
+        if not snapshot or not snapshot.values:
+            raise CheckpointNotFoundError(f"No persisted workflow checkpoint found for {workflow_run_id}.")
+        values = dict(snapshot.values)
+        if values.get("organization_id") != organization_id:
+            raise TenantIsolationError("Workflow checkpoint does not belong to the requesting organization.")
+        res = self._to_api_response(values)
+        res["pendingNext"] = list(snapshot.next)
+        res["pausedAtInterrupt"] = bool(snapshot.next)
+        res["checkpointerBackend"] = self.backend_name
+        return res
 
     def run(self, request: OrchestrationRunInput) -> dict[str, Any]:
+        config = self._config(request.organization_id, request.workflow_run_id)
+        existing = self._compiled_graph.get_state(config)
+        if existing and existing.values:
+            existing_vals = dict(existing.values)
+            if existing_vals.get("organization_id") != request.organization_id:
+                raise TenantIsolationError("Workflow checkpoint belongs to another organization.")
+            res = self._to_api_response(existing_vals)
+            res["idempotentReplay"] = True
+            res["pausedAtInterrupt"] = bool(existing.next)
+            return res
+
         initial: ReconciliationGraphState = {
             "workflow_run_id": request.workflow_run_id,
             "organization_id": request.organization_id,
@@ -134,7 +187,6 @@ class ReconciliationAgentGraph:
             "error_message": None,
         }
 
-        # Policy gate before graph nodes execute
         policy = initial["policy"]
         if str(policy.get("agent_status", "")).upper() != "ACTIVE":
             return self._fail_policy(initial, "AGENT_NOT_ACTIVE", "Agent must be ACTIVE before execution.")
@@ -147,10 +199,33 @@ class ReconciliationAgentGraph:
                 f"Agent is missing required authorized tools: {', '.join(missing)}.",
             )
 
-        if self._compiled_graph is not None:
-            final_state = self._compiled_graph.invoke(initial)
-        else:
-            final_state = self._run_sequential(initial)
+        self._compiled_graph.invoke(initial, config)
+        snapshot = self._compiled_graph.get_state(config)
+        final_state = dict(snapshot.values)
+        if snapshot.next and "HUMAN_APPROVAL_HANDOFF" in snapshot.next:
+            # Ensure the durable checkpoint snapshot reflects the paused approval gate.
+            paused_steps = list(final_state.get("steps") or [])
+            if not paused_steps or paused_steps[-1].get("stageName") != "HUMAN_APPROVAL_HANDOFF":
+                paused_steps = _record_step(
+                    final_state,
+                    "HUMAN_APPROVAL_HANDOFF",
+                    "INTERRUPTED",
+                    0,
+                    "Paused at durable LangGraph human approval interrupt; financial mutation disabled.",
+                    "human_approval_gate",
+                )
+            self._compiled_graph.update_state(
+                config,
+                {
+                    "status": "AWAITING_HUMAN_APPROVAL",
+                    "current_stage": "HUMAN_APPROVAL_HANDOFF",
+                    "auto_approved": False,
+                    "steps": paused_steps,
+                },
+                as_node="RECOMMENDED_NEXT_ACTION",
+            )
+            snapshot = self._compiled_graph.get_state(config)
+            final_state = dict(snapshot.values)
 
         trace_id = self.telemetry.record_workflow_trace(
             trace_name="ratvic.langgraph.reconciliation",
@@ -162,10 +237,14 @@ class ReconciliationAgentGraph:
                 "discrepancyClassification": final_state.get("discrepancy_classification"),
                 "recommendedAction": final_state.get("recommended_next_action"),
                 "stepCount": len(final_state.get("steps") or []),
+                "checkpointerBackend": self.backend_name,
             },
         )
         final_state["langfuse_trace_id"] = trace_id
-        return self._to_api_response(final_state)
+        res = self._to_api_response(final_state)
+        res["pausedAtInterrupt"] = bool(snapshot.next)
+        res["checkpointerBackend"] = self.backend_name
+        return res
 
     def resume_after_human_decision(
         self,
@@ -173,59 +252,78 @@ class ReconciliationAgentGraph:
         organization_id: str,
         decision: str,
         notes: str = "",
-        existing_steps_count: int = 11,
+        reviewer_user_id: str | None = None,
     ) -> dict[str, Any]:
+        from langgraph.types import Command  # type: ignore
+
         normalized = (decision or "").strip().upper()
         if normalized not in ("APPROVED", "REJECTED"):
             raise ValueError("Human approval decision must be APPROVED or REJECTED.")
-        t0 = time.perf_counter()
-        step_order = max(12, existing_steps_count + 1)
-        summary = f"Human reviewer finalized decision {normalized}."
-        if notes:
-            summary += f" Note recorded ({sanitize_text(notes, redact_pii=True)})."
-        duration_ms = int((time.perf_counter() - t0) * 1000)
+
+        config = self._config(organization_id, workflow_run_id)
+        snapshot = self._compiled_graph.get_state(config)
+        if not snapshot or not snapshot.values:
+            raise CheckpointNotFoundError(f"No persisted checkpoint exists for workflow {workflow_run_id}.")
+
+        vals = dict(snapshot.values)
+        if vals.get("organization_id") != organization_id:
+            raise TenantIsolationError("Cannot resume workflow belonging to another organization.")
+
+        if not snapshot.next:
+            existing_decision = (vals.get("approval_decision") or "").upper()
+            if existing_decision == normalized and vals.get("status") == "COMPLETED":
+                completion_step = (vals.get("steps") or [])[-1] if vals.get("steps") else None
+                return {
+                    "workflowRunId": workflow_run_id,
+                    "organizationId": organization_id,
+                    "status": "COMPLETED",
+                    "currentStage": "WORKFLOW_COMPLETION",
+                    "approvalDecision": normalized,
+                    "idempotentReplay": True,
+                    "langfuseTraceId": vals.get("langfuse_trace_id"),
+                    "completionStep": completion_step,
+                    "steps": vals.get("steps") or [],
+                    "checkpointerBackend": self.backend_name,
+                }
+            raise ApprovalConflictError(
+                f"Workflow {workflow_run_id} already finished with status={vals.get('status')} decision={existing_decision}."
+            )
+
+        resumed = self._compiled_graph.invoke(
+            Command(
+                resume={
+                    "decision": normalized,
+                    "notes": sanitize_text(notes, redact_pii=True),
+                    "reviewerUserId": reviewer_user_id or "",
+                }
+            ),
+            config,
+        )
+        post_snap = self._compiled_graph.get_state(config)
+        final_vals = dict(post_snap.values) if post_snap and post_snap.values else dict(resumed)
         trace_id = self.telemetry.record_workflow_trace(
             trace_name="ratvic.langgraph.reconciliation.completed",
             organization_id=organization_id,
             workflow_run_id=workflow_run_id,
-            metadata={"approvalDecision": normalized, "stage": "WORKFLOW_COMPLETION"},
+            metadata={
+                "approvalDecision": normalized,
+                "stage": final_vals.get("current_stage"),
+                "checkpointerBackend": self.backend_name,
+            },
         )
+        steps = final_vals.get("steps") or []
         return {
             "workflowRunId": workflow_run_id,
             "organizationId": organization_id,
-            "status": "COMPLETED",
-            "currentStage": "WORKFLOW_COMPLETION",
+            "status": final_vals.get("status"),
+            "currentStage": final_vals.get("current_stage"),
             "approvalDecision": normalized,
+            "idempotentReplay": False,
             "langfuseTraceId": trace_id,
-            "completionStep": {
-                "stepOrder": step_order,
-                "stageName": "WORKFLOW_COMPLETION",
-                "status": "SUCCEEDED",
-                "durationMs": duration_ms,
-                "toolName": "human_approval_gate",
-                "summary": summary[:950],
-                "metadata": {"approvalDecision": normalized},
-            },
+            "completionStep": steps[-1] if steps else None,
+            "steps": steps,
+            "checkpointerBackend": self.backend_name,
         }
-
-    def _run_sequential(self, state: ReconciliationGraphState) -> ReconciliationGraphState:
-        for fn in (
-            self._node_document_validation,
-            self._node_document_classification,
-            self._node_extraction_completeness,
-            self._node_data_normalization,
-            self._node_identity_resolution,
-            self._node_evidence_retrieval,
-            self._node_deterministic_reconciliation,
-            self._node_discrepancy_classification,
-            self._node_exception_explanation,
-            self._node_recommended_next_action,
-            self._node_human_approval_handoff,
-        ):
-            state = {**state, **fn(state)}
-            if state.get("status") in ("FAILED", "BLOCKED_POLICY"):
-                break
-        return state
 
     @staticmethod
     def _fail(state: ReconciliationGraphState, stage: str, code: str, message: str) -> dict[str, Any]:
@@ -445,20 +543,60 @@ class ReconciliationAgentGraph:
         }
 
     def _node_human_approval_handoff(self, state: ReconciliationGraphState) -> dict[str, Any]:
+        from langgraph.types import interrupt  # type: ignore
+
         t0 = time.perf_counter()
+        # Real LangGraph interrupt: persists checkpoint in PostgreSQL and suspends execution
+        # until Command(resume={"decision": "APPROVED"|"REJECTED", ...}) arrives.
+        human_payload = interrupt(
+            {
+                "workflowRunId": state.get("workflow_run_id"),
+                "organizationId": state.get("organization_id"),
+                "recommendedAction": state.get("recommended_next_action"),
+                "discrepancyClassification": state.get("discrepancy_classification"),
+                "autoApproved": False,
+            }
+        )
+        decision = ""
+        notes = ""
+        if isinstance(human_payload, dict):
+            decision = str(human_payload.get("decision", "")).strip().upper()
+            notes = str(human_payload.get("notes", "")).strip()
+        if decision not in ("APPROVED", "REJECTED"):
+            raise ValueError("Invalid human decision provided to LangGraph interrupt resume.")
         dt = int((time.perf_counter() - t0) * 1000)
-        # Hard governance invariant: workflow always interrupts here and cannot auto-approve financial records.
         return {
-            "status": "AWAITING_HUMAN_APPROVAL",
-            "current_stage": "HUMAN_APPROVAL_HANDOFF",
+            "approval_decision": decision,
+            "approval_notes": notes,
+            "current_stage": "HUMAN_APPROVAL_DECIDED",
             "auto_approved": False,
             "steps": _record_step(
                 state,
                 "HUMAN_APPROVAL_HANDOFF",
-                "INTERRUPTED",
+                "SUCCEEDED",
                 dt,
-                "Paused at mandatory human approval gate; financial mutation disabled.",
+                f"Human approval decision recorded: {decision}.",
                 "human_approval_gate",
+                metadata={"approvalDecision": decision},
+            ),
+        }
+
+    def _node_workflow_completion(self, state: ReconciliationGraphState) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        decision = state.get("approval_decision") or "REJECTED"
+        dt = int((time.perf_counter() - t0) * 1000)
+        return {
+            "status": "COMPLETED",
+            "current_stage": "WORKFLOW_COMPLETION",
+            "auto_approved": False,
+            "steps": _record_step(
+                state,
+                "WORKFLOW_COMPLETION",
+                "SUCCEEDED",
+                dt,
+                f"Workflow completed cleanly with human decision {decision}.",
+                "human_approval_gate",
+                metadata={"approvalDecision": decision},
             ),
         }
 
@@ -519,6 +657,7 @@ class ReconciliationAgentGraph:
             "status": state.get("status"),
             "currentStage": state.get("current_stage"),
             "autoApproved": False,
+            "approvalDecision": state.get("approval_decision"),
             "discrepancyClassification": state.get("discrepancy_classification"),
             "recommendedAction": state.get("recommended_next_action"),
             "exceptionSummary": state.get("exception_summary"),

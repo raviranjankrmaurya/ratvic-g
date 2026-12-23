@@ -311,6 +311,15 @@ public class CustomerAppController {
                         principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
+    @PostMapping("/agent-workflows/{id}/retry-resume")
+    public ResponseEntity<Map<String, Object>> retryAgentWorkflowResume(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(orchestrationService.retryWorkflowResume(
+                principal.getUserId(), id, ClientIpResolver.resolve(req)));
+    }
+
     @GetMapping("/audit-logs")
     public ResponseEntity<List<AuditLogEntity>> auditLogs(@AuthenticationPrincipal RatvicUserPrincipal principal) {
         return ResponseEntity.ok(appService.listAuditLogs(principal.getUserId()));

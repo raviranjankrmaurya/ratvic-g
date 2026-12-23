@@ -2,8 +2,23 @@
 
 from __future__ import annotations
 
-from app.graph import ReconciliationAgentGraph
+import os
+import pickle
+import sqlite3
+import uuid
+import pytest
+from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import MemorySaver
+
+from app.checkpointer import create_postgres_checkpointer
+from app.graph import (
+    ApprovalConflictError,
+    CheckpointNotFoundError,
+    ReconciliationAgentGraph,
+    TenantIsolationError,
+)
 from app.langfuse_hooks import sanitize_metadata
+from app.main import create_app
 from app.schemas import (
     OrchestrationRunInput,
     PolicyContextInput,
@@ -12,11 +27,62 @@ from app.schemas import (
 )
 
 
-def _sample_input(agent_status: str = "ACTIVE", exceptions: list[str] | None = None) -> OrchestrationRunInput:
+class _DiskPersistedTestSaver(MemorySaver):
+    """Test-only MemorySaver that snapshots storage/writes into an on-disk SQLite file across simulated restarts."""
+
+    def __init__(self, db_path: str) -> None:
+        super().__init__()
+        self._db_path = db_path
+        conn = sqlite3.connect(self._db_path)
+        conn.execute("CREATE TABLE IF NOT EXISTS snap (id INTEGER PRIMARY KEY, data BLOB NOT NULL)")
+        row = conn.execute("SELECT data FROM snap WHERE id = 1").fetchone()
+        conn.close()
+        if row:
+            loaded_storage, loaded_writes, loaded_blobs = pickle.loads(row[0])
+            for thread_id, namespaces in loaded_storage.items():
+                for ns, checkpoints in namespaces.items():
+                    self.storage[thread_id][ns].update(checkpoints)
+            for key, write_map in loaded_writes.items():
+                self.writes[key].update(write_map)
+            if hasattr(self, "blobs") and isinstance(loaded_blobs, dict):
+                self.blobs.update(loaded_blobs)
+
+    def _flush(self) -> None:
+        serializable_storage = {
+            thread_id: {ns: dict(cps) for ns, cps in namespaces.items()}
+            for thread_id, namespaces in self.storage.items()
+        }
+        serializable_writes = {k: dict(v) for k, v in self.writes.items()}
+        serializable_blobs = dict(getattr(self, "blobs", {}))
+        payload = pickle.dumps((serializable_storage, serializable_writes, serializable_blobs))
+        conn = sqlite3.connect(self._db_path)
+        conn.execute("CREATE TABLE IF NOT EXISTS snap (id INTEGER PRIMARY KEY, data BLOB NOT NULL)")
+        conn.execute("INSERT OR REPLACE INTO snap (id, data) VALUES (1, ?)", (payload,))
+        conn.commit()
+        conn.close()
+
+    def put(self, config, checkpoint, metadata, new_versions):
+        res = super().put(config, checkpoint, metadata, new_versions)
+        self._flush()
+        return res
+
+    def put_writes(self, config, writes, task_id, task_path=""):
+        res = super().put_writes(config, writes, task_id, task_path)
+        self._flush()
+        return res
+
+
+def _sample_input(
+    workflow_run_id: str | None = None,
+    organization_id: str = "org-1",
+    agent_status: str = "ACTIVE",
+    exceptions: list[str] | None = None,
+) -> OrchestrationRunInput:
+    wf_id = workflow_run_id or f"wf-{uuid.uuid4()}"
     return OrchestrationRunInput(
-        workflow_run_id="wf-1",
-        organization_id="org-1",
-        idempotency_key="idem-1",
+        workflow_run_id=wf_id,
+        organization_id=organization_id,
+        idempotency_key=f"idem-{wf_id}",
         workflow_version="v1",
         purchase_order=VerifiedDocumentInput(
             document_id="po-1",
@@ -62,25 +128,212 @@ def _sample_input(agent_status: str = "ACTIVE", exceptions: list[str] | None = N
     )
 
 
-def test_graph_runs_eleven_stages_and_pauses_at_human_approval():
-    graph = ReconciliationAgentGraph()
-    result = graph.run(_sample_input(exceptions=["SKU VALVE-1 price variance 5.0% exceeds threshold"]))
-    assert result["status"] == "AWAITING_HUMAN_APPROVAL"
-    assert result["currentStage"] == "HUMAN_APPROVAL_HANDOFF"
-    assert result["autoApproved"] is False
-    assert result["discrepancyClassification"] == "PRICE_VARIANCE"
-    assert result["recommendedAction"] == "REQUEST_SUPPLIER_CREDIT_OR_PRICE_REVIEW"
-    assert len(result["steps"]) == 11
-    assert result["steps"][-1]["status"] == "INTERRUPTED"
+def test_startup_fails_closed_without_secret_or_postgres(monkeypatch):
+    monkeypatch.delenv("RATVIC_AGENT_ORCHESTRATOR_SECRET", raising=False)
+    monkeypatch.delenv("LANGGRAPH_POSTGRES_URI", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="RATVIC_AGENT_ORCHESTRATOR_SECRET"):
+        with TestClient(create_app()):
+            pass
 
-    resumed = graph.resume_after_human_decision("wf-1", "org-1", "APPROVED", "Approved after supplier credit confirmation", 11)
+    monkeypatch.setenv("RATVIC_AGENT_ORCHESTRATOR_SECRET", "orchestrator-secret-123")
+    with pytest.raises(RuntimeError, match="LANGGRAPH_POSTGRES_URI"):
+        with TestClient(create_app()):
+            pass
+
+
+def test_auth_matrix_fail_closed_and_health_open(monkeypatch, tmp_path):
+    graph = ReconciliationAgentGraph(
+        checkpointer=_DiskPersistedTestSaver(str(tmp_path / "auth.db")),
+        backend_name="SQLITE_TEST",
+    )
+
+    monkeypatch.delenv("RATVIC_AGENT_ORCHESTRATOR_SECRET", raising=False)
+    client = TestClient(create_app(graph=graph))
+    r503 = client.post(
+        "/api/v1/workflows/reconciliation/resume",
+        headers={"X-Internal-Service-Secret": "anything"},
+        json={"workflowRunId": "wf-x", "organizationId": "org-1", "decision": "APPROVED"},
+    )
+    assert r503.status_code == 503
+
+    monkeypatch.setenv("RATVIC_AGENT_ORCHESTRATOR_SECRET", "")
+    r503_empty = client.post(
+        "/api/v1/workflows/reconciliation/resume",
+        headers={"X-Internal-Service-Secret": ""},
+        json={"workflowRunId": "wf-x", "organizationId": "org-1", "decision": "APPROVED"},
+    )
+    assert r503_empty.status_code == 503
+
+    monkeypatch.setenv("RATVIC_AGENT_ORCHESTRATOR_SECRET", "orchestrator-secret-123")
+    with TestClient(create_app(graph=graph)) as authed_client:
+        health = authed_client.get("/health")
+        assert health.status_code == 200
+        assert health.json()["status"] == "UP"
+        assert health.json()["authConfigured"] is True
+
+        for headers in ({}, {"X-Internal-Service-Secret": ""}, {"X-Internal-Service-Secret": "bad-secret"}):
+            res = authed_client.post(
+                "/api/v1/workflows/reconciliation/resume",
+                headers=headers,
+                json={"workflowRunId": "wf-x", "organizationId": "org-1", "decision": "APPROVED"},
+            )
+            assert res.status_code == 401
+
+
+def test_real_interrupt_survives_restart_and_prevents_stage_reexecution(tmp_path):
+    db_file = str(tmp_path / "durable_wf.db")
+    node_calls = {"count": 0}
+
+    def counted_explain(ctx):
+        node_calls["count"] += 1
+        return f"Classification={ctx['classification']}"
+
+    graph1 = ReconciliationAgentGraph(
+        checkpointer=_DiskPersistedTestSaver(db_file),
+        explanation_fn=counted_explain,
+        backend_name="SQLITE_TEST",
+    )
+    wf_id = f"wf-restart-{uuid.uuid4()}"
+    paused = graph1.run(_sample_input(workflow_run_id=wf_id, organization_id="org-alpha", exceptions=["SKU price variance 5%"]))
+    assert paused["status"] == "AWAITING_HUMAN_APPROVAL"
+    assert paused["pausedAtInterrupt"] is True
+    assert paused["autoApproved"] is False
+    assert paused["discrepancyClassification"] == "PRICE_VARIANCE"
+    assert node_calls["count"] == 1
+
+    # Simulated service restart: brand-new graph loading checkpoint from disk
+    graph2 = ReconciliationAgentGraph(
+        checkpointer=_DiskPersistedTestSaver(db_file),
+        explanation_fn=counted_explain,
+        backend_name="SQLITE_TEST",
+    )
+    persisted = graph2.get_workflow_state(wf_id, "org-alpha")
+    assert persisted["status"] == "AWAITING_HUMAN_APPROVAL"
+    assert persisted["pausedAtInterrupt"] is True
+
+    # Replay start idempotently does NOT re-execute pre-interrupt nodes
+    replay_run = graph2.run(_sample_input(workflow_run_id=wf_id, organization_id="org-alpha", exceptions=["SKU price variance 5%"]))
+    assert replay_run["idempotentReplay"] is True
+    assert node_calls["count"] == 1
+
+    # Resume using Command(resume=...) — pre-interrupt nodes MUST NOT re-execute!
+    resumed = graph2.resume_after_human_decision(
+        workflow_run_id=wf_id,
+        organization_id="org-alpha",
+        decision="APPROVED",
+        notes="Finance controller approved variance",
+        reviewer_user_id="user-fin-1",
+    )
     assert resumed["status"] == "COMPLETED"
     assert resumed["currentStage"] == "WORKFLOW_COMPLETION"
-    assert resumed["completionStep"]["stepOrder"] == 12
+    assert resumed["approvalDecision"] == "APPROVED"
+    assert resumed["idempotentReplay"] is False
+    assert node_calls["count"] == 1
+
+    replay_done = graph2.resume_after_human_decision(wf_id, "org-alpha", "APPROVED", "again")
+    assert replay_done["idempotentReplay"] is True
+    assert replay_done["status"] == "COMPLETED"
+
+    with pytest.raises(ApprovalConflictError):
+        graph2.resume_after_human_decision(wf_id, "org-alpha", "REJECTED", "too late")
 
 
-def test_emergency_disabled_agent_is_blocked_at_policy_gate():
-    graph = ReconciliationAgentGraph()
+def test_rejected_decision_completes_cleanly_and_blocks_cross_tenant_access(tmp_path):
+    graph = ReconciliationAgentGraph(
+        checkpointer=_DiskPersistedTestSaver(str(tmp_path / "tenant.db")),
+        backend_name="SQLITE_TEST",
+    )
+    wf_id = f"wf-reject-{uuid.uuid4()}"
+    graph.run(_sample_input(workflow_run_id=wf_id, organization_id="org-owner"))
+
+    with pytest.raises((CheckpointNotFoundError, TenantIsolationError)):
+        graph.resume_after_human_decision(wf_id, "org-intruder", "APPROVED", "steal")
+
+    rejected = graph.resume_after_human_decision(wf_id, "org-owner", "REJECTED", "Invoice disputed")
+    assert rejected["status"] == "COMPLETED"
+    assert rejected["approvalDecision"] == "REJECTED"
+
+
+def test_postgres_checkpointer_restart_recovery_when_postgres_configured():
+    pg_uri = os.getenv("LANGGRAPH_POSTGRES_URI") or os.getenv("DATABASE_URL") or ""
+    if not pg_uri:
+        pytest.skip("LANGGRAPH_POSTGRES_URI not set in local non-Docker shell; verified in CI with postgres:16 service.")
+
+    os.environ["RATVIC_AGENT_ORCHESTRATOR_SECRET"] = "ci-postgres-secret-value"
+    wf_id = f"wf-pg-{uuid.uuid4()}"
+    pg_explain_calls = {"count": 0}
+
+    def pg_counted_explain(ctx):
+        pg_explain_calls["count"] += 1
+        return f"Postgres summary: {ctx['classification']}"
+
+    handle1 = create_postgres_checkpointer(pg_uri)
+    try:
+        graph1 = ReconciliationAgentGraph(
+            checkpointer=handle1.saver,
+            explanation_fn=pg_counted_explain,
+            backend_name=handle1.backend_name,
+        )
+        paused = graph1.run(_sample_input(workflow_run_id=wf_id, organization_id="org-pg-1", exceptions=["Tax delta 12.00"]))
+        assert paused["status"] == "AWAITING_HUMAN_APPROVAL"
+        assert paused["pausedAtInterrupt"] is True
+        assert paused["checkpointerBackend"] == "POSTGRES_SAVER"
+        assert pg_explain_calls["count"] == 1
+    finally:
+        handle1.close()
+
+    # Fresh ConnectionPool + fresh graph simulating process restart
+    handle2 = create_postgres_checkpointer(pg_uri)
+    try:
+        graph2 = ReconciliationAgentGraph(
+            checkpointer=handle2.saver,
+            explanation_fn=pg_counted_explain,
+            backend_name=handle2.backend_name,
+        )
+        with TestClient(create_app(graph=graph2)) as client:
+            res_state = client.get(
+                f"/api/v1/workflows/reconciliation/{wf_id}",
+                params={"organization_id": "org-pg-1"},
+                headers={"X-Internal-Service-Secret": "ci-postgres-secret-value"},
+            )
+            assert res_state.status_code == 200
+            assert res_state.json()["status"] == "AWAITING_HUMAN_APPROVAL"
+
+            # Cross-tenant lookup must fail with 404/403
+            res_other = client.get(
+                f"/api/v1/workflows/reconciliation/{wf_id}",
+                params={"organization_id": "org-pg-2"},
+                headers={"X-Internal-Service-Secret": "ci-postgres-secret-value"},
+            )
+            assert res_other.status_code in (403, 404)
+
+            res_resume = client.post(
+                "/api/v1/workflows/reconciliation/resume",
+                headers={"X-Internal-Service-Secret": "ci-postgres-secret-value"},
+                json={
+                    "workflowRunId": wf_id,
+                    "organizationId": "org-pg-1",
+                    "decision": "APPROVED",
+                    "notes": "Recovered from PostgreSQL checkpoint after restart",
+                    "reviewerUserId": "auditor-1",
+                },
+            )
+            assert res_resume.status_code == 200
+            body = res_resume.json()
+            assert body["status"] == "COMPLETED"
+            assert body["approvalDecision"] == "APPROVED"
+            assert body["checkpointerBackend"] == "POSTGRES_SAVER"
+            assert pg_explain_calls["count"] == 1
+    finally:
+        handle2.close()
+
+
+def test_emergency_disabled_agent_is_blocked_at_policy_gate(tmp_path):
+    graph = ReconciliationAgentGraph(
+        checkpointer=_DiskPersistedTestSaver(str(tmp_path / "policy.db")),
+        backend_name="SQLITE_TEST",
+    )
     result = graph.run(_sample_input(agent_status="DISABLED_EMERGENCY"))
     assert result["status"] == "BLOCKED_POLICY"
     assert result["errorCode"] == "AGENT_NOT_ACTIVE"

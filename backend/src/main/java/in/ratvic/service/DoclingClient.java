@@ -95,9 +95,11 @@ public class DoclingClient {
         var spec = restClient.post()
                 .uri(properties.getDocling().getBaseUrl() + "/api/v1/extract")
                 .contentType(MediaType.MULTIPART_FORM_DATA);
-        if (StringUtils.hasText(properties.getDocling().getInternalSecret())) {
-            spec = spec.header("X-Internal-Service-Secret", properties.getDocling().getInternalSecret());
+        String secret = properties.getDocling().getInternalSecret();
+        if (!StringUtils.hasText(secret)) {
+            throw new IllegalStateException("RATVIC_DOCLING_INTERNAL_SECRET must be configured when Docling is enabled.");
         }
+        spec = spec.header("X-Internal-Service-Secret", secret.trim());
         Map<String, Object> body = spec.body(multipart).retrieve().body(MAP_TYPE);
         if (body == null || body.get("extractedText") == null) {
             throw new IllegalStateException("Docling returned an empty extraction response.");

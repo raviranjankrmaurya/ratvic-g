@@ -158,6 +158,45 @@ class AgentOrchestrationServiceTest {
                 .hasMessageContaining("only ACTIVE agents");
     }
 
+    @Test
+    void doesNotMarkWorkflowCompletedWhenRemoteLangGraphResumeFails() {
+        UUID orgId = UUID.randomUUID();
+        UUID reconId = UUID.randomUUID();
+        UUID wfId = UUID.randomUUID();
+        UUID reviewerId = UUID.randomUUID();
+
+        AgentWorkflowRunEntity wf = new AgentWorkflowRunEntity();
+        ReflectionTestUtils.setField(wf, "id", wfId);
+        wf.setOrganizationId(orgId);
+        wf.setReconciliationRunId(reconId);
+        wf.setExecutionMode("LANGGRAPH_RUST");
+        wf.setStatus("AWAITING_HUMAN_APPROVAL");
+
+        AgentWorkflowRunRepository wfRepo = mock(AgentWorkflowRunRepository.class);
+        when(wfRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId)).thenReturn(List.of(wf));
+        when(wfRepo.save(any())).thenAnswer(invoc -> invoc.getArgument(0));
+
+        AgentOrchestratorClient client = mock(AgentOrchestratorClient.class);
+        when(client.isEnabled()).thenReturn(true);
+        when(client.resumeReconciliationWorkflow(any()))
+                .thenThrow(new IllegalStateException("Simulated orchestrator outage"));
+
+        AgentOrchestrationService service = new AgentOrchestrationService(
+                mock(TenantContextService.class), mock(AiAgentRepository.class), mock(DocumentRepository.class),
+                mock(OrganizationRepository.class), mock(ReconciliationRunRepository.class),
+                wfRepo, mock(AgentWorkflowStepRepository.class), mock(ReconciliationService.class),
+                client, mock(LiteLlmGatewayClient.class), mock(DoclingClient.class),
+                mock(LangfuseTelemetryService.class), mock(AuditService.class), mock(JdbcTemplate.class));
+
+        service.resumeWorkflowsForReconciliation(orgId, reconId, reviewerId, "APPROVED", "Approved PO", "127.0.0.1");
+
+        assertThat(wf.getStatus()).isEqualTo("RESUME_FAILED");
+        assertThat(wf.getResumeStatus()).isEqualTo("RESUME_FAILED");
+        assertThat(wf.getApprovalDecision()).isEqualTo("APPROVED");
+        assertThat(wf.getCompletedAt()).isNull();
+        assertThat(wf.getResumeAttempts()).isEqualTo(1);
+    }
+
     private static DocumentEntity verifiedDoc(UUID id, UUID orgId, String type, String num, String vendor, String total) {
         DocumentEntity doc = new DocumentEntity();
         ReflectionTestUtils.setField(doc, "id", id);

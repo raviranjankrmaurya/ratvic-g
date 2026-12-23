@@ -1194,6 +1194,9 @@ export interface AgentWorkflowRunItem {
   exceptionSummary?: string | null;
   langfuseTraceId?: string | null;
   approvalDecision?: string | null;
+  resumeStatus?: string | null;
+  resumeAttempts?: number;
+  resumeLastError?: string | null;
   steps?: AgentWorkflowStepItem[];
   createdAt: string;
   completedAt?: string | null;
