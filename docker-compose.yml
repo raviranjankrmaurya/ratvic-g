@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: ratvic
       POSTGRES_PASSWORD: ratvic_dev_password
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - ratvic_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -14,16 +14,21 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - ratvic_private
+      - ratvic_edge
 
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
+    networks:
+      - ratvic_edge
 
   rust-engine:
     build:
@@ -34,12 +39,14 @@ services:
       RUST_BIND_HOST: "0.0.0.0"
       RUST_LOG: ratvic_rust_engine=info
     ports:
-      - "8081:8081"
+      - "127.0.0.1:8081:8081"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/health >/dev/null 2>&1 || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 10
+    networks:
+      - ratvic_edge
 
   clamav:
     build:
@@ -51,6 +58,8 @@ services:
       timeout: 5s
       retries: 18
       start_period: 120s
+    networks:
+      - ratvic_private
 
   backend:
     build:
@@ -95,6 +104,9 @@ services:
       RATVIC_AGENT_ORCHESTRATOR_SECRET: ${RATVIC_AGENT_ORCHESTRATOR_SECRET:-dev-orchestrator-secret}
     ports:
       - "8080:8080"
+    networks:
+      - ratvic_private
+      - ratvic_edge
 
   docling-worker:
     build:
@@ -105,8 +117,10 @@ services:
       RATVIC_DOCLING_INTERNAL_SECRET: ${RATVIC_DOCLING_INTERNAL_SECRET:-dev-docling-secret}
       RATVIC_DOCLING_MAX_FILE_BYTES: "12582912"
       RATVIC_DOCLING_MAX_PAGES: "40"
-    ports:
-      - "8091:8091"
+    expose:
+      - "8091"
+    networks:
+      - ratvic_private
 
   litellm-gateway:
     build:
@@ -115,24 +129,33 @@ services:
     profiles: ["agent-factory"]
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-ratvic-local-dev-master}
-    ports:
-      - "4000:4000"
+    expose:
+      - "4000"
+    networks:
+      - ratvic_edge
 
   agent-orchestrator:
     build:
       context: ./services/agent-orchestrator
       dockerfile: Dockerfile
     profiles: ["agent-factory"]
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
       RATVIC_AGENT_ORCHESTRATOR_SECRET: ${RATVIC_AGENT_ORCHESTRATOR_SECRET:-dev-orchestrator-secret}
+      LANGGRAPH_POSTGRES_URI: ${LANGGRAPH_POSTGRES_URI:-postgresql://ratvic:ratvic_dev_password@postgres:5432/ratvic}
       RATVIC_LITELLM_URL: http://litellm-gateway:4000
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-ratvic-local-dev-master}
       RATVIC_LANGFUSE_ENABLED: ${RATVIC_LANGFUSE_ENABLED:-false}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
-    ports:
-      - "8092:8092"
+    expose:
+      - "8092"
+    networks:
+      - ratvic_private
+      - ratvic_edge
 
   frontend:
     image: node:22-alpine
@@ -147,6 +170,15 @@ services:
       VITE_DASHBOARD_URL: https://app.ratvic.in
     ports:
       - "5173:5173"
+    networks:
+      - ratvic_edge
+
+networks:
+  ratvic_private:
+    driver: bridge
+    internal: true
+  ratvic_edge:
+    driver: bridge
 
 volumes:
   ratvic_pgdata:

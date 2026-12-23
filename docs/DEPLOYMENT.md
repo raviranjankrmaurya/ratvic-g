@@ -110,3 +110,34 @@ The Render Blueprint does not provision a paid ClamAV service. The backend inclu
 Follow [the customer scanner deployment guide](../deployment/customer-scanner/README.md) to create the tunnel, restrict its Access application to a dedicated Service Auth token, and run the Docker Compose scanner. Keep the tunnel token and Access Service Token credentials out of source control.
 
 **Availability warning:** the scanner host must remain online. If it sleeps, shuts down, loses network access, or ClamAV is not ready, uploads fail closed while `RATVIC_MALWARE_SCAN_REQUIRED=true`. A personal laptop is suitable only for development and controlled testing, not a 24/7 production SLA. The current TCP bridge configures one scanner endpoint for the backend; it is not yet per-organization scanner enrollment or tenant-specific routing.
+
+## 5. AI Agent Factory Sidecars (`services/` + `docker-compose.prod.yml`)
+
+The Agent Factory stack (`docling-worker`, `litellm-gateway`, `agent-orchestrator`) runs strictly on private internal networks with fail-closed service authentication.
+
+### Mandatory Internal Service Secrets & Configuration
+
+Never leave internal secrets unset in production; both Python services refuse to start when their secret is absent or blank, and return HTTP `503`/`401` on missing/mismatched `X-Internal-Service-Secret` headers. `GET /health` remains intentionally unauthenticated for private liveness probing only and returns no secret data.
+
+| Variable | Service(s) | Purpose |
+| --- | --- | --- |
+| `RATVIC_DOCLING_INTERNAL_SECRET` | `ratvic-backend`, `docling-worker` | Shared secret authenticating bounded multipart uploads (`/api/v1/extract`). |
+| `RATVIC_DOCLING_MAX_FILE_BYTES` | `ratvic-backend`, `docling-worker` | Streaming byte cap (`12582912` / 12 MiB default); oversized requests return HTTP `413`. |
+| `RATVIC_DOCLING_MAX_PAGES` | `ratvic-backend`, `docling-worker` | Maximum page cap (`40` pages default). |
+| `RATVIC_AGENT_ORCHESTRATOR_SECRET` | `ratvic-backend`, `agent-orchestrator` | Shared secret protecting workflow run, checkpoint read, and resume endpoints. |
+| `LANGGRAPH_POSTGRES_URI` | `agent-orchestrator` | PostgreSQL connection URI used by `PostgresSaver` for durable workflow checkpoints (`MemorySaver` is not used in production). |
+| `LITELLM_MASTER_KEY` | `ratvic-backend`, `litellm-gateway`, `agent-orchestrator` | Internal LiteLLM proxy master key (never exposed to browser SPAs). |
+| `RATVIC_LANGFUSE_ENABLED`, `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | `ratvic-backend`, `agent-orchestrator` | Optional fail-open observability with mandatory secret/PII redaction (`RATVIC_LANGFUSE_REDACT_PROMPTS=true`). |
+
+### Durable Human Approval & Outbox Recovery Lifecycle
+
+1. Workflow execution advances through deterministic stages (`DOCUMENT_VALIDATION` → ... → `RECOMMENDED_NEXT_ACTION`) and pauses at LangGraph `interrupt()` (`HUMAN_APPROVAL_HANDOFF` / `AWAITING_HUMAN_APPROVAL`), persisting its checkpoint to PostgreSQL keyed by thread ID `ratvic:{organization_id}:{workflow_run_id}`.
+2. Authoritative human decisions (`APPROVED` or `REJECTED` via `CustomerAppService.decideApproval()`) persist immediately in PostgreSQL and write a transactional outbox entry (`agent_workflow_resume_outbox`, Flyway `V34`).
+3. If the orchestrator is restarted or unreachable during resume, Spring Boot transitions the workflow to `RESUME_FAILED` (never `COMPLETED`), and `AgentWorkflowResumeRecoveryWorker` or `POST /api/v1/app/agent-workflows/{id}/retry-resume` retries `Command(resume=...)` until `WORKFLOW_COMPLETION` succeeds.
+
+### Private Network & CI Branch Protection Requirements
+
+- Local development with Agent Factory sidecars: `docker compose --profile agent-factory up --build`.
+- Production Compose override (`docker-compose.prod.yml`): `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile agent-factory config` removes host port bindings for internal sidecars and keeps `docling-worker` isolated on `ratvic_private` (`internal: true`).
+- Repository administrators should configure GitHub branch protection on `main` to require all CI jobs: `static-security-audit`, `frontend-and-apps`, `rust-engine`, `python-agent-services`, `backend`, and `e2e`.
+
