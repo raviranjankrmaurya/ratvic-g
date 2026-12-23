@@ -20,6 +20,7 @@ import in.ratvic.security.JwtService;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,6 +30,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -40,6 +43,13 @@ import org.springframework.test.web.servlet.MvcResult;
  * session management, analytics CSV, billing, notifications, and tenant isolation.
  */
 class CustomerAppProductionRemediationIntegrationTest extends AbstractPostgresIntegrationTest {
+
+    @DynamicPropertySource
+    static void cryptoKey(DynamicPropertyRegistry registry) {
+        byte[] testAesKey = new byte[32];
+        for (int i = 0; i < testAesKey.length; i++) testAesKey[i] = (byte) (i + 1);
+        registry.add("ratvic.ai.credential-encryption-key", () -> Base64.getEncoder().encodeToString(testAesKey));
+    }
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
@@ -151,14 +161,15 @@ class CustomerAppProductionRemediationIntegrationTest extends AbstractPostgresIn
                                 "taxTotal", 1800.00,
                                 "lineItems", List.of(Map.of("sku", "GEAR-100", "description", "Helical Gear", "quantity", 10, "unitPrice", 1000.00))))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.amountState").value("VERIFIED"))
+                .andExpect(jsonPath("$.amountState").value("UNVERIFIED"))
                 .andExpect(jsonPath("$.totalAmount").value(11800.00));
 
         mockMvc.perform(post("/api/v1/app/documents/" + poId + "/verify")
                         .cookie(ownerCookie)
                         .header("X-Organization-Id", orgAId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.extractionStatus").value("HUMAN_VERIFIED"));
+                .andExpect(jsonPath("$.extractionStatus").value("HUMAN_VERIFIED"))
+                .andExpect(jsonPath("$.amountState").value("VERIFIED"));
 
         // Invoice intentionally bills 10 units while GRN only accepted 7 units -> 3-way GRN shortage mismatch!
         mockMvc.perform(patch("/api/v1/app/documents/" + invId)
