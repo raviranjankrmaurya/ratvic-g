@@ -7,6 +7,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -83,6 +84,40 @@ public class ReconciliationRunEntity {
     @Column(name = "reviewed_at")
     private Instant reviewedAt;
 
+    @Column(name = "reconciliation_status", nullable = false, length = 32)
+    private String reconciliationStatus = "NEEDS_REVIEW";
+
+    @Column(name = "exception_status", nullable = false, length = 32)
+    private String exceptionStatus = "NONE";
+
+    @Column(name = "goods_receipt_document_id")
+    private UUID goodsReceiptDocumentId;
+
+    @Column(name = "goods_receipt_number", length = 120)
+    private String goodsReceiptNumber;
+
+    @Column(name = "rule_version", nullable = false, length = 32)
+    private String ruleVersion = "v2.0-decimal";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "tolerance_snapshot_json", nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> toleranceSnapshot = Map.of();
+
+    @Column(name = "escalation_level", nullable = false)
+    private int escalationLevel = 0;
+
+    @Column(name = "maker_checker_required", nullable = false)
+    private boolean makerCheckerRequired = true;
+
+    @Column(name = "requested_changes_note", columnDefinition = "text")
+    private String requestedChangesNote;
+
+    @Column(name = "idempotency_key", length = 160)
+    private String idempotencyKey;
+
+    @Column(name = "created_by_user_id")
+    private UUID createdByUserId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -129,5 +164,27 @@ public class ReconciliationRunEntity {
     public void setReviewNotes(String reviewNotes) { this.reviewNotes = reviewNotes; }
     public Instant getReviewedAt() { return reviewedAt; }
     public void setReviewedAt(Instant reviewedAt) { this.reviewedAt = reviewedAt; }
+    public String getReconciliationStatus() { return reconciliationStatus; }
+    public void setReconciliationStatus(String reconciliationStatus) { this.reconciliationStatus = reconciliationStatus; }
+    public String getExceptionStatus() { return exceptionStatus; }
+    public void setExceptionStatus(String exceptionStatus) { this.exceptionStatus = exceptionStatus; }
+    public UUID getGoodsReceiptDocumentId() { return goodsReceiptDocumentId; }
+    public void setGoodsReceiptDocumentId(UUID goodsReceiptDocumentId) { this.goodsReceiptDocumentId = goodsReceiptDocumentId; }
+    public String getGoodsReceiptNumber() { return goodsReceiptNumber; }
+    public void setGoodsReceiptNumber(String goodsReceiptNumber) { this.goodsReceiptNumber = goodsReceiptNumber; }
+    public String getRuleVersion() { return ruleVersion; }
+    public void setRuleVersion(String ruleVersion) { this.ruleVersion = ruleVersion; }
+    public Map<String, Object> getToleranceSnapshot() { return toleranceSnapshot; }
+    public void setToleranceSnapshot(Map<String, Object> toleranceSnapshot) { this.toleranceSnapshot = toleranceSnapshot == null ? Map.of() : toleranceSnapshot; }
+    public int getEscalationLevel() { return escalationLevel; }
+    public void setEscalationLevel(int escalationLevel) { this.escalationLevel = escalationLevel; }
+    public boolean isMakerCheckerRequired() { return makerCheckerRequired; }
+    public void setMakerCheckerRequired(boolean makerCheckerRequired) { this.makerCheckerRequired = makerCheckerRequired; }
+    public String getRequestedChangesNote() { return requestedChangesNote; }
+    public void setRequestedChangesNote(String requestedChangesNote) { this.requestedChangesNote = requestedChangesNote; }
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
+    public UUID getCreatedByUserId() { return createdByUserId; }
+    public void setCreatedByUserId(UUID createdByUserId) { this.createdByUserId = createdByUserId; }
     public Instant getCreatedAt() { return createdAt; }
 }

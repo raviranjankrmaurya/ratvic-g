@@ -19,6 +19,7 @@ import {
   UserManagementPage,
 } from "./pages/GovernancePages";
 import { ExceptionsPage, GoodsReceiptsPage, PurchaseOrdersPage } from "./pages/FinancialOperationsPages";
+import { BillingPage, NotificationsPage } from "./pages/BillingAndNotificationsPages";
 import { apiClient, ApiError, WEBSITE_URL } from "./lib/api";
 
 const queryClient = new QueryClient({
@@ -177,6 +178,8 @@ function AuthenticatedWorkspace() {
         <Route path="/integrations" element={<IntegrationsPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/audit-logs" element={<AuditLogsPage />} />
+        <Route path="/billing" element={<BillingPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/settings" element={<OrganizationSettingsPage />} />
         <Route path="/members" element={<UserManagementPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

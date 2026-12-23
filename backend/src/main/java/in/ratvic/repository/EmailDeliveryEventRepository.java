@@ -11,4 +11,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface EmailDeliveryEventRepository extends JpaRepository<EmailDeliveryEventEntity, UUID> {
     Optional<EmailDeliveryEventEntity> findBySvixId(String svixId);
     List<EmailDeliveryEventEntity> findByProviderMessageIdOrderByProcessedAtDesc(String providerMessageId);
+    List<EmailDeliveryEventEntity> findTop50ByOrderByProcessedAtDesc();
 }

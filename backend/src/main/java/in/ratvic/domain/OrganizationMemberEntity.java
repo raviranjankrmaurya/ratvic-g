@@ -23,6 +23,9 @@ public class OrganizationMemberEntity {
     @Column(name = "member_role", nullable = false, length = 40)
     private String memberRole = "OWNER";
 
+    @Column(name = "member_status", nullable = false, length = 24)
+    private String memberStatus = "ACTIVE";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -33,5 +36,7 @@ public class OrganizationMemberEntity {
     public void setUserId(UUID userId) { this.userId = userId; }
     public String getMemberRole() { return memberRole; }
     public void setMemberRole(String memberRole) { this.memberRole = memberRole; }
+    public String getMemberStatus() { return memberStatus; }
+    public void setMemberStatus(String memberStatus) { this.memberStatus = memberStatus; }
     public Instant getCreatedAt() { return createdAt; }
 }

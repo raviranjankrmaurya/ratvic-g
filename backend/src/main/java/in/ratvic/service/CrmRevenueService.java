@@ -6,14 +6,23 @@ import static in.ratvic.service.CrmSupport.*;
 
 import in.ratvic.domain.*;
 import in.ratvic.repository.*;
+import in.ratvic.security.JwtService;
 import in.ratvic.web.exception.ApiException;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Year;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -277,14 +286,56 @@ public class CrmRevenueService {
         String st = str(status).toUpperCase();
         String pri = str(priority).toUpperCase();
         String asg = str(assignee).toLowerCase();
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
         return taskRepo.findAllByOrderByCreatedAtDesc().stream()
+                .map(t -> enrichTaskOverdue(t, today))
                 .filter(t -> st.isEmpty() || st.equals(t.getStatus()))
                 .filter(t -> pri.isEmpty() || pri.equals(t.getPriority()))
                 .filter(t -> asg.isEmpty() || asg.equalsIgnoreCase(t.getAssigneeEmail()))
-                .filter(t -> !overdueOnly || (!"DONE".equals(t.getStatus()) && !"CANCELLED".equals(t.getStatus())
-                        && t.getDueDate() != null && t.getDueDate().isBefore(today)))
+                .filter(t -> !overdueOnly || t.isOverdue())
                 .toList();
+    }
+
+    public List<CrmTaskEntity> listTaskReminders() {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate soonCutoff = today.plusDays(3);
+        return taskRepo.findAllByOrderByCreatedAtDesc().stream()
+                .map(t -> enrichTaskOverdue(t, today))
+                .filter(t -> !"DONE".equals(t.getStatus()) && !"CANCELLED".equals(t.getStatus()))
+                .filter(t -> t.isOverdue() || (t.getDueDate() != null && !t.getDueDate().isAfter(soonCutoff)))
+                .toList();
+    }
+
+    @Transactional
+    public CrmTaskEntity triggerTaskReminder(UUID id, String actorEmail) {
+        CrmTaskEntity t = taskRepo.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "TASK_NOT_FOUND", "Task not found."));
+        if ("DONE".equals(t.getStatus()) || "CANCELLED".equals(t.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "TASK_ALREADY_CLOSED",
+                    "Cannot send a reminder for a completed or cancelled task.");
+        }
+        t.setReminderSentAt(Instant.now());
+        t.setReminderCount(t.getReminderCount() + 1);
+        t = taskRepo.save(t);
+        enrichTaskOverdue(t, LocalDate.now(ZoneOffset.UTC));
+        logActivity("TASK_REMINDER_SENT",
+                "Dispatched reminder #" + t.getReminderCount() + " to " + t.getAssigneeEmail() + " for: " + t.getTitle(),
+                actorEmail, t.getRelatedType(), t.getRelatedId(), t.getTitle());
+        auditService.record(null, "CRM_TASK_REMINDER_SENT", "CRM_TASK", t.getId().toString(),
+                "SUCCESS", actorEmail, Map.of("assignee", t.getAssigneeEmail(), "reminderCount", t.getReminderCount()));
+        return t;
+    }
+
+    private CrmTaskEntity enrichTaskOverdue(CrmTaskEntity t, LocalDate today) {
+        boolean closed = "DONE".equals(t.getStatus()) || "CANCELLED".equals(t.getStatus());
+        if (!closed && t.getDueDate() != null && t.getDueDate().isBefore(today)) {
+            t.setOverdue(true);
+            t.setDaysOverdue(ChronoUnit.DAYS.between(t.getDueDate(), today));
+        } else {
+            t.setOverdue(false);
+            t.setDaysOverdue(0);
+        }
+        return t;
     }
 
     @Transactional
@@ -308,7 +359,7 @@ public class CrmRevenueService {
         t.setAssigneeEmail(str(body.get("assigneeEmail")).isEmpty() ? actorEmail : str(body.get("assigneeEmail")));
         t.setDueDate(localDate(body.get("dueDate")));
         t.setStatus("OPEN");
-        CrmTaskEntity saved = taskRepo.save(t);
+        CrmTaskEntity saved = enrichTaskOverdue(taskRepo.save(t), LocalDate.now(ZoneOffset.UTC));
         logActivity("TASK_CREATED", "Assigned task: " + saved.getTitle(), actorEmail,
                 saved.getRelatedType(), saved.getRelatedId(), saved.getTitle());
         return saved;
@@ -340,7 +391,7 @@ public class CrmRevenueService {
             t.setStatus(nextStatus);
             t.setCompletedAt("DONE".equals(nextStatus) ? Instant.now() : null);
         }
-        t = taskRepo.save(t);
+        t = enrichTaskOverdue(taskRepo.save(t), LocalDate.now(ZoneOffset.UTC));
         if (!"DONE".equals(prevStatus) && "DONE".equals(t.getStatus())) {
             logActivity("TASK_COMPLETED", "Completed task: " + t.getTitle(), actorEmail,
                     t.getRelatedType(), t.getRelatedId(), t.getTitle());
@@ -355,7 +406,7 @@ public class CrmRevenueService {
         boolean markingDone = !"DONE".equals(t.getStatus());
         t.setStatus(markingDone ? "DONE" : "OPEN");
         t.setCompletedAt(markingDone ? Instant.now() : null);
-        t = taskRepo.save(t);
+        t = enrichTaskOverdue(taskRepo.save(t), LocalDate.now(ZoneOffset.UTC));
         if (markingDone) {
             logActivity("TASK_COMPLETED", "Completed task: " + t.getTitle(),
                     actorEmail != null ? actorEmail : t.getAssigneeEmail(),
@@ -446,7 +497,6 @@ public class CrmRevenueService {
         }
         p.setTitle(title);
         p.setStatus(status);
-        p.setTotalValueUsd(value);
         p.setCurrency(currency);
         p.setVersion(1);
         p.setValidUntil(localDate(body.get("validUntil")));
@@ -454,6 +504,8 @@ public class CrmRevenueService {
         p.setDeliverables(nullableStr(body.get("deliverables")));
         p.setPaymentTerms(nullableStr(body.get("paymentTerms")));
         p.setOwnerEmail(str(body.get("ownerEmail")).isEmpty() ? actorEmail : str(body.get("ownerEmail")));
+        applyProposalPricing(p, body.get("lineItems"), decimal(body.get("taxRatePct"), p.getTaxRatePct()), value);
+        p.setApprovalStatus("ACCEPTED".equals(status) || "SENT".equals(status) ? "APPROVED" : "DRAFT");
         if ("SENT".equals(status)) p.setSentAt(Instant.now());
         if ("ACCEPTED".equals(status)) p.setAcceptedAt(Instant.now());
         p = proposalRepo.save(p);
@@ -469,13 +521,18 @@ public class CrmRevenueService {
         CrmProposalEntity p = proposalRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PROPOSAL_NOT_FOUND", "Proposal not found."));
         if (body.containsKey("title") && !str(body.get("title")).isEmpty()) p.setTitle(str(body.get("title")));
-        if (body.containsKey("totalValueUsd")) p.setTotalValueUsd(decimal(body.get("totalValueUsd"), p.getTotalValueUsd()));
         if (body.containsKey("scopeSummary")) p.setScopeSummary(nullableStr(body.get("scopeSummary")));
         if (body.containsKey("deliverables")) p.setDeliverables(nullableStr(body.get("deliverables")));
         if (body.containsKey("paymentTerms")) p.setPaymentTerms(nullableStr(body.get("paymentTerms")));
         if (body.containsKey("validUntil")) p.setValidUntil(localDate(body.get("validUntil")));
+        BigDecimal explicitVal = body.containsKey("totalValueUsd") ? decimal(body.get("totalValueUsd"), p.getTotalValueUsd()) : p.getTotalValueUsd();
+        BigDecimal taxPct = body.containsKey("taxRatePct") ? decimal(body.get("taxRatePct"), p.getTaxRatePct()) : p.getTaxRatePct();
+        applyProposalPricing(p, body.get("lineItems"), taxPct, explicitVal);
         p.setVersion(p.getVersion() + 1);
         p.setStatus("DRAFT");
+        p.setApprovalStatus("DRAFT");
+        p.setApprovedByEmail(null);
+        p.setApprovedAt(null);
         p.setRejectedReason(null);
         p = proposalRepo.save(p);
 
@@ -483,6 +540,191 @@ public class CrmRevenueService {
         logActivity("PROPOSAL_REVISED", "Created v" + p.getVersion() + " of " + p.getTitle(),
                 actorEmail, "PROPOSAL", p.getId(), p.getTitle());
         return p;
+    }
+
+    @Transactional
+    public CrmProposalEntity approveProposal(UUID id, String actorEmail) {
+        CrmProposalEntity p = proposalRepo.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PROPOSAL_NOT_FOUND", "Proposal not found."));
+        p.setApprovalStatus("APPROVED");
+        p.setApprovedByEmail(actorEmail);
+        p.setApprovedAt(Instant.now());
+        p = proposalRepo.save(p);
+        logActivity("PROPOSAL_APPROVED", "Approved proposal " + p.getProposalNumber() + " v" + p.getVersion(),
+                actorEmail, "PROPOSAL", p.getId(), p.getTitle());
+        auditService.record(null, "CRM_PROPOSAL_APPROVED", "CRM_PROPOSAL", p.getId().toString(),
+                "SUCCESS", actorEmail, Map.of("version", p.getVersion(), "totalValueUsd", p.getTotalValueUsd()));
+        return p;
+    }
+
+    @Transactional
+    public Map<String, Object> generateShareLink(UUID id, String actorEmail) {
+        CrmProposalEntity p = proposalRepo.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PROPOSAL_NOT_FOUND", "Proposal not found."));
+        byte[] rnd = new byte[24];
+        new SecureRandom().nextBytes(rnd);
+        String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(rnd);
+        p.setShareTokenHash(JwtService.sha256Hex(rawToken));
+        proposalRepo.save(p);
+        logActivity("PROPOSAL_SHARE_LINK_ISSUED", "Generated external review link for " + p.getProposalNumber(),
+                actorEmail, "PROPOSAL", p.getId(), p.getTitle());
+        auditService.record(null, "CRM_PROPOSAL_LINK_ISSUED", "CRM_PROPOSAL", p.getId().toString(),
+                "SUCCESS", actorEmail, Map.of("version", p.getVersion()));
+        return Map.of("proposalId", p.getId(), "shareToken", rawToken);
+    }
+
+    @Transactional
+    public Map<String, Object> viewProposalByShareToken(String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SHARE_TOKEN", "Proposal link token is missing.");
+        }
+        String hash = JwtService.sha256Hex(rawToken.trim());
+        CrmProposalEntity p = proposalRepo.findByShareTokenHash(hash)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PROPOSAL_LINK_NOT_FOUND",
+                        "Proposal share link is invalid or expired."));
+        Instant now = Instant.now();
+        p.setViewedCount(p.getViewedCount() + 1);
+        p.setLastViewedAt(now);
+        if (p.getViewedAt() == null) p.setViewedAt(now);
+        // Opening a link records VIEWED only (NEVER auto-accepts!)
+        if ("SENT".equals(p.getStatus())) {
+            p.setStatus("VIEWED");
+        }
+        p = proposalRepo.save(p);
+        logActivity("PROPOSAL_VIEWED", "External viewer inspected " + p.getProposalNumber() + " (view #" + p.getViewedCount() + ")",
+                "external-viewer", "PROPOSAL", p.getId(), p.getTitle());
+        Map<String, Object> dto = new LinkedHashMap<>();
+        dto.put("proposalNumber", p.getProposalNumber());
+        dto.put("title", p.getTitle());
+        dto.put("status", p.getStatus());
+        dto.put("version", p.getVersion());
+        dto.put("currency", p.getCurrency());
+        dto.put("subtotalAmount", p.getSubtotalAmount());
+        dto.put("taxRatePct", p.getTaxRatePct());
+        dto.put("taxAmount", p.getTaxAmount());
+        dto.put("totalValueUsd", p.getTotalValueUsd());
+        dto.put("validUntil", p.getValidUntil());
+        dto.put("scopeSummary", p.getScopeSummary());
+        dto.put("deliverables", p.getDeliverables());
+        dto.put("paymentTerms", p.getPaymentTerms());
+        dto.put("lineItemsJson", p.getLineItemsJson());
+        dto.put("viewedCount", p.getViewedCount());
+        return dto;
+    }
+
+    public byte[] renderProposalPdf(UUID id, String actorEmail) {
+        CrmProposalEntity p = proposalRepo.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PROPOSAL_NOT_FOUND", "Proposal not found."));
+        String companyName = p.getCompanyId() != null
+                ? companyRepo.findById(p.getCompanyId()).map(CrmCompanyEntity::getName).orElse("Enterprise Client")
+                : "Enterprise Client";
+        try (PDDocument doc = new PDDocument(); ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage();
+            doc.addPage(page);
+            PDType1Font bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
+            PDType1Font regular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                cs.beginText();
+                cs.setFont(bold, 16);
+                cs.newLineAtOffset(50, 740);
+                cs.showText(safePdf("RATVIC COMMERCIAL PROPOSAL & STATEMENT OF WORK"));
+                cs.setFont(regular, 10);
+                cs.newLineAtOffset(0, -24);
+                cs.showText(safePdf("Proposal: " + str(p.getProposalNumber()) + "  |  Version: v" + p.getVersion() + "  |  Status: " + p.getStatus()));
+                cs.newLineAtOffset(0, -18);
+                cs.showText(safePdf("Title: " + p.getTitle()));
+                cs.newLineAtOffset(0, -18);
+                cs.showText(safePdf("Client: " + companyName + "  |  Owner: " + str(p.getOwnerEmail())));
+                cs.newLineAtOffset(0, -18);
+                cs.showText(safePdf("Valid Until: " + (p.getValidUntil() != null ? p.getValidUntil().toString() : "30 Days from Issue")
+                        + "  |  Approval: " + str(p.getApprovalStatus())));
+                cs.newLineAtOffset(0, -24);
+                cs.setFont(bold, 11);
+                cs.showText(safePdf("Commercial Totals (" + p.getCurrency() + ")"));
+                cs.setFont(regular, 10);
+                cs.newLineAtOffset(0, -16);
+                cs.showText(safePdf("Subtotal: " + p.getSubtotalAmount() + "   |   Tax (" + p.getTaxRatePct() + "%): "
+                        + p.getTaxAmount() + "   |   Grand Total: " + p.getTotalValueUsd()));
+                if (!p.getLineItemsJson().isEmpty()) {
+                    cs.newLineAtOffset(0, -22);
+                    cs.setFont(bold, 10);
+                    cs.showText(safePdf("Line Items:"));
+                    cs.setFont(regular, 9);
+                    for (Map<String, Object> item : p.getLineItemsJson()) {
+                        cs.newLineAtOffset(0, -14);
+                        cs.showText(safePdf(" - " + str(item.get("description"))
+                                + " | Qty: " + str(item.get("quantity"))
+                                + " x Unit: " + str(item.get("unitPrice"))
+                                + " = " + str(item.get("lineTotal"))));
+                    }
+                }
+                if (p.getScopeSummary() != null) {
+                    cs.newLineAtOffset(0, -22);
+                    cs.setFont(bold, 10);
+                    cs.showText(safePdf("Scope Summary:"));
+                    cs.setFont(regular, 9);
+                    cs.newLineAtOffset(0, -14);
+                    cs.showText(safePdf(p.getScopeSummary().length() > 110 ? p.getScopeSummary().substring(0, 110) + "..." : p.getScopeSummary()));
+                }
+                if (p.getPaymentTerms() != null) {
+                    cs.newLineAtOffset(0, -20);
+                    cs.setFont(bold, 10);
+                    cs.showText(safePdf("Payment Terms: " + p.getPaymentTerms()));
+                }
+                cs.endText();
+            }
+            doc.save(baos);
+            auditService.record(null, "CRM_PROPOSAL_PDF_EXPORTED", "CRM_PROPOSAL", p.getId().toString(),
+                    "SUCCESS", actorEmail, Map.of("version", p.getVersion()));
+            return baos.toByteArray();
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "PDF_RENDER_FAILED", "Could not generate proposal PDF.");
+        }
+    }
+
+    private String safePdf(String raw) {
+        if (raw == null) return "";
+        return raw.replaceAll("[^\\x20-\\x7E]", " ");
+    }
+
+    @SuppressWarnings("unchecked")
+    private void applyProposalPricing(CrmProposalEntity p, Object rawLineItems, BigDecimal rawTaxPct, BigDecimal fallbackTotal) {
+        BigDecimal taxPct = rawTaxPct != null ? rawTaxPct.max(BigDecimal.ZERO) : BigDecimal.ZERO;
+        List<Map<String, Object>> normalizedItems = new ArrayList<>();
+        BigDecimal subtotal = BigDecimal.ZERO;
+
+        if (rawLineItems instanceof List<?> list && !list.isEmpty()) {
+            for (Object itemObj : list) {
+                if (itemObj instanceof Map<?, ?> m) {
+                    String desc = str(m.get("description"));
+                    if (desc.isEmpty()) continue;
+                    BigDecimal qty = decimal(m.get("quantity"), BigDecimal.ONE).max(BigDecimal.ZERO);
+                    Object rawUnit = m.get("unitPrice") != null ? m.get("unitPrice") : m.get("unitPriceUsd");
+                    BigDecimal unit = decimal(rawUnit, BigDecimal.ZERO).max(BigDecimal.ZERO);
+                    BigDecimal lineTotal = qty.multiply(unit).setScale(2, RoundingMode.HALF_UP);
+                    subtotal = subtotal.add(lineTotal);
+                    Map<String, Object> entry = new LinkedHashMap<>();
+                    entry.put("description", desc);
+                    entry.put("quantity", qty);
+                    entry.put("unitPrice", unit);
+                    entry.put("lineTotal", lineTotal);
+                    normalizedItems.add(entry);
+                }
+            }
+        }
+        if (!normalizedItems.isEmpty()) {
+            p.setLineItemsJson(normalizedItems);
+            p.setSubtotalAmount(subtotal.setScale(2, RoundingMode.HALF_UP));
+        } else {
+            BigDecimal base = fallbackTotal != null ? fallbackTotal.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+            p.setSubtotalAmount(base);
+        }
+        p.setTaxRatePct(taxPct.setScale(2, RoundingMode.HALF_UP));
+        BigDecimal taxAmt = p.getSubtotalAmount()
+                .multiply(p.getTaxRatePct())
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        p.setTaxAmount(taxAmt);
+        p.setTotalValueUsd(p.getSubtotalAmount().add(taxAmt).setScale(2, RoundingMode.HALF_UP));
     }
 
     @Transactional
@@ -584,9 +826,16 @@ public class CrmRevenueService {
         double leadConversionRatePct = leads.isEmpty() ? 0.0
                 : Math.round((convertedLeads * 1000.0) / leads.size()) / 10.0;
 
-        long acceptedEmails = deliveries.stream().filter(d -> Set.of("ACCEPTED", "DELIVERED").contains(d.getStatus())).count();
+        long acceptedEmails = deliveries.stream().filter(d -> Set.of("ACCEPTED", "SENT", "DELIVERED").contains(d.getStatus())).count();
         long deliveredEmails = deliveries.stream().filter(d -> "DELIVERED".equals(d.getStatus())).count();
         long bouncedEmails = deliveries.stream().filter(d -> "BOUNCED".equals(d.getStatus()) || "FAILED".equals(d.getStatus())).count();
+        long complainedEmails = deliveries.stream().filter(d -> "COMPLAINED".equals(d.getStatus())).count();
+        double emailBounceRatePct = acceptedEmails == 0 ? 0.0
+                : Math.round((bouncedEmails * 1000.0) / acceptedEmails) / 10.0;
+        long activeCompanies = companyRepo.findAll().stream()
+                .filter(c -> !"INACTIVE".equals(c.getRelationshipStatus())).count();
+        long pendingProposalsCount = proposals.stream()
+                .filter(p -> Set.of("SENT", "VIEWED", "IN_REVIEW").contains(p.getStatus())).count();
 
         Map<String, Long> leadsBySource = new LinkedHashMap<>();
         for (CrmLeadEntity l : leads) {
@@ -601,6 +850,7 @@ public class CrmRevenueService {
         r.put("consentedContacts", contacts.stream().filter(c -> c.isMarketingConsent() && !c.isSuppressed()).count());
         r.put("suppressedContacts", suppressionRepo.count());
         r.put("totalCompanies", companyRepo.count());
+        r.put("activeCompanies", activeCompanies);
         r.put("totalDeals", deals.size());
         r.put("openPipelineUsd", openPipeline);
         r.put("weightedPipelineUsd", weightedPipeline);
@@ -610,6 +860,7 @@ public class CrmRevenueService {
         r.put("averageDealSizeUsd", avgDealSize);
         r.put("avgSalesCycleDays", Math.round(avgSalesCycleDays * 10.0) / 10.0);
         r.put("totalProposals", proposals.size());
+        r.put("pendingProposalsCount", pendingProposalsCount);
         r.put("acceptedProposalsUsd", acceptedProposalVal);
         r.put("proposalAcceptanceRatePct", propAcceptancePct);
         r.put("totalCampaigns", campaigns.size());
@@ -617,6 +868,8 @@ public class CrmRevenueService {
         r.put("totalEmailsAccepted", acceptedEmails);
         r.put("totalEmailsDelivered", deliveredEmails);
         r.put("totalEmailsBounced", bouncedEmails);
+        r.put("totalEmailsComplained", complainedEmails);
+        r.put("emailBounceRatePct", emailBounceRatePct);
         r.put("leadsBySource", leadsBySource);
         return r;
     }
@@ -636,6 +889,10 @@ public class CrmRevenueService {
         v.setProposalId(p.getId());
         v.setVersion(p.getVersion());
         v.setTitle(p.getTitle());
+        v.setLineItemsJson(p.getLineItemsJson());
+        v.setSubtotalAmount(p.getSubtotalAmount());
+        v.setTaxRatePct(p.getTaxRatePct());
+        v.setTaxAmount(p.getTaxAmount());
         v.setTotalValueUsd(p.getTotalValueUsd());
         v.setScopeSummary(p.getScopeSummary());
         v.setDeliverables(p.getDeliverables());

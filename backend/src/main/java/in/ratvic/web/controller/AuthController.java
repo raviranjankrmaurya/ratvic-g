@@ -194,8 +194,25 @@ public class AuthController {
 
     @GetMapping("/sessions")
     public ResponseEntity<java.util.List<ActiveSessionResponse>> sessions(
-            @AuthenticationPrincipal RatvicUserPrincipal principal) {
-        return ResponseEntity.ok(authService.listActiveSessions(principal.getUserId()));
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @CookieValue(name = CookieUtil.REFRESH_COOKIE, required = false) String refreshCookie) {
+        return ResponseEntity.ok(authService.listActiveSessions(principal.getUserId(), refreshCookie));
+    }
+
+    @GetMapping("/sessions/summary")
+    public ResponseEntity<java.util.Map<String, Object>> sessionsSummary(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @CookieValue(name = CookieUtil.REFRESH_COOKIE, required = false) String refreshCookie) {
+        return ResponseEntity.ok(authService.summarizeActiveSessions(principal.getUserId(), refreshCookie));
+    }
+
+    @PostMapping("/sessions/revoke-others")
+    public ResponseEntity<java.util.Map<String, Object>> revokeOtherSessions(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @CookieValue(name = CookieUtil.REFRESH_COOKIE, required = false) String refreshCookie,
+            HttpServletRequest httpRequest) {
+        int revoked = authService.revokeOtherSessions(principal.getUserId(), refreshCookie, resolveIp(httpRequest));
+        return ResponseEntity.ok(java.util.Map.of("status", "OTHER_SESSIONS_REVOKED", "revokedCount", revoked));
     }
 
     @DeleteMapping("/sessions/{id}")

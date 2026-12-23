@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Eye, Pause, RefreshCw, Send, Users } from "lucide-react";
+import { CalendarClock, CheckCircle2, Eye, Pause, RefreshCw, Send, ShieldAlert, Users } from "lucide-react";
 import {
   Drawer,
   PrimaryButton,
@@ -11,13 +11,15 @@ import {
   TextAreaField,
   TextInput,
 } from "../../../../packages/ui/src";
-import type { AudienceSegmentItem, EmailCampaignItem } from "../../../../packages/types/src";
+import type { AudienceSegmentItem, EmailCampaignItem, EmailDeliveryRecord } from "../../../../packages/types/src";
 import { apiClient } from "../lib/api";
 import {
+  CrmConfirmDialog,
   CrmPageHeader,
   CrmToast,
   StatusPill,
   extractErrorMessage,
+  formatDateShort,
 } from "../components/CrmPrimitives";
 
 export default function EmailMarketingView() {
@@ -45,17 +47,28 @@ export default function EmailMarketingView() {
 
   const [suppressEmail, setSuppressEmail] = useState("");
   const [inspectCampaign, setInspectCampaign] = useState<EmailCampaignItem | null>(null);
+  const [inspectDelivery, setInspectDelivery] = useState<EmailDeliveryRecord | null>(null);
   const [previewSegment, setPreviewSegment] = useState<AudienceSegmentItem | null>(null);
+  const [confirmSendCampaign, setConfirmSendCampaign] = useState<EmailCampaignItem | null>(null);
+  const [confirmSuppressEmail, setConfirmSuppressEmail] = useState<string | null>(null);
+  const [confirmBounceTarget, setConfirmBounceTarget] = useState<{ delivery: EmailDeliveryRecord; complaint: boolean } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const { data: templates = [] } = useQuery({ queryKey: ["crm", "templates"], queryFn: apiClient.crm.getTemplates });
   const { data: segments = [] } = useQuery({ queryKey: ["crm", "segments"], queryFn: apiClient.crm.getSegments });
   const { data: campaigns = [] } = useQuery({ queryKey: ["crm", "campaigns"], queryFn: apiClient.crm.getCampaigns });
   const { data: suppressions = [] } = useQuery({ queryKey: ["crm", "suppressions"], queryFn: apiClient.crm.getSuppressions });
+  const { data: diagnostics } = useQuery({ queryKey: ["crm", "email-diagnostics"], queryFn: apiClient.crm.getEmailDiagnostics });
   const { data: deliveries = [] } = useQuery({
     queryKey: ["crm", "deliveries", inspectCampaign?.id],
     queryFn: () => (inspectCampaign ? apiClient.crm.getCampaignDeliveries(inspectCampaign.id) : Promise.resolve([])),
     enabled: Boolean(inspectCampaign),
+  });
+  const { data: deliveryTimeline } = useQuery({
+    queryKey: ["crm", "delivery-timeline", inspectDelivery?.id],
+    queryFn: () => (inspectDelivery ? apiClient.crm.getDeliveryTimeline(inspectDelivery.id) : Promise.resolve(null)),
+    enabled: Boolean(inspectDelivery),
   });
   const { data: segmentRecipients = [] } = useQuery({
     queryKey: ["crm", "segment-recipients", previewSegment?.id],
@@ -72,6 +85,48 @@ export default function EmailMarketingView() {
       />
 
       {toast && <CrmToast {...toast} onDismiss={() => setToast(null)} />}
+
+      {/* Resend Deliverability & Webhook Diagnostics */}
+      {diagnostics && (
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[#E8EDF2]">
+                {diagnostics.resendConfigured ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#22C55E]" />
+                ) : (
+                  <ShieldAlert className="h-3.5 w-3.5 text-[#F59E0B]" />
+                )}
+                Resend API: {diagnostics.resendConfigured ? "Configured" : "Not Configured / Placeholder"}
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-mono text-[#E8EDF2]">
+                {diagnostics.webhookSecretConfigured ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#22C55E]" />
+                ) : (
+                  <ShieldAlert className="h-3.5 w-3.5 text-[#F59E0B]" />
+                )}
+                Webhook Svix Secret: {diagnostics.webhookSecretConfigured ? "Verified" : "Unconfigured"}
+              </span>
+              <span className="font-mono text-[#94A3B8]">
+                From: {diagnostics.fromEmail} • Reply-To: {diagnostics.defaultReplyTo}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2 font-mono text-[11px]">
+              {Object.entries(diagnostics.deliveryStatusCounts || {}).map(([st, cnt]) => (
+                <span key={st} className="rounded-lg border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 text-[#94A3B8]">
+                  {st}: <strong className="text-[#E8EDF2]">{cnt}</strong>
+                </span>
+              ))}
+            </div>
+          </div>
+          {diagnostics.recentWebhookEvents && diagnostics.recentWebhookEvents.length > 0 && (
+            <div className="mt-3 border-t border-[#26313B] pt-2.5 text-[11px] font-mono text-[#94A3B8]">
+              Latest webhook event: <span className="text-[#3DDC97]">{diagnostics.recentWebhookEvents[0].eventType}</span> at{" "}
+              {formatDateShort(diagnostics.recentWebhookEvents[0].processedAt)}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Dynamic Audience Segments */}
       <div className="space-y-4">
@@ -347,15 +402,7 @@ export default function EmailMarketingView() {
                 )}
                 <PrimaryButton
                   type="button"
-                  onClick={async () => {
-                    const res = await apiClient.crm.sendCampaign(c.id);
-                    await qc.invalidateQueries({ queryKey: ["crm"] });
-                    setToast({
-                      variant: "success",
-                      title: `Submitted ${res.sentCount} accepted email(s)`,
-                      description: "Delivery confirmations update automatically via Resend webhooks.",
-                    });
-                  }}
+                  onClick={() => setConfirmSendCampaign(c)}
                 >
                   <Send className="mr-1.5 h-3.5 w-3.5" /> Send Now
                 </PrimaryButton>
@@ -381,12 +428,9 @@ export default function EmailMarketingView() {
             />
             <SecondaryButton
               type="button"
-              onClick={async () => {
+              onClick={() => {
                 if (!suppressEmail.trim()) return;
-                await apiClient.crm.addSuppression(suppressEmail.trim(), "CRM_MANUAL_SUPPRESSION");
-                setSuppressEmail("");
-                await qc.invalidateQueries({ queryKey: ["crm"] });
-                setToast({ variant: "success", title: "Added to suppression list" });
+                setConfirmSuppressEmail(suppressEmail.trim());
               }}
             >
               Suppress Address
@@ -424,30 +468,46 @@ export default function EmailMarketingView() {
                   <StatusPill status={d.status} />
                 </div>
                 {d.providerMessageId && <p className="text-[10px] text-[#94A3B8]">Provider ID: {d.providerMessageId}</p>}
-                {(d.status === "ACCEPTED" || d.status === "DELIVERED") && (
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await apiClient.crm.recordBounce(d.id, "HARD_BOUNCE_REPORTED", false);
-                        await qc.invalidateQueries({ queryKey: ["crm"] });
-                        setToast({ variant: "info", title: "Recorded hard bounce", description: `${d.recipientEmail} suppressed.` });
-                      }}
-                      className="border border-[#F59E0B]/60 px-2 py-0.5 text-[10px] text-[#F59E0B]"
-                    >
-                      Mark Bounce
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await apiClient.crm.recordBounce(d.id, "SPAM_COMPLAINT", true);
-                        await qc.invalidateQueries({ queryKey: ["crm"] });
-                        setToast({ variant: "info", title: "Recorded complaint", description: `${d.recipientEmail} unsubscribed & suppressed.` });
-                      }}
-                      className="border border-[#EF4444]/60 px-2 py-0.5 text-[10px] text-[#EF4444]"
-                    >
-                      Mark Complaint
-                    </button>
+                {d.errorMessage && <p className="text-[10px] text-[#EF4444]">Diagnostic: {d.errorMessage}</p>}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setInspectDelivery(inspectDelivery?.id === d.id ? null : d)}
+                    className="border border-[#007A74]/60 px-2 py-0.5 text-[10px] text-[#3DDC97]"
+                  >
+                    {inspectDelivery?.id === d.id ? "Hide Timeline" : "Event Timeline"}
+                  </button>
+                  {(d.status === "ACCEPTED" || d.status === "SENT" || d.status === "DELIVERED" || d.status === "DELAYED") && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBounceTarget({ delivery: d, complaint: false })}
+                        className="border border-[#F59E0B]/60 px-2 py-0.5 text-[10px] text-[#F59E0B]"
+                      >
+                        Mark Bounce
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBounceTarget({ delivery: d, complaint: true })}
+                        className="border border-[#EF4444]/60 px-2 py-0.5 text-[10px] text-[#EF4444]"
+                      >
+                        Mark Complaint
+                      </button>
+                    </>
+                  )}
+                </div>
+                {inspectDelivery?.id === d.id && deliveryTimeline && (
+                  <div className="mt-2 space-y-1 border-t border-[#26313B] pt-2 text-[10px] text-[#94A3B8]">
+                    <p>
+                      Accepted: {d.acceptedAt ? formatDateShort(d.acceptedAt) : "—"} • Sent: {d.sentAt ? formatDateShort(d.sentAt) : "—"} • Delivered:{" "}
+                      {d.deliveredAt ? formatDateShort(d.deliveredAt) : "—"}
+                    </p>
+                    {deliveryTimeline.events.map((ev) => (
+                      <div key={ev.id} className="flex justify-between">
+                        <span className="text-[#3DDC97]">{ev.eventType}</span>
+                        <span>{formatDateShort(ev.processedAt)}</span>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -481,6 +541,95 @@ export default function EmailMarketingView() {
           )}
         </div>
       </Drawer>
+
+      <CrmConfirmDialog
+        open={confirmSendCampaign !== null}
+        title={confirmSendCampaign ? `Confirm Live Dispatch: ${confirmSendCampaign.name}` : "Confirm Live Dispatch"}
+        description={
+          confirmSendCampaign
+            ? `This will submit "${confirmSendCampaign.subject}" via Resend to all matching consented, non-suppressed recipients (Reply-To: ${confirmSendCampaign.replyTo || "operations@ratvic.in"}). Delivery statuses start as Accepted and become Delivered only after webhook confirmation.`
+            : ""
+        }
+        confirmLabel="Dispatch Campaign Now"
+        busy={confirmBusy}
+        onCancel={() => setConfirmSendCampaign(null)}
+        onConfirm={async () => {
+          if (!confirmSendCampaign) return;
+          setConfirmBusy(true);
+          try {
+            const res = await apiClient.crm.sendCampaign(confirmSendCampaign.id);
+            setConfirmSendCampaign(null);
+            await qc.invalidateQueries({ queryKey: ["crm"] });
+            setToast({
+              variant: "success",
+              title: `Submitted ${res.sentCount} accepted email(s)`,
+              description: "Delivery confirmations update automatically via Resend webhooks.",
+            });
+          } catch (err) {
+            setToast({ variant: "error", title: "Dispatch failed", description: extractErrorMessage(err, "Check campaign configuration.") });
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
+
+      <CrmConfirmDialog
+        open={confirmSuppressEmail !== null}
+        title="Confirm Global Email Suppression"
+        description={
+          confirmSuppressEmail
+            ? `Adding ${confirmSuppressEmail} to the global suppression registry immediately blocks all future marketing sends to this address.`
+            : ""
+        }
+        confirmLabel="Suppress Address"
+        destructive
+        busy={confirmBusy}
+        onCancel={() => setConfirmSuppressEmail(null)}
+        onConfirm={async () => {
+          if (!confirmSuppressEmail) return;
+          setConfirmBusy(true);
+          try {
+            await apiClient.crm.addSuppression(confirmSuppressEmail, "CRM_MANUAL_SUPPRESSION");
+            setSuppressEmail("");
+            setConfirmSuppressEmail(null);
+            await qc.invalidateQueries({ queryKey: ["crm"] });
+            setToast({ variant: "success", title: "Added to suppression list" });
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
+
+      <CrmConfirmDialog
+        open={confirmBounceTarget !== null}
+        title={confirmBounceTarget?.complaint ? "Confirm Spam Complaint" : "Confirm Hard Bounce"}
+        description={
+          confirmBounceTarget
+            ? `Record ${confirmBounceTarget.complaint ? "SPAM_COMPLAINT (auto-withdraws marketing consent and suppresses)" : "HARD_BOUNCE_REPORTED (suppresses future sends)"} for ${confirmBounceTarget.delivery.recipientEmail}?`
+            : ""
+        }
+        confirmLabel={confirmBounceTarget?.complaint ? "Confirm Complaint" : "Confirm Bounce"}
+        destructive
+        busy={confirmBusy}
+        onCancel={() => setConfirmBounceTarget(null)}
+        onConfirm={async () => {
+          if (!confirmBounceTarget) return;
+          setConfirmBusy(true);
+          try {
+            const { delivery, complaint } = confirmBounceTarget;
+            await apiClient.crm.recordBounce(delivery.id, complaint ? "SPAM_COMPLAINT" : "HARD_BOUNCE_REPORTED", complaint);
+            setConfirmBounceTarget(null);
+            await qc.invalidateQueries({ queryKey: ["crm"] });
+            setToast({
+              variant: "info",
+              title: complaint ? "Recorded complaint" : "Recorded hard bounce",
+              description: `${delivery.recipientEmail} updated.`,
+            });
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }

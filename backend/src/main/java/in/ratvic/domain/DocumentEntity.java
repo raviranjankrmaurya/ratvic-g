@@ -8,7 +8,9 @@ import in.ratvic.web.dto.ReconcileDtos.LineItemDto;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -85,6 +87,40 @@ public class DocumentEntity {
     @Column(name = "deleted_reason", length = 500)
     private String deletedReason;
 
+    @Column(name = "supplier_gstin", length = 32)
+    private String supplierGstin;
+
+    @Column(name = "invoice_date")
+    private LocalDate invoiceDate;
+
+    @Column(name = "due_date")
+    private LocalDate dueDate;
+
+    @Column(name = "subtotal_amount", precision = 16, scale = 2)
+    private BigDecimal subtotalAmount;
+
+    @Column(name = "discount_total", precision = 16, scale = 2)
+    private BigDecimal discountTotal;
+
+    @Column(name = "amount_state", nullable = false, length = 24)
+    private String amountState = "UNVERIFIED";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "extraction_confidence_json", nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> extractionConfidence = Map.of();
+
+    @Column(name = "warehouse_name", length = 160)
+    private String warehouseName;
+
+    @Column(name = "receipt_date")
+    private LocalDate receiptDate;
+
+    @Column(name = "linked_po_document_id")
+    private UUID linkedPoDocumentId;
+
+    @Column(nullable = false)
+    private int version = 1;
+
     public UUID getId() { return id; }
     public UUID getOrganizationId() { return organizationId; }
     public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
@@ -136,4 +172,26 @@ public class DocumentEntity {
     public void setDeletedReason(String deletedReason) { this.deletedReason = deletedReason; }
     @JsonProperty("deleted")
     public boolean isDeleted() { return deletedAt != null; }
+    public String getSupplierGstin() { return supplierGstin; }
+    public void setSupplierGstin(String supplierGstin) { this.supplierGstin = supplierGstin; }
+    public LocalDate getInvoiceDate() { return invoiceDate; }
+    public void setInvoiceDate(LocalDate invoiceDate) { this.invoiceDate = invoiceDate; }
+    public LocalDate getDueDate() { return dueDate; }
+    public void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
+    public BigDecimal getSubtotalAmount() { return subtotalAmount; }
+    public void setSubtotalAmount(BigDecimal subtotalAmount) { this.subtotalAmount = subtotalAmount; }
+    public BigDecimal getDiscountTotal() { return discountTotal; }
+    public void setDiscountTotal(BigDecimal discountTotal) { this.discountTotal = discountTotal; }
+    public String getAmountState() { return amountState; }
+    public void setAmountState(String amountState) { this.amountState = amountState; }
+    public Map<String, Object> getExtractionConfidence() { return extractionConfidence; }
+    public void setExtractionConfidence(Map<String, Object> extractionConfidence) { this.extractionConfidence = extractionConfidence == null ? Map.of() : extractionConfidence; }
+    public String getWarehouseName() { return warehouseName; }
+    public void setWarehouseName(String warehouseName) { this.warehouseName = warehouseName; }
+    public LocalDate getReceiptDate() { return receiptDate; }
+    public void setReceiptDate(LocalDate receiptDate) { this.receiptDate = receiptDate; }
+    public UUID getLinkedPoDocumentId() { return linkedPoDocumentId; }
+    public void setLinkedPoDocumentId(UUID linkedPoDocumentId) { this.linkedPoDocumentId = linkedPoDocumentId; }
+    public int getVersion() { return version; }
+    public void setVersion(int version) { this.version = version; }
 }

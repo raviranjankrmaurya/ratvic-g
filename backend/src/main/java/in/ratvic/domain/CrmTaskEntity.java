@@ -44,6 +44,18 @@ public class CrmTaskEntity {
     @Column(name = "completed_at")
     private Instant completedAt;
 
+    @Column(name = "reminder_sent_at")
+    private Instant reminderSentAt;
+
+    @Column(name = "reminder_count", nullable = false)
+    private int reminderCount = 0;
+
+    @Transient
+    private boolean overdue;
+
+    @Transient
+    private long daysOverdue;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -76,6 +88,14 @@ public class CrmTaskEntity {
     public void setStatus(String status) { this.status = status; }
     public Instant getCompletedAt() { return completedAt; }
     public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
+    public Instant getReminderSentAt() { return reminderSentAt; }
+    public void setReminderSentAt(Instant reminderSentAt) { this.reminderSentAt = reminderSentAt; }
+    public int getReminderCount() { return reminderCount; }
+    public void setReminderCount(int reminderCount) { this.reminderCount = reminderCount; }
+    public boolean isOverdue() { return overdue; }
+    public void setOverdue(boolean overdue) { this.overdue = overdue; }
+    public long getDaysOverdue() { return daysOverdue; }
+    public void setDaysOverdue(long daysOverdue) { this.daysOverdue = daysOverdue; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

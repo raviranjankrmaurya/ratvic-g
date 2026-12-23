@@ -81,7 +81,10 @@ public class StructuredDocumentReviewService {
         }
         Map<String, Object> fields = new LinkedHashMap<>();
         raw.forEach((key, value) -> fields.put(String.valueOf(key), value));
-        Set<String> allowed = Set.of("documentType", "documentNumber", "vendorName", "currency", "totalAmount", "taxAmount", "lineItems");
+        Set<String> allowed = Set.of(
+                "documentType", "documentNumber", "vendorName", "currency",
+                "totalAmount", "taxAmount", "subtotalAmount", "discountTotal",
+                "supplierGstin", "invoiceDate", "dueDate", "lineItems");
         if (!allowed.containsAll(fields.keySet())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_REVIEW_FIELD", "One or more submitted fields are not reviewable.");
         }
@@ -101,10 +104,15 @@ public class StructuredDocumentReviewService {
         if (!"PENDING".equals(String.valueOf(row.get("review_status")))) {
             throw new ApiException(HttpStatus.CONFLICT, "REVIEW_ALREADY_DECIDED", "This candidate has already been reviewed.");
         }
-        String documentType = requiredText(fields, "documentType", 60).toUpperCase(Locale.ROOT);
-        if (!Set.of("INVOICE", "PURCHASE_ORDER", "PO").contains(documentType)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DOCUMENT_TYPE", "Choose INVOICE or PURCHASE_ORDER.");
-        }
+        String rawType = requiredText(fields, "documentType", 60).toUpperCase(Locale.ROOT);
+        String documentType = switch (rawType) {
+            case "INVOICE", "VENDOR_INVOICE" -> "VENDOR_INVOICE";
+            case "PURCHASE_ORDER", "PO" -> "PURCHASE_ORDER";
+            case "GOODS_RECEIPT", "GRN" -> "GOODS_RECEIPT";
+            case "PACKING_LIST" -> "PACKING_LIST";
+            default -> throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DOCUMENT_TYPE",
+                    "Choose VENDOR_INVOICE, PURCHASE_ORDER, GOODS_RECEIPT, or PACKING_LIST.");
+        };
         String documentNumber = requiredText(fields, "documentNumber", 120);
         String vendorName = requiredText(fields, "vendorName", 200);
         String currency = requiredText(fields, "currency", 12).toUpperCase(Locale.ROOT);
@@ -125,25 +133,44 @@ public class StructuredDocumentReviewService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TAX_AMOUNT",
                     "Enter a non-negative tax amount with at most two decimal places.");
         }
+        BigDecimal subtotalAmount = parseOptionalDecimal(fields.get("subtotalAmount"), "INVALID_SUBTOTAL_AMOUNT");
+        BigDecimal discountTotal = parseOptionalDecimal(fields.get("discountTotal"), "INVALID_DISCOUNT_AMOUNT");
+        String supplierGstin = optionalText(fields.get("supplierGstin"), 32);
+        if (supplierGstin != null) {
+            supplierGstin = supplierGstin.toUpperCase(Locale.ROOT);
+            if (!supplierGstin.matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_GSTIN", "Enter a valid 15-character GSTIN.");
+            }
+        }
+        java.sql.Date invoiceDate = parseOptionalDate(fields.get("invoiceDate"), "INVALID_INVOICE_DATE");
+        java.sql.Date dueDate = parseOptionalDate(fields.get("dueDate"), "INVALID_DUE_DATE");
         List<LineItemDto> lineItems = normalizeLineItems(fields.getOrDefault("lineItems", List.of()));
 
         ObjectNode reviewed = mapper.createObjectNode();
-        reviewed.put("documentType", documentType.equals("PO") ? "PURCHASE_ORDER" : documentType);
+        reviewed.put("documentType", documentType);
         reviewed.put("documentNumber", documentNumber);
         reviewed.put("vendorName", vendorName);
         reviewed.put("currency", currency);
         reviewed.put("totalAmount", total.toPlainString());
         reviewed.put("taxAmount", taxAmount.toPlainString());
+        if (subtotalAmount != null) reviewed.put("subtotalAmount", subtotalAmount.toPlainString());
+        if (discountTotal != null) reviewed.put("discountTotal", discountTotal.toPlainString());
+        if (supplierGstin != null) reviewed.put("supplierGstin", supplierGstin);
         reviewed.set("lineItems", mapper.valueToTree(lineItems));
 
         int changed = jdbc.update("""
                 UPDATE documents
                 SET document_type = ?, document_number = ?, vendor_name = ?, currency = ?,
-                    total_amount = ?, tax_total = ?, line_items_json = ?::jsonb, extraction_status = 'HUMAN_VERIFIED'
+                    total_amount = ?, tax_total = ?, subtotal_amount = ?, discount_total = ?,
+                    supplier_gstin = ?, invoice_date = ?, due_date = ?,
+                    amount_state = 'VERIFIED', version = version + 1,
+                    line_items_json = ?::jsonb, extraction_status = 'HUMAN_VERIFIED'
                 WHERE id = ? AND organization_id = ? AND storage_key = ?
                   AND malware_scan_status = 'CLEAN' AND deleted_at IS NULL
-                """, reviewed.path("documentType").asText(), documentNumber, vendorName, currency,
-                total, taxAmount, serialize(reviewed.path("lineItems")), documentId, orgId,
+                """, documentType, documentNumber, vendorName, currency,
+                total, taxAmount, subtotalAmount, discountTotal,
+                supplierGstin, invoiceDate, dueDate,
+                serialize(reviewed.path("lineItems")), documentId, orgId,
                 String.valueOf(row.get("storage_key")));
         if (changed != 1) throw new ApiException(HttpStatus.CONFLICT, "SOURCE_CHANGED", "The source file changed; review the latest extraction.");
         int decided = jdbc.update("""
@@ -223,6 +250,37 @@ public class StructuredDocumentReviewService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_" + key.toUpperCase(Locale.ROOT), key + " is required and must be at most " + max + " characters.");
         }
         return value;
+    }
+
+    private static String optionalText(Object raw, int max) {
+        if (raw == null) return null;
+        String value = String.valueOf(raw).trim();
+        if (value.isBlank()) return null;
+        return value.length() > max ? value.substring(0, max) : value;
+    }
+
+    private static BigDecimal parseOptionalDecimal(Object raw, String code) {
+        if (raw == null) return null;
+        String s = String.valueOf(raw).trim();
+        if (s.isBlank()) return null;
+        try {
+            BigDecimal val = new BigDecimal(s).setScale(2, RoundingMode.HALF_UP);
+            if (val.signum() < 0 || val.precision() > 16) throw new NumberFormatException();
+            return val;
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, code, "Amount must be non-negative.");
+        }
+    }
+
+    private static java.sql.Date parseOptionalDate(Object raw, String code) {
+        if (raw == null) return null;
+        String s = String.valueOf(raw).trim();
+        if (s.isBlank()) return null;
+        try {
+            return java.sql.Date.valueOf(s.length() > 10 ? s.substring(0, 10) : s);
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, code, "Date must follow YYYY-MM-DD format.");
+        }
     }
 
     private String serialize(JsonNode node) {

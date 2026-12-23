@@ -50,6 +50,12 @@ public class OrganizationEntity {
     @Column(name = "billing_address", length = 1000)
     private String billingAddress;
 
+    @Column(name = "default_currency", nullable = false, length = 12)
+    private String defaultCurrency = "INR";
+
+    @Column(nullable = false, length = 80)
+    private String timezone = "Asia/Kolkata";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -84,6 +90,10 @@ public class OrganizationEntity {
     public void setBillingAddress(String billingAddress) { this.billingAddress = billingAddress; }
     public String getOwnerEmail() { return ownerEmail; }
     public void setOwnerEmail(String ownerEmail) { this.ownerEmail = ownerEmail; }
+    public String getDefaultCurrency() { return defaultCurrency; }
+    public void setDefaultCurrency(String defaultCurrency) { this.defaultCurrency = defaultCurrency; }
+    public String getTimezone() { return timezone; }
+    public void setTimezone(String timezone) { this.timezone = timezone; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }

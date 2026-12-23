@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -125,7 +126,7 @@ public class CrmCoreService {
                 .filter(d -> !"CLOSED_WON".equals(d.getStage()) && !"CLOSED_LOST".equals(d.getStage()))
                 .count();
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
         long overdueTasks = allTasks.stream()
                 .filter(t -> !"DONE".equals(t.getStatus()) && !"CANCELLED".equals(t.getStatus()))
                 .filter(t -> t.getDueDate() != null && t.getDueDate().isBefore(today))
@@ -146,7 +147,7 @@ public class CrmCoreService {
                 : Math.round((convertedLeads * 1000.0) / allLeads.size()) / 10.0;
 
         long acceptedEmails = allDeliveries.stream()
-                .filter(d -> Set.of("ACCEPTED", "DELIVERED").contains(d.getStatus()))
+                .filter(d -> Set.of("ACCEPTED", "SENT", "DELIVERED").contains(d.getStatus()))
                 .count();
         long deliveredEmails = allDeliveries.stream()
                 .filter(d -> "DELIVERED".equals(d.getStatus()))
@@ -154,6 +155,11 @@ public class CrmCoreService {
         long bouncedEmails = allDeliveries.stream()
                 .filter(d -> "BOUNCED".equals(d.getStatus()) || "FAILED".equals(d.getStatus()))
                 .count();
+        long complainedEmails = allDeliveries.stream()
+                .filter(d -> "COMPLAINED".equals(d.getStatus()))
+                .count();
+        double emailBounceRatePct = acceptedEmails == 0 ? 0.0
+                : Math.round((bouncedEmails * 1000.0) / acceptedEmails) / 10.0;
 
         List<String> stageOrder = List.of(
                 "DISCOVERY", "ARCHITECTURE_REVIEW", "PROPOSAL", "NEGOTIATION", "CLOSED_WON", "CLOSED_LOST");
@@ -194,7 +200,9 @@ public class CrmCoreService {
         kpis.put("totalContacts", allContacts.size());
         kpis.put("consentedContacts", consentedContacts);
         kpis.put("suppressedContacts", suppressionRepo.count());
+        long activeCompanies = allCompanies.stream().filter(c -> !"INACTIVE".equals(c.getRelationshipStatus())).count();
         kpis.put("totalCompanies", allCompanies.size());
+        kpis.put("activeCompanies", activeCompanies);
         kpis.put("customerCompanies", customerCompanies);
         kpis.put("openDealsCount", openDealsCount);
         kpis.put("openPipelineUsd", openPipeline);
@@ -208,6 +216,8 @@ public class CrmCoreService {
         kpis.put("totalEmailsAccepted", acceptedEmails);
         kpis.put("totalEmailsDelivered", deliveredEmails);
         kpis.put("totalEmailsBounced", bouncedEmails);
+        kpis.put("totalEmailsComplained", complainedEmails);
+        kpis.put("emailBounceRatePct", emailBounceRatePct);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("kpis", kpis);
@@ -347,7 +357,7 @@ public class CrmCoreService {
         lead.setEmail(email);
         lead.setFullName(fullName);
         lead.setCompanyName(companyName);
-        lead.setPhone(nullableStr(body.get("phone")));
+        lead.setPhone(validatePhone(nullableStr(body.get("phone"))));
         lead.setJobTitle(nullableStr(body.get("jobTitle")));
         lead.setIndustry(nullableStr(body.get("industry")));
         lead.setCountry(nullableStr(body.get("country")));
@@ -390,7 +400,7 @@ public class CrmCoreService {
 
         if (body.containsKey("fullName") && !str(body.get("fullName")).isEmpty()) lead.setFullName(str(body.get("fullName")));
         if (body.containsKey("companyName") && !str(body.get("companyName")).isEmpty()) lead.setCompanyName(str(body.get("companyName")));
-        if (body.containsKey("phone")) lead.setPhone(nullableStr(body.get("phone")));
+        if (body.containsKey("phone")) lead.setPhone(validatePhone(nullableStr(body.get("phone"))));
         if (body.containsKey("jobTitle")) lead.setJobTitle(nullableStr(body.get("jobTitle")));
         if (body.containsKey("industry")) lead.setIndustry(nullableStr(body.get("industry")));
         if (body.containsKey("country")) lead.setCountry(nullableStr(body.get("country")));
@@ -914,14 +924,14 @@ public class CrmCoreService {
 
         CrmCompanyEntity c = new CrmCompanyEntity();
         c.setName(name);
-        c.setDomain(domain);
+        c.setDomain(normalizeAndValidateDomain(domain));
         c.setIndustry(nullableStr(body.get("industry")));
-        c.setCountry(nullableStr(body.get("country")));
+        c.setCountry(normalizeCountry(nullableStr(body.get("country"))));
         c.setEmployeeBand(nullableStr(body.get("employeeBand")));
         c.setRelationshipStatus(rel);
-        c.setWebsite(nullableStr(body.get("website")));
-        c.setBusinessEmail(nullableStr(body.get("businessEmail")));
-        c.setPhone(nullableStr(body.get("phone")));
+        c.setWebsite(validateWebsite(nullableStr(body.get("website"))));
+        c.setBusinessEmail(validateEmailOptional(nullableStr(body.get("businessEmail"))));
+        c.setPhone(validatePhone(nullableStr(body.get("phone"))));
         c.setAddress(nullableStr(body.get("address")));
         c.setTaxId(nullableStr(body.get("taxId")));
         c.setOwnerEmail(nullableStr(body.get("ownerEmail")) != null ? nullableStr(body.get("ownerEmail")) : actorEmail);
@@ -936,14 +946,32 @@ public class CrmCoreService {
     public CrmCompanyEntity updateCompany(UUID id, Map<String, Object> body, String actorEmail) {
         CrmCompanyEntity c = companyRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "COMPANY_NOT_FOUND", "Company not found."));
-        if (body.containsKey("name") && !str(body.get("name")).isEmpty()) c.setName(str(body.get("name")));
-        if (body.containsKey("domain")) c.setDomain(nullableStr(body.get("domain")));
+        if (body.containsKey("name") && !str(body.get("name")).isEmpty()) {
+            String nextName = str(body.get("name"));
+            companyRepo.findFirstByNameIgnoreCase(nextName).ifPresent(other -> {
+                if (!other.getId().equals(id)) {
+                    throw new ApiException(HttpStatus.CONFLICT, "COMPANY_EXISTS", "A company with this name already exists.");
+                }
+            });
+            c.setName(nextName);
+        }
+        if (body.containsKey("domain")) {
+            String nextDomain = normalizeAndValidateDomain(nullableStr(body.get("domain")));
+            if (nextDomain != null) {
+                companyRepo.findFirstByDomainIgnoreCase(nextDomain).ifPresent(other -> {
+                    if (!other.getId().equals(id)) {
+                        throw new ApiException(HttpStatus.CONFLICT, "COMPANY_DOMAIN_EXISTS", "A company with this domain already exists.");
+                    }
+                });
+            }
+            c.setDomain(nextDomain);
+        }
         if (body.containsKey("industry")) c.setIndustry(nullableStr(body.get("industry")));
-        if (body.containsKey("country")) c.setCountry(nullableStr(body.get("country")));
+        if (body.containsKey("country")) c.setCountry(normalizeCountry(nullableStr(body.get("country"))));
         if (body.containsKey("employeeBand")) c.setEmployeeBand(nullableStr(body.get("employeeBand")));
-        if (body.containsKey("website")) c.setWebsite(nullableStr(body.get("website")));
-        if (body.containsKey("businessEmail")) c.setBusinessEmail(nullableStr(body.get("businessEmail")));
-        if (body.containsKey("phone")) c.setPhone(nullableStr(body.get("phone")));
+        if (body.containsKey("website")) c.setWebsite(validateWebsite(nullableStr(body.get("website"))));
+        if (body.containsKey("businessEmail")) c.setBusinessEmail(validateEmailOptional(nullableStr(body.get("businessEmail"))));
+        if (body.containsKey("phone")) c.setPhone(validatePhone(nullableStr(body.get("phone"))));
         if (body.containsKey("address")) c.setAddress(nullableStr(body.get("address")));
         if (body.containsKey("taxId")) c.setTaxId(nullableStr(body.get("taxId")));
         if (body.containsKey("ownerEmail")) c.setOwnerEmail(nullableStr(body.get("ownerEmail")));
@@ -958,6 +986,139 @@ public class CrmCoreService {
         CrmCompanyEntity saved = companyRepo.save(c);
         recordActivity("COMPANY_UPDATED", "Updated account " + saved.getName(), actorEmail, "COMPANY", saved.getId(), saved.getName());
         return saved;
+    }
+
+    public Map<String, Object> findDuplicateCandidates() {
+        List<CrmLeadEntity> leads = leadRepo.findAllByOrderByCreatedAtDesc();
+        Map<String, List<CrmLeadEntity>> leadsByEmail = new LinkedHashMap<>();
+        for (CrmLeadEntity l : leads) {
+            if (!"CONVERTED".equals(l.getQualificationStage())) {
+                leadsByEmail.computeIfAbsent(l.getEmail().toLowerCase(), k -> new ArrayList<>()).add(l);
+            }
+        }
+        List<Map<String, Object>> duplicateLeadClusters = leadsByEmail.entrySet().stream()
+                .filter(e -> e.getValue().size() > 1)
+                .map(e -> Map.<String, Object>of("email", e.getKey(), "count", e.getValue().size(), "leads", e.getValue()))
+                .toList();
+
+        List<CrmCompanyEntity> companies = companyRepo.findAllByOrderByCreatedAtDesc();
+        Map<String, List<CrmCompanyEntity>> companiesByKey = new LinkedHashMap<>();
+        for (CrmCompanyEntity co : companies) {
+            String norm = co.getName().toLowerCase().replaceAll("[^a-z0-9]+", "");
+            if (!norm.isEmpty()) {
+                companiesByKey.computeIfAbsent(norm, k -> new ArrayList<>()).add(co);
+            }
+        }
+        List<Map<String, Object>> duplicateCompanyClusters = companiesByKey.entrySet().stream()
+                .filter(e -> e.getValue().size() > 1)
+                .map(e -> Map.<String, Object>of("normalizedKey", e.getKey(), "count", e.getValue().size(), "companies", e.getValue()))
+                .toList();
+
+        return Map.of(
+                "duplicateLeads", duplicateLeadClusters,
+                "duplicateCompanies", duplicateCompanyClusters,
+                "policyNote", "Safe review and explicit merge only; suspected duplicates are never automatically deleted.");
+    }
+
+    @Transactional
+    public Map<String, Object> mergeCompanies(UUID primaryCompanyId, UUID duplicateCompanyId, String actorEmail) {
+        if (primaryCompanyId == null || duplicateCompanyId == null || primaryCompanyId.equals(duplicateCompanyId)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_MERGE_TARGET", "Provide two distinct company IDs to merge.");
+        }
+        CrmCompanyEntity primary = companyRepo.findById(primaryCompanyId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "COMPANY_NOT_FOUND", "Primary company not found."));
+        CrmCompanyEntity duplicate = companyRepo.findById(duplicateCompanyId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "COMPANY_NOT_FOUND", "Duplicate company not found."));
+
+        int movedContacts = 0;
+        for (CrmContactEntity contact : contactRepo.findByCompanyIdOrderByCreatedAtDesc(duplicate.getId())) {
+            contact.setCompanyId(primary.getId());
+            contact.setCompanyName(primary.getName());
+            contactRepo.save(contact);
+            movedContacts++;
+        }
+        int movedDeals = 0;
+        for (CrmDealEntity deal : dealRepo.findByCompanyIdOrderByCreatedAtDesc(duplicate.getId())) {
+            deal.setCompanyId(primary.getId());
+            deal.setCompanyName(primary.getName());
+            dealRepo.save(deal);
+            movedDeals++;
+        }
+        int movedProposals = 0;
+        for (CrmProposalEntity prop : proposalRepo.findByCompanyIdOrderByCreatedAtDesc(duplicate.getId())) {
+            prop.setCompanyId(primary.getId());
+            proposalRepo.save(prop);
+            movedProposals++;
+        }
+        if (primary.getDomain() == null && duplicate.getDomain() != null) primary.setDomain(duplicate.getDomain());
+        if (primary.getIndustry() == null && duplicate.getIndustry() != null) primary.setIndustry(duplicate.getIndustry());
+        if (primary.getCountry() == null && duplicate.getCountry() != null) primary.setCountry(duplicate.getCountry());
+        companyRepo.save(primary);
+
+        // Non-destructive merge: mark duplicate INACTIVE rather than deleting historical records
+        duplicate.setRelationshipStatus("INACTIVE");
+        duplicate.setDescription((duplicate.getDescription() == null ? "" : duplicate.getDescription() + "\n")
+                + "[MERGED INTO " + primary.getId() + " by " + actorEmail + "]");
+        companyRepo.save(duplicate);
+
+        recordActivity("COMPANIES_MERGED",
+                "Merged " + duplicate.getName() + " into " + primary.getName(),
+                actorEmail, "COMPANY", primary.getId(), primary.getName());
+        auditService.record(null, "CRM_COMPANIES_MERGED", "CRM_COMPANY", primary.getId().toString(),
+                "SUCCESS", actorEmail, Map.of(
+                        "duplicateCompanyId", duplicate.getId().toString(),
+                        "movedContacts", movedContacts,
+                        "movedDeals", movedDeals,
+                        "movedProposals", movedProposals));
+        return Map.of(
+                "primaryCompany", primary,
+                "archivedDuplicate", duplicate,
+                "movedContacts", movedContacts,
+                "movedDeals", movedDeals,
+                "movedProposals", movedProposals);
+    }
+
+    private String validatePhone(String phone) {
+        if (phone == null) return null;
+        if (!phone.matches("^[+0-9()\\-\\s.]{7,24}$")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PHONE", "Phone number format is invalid.");
+        }
+        return phone;
+    }
+
+    private String validateEmailOptional(String email) {
+        if (email == null) return null;
+        String norm = email.toLowerCase();
+        if (!norm.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EMAIL", "Email address format is invalid.");
+        }
+        return norm;
+    }
+
+    private String normalizeAndValidateDomain(String domain) {
+        if (domain == null) return null;
+        String clean = domain.toLowerCase().replaceFirst("^https?://", "").replaceAll("/.*$", "").trim();
+        if (clean.isEmpty()) return null;
+        if (!clean.matches("^[a-z0-9][a-z0-9.-]*\\.[a-z]{2,}$")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DOMAIN", "Company domain must be a valid hostname (e.g. company.com).");
+        }
+        return clean;
+    }
+
+    private String validateWebsite(String website) {
+        if (website == null) return null;
+        if (!website.matches("^https?://[^\\s]{3,250}$")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_WEBSITE_URL", "Website URL must begin with https:// or http://.");
+        }
+        return website;
+    }
+
+    private String normalizeCountry(String country) {
+        if (country == null) return null;
+        if ("in".equalsIgnoreCase(country)) return "India";
+        if ("us".equalsIgnoreCase(country) || "usa".equalsIgnoreCase(country)) return "United States";
+        if ("uk".equalsIgnoreCase(country) || "gb".equalsIgnoreCase(country)) return "United Kingdom";
+        return country;
     }
 
     public void saveConsentRecord(

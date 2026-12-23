@@ -27,6 +27,7 @@ import {
   WorkspaceShell,
 } from "../../../../packages/ui/src";
 import type { WorkspaceNavGroup } from "../../../../packages/ui/src";
+import { CreditCardIcon } from "../../../../packages/ui/src/design-system/icons";
 import type { UserProfile } from "../../../../packages/types/src";
 import { apiClient, ApiError, WEBSITE_URL } from "../lib/api";
 import { CommandPalette } from "./CommandPalette";
@@ -75,14 +76,14 @@ export function AppShell({
     queryFn: () => apiClient.app.getOverview(),
   });
 
+  const { data: persistedNotifications } = useQuery({
+    queryKey: ["workspace-notifications"],
+    queryFn: apiClient.app.getNotifications,
+  });
+
   const { data: runs = [] } = useQuery({
     queryKey: ["app", "reconciliations"],
     queryFn: apiClient.app.getReconciliations,
-  });
-
-  const { data: audits = [] } = useQuery({
-    queryKey: ["app", "audit-logs"],
-    queryFn: apiClient.app.getAuditLogs,
   });
 
   useEffect(() => {
@@ -172,8 +173,18 @@ export function AppShell({
         items: [
           { to: "/analytics", label: "Analytics", icon: ChartBarIcon },
           { to: "/audit-logs", label: "Audit Logs", icon: KeyIcon },
+          {
+            to: "/notifications",
+            label: "Notifications",
+            icon: BellIcon,
+            badge: persistedNotifications?.unreadCount || null,
+            badgeTone: "amber",
+          },
           ...(!isViewerOnly
-            ? [{ to: "/members", label: "Team Members", icon: UsersThreeIcon }]
+            ? [
+                { to: "/members", label: "Team Members", icon: UsersThreeIcon },
+                { to: "/billing", label: "Billing & Plan", icon: CreditCardIcon },
+              ]
             : []),
           { to: "/settings", label: "Organization Settings", icon: GearSixIcon },
         ],
@@ -183,31 +194,33 @@ export function AppShell({
   );
 
   const notifications = useMemo(() => {
-    const pendingRuns = runs
+    const persisted = persistedNotifications?.items || [];
+    if (persisted.length > 0) {
+      return persisted.slice(0, 8).map((n) => ({
+        id: n.id,
+        persisted: true,
+        unread: !n.readAt && !readNotifIds.includes(n.id),
+        title: n.title,
+        detail: n.message,
+        to: n.actionRoute || "/notifications",
+      }));
+    }
+    return runs
       .filter((r) => r.approvalStatus === "PENDING_APPROVAL")
       .slice(0, 5)
       .map((r) => ({
         id: `pending-${r.id}`,
+        persisted: false,
+        unread: !readNotifIds.includes(`pending-${r.id}`),
         title: `Approval needed: ${r.invoiceNumber}`,
         detail: `${r.purchaseOrderNumber} · Variance ${r.currency} ${Math.abs(r.totalVariance).toFixed(2)}`,
         to: "/approvals",
       }));
-    const recentAudits = audits.slice(0, 4).map((a) => ({
-      id: `audit-${a.id}`,
-      title: a.eventType
-        .toLowerCase()
-        .replace(/_/g, " ")
-        .replace(/\b\w/g, (c) => c.toUpperCase()),
-      detail: `${a.resourceType || "Workspace"} · ${new Date(a.createdAt).toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      })}`,
-      to: "/audit-logs",
-    }));
-    return [...pendingRuns, ...recentAudits];
-  }, [runs, audits]);
+  }, [persistedNotifications, runs, readNotifIds]);
 
-  const unreadCount = notifications.filter((n) => !readNotifIds.includes(n.id)).length;
+  const unreadCount = persistedNotifications
+    ? persistedNotifications.unreadCount
+    : notifications.filter((n) => n.unread).length;
 
   const switchOrganization = async (orgId: string) => {
     setSelectedOrgId(orgId);
@@ -299,13 +312,30 @@ export function AppShell({
               <div className="absolute right-0 top-11 z-50 w-80 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] shadow-xl">
                 <div className="flex items-center justify-between border-b border-[#26313B] px-4 py-3">
                   <span className="text-xs font-semibold text-[#E8EDF2]">Notifications</span>
-                  <button
-                    type="button"
-                    onClick={() => setReadNotifIds(notifications.map((n) => n.id))}
-                    className="text-[11px] font-medium text-[#007A74] hover:underline"
-                  >
-                    Mark all read
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReadNotifIds(notifications.map((n) => n.id));
+                        void apiClient.app.markAllNotificationsRead().then(() =>
+                          qc.invalidateQueries({ queryKey: ["workspace-notifications"] })
+                        );
+                      }}
+                      className="text-[11px] font-medium text-[#007A74] hover:underline"
+                    >
+                      Mark all read
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifOpen(false);
+                        navigate("/notifications");
+                      }}
+                      className="text-[11px] font-medium text-[#94A3B8] hover:text-[#E8EDF2]"
+                    >
+                      View all
+                    </button>
+                  </div>
                 </div>
                 <div className="max-h-72 divide-y divide-[#26313B] overflow-y-auto">
                   {notifications.length === 0 ? (
@@ -313,28 +343,30 @@ export function AppShell({
                       All caught up. No pending alerts.
                     </p>
                   ) : (
-                    notifications.map((n) => {
-                      const unread = !readNotifIds.includes(n.id);
-                      return (
-                        <button
-                          key={n.id}
-                          type="button"
-                          onClick={() => {
-                            setReadNotifIds((prev) =>
-                              prev.includes(n.id) ? prev : [...prev, n.id]
+                    notifications.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => {
+                          setReadNotifIds((prev) =>
+                            prev.includes(n.id) ? prev : [...prev, n.id]
+                          );
+                          if (n.persisted) {
+                            void apiClient.app.markNotificationRead(n.id).then(() =>
+                              qc.invalidateQueries({ queryKey: ["workspace-notifications"] })
                             );
-                            setNotifOpen(false);
-                            navigate(n.to);
-                          }}
-                          className={`block w-full px-4 py-3 text-left transition-colors hover:bg-[#1B232B] ${
-                            unread ? "border-l-2 border-l-[#007A74]" : ""
-                          }`}
-                        >
-                          <p className="text-xs font-medium text-[#E8EDF2]">{n.title}</p>
-                          <p className="mt-0.5 truncate text-[11px] text-[#94A3B8]">{n.detail}</p>
-                        </button>
-                      );
-                    })
+                          }
+                          setNotifOpen(false);
+                          navigate(n.to);
+                        }}
+                        className={`block w-full px-4 py-3 text-left transition-colors hover:bg-[#1B232B] ${
+                          n.unread ? "border-l-2 border-l-[#007A74]" : ""
+                        }`}
+                      >
+                        <p className="text-xs font-medium text-[#E8EDF2]">{n.title}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-[#94A3B8]">{n.detail}</p>
+                      </button>
+                    ))
                   )}
                 </div>
               </div>

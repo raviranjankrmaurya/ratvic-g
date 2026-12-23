@@ -74,6 +74,16 @@ public class CrmAndEmailService {
         return coreService.getOverview(rangeDays, ownerEmail);
     }
 
+    public void recordCrmAudit(
+            UUID actorUserId,
+            String eventType,
+            String resourceType,
+            String resourceId,
+            String ip,
+            Map<String, Object> metadata) {
+        auditService.record(actorUserId, eventType, resourceType, resourceId, "SUCCESS", ip, metadata);
+    }
+
     public List<Map<String, Object>> search(String q) {
         return coreService.search(q);
     }
@@ -140,6 +150,14 @@ public class CrmAndEmailService {
 
     public CrmCompanyEntity updateCompany(UUID id, Map<String, Object> body, String actorEmail) {
         return coreService.updateCompany(id, body, actorEmail);
+    }
+
+    public Map<String, Object> findDuplicateCandidates() {
+        return coreService.findDuplicateCandidates();
+    }
+
+    public Map<String, Object> mergeCompanies(UUID primaryCompanyId, UUID duplicateCompanyId, String actorEmail) {
+        return coreService.mergeCompanies(primaryCompanyId, duplicateCompanyId, actorEmail);
     }
 
     public List<CrmContactEntity> listContacts() {
@@ -238,6 +256,14 @@ public class CrmAndEmailService {
         return revenueService.toggleTask(id, actorEmail);
     }
 
+    public List<CrmTaskEntity> listTaskReminders() {
+        return revenueService.listTaskReminders();
+    }
+
+    public CrmTaskEntity triggerTaskReminder(UUID id, String actorEmail) {
+        return revenueService.triggerTaskReminder(id, actorEmail);
+    }
+
     public List<CrmActivityEntity> listActivities() {
         return revenueService.listActivities(null, null, null);
     }
@@ -276,6 +302,28 @@ public class CrmAndEmailService {
 
     public CrmProposalEntity updateProposalStatus(UUID id, String status, String rejectedReason, String actorEmail) {
         return revenueService.updateProposalStatus(id, status, rejectedReason, actorEmail);
+    }
+
+    public CrmProposalEntity approveProposal(UUID id, String actorEmail) {
+        return revenueService.approveProposal(id, actorEmail);
+    }
+
+    public Map<String, Object> generateProposalShareLink(UUID id, String actorEmail) {
+        Map<String, Object> res = new LinkedHashMap<>(revenueService.generateShareLink(id, actorEmail));
+        String base = properties.getPublicApiUrl();
+        if (base == null || base.isBlank()) base = "https://ratvic-g.onrender.com";
+        if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        res.put("shareUrl", base + "/api/v1/public/proposals/view?token="
+                + URLEncoder.encode(String.valueOf(res.get("shareToken")), StandardCharsets.UTF_8));
+        return res;
+    }
+
+    public Map<String, Object> viewProposalByShareToken(String rawToken) {
+        return revenueService.viewProposalByShareToken(rawToken);
+    }
+
+    public byte[] renderProposalPdf(UUID id, String actorEmail) {
+        return revenueService.renderProposalPdf(id, actorEmail);
     }
 
     public Map<String, Object> getCrmReports() {
@@ -428,8 +476,11 @@ public class CrmAndEmailService {
         c.setSubject(str(body.get("subject")).isEmpty() ? "RATVIC Update" : str(body.get("subject")));
         c.setHtmlBody(sanitizeEmailHtml(str(body.get("htmlBody")).isEmpty() ? "<p>Update</p>" : String.valueOf(body.get("htmlBody"))));
         c.setPlainTextBody(nullableStr(body.get("plainTextBody")));
-        c.setFromName(nullableStr(body.get("fromName")));
-        c.setReplyTo(nullableStr(body.get("replyTo")));
+        c.setFromName(str(body.get("fromName")).isEmpty() ? "RATVIC Operations" : str(body.get("fromName")));
+        String defaultReply = properties.getResend().getNotifyEmail();
+        c.setReplyTo(str(body.get("replyTo")).isEmpty()
+                ? (defaultReply != null && !defaultReply.isBlank() ? defaultReply : "operations@ratvic.in")
+                : str(body.get("replyTo")));
         c.setTemplateId(uuid(body.get("templateId")));
         c.setSegmentId(uuid(body.get("segmentId")));
         if (!str(body.get("scheduledFor")).isEmpty()) {
@@ -538,7 +589,7 @@ public class CrmAndEmailService {
             delivery.setContactId(contact.getId());
             delivery.setRecipientEmail(contact.getEmail());
 
-            String providerId = emailService.sendMarketingEmail(
+            EmailService.SendEmailResult res = emailService.sendMarketingEmailDetailed(
                     contact.getEmail(),
                     campaign.getSubject(),
                     sanitizeEmailHtml(campaign.getHtmlBody()) + unsubscribeFooter,
@@ -547,17 +598,29 @@ public class CrmAndEmailService {
                     campaign.getFromName(),
                     unsubscribeUrl);
 
-            if (providerId != null) {
+            if (res.accepted() && res.providerMessageId() != null) {
                 accepted++;
                 delivery.setStatus("ACCEPTED");
                 delivery.setAcceptedAt(Instant.now());
-                delivery.setProviderMessageId(providerId);
+                delivery.setProviderMessageId(res.providerMessageId());
+                delivery.setLastEventType("resend.accepted");
             } else {
                 failed++;
                 delivery.setStatus("FAILED");
-                delivery.setErrorMessage("Delivery provider rejected or unavailable");
+                delivery.setErrorMessage(res.errorDetail() != null
+                        ? res.errorDetail() : "Delivery provider rejected or unavailable");
+                delivery.setLastEventType("resend.submit_failed");
             }
             deliveryRepo.save(delivery);
+
+            EmailDeliveryEventEntity submitEvt = new EmailDeliveryEventEntity();
+            submitEvt.setProviderMessageId(delivery.getProviderMessageId());
+            submitEvt.setEventType(res.accepted() ? "email.accepted" : "email.submit_failed");
+            submitEvt.setPayloadJson(Map.of(
+                    "campaignId", campaign.getId().toString(),
+                    "recipientEmail", contact.getEmail(),
+                    "status", delivery.getStatus()));
+            deliveryEventRepo.save(submitEvt);
         }
 
         campaign.setStatus("SENT");
@@ -692,7 +755,7 @@ public class CrmAndEmailService {
             evt.setPayloadJson(payload);
             deliveryEventRepo.save(evt);
 
-            applyResendEvent(eventType, msgId);
+            applyResendEvent(eventType, msgId, data);
             return Map.of("status", "PROCESSED", "eventType", eventType);
         } catch (ApiException ex) {
             throw ex;
@@ -725,47 +788,97 @@ public class CrmAndEmailService {
     }
 
     @Transactional
+    @SuppressWarnings("unchecked")
     public void handleResendWebhook(Map<String, Object> payload) {
         if (payload == null) return;
         String eventType = str(payload.get("type")).toLowerCase();
-        Object dataObj = payload.get("data");
-        String msgId = null;
-        if (dataObj instanceof Map<?, ?> data) {
-            msgId = nullableStr(data.get("email_id"));
-        }
+        Map<String, Object> data = payload.get("data") instanceof Map<?, ?> d ? (Map<String, Object>) d : Map.of();
+        String msgId = nullableStr(data.get("email_id"));
         EmailDeliveryEventEntity evt = new EmailDeliveryEventEntity();
         evt.setProviderMessageId(msgId);
         evt.setEventType(eventType.isEmpty() ? "unknown" : eventType);
         evt.setPayloadJson(payload);
         deliveryEventRepo.save(evt);
 
-        applyResendEvent(eventType, msgId);
+        applyResendEvent(eventType, msgId, data);
     }
 
-    private void applyResendEvent(String eventType, String msgId) {
+    private void applyResendEvent(String eventType, String msgId, Map<String, Object> data) {
         if (msgId == null || msgId.isBlank()) return;
         Optional<EmailDeliveryEntity> deliveryOpt = deliveryRepo.findByProviderMessageId(msgId);
         if (deliveryOpt.isEmpty()) return;
 
         EmailDeliveryEntity d = deliveryOpt.get();
-        if ("email.delivered".equals(eventType)) {
+        d.setLastEventType(eventType);
+        if ("email.sent".equals(eventType)) {
+            if (d.getSentAt() == null) d.setSentAt(Instant.now());
+            if ("ACCEPTED".equals(d.getStatus())) {
+                d.setStatus("SENT");
+            }
+            deliveryRepo.save(d);
+        } else if ("email.delivered".equals(eventType)) {
             if (!"DELIVERED".equals(d.getStatus()) && !"BOUNCED".equals(d.getStatus()) && !"COMPLAINED".equals(d.getStatus())) {
                 d.setStatus("DELIVERED");
                 d.setDeliveredAt(Instant.now());
+                d.setErrorMessage(null);
                 deliveryRepo.save(d);
                 campaignRepo.findById(d.getCampaignId()).ifPresent(c -> {
                     c.setDeliveredCount(c.getDeliveredCount() + 1);
                     campaignRepo.save(c);
                 });
+            } else {
+                deliveryRepo.save(d);
             }
         } else if ("email.bounced".equals(eventType)) {
-            recordBounceOrComplaint(d.getId(), "RESEND_WEBHOOK_BOUNCE", false);
+            String bounceMsg = extractBounceReason(data);
+            recordBounceOrComplaint(d.getId(), bounceMsg, false);
         } else if ("email.complained".equals(eventType)) {
             recordBounceOrComplaint(d.getId(), "RESEND_WEBHOOK_COMPLAINT", true);
         } else if ("email.delivery_delayed".equals(eventType)) {
+            d.setDelayedAt(Instant.now());
             d.setErrorMessage("Delivery delayed by remote MX");
             deliveryRepo.save(d);
+        } else {
+            deliveryRepo.save(d);
         }
+    }
+
+    private String extractBounceReason(Map<String, Object> data) {
+        if (data != null && data.get("bounce") instanceof Map<?, ?> b && b.get("message") != null) {
+            return String.valueOf(b.get("message"));
+        }
+        return data != null && data.get("reason") != null
+                ? String.valueOf(data.get("reason"))
+                : "RESEND_WEBHOOK_BOUNCE";
+    }
+
+    public Map<String, Object> getDeliveryTimeline(UUID deliveryId) {
+        EmailDeliveryEntity d = deliveryRepo.findById(deliveryId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DELIVERY_NOT_FOUND", "Delivery record not found."));
+        List<EmailDeliveryEventEntity> events = d.getProviderMessageId() == null
+                ? List.of()
+                : deliveryEventRepo.findByProviderMessageIdOrderByProcessedAtDesc(d.getProviderMessageId());
+        return Map.of("delivery", d, "events", events);
+    }
+
+    public Map<String, Object> getEmailDiagnostics() {
+        String apiKey = properties.getResend().getApiKey();
+        String webhookSecret = properties.getResend().getWebhookSecret();
+        boolean resendConfigured = apiKey != null && !apiKey.isBlank() && !apiKey.startsWith("re_test_placeholder");
+        boolean webhookConfigured = webhookSecret != null && !webhookSecret.isBlank();
+
+        Map<String, Long> statusCounts = new LinkedHashMap<>();
+        for (EmailDeliveryEntity d : deliveryRepo.findAll()) {
+            statusCounts.merge(d.getStatus(), 1L, Long::sum);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("resendConfigured", resendConfigured);
+        out.put("webhookSecretConfigured", webhookConfigured);
+        out.put("fromEmail", properties.getResend().getFromEmail());
+        out.put("defaultReplyTo", properties.getResend().getNotifyEmail());
+        out.put("deliveryStatusCounts", statusCounts);
+        out.put("recentWebhookEvents", deliveryEventRepo.findTop50ByOrderByProcessedAtDesc());
+        return out;
     }
 
     @Transactional

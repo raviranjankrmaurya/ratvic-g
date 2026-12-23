@@ -2,9 +2,13 @@
 
 package in.ratvic.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "integrations")
@@ -58,6 +62,24 @@ public class IntegrationEntity {
     @Column(name = "dlq_status", length = 32)
     private String dlqStatus;
 
+    @Column(name = "auth_type", nullable = false, length = 32)
+    private String authType = "API_KEY";
+
+    @JsonIgnore
+    @Column(name = "encrypted_credentials", columnDefinition = "text")
+    private String encryptedCredentials;
+
+    @Column(name = "key_fingerprint", length = 32)
+    private String keyFingerprint;
+
+    @JsonIgnore
+    @Column(name = "webhook_secret_hash", length = 128)
+    private String webhookSecretHash;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "config_json", nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> config = Map.of();
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -95,6 +117,16 @@ public class IntegrationEntity {
     public void setNextRetryAt(Instant nextRetryAt) { this.nextRetryAt = nextRetryAt; }
     public String getDlqStatus() { return dlqStatus; }
     public void setDlqStatus(String dlqStatus) { this.dlqStatus = dlqStatus; }
+    public String getAuthType() { return authType; }
+    public void setAuthType(String authType) { this.authType = authType; }
+    public String getEncryptedCredentials() { return encryptedCredentials; }
+    public void setEncryptedCredentials(String encryptedCredentials) { this.encryptedCredentials = encryptedCredentials; }
+    public String getKeyFingerprint() { return keyFingerprint; }
+    public void setKeyFingerprint(String keyFingerprint) { this.keyFingerprint = keyFingerprint; }
+    public String getWebhookSecretHash() { return webhookSecretHash; }
+    public void setWebhookSecretHash(String webhookSecretHash) { this.webhookSecretHash = webhookSecretHash; }
+    public Map<String, Object> getConfig() { return config; }
+    public void setConfig(Map<String, Object> config) { this.config = config == null ? Map.of() : config; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }

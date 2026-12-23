@@ -61,7 +61,10 @@ export default function ReportsPage() {
               <Printer className="mr-1.5 h-3.5 w-3.5" /> Print / PDF
             </SecondaryButton>
             <a
-              href={apiClient.crm.exportReportsCsvUrl()}
+              href={apiClient.crm.exportReportsCsvUrl({
+                rangeDays: rangeDays || undefined,
+                ownerEmail: ownerEmail.trim() || undefined,
+              })}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
             >
               <Download className="h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
@@ -81,7 +84,7 @@ export default function ReportsPage() {
         <KpiCard
           label="Email Deliverability"
           value={`${r.totalEmailsDelivered} / ${r.totalEmailsAccepted ?? r.totalEmailsSent}`}
-          hint={`${r.totalEmailsBounced} bounced via webhook`}
+          hint={`${r.totalEmailsBounced} bounced (${r.emailBounceRatePct ?? 0}%) • ${r.totalEmailsComplained ?? 0} complained`}
         />
       </div>
 

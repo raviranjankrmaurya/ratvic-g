@@ -26,7 +26,12 @@ export default function StructuredDocumentReviewPage() {
   const [vendorName, setVendorName] = useState("");
   const [currency, setCurrency] = useState("INR");
   const [totalAmount, setTotalAmount] = useState("");
+  const [subtotalAmount, setSubtotalAmount] = useState("0.00");
   const [taxAmount, setTaxAmount] = useState("0.00");
+  const [discountTotal, setDiscountTotal] = useState("0.00");
+  const [supplierGstin, setSupplierGstin] = useState("");
+  const [invoiceDate, setInvoiceDate] = useState("");
+  const [dueDate, setDueDate] = useState("");
   const [lineItemsJson, setLineItemsJson] = useState("[]");
   const [fileUrl, setFileUrl] = useState("");
   const [fileError, setFileError] = useState("");
@@ -43,14 +48,22 @@ export default function StructuredDocumentReviewPage() {
 
   useEffect(() => {
     if (!candidate) return;
-    const inferredType = ai.documentType === "PURCHASE_ORDER" ? "PURCHASE_ORDER" : "INVOICE";
+    const rawDocType = String(ai.documentType || candidate.document.documentType || "VENDOR_INVOICE").toUpperCase();
+    const inferredType = ["PURCHASE_ORDER", "GOODS_RECEIPT", "PACKING_LIST", "VENDOR_INVOICE"].includes(rawDocType)
+      ? rawDocType
+      : "VENDOR_INVOICE";
     setDocumentType(inferredType);
     setDocumentNumber(fieldValue(fields, inferredType === "PURCHASE_ORDER" ? "purchaseOrderNumber" : "invoiceNumber")
       || String(candidate.document.documentNumber || ""));
     setVendorName(fieldValue(fields, "supplierName") || String(candidate.document.vendorName || ""));
     setCurrency(fieldValue(fields, "currency") || String(candidate.document.currency || "INR"));
     setTotalAmount(fieldValue(fields, "totalAmount") || String(candidate.document.totalAmount ?? ""));
-    setTaxAmount(fieldValue(fields, "taxAmount") || "0.00");
+    setSubtotalAmount(fieldValue(fields, "subtotalAmount") || String(candidate.document.subtotalAmount ?? "0.00"));
+    setTaxAmount(fieldValue(fields, "taxAmount") || String(candidate.document.taxTotal ?? "0.00"));
+    setDiscountTotal(String(candidate.document.discountTotal ?? "0.00"));
+    setSupplierGstin(fieldValue(fields, "supplierGstin") || String(candidate.document.supplierGstin || ""));
+    setInvoiceDate(fieldValue(fields, "invoiceDate") || String(candidate.document.invoiceDate || ""));
+    setDueDate(fieldValue(fields, "dueDate") || String(candidate.document.dueDate || ""));
     setLineItemsJson(JSON.stringify(ai.lineItems || [], null, 2));
   }, [candidate]);
 
@@ -75,7 +88,18 @@ export default function StructuredDocumentReviewPage() {
       const parsedLines = JSON.parse(lineItemsJson);
       if (!Array.isArray(parsedLines)) throw new Error("Line items must be a JSON array.");
       return apiClient.app.approveStructuredCandidate(id, {
-        documentType, documentNumber, vendorName, currency, totalAmount, taxAmount, lineItems: parsedLines,
+        documentType,
+        documentNumber,
+        vendorName,
+        currency,
+        subtotalAmount,
+        taxAmount,
+        discountTotal,
+        totalAmount,
+        supplierGstin: supplierGstin || undefined,
+        invoiceDate: invoiceDate || undefined,
+        dueDate: dueDate || undefined,
+        lineItems: parsedLines,
       });
     },
     onSuccess: async () => {
@@ -123,7 +147,12 @@ export default function StructuredDocumentReviewPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-xs text-[#94A3B8]">Document type
-              <select value={documentType} onChange={e=>setDocumentType(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"><option value="INVOICE">Invoice</option><option value="PURCHASE_ORDER">Purchase Order</option></select>
+              <select value={documentType} onChange={e=>setDocumentType(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]">
+                <option value="VENDOR_INVOICE">Vendor Invoice</option>
+                <option value="PURCHASE_ORDER">Purchase Order</option>
+                <option value="GOODS_RECEIPT">Goods Receipt</option>
+                <option value="PACKING_LIST">Packing List</option>
+              </select>
             </label>
             <label className="space-y-1 text-xs text-[#94A3B8]">Document number
               <input value={documentNumber} onChange={e=>setDocumentNumber(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
@@ -131,14 +160,29 @@ export default function StructuredDocumentReviewPage() {
             <label className="space-y-1 text-xs text-[#94A3B8]">Supplier name
               <input value={vendorName} onChange={e=>setVendorName(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
             </label>
+            <label className="space-y-1 text-xs text-[#94A3B8]">Supplier GSTIN / Tax ID
+              <input value={supplierGstin} onChange={e=>setSupplierGstin(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
+            </label>
             <label className="space-y-1 text-xs text-[#94A3B8]">Currency
               <input value={currency} maxLength={3} onChange={e=>setCurrency(e.target.value.toUpperCase())} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
+            </label>
+            <label className="space-y-1 text-xs text-[#94A3B8]">Subtotal amount
+              <input inputMode="decimal" value={subtotalAmount} onChange={e=>setSubtotalAmount(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
+            </label>
+            <label className="space-y-1 text-xs text-[#94A3B8]">Tax amount (human verified)
+              <input inputMode="decimal" value={taxAmount} onChange={e=>setTaxAmount(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
+            </label>
+            <label className="space-y-1 text-xs text-[#94A3B8]">Discount total
+              <input inputMode="decimal" value={discountTotal} onChange={e=>setDiscountTotal(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
             </label>
             <label className="space-y-1 text-xs text-[#94A3B8] sm:col-span-2">Total amount
               <input inputMode="decimal" value={totalAmount} onChange={e=>setTotalAmount(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
             </label>
-            <label className="space-y-1 text-xs text-[#94A3B8] sm:col-span-2">Tax amount (human verified)
-              <input inputMode="decimal" value={taxAmount} onChange={e=>setTaxAmount(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
+            <label className="space-y-1 text-xs text-[#94A3B8]">Invoice date
+              <input type="date" value={invoiceDate} onChange={e=>setInvoiceDate(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
+            </label>
+            <label className="space-y-1 text-xs text-[#94A3B8]">Due date
+              <input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)} className="w-full border border-[#26313B] bg-[#0B0F14] p-2.5 text-sm text-[#E8EDF2]"/>
             </label>
           </div>
 
