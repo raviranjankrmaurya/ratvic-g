@@ -113,7 +113,9 @@ export function trackPublicEvent(
     | "solution_cta_click"
     | "nav_cta_click"
     | "contact_submit"
-    | "consultation_submit",
+    | "consultation_submit"
+    | "form_validation_error"
+    | "form_submit_error",
   params: Record<string, string | number | boolean> = {}
 ): void {
   if (

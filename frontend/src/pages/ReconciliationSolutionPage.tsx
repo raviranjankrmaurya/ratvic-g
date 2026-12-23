@@ -283,6 +283,45 @@ export default function ReconciliationSolutionPage() {
               ))}
             </div>
           </div>
+
+          <div className="mt-10 pt-4">
+            <h2 className="text-sm font-semibold text-[#E8EDF2]">
+              Technical Answers &amp; Architecture Guides
+            </h2>
+            <div className="mt-4 grid gap-4 md:grid-cols-3">
+              {[
+                {
+                  to: "/insights/invoice-and-purchase-order-reconciliation-guide",
+                  title: "Invoice & PO Reconciliation Guide",
+                  summary: "How deterministic Rust rules separate PDF extraction from unit-price and tax checks.",
+                },
+                {
+                  to: "/insights/three-way-matching-in-manufacturing-erp",
+                  title: "Three-Way Matching in Manufacturing",
+                  summary: "Handling partial GRN deliveries, tolerances, and unapproved freight surcharges.",
+                },
+                {
+                  to: "/insights/human-approval-workflows-and-ai-audit-trails",
+                  title: "Human Approval & SHA-256 Audit Trails",
+                  summary: "Designing segregation-of-duties approval queues for finance controllers.",
+                },
+              ].map((g) => (
+                <Link
+                  key={g.to}
+                  to={g.to}
+                  className="flex flex-col justify-between rounded-md bg-[#141A20] p-5 transition-colors hover:bg-[#1B232B]"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-[#E8EDF2]">{g.title}</p>
+                    <p className="mt-1.5 text-xs text-[#94A3B8]">{g.summary}</p>
+                  </div>
+                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#007A74]">
+                    Read Technical Guide <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 

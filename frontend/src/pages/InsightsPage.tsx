@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArticleCard, Breadcrumb, Tabs } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
@@ -50,7 +50,12 @@ export default function InsightsPage() {
     ],
   });
 
-  const [category, setCategory] = useState("All");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialCategory = searchParams.get("category");
+  const [category, setCategory] = useState(
+    initialCategory && CATEGORIES.some((c) => c.id === initialCategory) ? initialCategory : "All"
+  );
+  const [query, setQuery] = useState(() => searchParams.get("q") || "");
 
   const filteredFallback =
     category === "All"
@@ -67,9 +72,16 @@ export default function InsightsPage() {
   for (const item of apiArticles) {
     mergedBySlug.set(item.slug, item);
   }
-  const articles = Array.from(mergedBySlug.values()).sort((a, b) =>
-    b.publishedDate.localeCompare(a.publishedDate)
-  );
+  const qLower = query.trim().toLowerCase();
+  const articles = Array.from(mergedBySlug.values())
+    .filter(
+      (a) =>
+        !qLower ||
+        a.title.toLowerCase().includes(qLower) ||
+        a.excerpt.toLowerCase().includes(qLower) ||
+        a.category.toLowerCase().includes(qLower)
+    )
+    .sort((a, b) => b.publishedDate.localeCompare(a.publishedDate));
 
   return (
     <PublicLayout>
@@ -83,8 +95,33 @@ export default function InsightsPage() {
             Technical notes on governed AI and deterministic systems
           </h1>
 
-          <div className="mt-8">
-            <Tabs items={CATEGORIES} activeId={category} onChange={setCategory} />
+          <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <Tabs
+              items={CATEGORIES}
+              activeId={category}
+              onChange={(next) => {
+                setCategory(next);
+                const params = new URLSearchParams(searchParams);
+                if (next === "All") params.delete("category");
+                else params.set("category", next);
+                setSearchParams(params, { replace: true });
+              }}
+            />
+            <input
+              type="search"
+              aria-label="Filter engineering guides"
+              value={query}
+              onChange={(e) => {
+                const nextQ = e.target.value;
+                setQuery(nextQ);
+                const params = new URLSearchParams(searchParams);
+                if (!nextQ.trim()) params.delete("q");
+                else params.set("q", nextQ);
+                setSearchParams(params, { replace: true });
+              }}
+              placeholder="Filter topics (e.g. matching, GST, audit)..."
+              className="min-h-[40px] w-full rounded-md border border-[#26313B] bg-[#141A20] px-3.5 py-2 text-xs text-[#E8EDF2] placeholder:text-[#94A3B8] focus:border-[#007A74] focus:outline-none sm:w-72"
+            />
           </div>
 
           <div className="mt-10">
@@ -95,7 +132,7 @@ export default function InsightsPage() {
               />
             ) : (
               <div className="grid gap-6 md:grid-cols-3">
-                {articles.map((art) => (
+                {articles.map((art, idx) => (
                   <Link key={art.slug} to={`/insights/${art.slug}`} className="block h-full">
                     <ArticleCard
                       category={art.category}
@@ -104,6 +141,7 @@ export default function InsightsPage() {
                       excerpt={art.excerpt}
                       publishedDate={art.publishedDate}
                       imagePath={art.imagePath}
+                      imagePriority={idx < 2}
                     />
                   </Link>
                 ))}

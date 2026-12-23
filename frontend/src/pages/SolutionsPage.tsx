@@ -80,24 +80,25 @@ export default function SolutionsPage() {
           </div>
 
           <div className="mt-12 grid gap-6 md:grid-cols-2">
-            {solutions.map((sol) => {
+            {solutions.map((sol, idx) => {
               const hasDetailRoute = DETAIL_SLUGS.has(sol.slug);
               return (
                 <Link
                   key={sol.slug}
-                  to={hasDetailRoute ? `/solutions/${sol.slug}` : "/book-consultation"}
+                  to={hasDetailRoute ? `/solutions/${sol.slug}` : "/industries/export-supply-chain"}
                 >
                   <SolutionCard
                     domain={sol.domain}
                     title={sol.title}
                     summary={sol.summary}
                     imagePath={sol.imagePath}
+                    imagePriority={idx < 2}
                     ctaLabel={
                       sol.slug === "invoice-po-reconciliation"
                         ? "Inspect Interactive Workflow"
                         : hasDetailRoute
                           ? "Explore Solution Architecture"
-                          : "Request Architecture Walkthrough"
+                          : "Explore Supply Chain Architecture"
                     }
                   />
                 </Link>

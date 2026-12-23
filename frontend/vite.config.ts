@@ -3,7 +3,7 @@ import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { ratvicFontPreloadPlugin } from "../packages/design-tokens/src/viteFontPreload";
-import { buildStaticRouteSnapshots, type StaticRouteSnapshot } from "./src/seo/staticRoutes";
+import { buildSitemapXml, buildStaticRouteSnapshots, type StaticRouteSnapshot } from "./src/seo/staticRoutes";
 
 const nm = (pkg: string) => new URL(`./node_modules/${pkg}`, import.meta.url).pathname;
 
@@ -132,8 +132,25 @@ function applyRouteMetadata(baseHtml: string, snap: StaticRouteSnapshot, rawSite
   const navHtml = snap.links
     .map((l) => `<li><a href="${escapeAttr(l.href)}">${escapeText(l.label)}</a></li>`)
     .join("");
-  const noscriptBlock = `<noscript><main style="max-width:760px;margin:48px auto;padding:0 24px;font-family:sans-serif;line-height:1.6"><h1>${escapeText(snap.heading)}</h1><p>${escapeText(snap.summary)}</p><nav aria-label="RATVIC Navigation"><ul>${navHtml}</ul></nav></main></noscript>`;
-  html = html.replace('<div id="root"></div>', `<div id="root"></div>\n    ${noscriptBlock}`);
+  const sectionsHtml = (snap.sections || [])
+    .map((sec) => {
+      const bodyHtml = sec.body ? `<p>${escapeText(sec.body)}</p>` : "";
+      const listHtml = sec.items?.length
+        ? `<ul>${sec.items.map((item) => `<li>${escapeText(item)}</li>`).join("")}</ul>`
+        : "";
+      return `<section><h2>${escapeText(sec.heading)}</h2>${bodyHtml}${listHtml}</section>`;
+    })
+    .join("");
+  const faqsHtml = snap.faqs?.length
+    ? `<section><h2>Frequently Asked Questions</h2>${snap.faqs
+        .map(
+          (faq) =>
+            `<article><h3>${escapeText(faq.question)}</h3><p>${escapeText(faq.answer)}</p></article>`
+        )
+        .join("")}</section>`
+    : "";
+  const semanticShell = `<main data-ratvic-static="true" style="max-width:860px;margin:48px auto;padding:0 24px;color:#E8EDF2;font-family:sans-serif;line-height:1.65"><header><p><strong>RATVIC</strong> — Governed AI Operations Infrastructure</p><nav aria-label="RATVIC Navigation"><ul>${navHtml}</ul></nav></header><article><h1>${escapeText(snap.heading)}</h1><p>${escapeText(snap.summary)}</p>${sectionsHtml}${faqsHtml}</article><footer><p>Contact: operations@ratvic.in</p></footer></main>`;
+  html = html.replace('<div id="root"></div>', `<div id="root">${semanticShell}</div>`);
 
   return html;
 }
@@ -211,6 +228,8 @@ function ratvicSeoStaticPlugin(): Plugin {
         fs.mkdirSync(path.dirname(outPath), { recursive: true });
         fs.writeFileSync(outPath, rendered, "utf-8");
       }
+
+      fs.writeFileSync(path.join(distDir, "sitemap.xml"), buildSitemapXml(siteUrl), "utf-8");
     },
   };
 }

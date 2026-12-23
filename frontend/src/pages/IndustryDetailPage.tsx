@@ -29,7 +29,7 @@ export default function IndustryDetailPage({ fixedSlug }: { fixedSlug?: string }
   const notFound = !isLoading && !industry;
 
   useSeo({
-    title: industry ? industry.title : notFound ? "Industry Not Found" : "Industry Architecture",
+    title: industry ? `${industry.title} Automation` : notFound ? "Industry Not Found" : "Industry Architecture",
     description: industry?.summary || "Sector-specific enterprise AI and automation blueprint.",
     path: `/industries/${slug}`,
     image: industry?.imagePath,

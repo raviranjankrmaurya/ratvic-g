@@ -1,42 +1,54 @@
 # RATVIC — Governed AI Operations Infrastructure
 
 > Build. Integrate. Automate. Govern.
-> Public site: https://ratvic.in
+> Canonical website: https://ratvic.in
+> Sitemap: https://ratvic.in/sitemap.xml
 > Contact: operations@ratvic.in
+> Security contact: security@ratvic.in
 
-RATVIC engineers task-bounded AI agents, ERP integrations, document intelligence pipelines, and deterministic workflow verification systems for enterprise operations. Every probabilistic document extraction pass feeds deterministic Rust fixed-point arithmetic (`rust_decimal`) with SHA-256 audit digests and mandatory human approval gates for exceptions.
+## Overview
+RATVIC is an enterprise AI engineering and deterministic workflow automation company serving manufacturing, export and supply chain, financial operations, logistics, and professional services. RATVIC separates probabilistic document extraction from fixed-point deterministic computation: unstructured PDFs and requests normalize into strict JSON schemas, while financial arithmetic, line-item tolerances, and policy rules execute deterministically in Rust (`rust_decimal`) with SHA-256 audit digests and mandatory human approval gates for exceptions.
 
-## Core Services
+## Architecture Invariants
+- Backend control plane: Java 21 + Spring Boot transactional REST APIs with PostgreSQL Row-Level Security (`app.current_org_id`) per organization.
+- Deterministic verification: Isolated Rust Axum service using fixed-point `rust_decimal` arithmetic (zero floating-point drift; AI models never own final monetary totals).
+- Authentication & isolation: HttpOnly, Secure, SameSite session cookies with SHA-256 hashed rotating refresh token families (zero `localStorage` tokens).
+- Human-in-the-loop governance: Variances, unapproved charges, or policy breaches emit `HOLD_FOR_HUMAN_APPROVAL` and route to authorized controller queues.
+- Integration scope: Implemented today via REST APIs and customer workspace ingestion; ERP connectors (SAP S/4HANA, Oracle NetSuite, Zoho Books, TallyPrime) are engineered per engagement behind canonical schemas.
+
+## Core Engineering Services
 - [Services Overview](https://ratvic.in/services)
-- [Artificial Intelligence](https://ratvic.in/services/artificial-intelligence)
-- [AI Agent Development](https://ratvic.in/services/ai-agent-development)
-- [Business Process Automation](https://ratvic.in/services/business-process-automation)
-- [AI Integration](https://ratvic.in/services/ai-integration)
-- [Document Intelligence](https://ratvic.in/services/document-intelligence)
-- [Enterprise Software Engineering](https://ratvic.in/services/software-engineering)
-- [AI Governance & Operations](https://ratvic.in/services/ai-governance-operations)
+- [Artificial Intelligence](https://ratvic.in/services/artificial-intelligence) — Schema-constrained classification, extraction, PII redaction, and evaluation harnesses.
+- [AI Agent Development](https://ratvic.in/services/ai-agent-development) — Task-bounded agents with typed tool schemas, cost budgets, and human approval queues.
+- [Business Process Automation](https://ratvic.in/services/business-process-automation) — PostgreSQL transactional outbox workflows and SLA escalation queues.
+- [AI Integration](https://ratvic.in/services/ai-integration) — Provider-agnostic LLM gateways and resilient custom ERP/WMS adapters.
+- [Document Intelligence](https://ratvic.in/services/document-intelligence) — Multi-page PDF parsing with arithmetic checksum gates and scan quarantine.
+- [Enterprise Software Engineering](https://ratvic.in/services/software-engineering) — Java 21, Rust, TypeScript, and Testcontainers production delivery.
+- [AI Governance & Operations](https://ratvic.in/services/ai-governance-operations) — Prompt-injection screening, SHA-256 audit logs, and emergency kill-switches.
 
 ## Applied Solutions
 - [Solutions Overview](https://ratvic.in/solutions)
-- [Invoice & PO Reconciliation (Interactive Verification Engine)](https://ratvic.in/solutions/invoice-po-reconciliation)
-- [Document Processing](https://ratvic.in/solutions/document-processing)
-- [Approval Workflows](https://ratvic.in/solutions/approval-workflows)
-- [Enterprise Workflow Automation](https://ratvic.in/solutions/enterprise-workflow-automation)
+- [Invoice & PO Reconciliation (Interactive Verification Engine)](https://ratvic.in/solutions/invoice-po-reconciliation) — 2-way and 3-way matching across purchase orders, goods receipts (GRNs), and vendor invoices.
+- [Document Processing](https://ratvic.in/solutions/document-processing) — Schema-bounded extraction and operator correction workflows.
+- [Approval Workflows](https://ratvic.in/solutions/approval-workflows) — Role-scoped controller queues with maker-checker controls.
+- [Enterprise Workflow Automation](https://ratvic.in/solutions/enterprise-workflow-automation) — Durable state machines with idempotency and dead-letter recovery.
 
 ## Target Industries
-- [Manufacturing](https://ratvic.in/industries/manufacturing)
-- [Export & Supply Chain](https://ratvic.in/industries/export-supply-chain)
-- [Financial Operations](https://ratvic.in/industries/financial-operations)
-- [Logistics](https://ratvic.in/industries/logistics)
-- [Professional Services](https://ratvic.in/industries/professional-services)
+- [Industries Overview](https://ratvic.in/industries)
+- [Manufacturing](https://ratvic.in/industries/manufacturing) — Three-way procurement matching, mill certificates, and plant QA workflows.
+- [Export & Supply Chain](https://ratvic.in/industries/export-supply-chain) — Pre-customs commercial invoice, packing list, and bill of lading parity checks.
+- [Financial Operations](https://ratvic.in/industries/financial-operations) — Accounts payable tax tolerance gates and dual-control approval ledgers.
+- [Logistics](https://ratvic.in/industries/logistics) — Carrier freight bill vs contracted lane rate-card auditing.
+- [Professional Services](https://ratvic.in/industries/professional-services) — Vendor SOW verification, contractor caps, and milestone approvals.
 
 ## Reference Blueprints & Honest Classification
-Every public demonstration distinguishes clearly between runnable product demonstrations and concept projects:
+Every demonstration explicitly distinguishes between runnable systems and conceptual blueprints:
 - [Deterministic Three-Way PO & Invoice Reconciliation Engine (Product Demonstration)](https://ratvic.in/case-studies/deterministic-three-way-invoice-reconciliation)
 - [Pre-Customs Export Document Parity & Compliance Gate (Concept Project)](https://ratvic.in/case-studies/export-shipment-packet-verification)
 - [Policy-Gated Procurement Assistant for Plant Operations (Concept Project)](https://ratvic.in/case-studies/erp-governed-procurement-agent)
 
-## Engineering Guides & Technical Answers
+## Engineering Guides & Direct Technical Answers
+- [Insights Hub](https://ratvic.in/insights)
 - [Invoice and Purchase Order Reconciliation: Deterministic Architecture Guide](https://ratvic.in/insights/invoice-and-purchase-order-reconciliation-guide)
 - [Designing Three-Way Invoice Matching for High-SKU Manufacturing](https://ratvic.in/insights/three-way-matching-in-manufacturing-erp)
 - [Manufacturing Automation: Connecting Procurement, Quality Docs, and ERP Approvals](https://ratvic.in/insights/manufacturing-procurement-and-plant-automation)
@@ -46,7 +58,11 @@ Every public demonstration distinguishes clearly between runnable product demons
 - [Why Enterprise AI Workflows Require Deterministic Verification Layers](https://ratvic.in/insights/why-ai-workflows-need-deterministic-verification)
 - [Implementing Rotating Refresh Token Families Without LocalStorage](https://ratvic.in/insights/rotating-refresh-tokens-and-httponly-sessions)
 
-## Engagement & Company
+## Frequently Asked Technical Questions
+- What is the difference between 2-way and 3-way matching? Two-way matching compares the supplier invoice against the purchase order; three-way matching adds the Goods Receipt Note (GRN) to verify billed quantities do not exceed net accepted deliveries.
+- How is tenant data isolated? Authenticated API transactions bind `app.current_org_id` in PostgreSQL Row-Level Security policies, backed by HTTP `X-Robots-Tag: noindex, nofollow` across private portals (`app.ratvic.in`, `crm.ratvic.in`, `console.ratvic.in`).
+
+## Company & Contact
 - [About RATVIC](https://ratvic.in/about)
 - [Contact Engineers](https://ratvic.in/contact)
 - [Book a Consultation](https://ratvic.in/book-consultation)

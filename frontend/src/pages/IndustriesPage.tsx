@@ -66,12 +66,13 @@ export default function IndustriesPage() {
           </p>
 
           <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {industries.map((ind) => (
+            {industries.map((ind, idx) => (
               <Link key={ind.slug} to={`/industries/${ind.slug}`} className="block h-full">
                 <IndustryCard
                   title={ind.title}
                   summary={ind.summary}
                   imagePath={ind.imagePath}
+                  imagePriority={idx < 2}
                 />
               </Link>
             ))}

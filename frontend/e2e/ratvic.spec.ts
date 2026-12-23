@@ -675,4 +675,43 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(adminPage.getByRole("heading").first()).toBeVisible();
     await adminCtx.close();
   });
+
+  test("serves pre-rendered static HTML, GEO overview, AEO guide filtering, llms.txt, and clean public footer boundaries", async ({
+    page,
+    request,
+  }) => {
+    const svcHtmlRes = await request.get("/services/ai-agent-development.html");
+    expect(svcHtmlRes.status()).toBe(200);
+    const svcHtml = await svcHtmlRes.text();
+    expect(svcHtml).toContain('data-ratvic-static="true"');
+    expect(svcHtml).toContain("<h1>AI Agent Development</h1>");
+    expect(svcHtml).toContain("Engineering Capabilities");
+    expect(svcHtml).toContain('<link rel="canonical" href="https://ratvic.in/services/ai-agent-development" />');
+
+    const guideHtmlRes = await request.get("/insights/invoice-and-purchase-order-reconciliation-guide.html");
+    expect(guideHtmlRes.status()).toBe(200);
+    const guideHtml = await guideHtmlRes.text();
+    expect(guideHtml).toContain("Frequently Asked Questions");
+    expect(guideHtml).toContain("What is the difference between 2-way and 3-way invoice matching?");
+
+    const sitemapRes = await request.get("/sitemap.xml");
+    expect(sitemapRes.status()).toBe(200);
+    const sitemapBody = await sitemapRes.text();
+    expect(sitemapBody).toContain("<loc>https://ratvic.in/solutions/invoice-po-reconciliation</loc>");
+    expect(sitemapBody).not.toContain("/dashboard");
+
+    const llmsRes = await request.get("/llms.txt");
+    expect(llmsRes.status()).toBe(200);
+    expect(await llmsRes.text()).toContain("Sitemap: https://ratvic.in/sitemap.xml");
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "What is RATVIC?" })).toBeVisible();
+    await expect(page.locator("footer").getByText("console.ratvic.in")).toHaveCount(0);
+    await expect(page.locator("footer").getByText("crm.ratvic.in")).toHaveCount(0);
+
+    await page.goto("/insights?q=Three-Way");
+    await expect(page.getByText(/Three-Way Invoice Matching/i).first()).toBeVisible();
+    const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
+    expect(canonical).toBe("https://ratvic.in/insights");
+  });
 });

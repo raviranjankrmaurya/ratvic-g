@@ -84,7 +84,7 @@ export default function CaseStudiesPage() {
           </div>
 
           <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {filtered.map((cs) => (
+            {filtered.map((cs, idx) => (
               <Link key={cs.slug} to={`/case-studies/${cs.slug}`} className="block h-full">
                 <CaseStudyCard
                   classificationLabel={cs.classificationLabel}
@@ -93,6 +93,7 @@ export default function CaseStudiesPage() {
                   summary={cs.summary}
                   stack={cs.stack}
                   imagePath={cs.imagePath}
+                  imagePriority={idx < 2}
                 />
               </Link>
             ))}

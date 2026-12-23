@@ -98,6 +98,7 @@ export default function ContactPage() {
       const msg = err instanceof ApiError ? err.message : "Failed to submit enquiry.";
       setSubmitError(msg);
       setCaptchaReset((v) => v + 1);
+      trackPublicEvent("form_submit_error", { form_name: "contact_enquiry" });
       pushToast({ variant: "error", title: "Submission failed", description: msg });
     }
   };
@@ -158,7 +159,16 @@ export default function ContactPage() {
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+                <form
+                  onSubmit={handleSubmit(onSubmit, (fieldErrs) =>
+                    trackPublicEvent("form_validation_error", {
+                      form_name: "contact_enquiry",
+                      invalid_count: Object.keys(fieldErrs).length,
+                    })
+                  )}
+                  className="space-y-5"
+                  noValidate
+                >
                   <p className="text-xs text-[#94A3B8]">
                     Fields marked with <span className="text-[#EF4444]">*</span> are required.
                   </p>
