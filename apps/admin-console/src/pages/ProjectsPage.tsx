@@ -117,7 +117,7 @@ export function ProjectsPage() {
       ) : (
         <div className="space-y-3">
           {filtered.map((p) => (
-            <div key={p.id} className="flex flex-wrap items-center justify-between gap-4 border border-[#26313B] bg-[#141A20] p-4">
+            <div key={p.id} className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={p.status} />
@@ -178,7 +178,7 @@ export function ProjectsPage() {
       <Drawer open={Boolean(activeSelected)} title={activeSelected ? activeSelected.name : ""} onClose={() => setSelected(null)}>
         {activeSelected && (
           <div className="space-y-5 text-xs">
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[#3DDC97]">{activeSelected.organizationName}</span>
                 <StatusBadge status={activeSelected.status} />
@@ -206,7 +206,7 @@ export function ProjectsPage() {
                 </PrimaryButton>
               </div>
               {(activeSelected.milestones || []).map((m) => (
-                <div key={m.id} className="flex items-center justify-between border border-[#26313B] bg-[#141A20] p-3">
+                <div key={m.id} className="flex items-center justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3">
                   <div>
                     <p className="font-medium text-[#E8EDF2]">{m.title}</p>
                     <p className="font-mono text-[11px] text-[#94A3B8]">{m.ownerEmail}</p>
@@ -225,7 +225,7 @@ export function ProjectsPage() {
             <div className="space-y-2">
               <h4 className="font-mono text-[11px] uppercase text-[#94A3B8]">Immutable Phase History</h4>
               {(activeSelected.history || []).map((h) => (
-                <div key={h.id} className="border border-[#26313B] bg-[#141A20] p-2.5">
+                <div key={h.id} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-2.5">
                   <p className="font-mono text-[#E8EDF2]">
                     {h.previousPhase ? `${h.previousPhase} → ` : ""}{h.newPhase} ({h.newStatus})
                   </p>

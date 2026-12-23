@@ -83,7 +83,7 @@ export default function ContactsPage() {
             </SecondaryButton>
             <a
               href={apiClient.crm.exportContactsCsvUrl()}
-              className="inline-flex items-center gap-1.5 border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
             >
               <Download className="h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
             </a>
@@ -96,7 +96,7 @@ export default function ContactsPage() {
 
       {toast && <CrmToast {...toast} onDismiss={() => setToast(null)} />}
 
-      <div className="grid gap-3 border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
+      <div className="grid gap-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
         <div className="sm:col-span-2">
           <TextInput id="ct-search" label="Search Contacts" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, email, company, title..." />
         </div>
@@ -130,7 +130,7 @@ export default function ContactsPage() {
       ) : error ? (
         <ErrorState description="Failed to load CRM contacts." onRetry={() => void refetch()} />
       ) : (
-        <div className="overflow-x-auto border border-[#26313B] bg-[#141A20]">
+        <div className="overflow-x-auto rounded-2xl border border-[#26313B] bg-[#141A20]">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
               <tr>
@@ -327,7 +327,7 @@ export default function ContactsPage() {
       >
         {contactDetail?.contact && (
           <div className="space-y-5 text-xs">
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-1">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-1">
               <p className="font-medium text-[#E8EDF2]">{contactDetail.contact.fullName}</p>
               <p className="font-mono text-[#94A3B8]">{contactDetail.contact.email}</p>
               <p className="text-[#94A3B8]">{contactDetail.contact.companyName || "No company"} • {contactDetail.contact.jobTitle || "No title"}</p>
@@ -337,7 +337,7 @@ export default function ContactsPage() {
               </div>
             </div>
 
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2">
               <p className="font-mono text-[11px] text-[#3DDC97]">IMMUTABLE CONSENT AUDIT LOG</p>
               {contactDetail.consentHistory.length === 0 ? (
                 <p className="text-[#94A3B8]">No consent events recorded.</p>
@@ -356,7 +356,7 @@ export default function ContactsPage() {
               )}
             </div>
 
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2">
               <p className="font-mono text-[11px] text-[#3DDC97]">ASSOCIATED DEALS &amp; ACTIVITIES</p>
               {contactDetail.deals.map((d) => (
                 <div key={d.id} className="flex justify-between border border-[#26313B] bg-[#0B0F14] p-2">

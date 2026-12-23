@@ -20,7 +20,7 @@ import {
   Workflow,
   CheckCircle2,
 } from "lucide-react";
-import { motion, useScroll, useSpring, useTransform } from "framer-motion";
+import { AnimatePresence, motion, useScroll, useSpring, useTransform } from "framer-motion";
 import { Accordion } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { AntigravityFieldCanvas } from "../components/interactive/AntigravityFieldCanvas";
@@ -32,18 +32,18 @@ import { ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 const CAPABILITY_WAVE_ICONS = [
-  { label: "Invoices", Icon: FileSpreadsheet, offsetY: "translate-y-2" },
-  { label: "Agents", Icon: Cpu, offsetY: "-translate-y-2" },
-  { label: "Tolerance", Icon: Scale, offsetY: "-translate-y-5" },
-  { label: "Security", Icon: ShieldCheck, offsetY: "-translate-y-6" },
-  { label: "Matching", Icon: GitCompare, offsetY: "-translate-y-4" },
-  { label: "Isolation", Icon: Lock, offsetY: "translate-y-0" },
-  { label: "Ledger", Icon: Database, offsetY: "translate-y-3" },
-  { label: "State Flow", Icon: Workflow, offsetY: "translate-y-1" },
-  { label: "Rust Core", Icon: Terminal, offsetY: "-translate-y-3" },
-  { label: "Checksums", Icon: FileCheck2, offsetY: "-translate-y-5" },
-  { label: "Schemas", Icon: Layers, offsetY: "-translate-y-3" },
-  { label: "Sign-off", Icon: CheckCircle2, offsetY: "translate-y-1" },
+  { label: "Invoices", Icon: FileSpreadsheet, offsetY: "translate-y-2", baseY: 8 },
+  { label: "Agents", Icon: Cpu, offsetY: "-translate-y-2", baseY: -8 },
+  { label: "Tolerance", Icon: Scale, offsetY: "-translate-y-5", baseY: -18 },
+  { label: "Security", Icon: ShieldCheck, offsetY: "-translate-y-6", baseY: -22 },
+  { label: "Matching", Icon: GitCompare, offsetY: "-translate-y-4", baseY: -14 },
+  { label: "Isolation", Icon: Lock, offsetY: "translate-y-0", baseY: 0 },
+  { label: "Ledger", Icon: Database, offsetY: "translate-y-3", baseY: 12 },
+  { label: "State Flow", Icon: Workflow, offsetY: "translate-y-1", baseY: 4 },
+  { label: "Rust Core", Icon: Terminal, offsetY: "-translate-y-3", baseY: -12 },
+  { label: "Checksums", Icon: FileCheck2, offsetY: "-translate-y-5", baseY: -18 },
+  { label: "Schemas", Icon: Layers, offsetY: "-translate-y-3", baseY: -10 },
+  { label: "Sign-off", Icon: CheckCircle2, offsetY: "translate-y-1", baseY: 6 },
 ];
 
 const OPERATIONAL_PROBLEMS = [
@@ -415,7 +415,7 @@ export default function HomePage() {
     target: showcaseRef,
     offset: ["start end", "end start"],
   });
-  const showcaseY = useTransform(showcaseProgress, [0, 1], [10, -14]);
+  const showcaseY = useTransform(showcaseProgress, [0, 1], [24, -24]);
 
   const scrollProofStrip = (dir: -1 | 1) => {
     proofScrollRef.current?.scrollBy({ left: dir * 360, behavior: "smooth" });
@@ -436,9 +436,9 @@ export default function HomePage() {
 
         <div className="relative z-10 mx-auto w-full min-w-0 max-w-5xl px-4 text-center sm:px-6">
           <motion.div
-            initial={{ y: 12 }}
-            animate={{ y: 0 }}
-            transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+            initial={{ opacity: 0.25, y: 20, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.65, ease: EASE_OUT_EXPO }}
             className="min-w-0"
           >
             <div className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-[#94A3B8]">
@@ -506,20 +506,43 @@ export default function HomePage() {
             aria-hidden="true"
             className="mx-auto grid max-w-5xl grid-cols-6 gap-3 pb-10 sm:grid-cols-12 sm:gap-4"
           >
-            {CAPABILITY_WAVE_ICONS.map(({ label, Icon, offsetY }) => (
-              <div key={label} className={`flex flex-col items-center ${offsetY}`}>
-                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#E8EDF2] shadow-sm sm:h-14 sm:w-14">
+            {CAPABILITY_WAVE_ICONS.map(({ label, Icon, baseY }, idx) => (
+              <motion.div
+                key={label}
+                initial={{ opacity: 0.25, y: baseY + 14 }}
+                whileInView={{ opacity: 1, y: baseY }}
+                viewport={{ once: true, amount: 0.1 }}
+                transition={{ duration: 0.45, delay: idx * 0.03, ease: EASE_OUT_EXPO }}
+                className="flex flex-col items-center"
+              >
+                <motion.div
+                  animate={{ y: [0, -7, 0] }}
+                  transition={{
+                    duration: 3.2,
+                    delay: idx * 0.22,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                  }}
+                  whileHover={{ scale: 1.12, y: -6 }}
+                  className="flex h-12 w-12 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#E8EDF2] shadow-sm transition-colors hover:border-[#007A74] sm:h-14 sm:w-14"
+                >
                   <Icon className="h-5 w-5 text-[#007A74]" strokeWidth={1.75} />
-                </div>
-              </div>
+                </motion.div>
+              </motion.div>
             ))}
           </div>
 
-          <div className="mt-6 max-w-4xl">
+          <motion.div
+            initial={{ opacity: 0.25, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+            className="mt-6 max-w-4xl"
+          >
             <h2 className="text-2xl font-medium leading-[1.2] text-[#E8EDF2] sm:text-4xl lg:text-[2.75rem]">
               {copy.hero.statement}
             </h2>
-          </div>
+          </motion.div>
         </div>
       </section>
 
@@ -597,13 +620,15 @@ export default function HomePage() {
                   />
                 </div>
 
-                <motion.div
-                  key={activeStage.id}
-                  initial={{ opacity: 0.75, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
-                  className="mt-5 rounded-2xl bg-[#0B0F14] p-5"
-                >
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={activeStage.id}
+                    initial={{ opacity: 0.25, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0.25, y: -6 }}
+                    transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                    className="mt-5 rounded-2xl bg-[#0B0F14] p-5"
+                  >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-xs font-medium text-[#007A74]">
                       {activeStage.runtime}
@@ -633,7 +658,8 @@ export default function HomePage() {
                       </div>
                     ))}
                   </dl>
-                </motion.div>
+                  </motion.div>
+                </AnimatePresence>
               </motion.div>
             </div>
           </div>
@@ -680,23 +706,36 @@ export default function HomePage() {
 
           {/* 6 Operational Failure Points */}
           <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {OPERATIONAL_PROBLEMS.map((item) => (
-              <div key={item.problem} className="rounded-2xl bg-[#0B0F14] p-5">
+            {OPERATIONAL_PROBLEMS.map((item, idx) => (
+              <motion.div
+                key={item.problem}
+                initial={{ opacity: 0.25, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.08 }}
+                transition={{ duration: 0.42, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
+                whileHover={{ y: -3 }}
+                className="rounded-2xl bg-[#0B0F14] p-5 transition-shadow hover:shadow-md"
+              >
                 <h3 className="text-base font-semibold text-[#E8EDF2]">{item.problem}</h3>
                 <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">{item.impact}</p>
                 <p className="mt-3 font-mono text-xs leading-relaxed text-[#007A74]">
                   {item.resolution}
                 </p>
-              </div>
+              </motion.div>
             ))}
           </div>
 
           {/* 6 Core Solutions */}
           <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {CORE_SOLUTIONS.map((sol) => (
-              <div
+            {CORE_SOLUTIONS.map((sol, idx) => (
+              <motion.div
                 key={sol.title}
-                className="flex flex-col justify-between rounded-2xl border border-[#26313B] bg-[#0B0F14] p-6"
+                initial={{ opacity: 0.25, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.08 }}
+                transition={{ duration: 0.44, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
+                whileHover={{ y: -4 }}
+                className="flex flex-col justify-between rounded-2xl border border-[#26313B] bg-[#0B0F14] p-6 transition-colors hover:border-[#007A74]/60 hover:shadow-lg"
               >
                 <div>
                   <h3 className="text-lg font-semibold text-[#E8EDF2]">{sol.title}</h3>
@@ -723,7 +762,7 @@ export default function HomePage() {
                     <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
                   </Link>
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
@@ -735,7 +774,13 @@ export default function HomePage() {
 
         <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
           <div className="grid gap-14 text-center md:grid-cols-2 md:gap-12">
-            <div className="flex flex-col items-center">
+            <motion.div
+              initial={{ opacity: 0.25, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.1 }}
+              transition={{ duration: 0.48, ease: EASE_OUT_EXPO }}
+              className="flex flex-col items-center"
+            >
               <span className="rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-1 font-mono text-xs text-[#94A3B8]">
                 {copy.sections.dualLeftTag}
               </span>
@@ -750,9 +795,15 @@ export default function HomePage() {
                   {copy.sections.dualLeftCta}
                 </Link>
               </div>
-            </div>
+            </motion.div>
 
-            <div className="flex flex-col items-center">
+            <motion.div
+              initial={{ opacity: 0.25, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.1 }}
+              transition={{ duration: 0.48, delay: 0.08, ease: EASE_OUT_EXPO }}
+              className="flex flex-col items-center"
+            >
               <span className="rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-1 font-mono text-xs text-[#94A3B8]">
                 {copy.sections.dualRightTag}
               </span>
@@ -767,7 +818,7 @@ export default function HomePage() {
                   {copy.sections.dualRightCta}
                 </Link>
               </div>
-            </div>
+            </motion.div>
           </div>
 
           {/* Interactive Delivery Strip: Discover -> Design -> Pilot -> Integrate -> Govern */}
@@ -796,12 +847,21 @@ export default function HomePage() {
                 );
               })}
             </div>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
-              <span className="text-[#94A3B8]">
-                Active Phase: <strong className="text-[#E8EDF2]">{activePhase.name}</strong>
-              </span>
-              <span className="font-mono text-[#007A74]">{activePhase.artifact}</span>
-            </div>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activePhase.id}
+                initial={{ opacity: 0.25, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0.25, y: -4 }}
+                transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-xs"
+              >
+                <span className="text-[#94A3B8]">
+                  Active Phase: <strong className="text-[#E8EDF2]">{activePhase.name}</strong>
+                </span>
+                <span className="font-mono text-[#007A74]">{activePhase.artifact}</span>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </section>
@@ -822,33 +882,41 @@ export default function HomePage() {
           </div>
 
           <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {INDUSTRY_SOLUTIONS.map((ind) => (
-              <Link
+            {INDUSTRY_SOLUTIONS.map((ind, idx) => (
+              <motion.div
                 key={ind.slug}
-                to={`/industries/${ind.slug}`}
-                className="group flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                initial={{ opacity: 0.25, y: 22 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.06 }}
+                transition={{ duration: 0.46, delay: idx * 0.05, ease: EASE_OUT_EXPO }}
+                whileHover={{ y: -4 }}
               >
-                <div className="aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#0B0F14]">
-                  <img
-                    src={ind.image}
-                    srcSet={`${ind.image400} 400w, ${ind.image} 800w`}
-                    sizes="(max-width: 767px) 92vw, (max-width: 1023px) 46vw, 31vw"
-                    alt={ind.alt}
-                    width={800}
-                    height={450}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transform-none"
-                  />
-                </div>
-                <h3 className="mt-4 text-xl font-semibold text-[#E8EDF2] transition-colors group-hover:text-[#007A74]">
-                  {ind.title}
-                </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#94A3B8]">{ind.summary}</p>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#007A74]">
-                  Explore architecture <ChevronRight className="h-3.5 w-3.5" />
-                </span>
-              </Link>
+                <Link
+                  to={`/industries/${ind.slug}`}
+                  className="group flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                >
+                  <div className="aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#0B0F14]">
+                    <img
+                      src={ind.image}
+                      srcSet={`${ind.image400} 400w, ${ind.image} 800w`}
+                      sizes="(max-width: 767px) 92vw, (max-width: 1023px) 46vw, 31vw"
+                      alt={ind.alt}
+                      width={800}
+                      height={450}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transform-none"
+                    />
+                  </div>
+                  <h3 className="mt-4 text-xl font-semibold text-[#E8EDF2] transition-colors group-hover:text-[#007A74]">
+                    {ind.title}
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[#94A3B8]">{ind.summary}</p>
+                  <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#007A74]">
+                    Explore architecture <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                  </span>
+                </Link>
+              </motion.div>
             ))}
           </div>
 
@@ -882,32 +950,41 @@ export default function HomePage() {
               ref={proofScrollRef}
               className="mt-8 grid snap-x gap-6 overflow-x-auto pb-2 sm:grid-cols-2 lg:grid-cols-4"
             >
-              {PROOF_ARTIFACTS.map((item) => (
-                <Link
+              {PROOF_ARTIFACTS.map((item, idx) => (
+                <motion.div
                   key={item.title}
-                  to={item.to}
-                  className="group flex snap-start flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  initial={{ opacity: 0.25, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.06 }}
+                  transition={{ duration: 0.44, delay: idx * 0.05, ease: EASE_OUT_EXPO }}
+                  whileHover={{ y: -4 }}
+                  className="snap-start"
                 >
-                  <div className="aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#0B0F14]">
-                    <img
-                      src={item.image}
-                      alt={item.alt}
-                      width={800}
-                      height={450}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                    />
-                  </div>
-                  <p className="mt-3 font-mono text-[11px] font-medium text-[#22C55E]">{item.tag}</p>
-                  <h3 className="mt-1 text-base font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1 text-xs text-[#94A3B8]">{item.meta}</p>
-                  <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#007A74]">
-                    Inspect <ChevronRight className="h-3.5 w-3.5" />
-                  </span>
-                </Link>
+                  <Link
+                    to={item.to}
+                    className="group flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  >
+                    <div className="aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#0B0F14]">
+                      <img
+                        src={item.image}
+                        alt={item.alt}
+                        width={800}
+                        height={450}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                      />
+                    </div>
+                    <p className="mt-3 font-mono text-[11px] font-medium text-[#22C55E]">{item.tag}</p>
+                    <h3 className="mt-1 text-base font-semibold text-[#E8EDF2] transition-colors group-hover:text-[#007A74]">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 text-xs text-[#94A3B8]">{item.meta}</p>
+                    <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#007A74]">
+                      Inspect <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                    </span>
+                  </Link>
+                </motion.div>
               ))}
             </div>
           </div>
@@ -922,12 +999,20 @@ export default function HomePage() {
               {copy.sections.architectureTitle}
             </h2>
             <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {ENGINEERING_STACK.map((item) => (
-                <div key={item.component} className="rounded-2xl bg-[#141A20] p-5">
+              {ENGINEERING_STACK.map((item, idx) => (
+                <motion.div
+                  key={item.component}
+                  initial={{ opacity: 0.25, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.06 }}
+                  transition={{ duration: 0.4, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
+                  whileHover={{ y: -3 }}
+                  className="rounded-2xl bg-[#141A20] p-5 transition-shadow hover:shadow-md"
+                >
                   <p className="font-mono text-xs font-medium text-[#007A74]">{item.role}</p>
                   <h3 className="mt-1 text-base font-semibold text-[#E8EDF2]">{item.component}</h3>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">{item.detail}</p>
-                </div>
+                </motion.div>
               ))}
             </div>
           </div>
@@ -962,12 +1047,21 @@ export default function HomePage() {
               })}
             </div>
 
-            <div className="mx-auto mt-6 max-w-2xl rounded-2xl bg-[#0B0F14] p-5">
-              <p className="font-mono text-xs text-[#007A74]">{activeEngagement.label}</p>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#E8EDF2]">
-                {activeEngagement.detail}
-              </p>
-            </div>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeEngagement.id}
+                initial={{ opacity: 0.25, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0.25, y: -6 }}
+                transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                className="mx-auto mt-6 max-w-2xl rounded-2xl bg-[#0B0F14] p-5"
+              >
+                <p className="font-mono text-xs text-[#007A74]">{activeEngagement.label}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#E8EDF2]">
+                  {activeEngagement.detail}
+                </p>
+              </motion.div>
+            </AnimatePresence>
           </div>
 
           {/* 7-Item Verification FAQ Accordion */}
@@ -982,7 +1076,13 @@ export default function HomePage() {
 
       {/* 8. High-Impact Dark Closing Card (Screenshot 9 pattern) */}
       <section className="bg-[#0B0F14] px-4 pb-10 sm:px-6">
-        <div className="relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-[#111820] px-6 py-16 text-[#F4F7FA] sm:px-14 sm:py-24">
+        <motion.div
+          initial={{ opacity: 0.25, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.08 }}
+          transition={{ duration: 0.52, ease: EASE_OUT_EXPO }}
+          className="relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-[#111820] px-6 py-16 text-[#F4F7FA] sm:px-14 sm:py-24"
+        >
           <AntigravityFieldCanvas variant="burst" forceDark />
           <div className="relative z-10 max-w-2xl">
             <h2 className="text-3xl font-medium leading-[1.14] text-[#F4F7FA] sm:text-5xl">
@@ -1024,7 +1124,7 @@ export default function HomePage() {
               </span>
             </div>
           </div>
-        </div>
+        </motion.div>
       </section>
     </PublicLayout>
   );

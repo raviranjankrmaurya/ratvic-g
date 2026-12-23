@@ -68,7 +68,7 @@ export default function CompaniesPage() {
 
       {toast && <CrmToast {...toast} onDismiss={() => setToast(null)} />}
 
-      <div className="grid gap-3 border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
+      <div className="grid gap-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
         <div className="sm:col-span-2">
           <TextInput id="co-search" label="Search Accounts" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Company name, domain, email..." />
         </div>
@@ -87,7 +87,7 @@ export default function CompaniesPage() {
       ) : error ? (
         <ErrorState description="Failed to load companies." onRetry={() => void refetch()} />
       ) : companies.length === 0 ? (
-        <div className="border border-[#26313B] bg-[#141A20] p-10 text-center">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-10 text-center">
           <p className="text-sm font-medium text-[#E8EDF2]">No companies match your search</p>
           <p className="mt-1 text-xs text-[#94A3B8]">Create a company account or convert a qualified lead.</p>
         </div>
@@ -97,7 +97,7 @@ export default function CompaniesPage() {
             <Link
               key={c.id}
               to={`/companies/${c.id}`}
-              className="block border border-[#26313B] bg-[#141A20] p-5 transition-colors hover:border-[#007A74] hover:bg-[#1B232B]"
+              className="block overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-5 transition-colors hover:border-[#007A74] hover:bg-[#1B232B]"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2.5">

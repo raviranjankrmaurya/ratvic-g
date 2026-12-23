@@ -151,6 +151,12 @@ test.describe("RATVIC Platform E2E", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Make enterprise operations verifiable");
+    const canvasFrameA = await page.evaluate(() => document.querySelector("canvas")?.toDataURL() || "");
+    await page.mouse.move(480, 320);
+    await page.waitForTimeout(400);
+    const canvasFrameB = await page.evaluate(() => document.querySelector("canvas")?.toDataURL() || "");
+    expect(canvasFrameA.length).toBeGreaterThan(100);
+    expect(canvasFrameB).not.toBe(canvasFrameA);
     await expect(page.getByRole("link", { name: "Book a Technical Demo" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Explore Solutions" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Sign In" }).first()).toBeVisible();

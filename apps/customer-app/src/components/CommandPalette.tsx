@@ -149,7 +149,7 @@ export function CommandPalette({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl overflow-hidden border border-[#26313B] bg-[#141A20] shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-3xl border border-[#26313B] bg-[#141A20] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
@@ -181,7 +181,7 @@ export function CommandPalette({
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="border border-[#26313B] px-1.5 py-0.5 font-mono text-[10px] text-[#94A3B8] hover:text-[#E8EDF2]"
+            className="flex h-7 w-7 items-center justify-center rounded-full border border-[#26313B] text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -212,7 +212,7 @@ export function CommandPalette({
                       <p className="truncate font-mono text-[11px] text-[#94A3B8]">{item.subtitle}</p>
                     </div>
                   </div>
-                  <span className="shrink-0 border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 font-mono text-[10px] text-[#94A3B8]">
+                  <span className="shrink-0 rounded-full border border-[#26313B] bg-[#0B0F14] px-2.5 py-0.5 font-mono text-[10px] text-[#94A3B8]">
                     {item.category}
                   </span>
                 </button>

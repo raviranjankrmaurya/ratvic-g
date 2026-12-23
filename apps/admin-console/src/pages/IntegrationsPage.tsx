@@ -74,7 +74,7 @@ export function IntegrationsPage() {
       ) : filtered.length === 0 ? (
         <EmptyStateBox title="No integrations configured" description="Tenant ERP and webhook connectors will appear here once provisioned." />
       ) : (
-        <div className="border border-[#26313B] bg-[#141A20] overflow-x-auto">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
               <tr>
@@ -129,7 +129,7 @@ export function IntegrationsPage() {
       <Drawer open={Boolean(selected)} title={selected ? `Connector: ${selected.provider}` : ""} onClose={() => setSelected(null)}>
         {selected && (
           <div className="space-y-4 text-xs">
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[#E8EDF2]">{selected.organizationName || selected.organizationId}</span>
                 <StatusBadge status={selected.status} />

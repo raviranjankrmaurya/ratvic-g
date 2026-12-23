@@ -112,7 +112,7 @@ export function AgentsPage() {
 
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
-      <div className="rounded-md border border-[#26313B] bg-[#141A20] p-5 space-y-4">
+      <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-5 space-y-4">
         <div className="grid gap-4 sm:grid-cols-4">
           <TextInput
             id="ag-name"
@@ -178,7 +178,7 @@ export function AgentsPage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {agents.map((a) => (
-            <div key={a.id} className="rounded-md border border-[#26313B] bg-[#141A20] p-5 space-y-3">
+            <div key={a.id} className="rounded-2xl border border-[#26313B] bg-[#141A20] p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-semibold text-[#E8EDF2]">{a.name}</h3>
                 <StatusBadge status={a.status} />
@@ -262,7 +262,7 @@ export function AutomationsPage() {
       />
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
-      <div className="grid gap-3 rounded-md border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
+      <div className="grid gap-3 rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
         <TextInput
           id="auto-name"
           label="Workflow Name"
@@ -328,7 +328,7 @@ export function AutomationsPage() {
           description="Create your first automated workflow above to streamline repetitive operations."
         />
       ) : (
-        <div className="divide-y divide-[#26313B] overflow-hidden rounded-md border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {items.map((w) => (
             <div key={w.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div>
@@ -390,7 +390,7 @@ export function IntegrationsPage() {
       />
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
-      <div className="grid gap-3 rounded-md border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
+      <div className="grid gap-3 rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
         <TextInput
           id="int-prov"
           label="Business System"
@@ -458,7 +458,7 @@ export function IntegrationsPage() {
           {items.map((c) => (
             <div
               key={c.id}
-              className="flex items-center justify-between gap-4 rounded-md border border-[#26313B] bg-[#141A20] p-5"
+              className="flex items-center justify-between gap-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5"
             >
               <div className="space-y-1">
                 <div className="flex items-center gap-2.5">

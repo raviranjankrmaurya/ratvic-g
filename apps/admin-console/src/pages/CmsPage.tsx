@@ -184,7 +184,7 @@ export function CmsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="border border-[#26313B] bg-[#141A20] px-4 py-2.5 text-xs text-[#94A3B8]">
+      <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-4 py-2.5 text-xs text-[#94A3B8]">
         Public website API routes (<code className="text-[#3DDC97]">/api/v1/public/*</code>) strictly return{" "}
         <strong className="text-[#E8EDF2]">PUBLISHED</strong> entities. Draft, Review, Scheduled, and Archived items stay hidden from public visitors.
       </div>
@@ -235,7 +235,7 @@ export function CmsPage() {
             {articles.map((a) => {
               const st = a.status || (a.published === false ? "DRAFT" : "PUBLISHED");
               return (
-                <div key={a.id} className="flex flex-wrap items-center justify-between gap-4 border border-[#26313B] bg-[#141A20] p-4">
+                <div key={a.id} className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={st} />
@@ -298,7 +298,7 @@ export function CmsPage() {
                 ? data.industries.map((x) => ({ ...x, type: "INDUSTRY" as const, extra: x.slug }))
                 : data.caseStudies.map((x) => ({ ...x, type: "CASE_STUDY" as const, extra: x.classificationLabel }))
           ).map((item) => (
-            <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 border border-[#26313B] bg-[#141A20] p-4">
+            <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={item.status || (item.published === false ? "DRAFT" : "PUBLISHED")} />
@@ -331,7 +331,7 @@ export function CmsPage() {
 
       {subTab === "faqs" && (
         <div className="grid gap-5 lg:grid-cols-2">
-          <div className="space-y-3 border border-[#26313B] bg-[#141A20] p-4">
+          <div className="space-y-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
             <h4 className="text-sm font-semibold text-[#E8EDF2]">Add Public FAQ Entry</h4>
             <TextInput id="faq-q" label="Question" value={faqForm.question} onChange={(e) => setFaqForm({ ...faqForm, question: e.target.value })} />
             <TextAreaField id="faq-a" label="Answer" rows={4} value={faqForm.answer} onChange={(e) => setFaqForm({ ...faqForm, answer: e.target.value })} />
@@ -355,7 +355,7 @@ export function CmsPage() {
           </div>
           <div className="space-y-2">
             {(data.faqs || []).map((f) => (
-              <div key={f.id} className="border border-[#26313B] bg-[#141A20] p-4 text-xs">
+              <div key={f.id} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-medium text-[#E8EDF2]">{f.question}</p>
                   <button
@@ -374,7 +374,7 @@ export function CmsPage() {
 
       {subTab === "media" && (
         <div className="grid gap-5 lg:grid-cols-2">
-          <div className="space-y-3 border border-[#26313B] bg-[#141A20] p-4">
+          <div className="space-y-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
             <h4 className="flex items-center gap-2 text-sm font-semibold text-[#E8EDF2]">
               <ImageIcon className="h-4 w-4 text-[#3DDC97]" /> Register Validated Media Asset
             </h4>
@@ -400,10 +400,10 @@ export function CmsPage() {
           </div>
           <div className="space-y-2">
             {(data.mediaAssets || []).length === 0 ? (
-              <p className="border border-[#26313B] bg-[#141A20] p-6 text-center text-xs text-[#94A3B8]">No custom media assets registered yet.</p>
+              <p className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-6 text-center text-xs text-[#94A3B8]">No custom media assets registered yet.</p>
             ) : (
               (data.mediaAssets || []).map((m) => (
-                <div key={m.id} className="border border-[#26313B] bg-[#141A20] p-3 text-xs">
+                <div key={m.id} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-medium text-[#E8EDF2]">{m.title}</span>
                     <span className="font-mono text-[11px] text-[#3DDC97]">{m.contentType}</span>
@@ -417,7 +417,7 @@ export function CmsPage() {
       )}
 
       {subTab === "revisions" && (
-        <div className="border border-[#26313B] bg-[#141A20] overflow-x-auto">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
               <tr>
@@ -485,7 +485,7 @@ export function CmsPage() {
       >
         {editingArticle && (
           <div className="space-y-4 text-xs">
-            <div className="flex items-center justify-between border border-[#26313B] bg-[#141A20] p-3">
+            <div className="flex items-center justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3">
               <span className="font-mono text-[#3DDC97]">/{editingArticle.slug}</span>
               <StatusBadge status={editingArticle.status || (editingArticle.published ? "PUBLISHED" : "DRAFT")} />
             </div>
@@ -550,7 +550,7 @@ export function CmsPage() {
               <h4 className="mb-2 font-mono text-[11px] uppercase text-[#94A3B8]">Version History</h4>
               <div className="space-y-2">
                 {(revisionsQuery.data || []).map((r) => (
-                  <div key={r.id} className="border border-[#26313B] bg-[#141A20] p-2.5">
+                  <div key={r.id} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-2.5">
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[#E8EDF2]">v{r.versionNumber} · {r.status}</span>
                       <span className="font-mono text-[11px] text-[#94A3B8]">{formatTimestamp(r.createdAt)}</span>

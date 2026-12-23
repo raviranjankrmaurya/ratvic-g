@@ -95,7 +95,7 @@ export function DealsPage() {
 
       {toast && <CrmToast {...toast} onDismiss={() => setToast(null)} />}
 
-      <div className="grid gap-3 border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
+      <div className="grid gap-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-4">
         <div className="sm:col-span-2">
           <TextInput id="dl-search" label="Search Deals" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Deal title or account name..." />
         </div>
@@ -122,7 +122,7 @@ export function DealsPage() {
       ) : error ? (
         <ErrorState description="Failed to load deals." onRetry={() => void refetch()} />
       ) : (
-        <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {deals.length === 0 ? (
             <p className="p-8 text-center text-xs text-[#94A3B8]">No deals match your filters.</p>
           ) : (
@@ -248,7 +248,7 @@ export function DealsPage() {
       <Drawer open={activeDealId !== null} title={dealDetail?.deal ? `Deal: ${dealDetail.deal.title}` : "Deal Details"} onClose={() => setActiveDealId(null)}>
         {dealDetail?.deal && (
           <div className="space-y-5 text-xs">
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-1.5">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-lg font-semibold text-[#3DDC97]">
                   {formatMoney(dealDetail.deal.amountUsd, dealDetail.deal.currency || "USD")}
@@ -259,7 +259,7 @@ export function DealsPage() {
               {dealDetail.deal.lostReason && <p className="text-[#EF4444]">Lost Reason: {dealDetail.deal.lostReason}</p>}
             </div>
 
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2">
               <p className="font-mono text-[11px] text-[#3DDC97]">STAGE AUDIT HISTORY</p>
               {dealDetail.stageHistory.map((h) => (
                 <div key={h.id} className="border-b border-[#26313B] pb-2 last:border-0">
@@ -274,7 +274,7 @@ export function DealsPage() {
               ))}
             </div>
 
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2">
               <p className="font-mono text-[11px] text-[#3DDC97]">LINKED PROPOSALS ({dealDetail.proposals.length})</p>
               {dealDetail.proposals.length === 0 ? (
                 <p className="text-[#94A3B8]">No proposals linked yet.</p>
@@ -337,7 +337,7 @@ export function PipelinePage() {
             value={ownerFilter}
             onChange={(e) => setOwnerFilter(e.target.value)}
             placeholder="Filter owner email..."
-            className="border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
+            className="rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
           />
         }
       />
@@ -355,7 +355,7 @@ export function PipelinePage() {
               setDragDealId(null);
               if (dragged) void handleStageChange(dragged, col.stage);
             }}
-            className="flex min-h-[360px] flex-col border border-[#26313B] bg-[#141A20] p-3"
+            className="flex min-h-[360px] flex-col overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3"
           >
             <div className="border-b border-[#26313B] pb-2.5 font-mono">
               <p className="text-[11px] font-semibold uppercase text-[#3DDC97]">{formatLabel(col.stage)}</p>
@@ -383,7 +383,7 @@ export function PipelinePage() {
                       aria-label={`Move ${c.title}`}
                       value={c.stage}
                       onChange={(e) => void handleStageChange(c, e.target.value)}
-                      className="w-full border border-[#26313B] bg-[#141A20] px-1.5 py-1 font-mono text-[10px] text-[#3DDC97]"
+                      className="w-full rounded-xl border border-[#26313B] bg-[#141A20] px-1.5 py-1 font-mono text-[10px] text-[#3DDC97]"
                     >
                       {PIPELINE_STAGES.map((st) => (
                         <option key={st} value={st}>

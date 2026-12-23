@@ -136,7 +136,7 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
       ) : filtered.length === 0 ? (
         <EmptyStateBox title="No matching users found" description="Adjust role or status filters to inspect users." />
       ) : (
-        <div className="border border-[#26313B] bg-[#141A20]">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
@@ -222,7 +222,7 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
           <QueryErrorBanner error={userDetailQuery.error} />
         ) : userDetailQuery.data ? (
           <div className="space-y-4 text-xs">
-            <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[#E8EDF2]">{userDetailQuery.data.user.email}</span>
                 <StatusBadge status={userDetailQuery.data.user.role} />
@@ -242,7 +242,7 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
               ) : (
                 <div className="space-y-2">
                   {userDetailQuery.data.organizations.map((m) => (
-                    <div key={m.organizationId} className="flex items-center justify-between border border-[#26313B] bg-[#141A20] p-3">
+                    <div key={m.organizationId} className="flex items-center justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3">
                       <span className="text-[#E8EDF2]">{m.organizationName || m.organizationId}</span>
                       <StatusBadge status={m.memberRole} />
                     </div>
@@ -255,7 +255,7 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
               <h4 className="mb-2 font-mono text-[11px] uppercase text-[#94A3B8]">Recent Auth &amp; Security Events</h4>
               <div className="space-y-2">
                 {userDetailQuery.data.auditLogs.slice(0, 12).map((a) => (
-                  <div key={a.id} className="border border-[#26313B] bg-[#141A20] p-2.5">
+                  <div key={a.id} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-2.5">
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[#E8EDF2]">{a.eventType}</span>
                       <StatusBadge status={a.outcome} />

@@ -141,7 +141,7 @@ export function ApprovalsPage() {
           {filtered.map((run) => (
             <div
               key={run.id}
-              className="rounded-md border border-[#26313B] bg-[#141A20] p-5 space-y-3"
+              className="rounded-2xl border border-[#26313B] bg-[#141A20] p-5 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -303,7 +303,7 @@ export function AnalyticsPage() {
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4 text-xs">
+        <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 space-y-4 text-xs">
           <h2 className="text-sm font-semibold text-[#E8EDF2]">Reconciliation Outcome Breakdown</h2>
           <div className="space-y-3">
             <div className="flex justify-between border-b border-[#26313B] pb-2">
@@ -324,7 +324,7 @@ export function AnalyticsPage() {
             </div>
           </div>
         </div>
-        <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4 text-xs">
+        <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 space-y-4 text-xs">
           <h2 className="text-sm font-semibold text-[#E8EDF2]">Workspace Utilization</h2>
           <div className="space-y-3">
             <div className="flex justify-between border-b border-[#26313B] pb-2">
@@ -437,7 +437,7 @@ export function AuditLogsPage() {
             aria-label="Filter by outcome"
             value={outcomeFilter}
             onChange={(e) => setOutcomeFilter(e.target.value)}
-            className="rounded-md border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
+            className="rounded-xl border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
           >
             <option value="ALL">All Statuses</option>
             <option value="SUCCESS">Completed</option>
@@ -471,7 +471,7 @@ export function AuditLogsPage() {
       >
         {selectedLog && (
           <div className="space-y-3 text-xs">
-            <div className="rounded border border-[#26313B] bg-[#141A20] p-4 space-y-2">
+            <div className="rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2">
               <p className="text-[#94A3B8]">
                 Record: <span className="text-[#E8EDF2]">{selectedLog.resourceType || "Workspace"}</span>
               </p>
@@ -486,7 +486,7 @@ export function AuditLogsPage() {
                 <StatusBadge status={selectedLog.outcome} />
               </div>
             </div>
-            <pre className="overflow-x-auto rounded border border-[#26313B] bg-[#141A20] p-4 font-mono text-xs text-[#3DDC97]">
+            <pre className="overflow-x-auto rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 font-mono text-xs text-[#3DDC97]">
               {JSON.stringify(selectedLog, null, 2)}
             </pre>
           </div>
@@ -571,7 +571,7 @@ export function OrganizationSettingsPage() {
       />
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
-      <div className="min-w-0 space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
+      <div className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
         <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
           <h2 className="text-sm font-semibold text-[#E8EDF2]">Workspace Profile</h2>
           <span className="font-mono text-[11px] text-[#3DDC97]">Role: {org.memberRole}</span>
@@ -631,9 +631,9 @@ export function OrganizationSettingsPage() {
         </section>
       )}
 
-      <div className="max-w-2xl space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-6">
+      <div className="max-w-2xl space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-6">
         <div className="grid gap-5 xl:grid-cols-2">
-        <section className="min-w-0 space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
+        <section className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
           <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">Personal Account Profile</h2><p className="mt-1 text-xs text-[#94A3B8]">Edit your profile details. Sign-in email is permanently read-only.</p></div>
           <TextInput id="account-email-readonly" label="Sign-in Email (cannot be changed)" value={account?.email || ""} disabled />
           <TextInput id="account-full-name" label="Full Name" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
@@ -644,7 +644,7 @@ export function OrganizationSettingsPage() {
             catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Profile update failed." }); }
           }}>Save Personal Profile</PrimaryButton>
         </section>
-        <section className="min-w-0 space-y-4 rounded-md border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
+        <section className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
           <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">AI Provider Credentials (BYOK)</h2><p className="mt-1 text-xs text-[#94A3B8]">Workspace Owner/Admin only. Plaintext keys are never returned after saving.</p></div>
           {canManageOrg ? <>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -721,7 +721,7 @@ export function OrganizationSettingsPage() {
         </div>
       </div>
 
-      <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6 space-y-4">
+      <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-[#E8EDF2]">
@@ -796,7 +796,7 @@ export function UserManagementPage() {
       />
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
-      <div className="grid gap-3 rounded-md border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-3">
+      <div className="grid gap-3 rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-3">
         <TextInput
           id="inv-email"
           label="Team Member Email"
@@ -856,7 +856,7 @@ export function UserManagementPage() {
           description="Invite finance controllers or operations reviewers above."
         />
       ) : (
-        <div className="divide-y divide-[#26313B] overflow-hidden rounded-md border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {members.map((m) => (
             <div key={m.userId} className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div>

@@ -135,7 +135,7 @@ export function OrganizationsPage() {
           action={<SecondaryButton onClick={() => { setSearch(""); setStatusFilter("ALL"); }}>Reset Filters</SecondaryButton>}
         />
       ) : (
-        <div className="border border-[#26313B] bg-[#141A20]">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#26313B] bg-[#0B0F14] font-mono text-[11px] uppercase text-[#94A3B8]">
@@ -261,7 +261,7 @@ export function OrganizationsPage() {
           <QueryErrorBanner error={detailQuery.error} onRetry={() => void detailQuery.refetch()} />
         ) : detailQuery.data ? (
           <div className="space-y-4">
-            <div className="flex items-center justify-between border border-[#26313B] bg-[#141A20] p-3">
+            <div className="flex items-center justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3">
               <div>
                 <p className="font-mono text-xs text-[#E8EDF2]">{detailQuery.data.organization.slug}</p>
                 <p className="text-[11px] text-[#94A3B8]">
@@ -288,7 +288,7 @@ export function OrganizationsPage() {
             />
 
             {detailTab === "overview" && (
-              <div className="space-y-2 border border-[#26313B] bg-[#141A20] p-4 text-xs">
+              <div className="space-y-2 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 text-xs">
                 <p className="text-[#94A3B8]">
                   Primary Contact: <span className="text-[#E8EDF2]">{detailQuery.data.organization.primaryContact || "—"}</span>
                 </p>
@@ -307,7 +307,7 @@ export function OrganizationsPage() {
             {detailTab === "members" && (
               <div className="space-y-2">
                 {detailQuery.data.members.map((m) => (
-                  <div key={m.userId} className="flex items-center justify-between border border-[#26313B] bg-[#141A20] p-3 text-xs">
+                  <div key={m.userId} className="flex items-center justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3 text-xs">
                     <div>
                       <p className="font-medium text-[#E8EDF2]">{m.fullName || m.email || m.userId}</p>
                       <p className="font-mono text-[11px] text-[#94A3B8]">{m.email}</p>
@@ -324,7 +324,7 @@ export function OrganizationsPage() {
             {detailTab === "agents" && (
               <div className="space-y-2">
                 {detailQuery.data.agents.map((a) => (
-                  <div key={a.id} className="border border-[#26313B] bg-[#141A20] p-3 text-xs">
+                  <div key={a.id} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-medium text-[#E8EDF2]">{a.name}</span>
                       <StatusBadge status={a.status} />
@@ -338,7 +338,7 @@ export function OrganizationsPage() {
             {detailTab === "integrations" && (
               <div className="space-y-2">
                 {detailQuery.data.integrations.map((i) => (
-                  <div key={i.id} className="flex items-center justify-between border border-[#26313B] bg-[#141A20] p-3 text-xs">
+                  <div key={i.id} className="flex items-center justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3 text-xs">
                     <div>
                       <p className="font-medium text-[#E8EDF2]">{i.provider}</p>
                       <p className="font-mono text-[11px] text-[#94A3B8]">{i.endpointUrl || i.category}</p>
@@ -352,7 +352,7 @@ export function OrganizationsPage() {
             {detailTab === "billing" && (
               <div className="space-y-2">
                 {detailQuery.data.billing.map((b) => (
-                  <div key={b.id} className="flex items-center justify-between border border-[#26313B] bg-[#141A20] p-3 text-xs">
+                  <div key={b.id} className="flex items-center justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3 text-xs">
                     <div>
                       <p className="font-medium text-[#E8EDF2]">{b.planTier}</p>
                       <p className="font-mono text-[11px] text-[#94A3B8]">{formatMoney(b.monthlyUsd, b.currency || "USD")}/mo · {b.seatLimit} seats</p>
@@ -366,7 +366,7 @@ export function OrganizationsPage() {
             {detailTab === "projects" && (
               <div className="space-y-2">
                 {detailQuery.data.projects.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between border border-[#26313B] bg-[#141A20] p-3 text-xs">
+                  <div key={p.id} className="flex items-center justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3 text-xs">
                     <div>
                       <p className="font-medium text-[#E8EDF2]">{p.name}</p>
                       <p className="font-mono text-[11px] text-[#94A3B8]">{p.phase} · {p.ownerEmail}</p>
@@ -380,7 +380,7 @@ export function OrganizationsPage() {
             {detailTab === "tickets" && (
               <div className="space-y-2">
                 {detailQuery.data.tickets.map((t) => (
-                  <div key={t.id} className="flex items-center justify-between border border-[#26313B] bg-[#141A20] p-3 text-xs">
+                  <div key={t.id} className="flex items-center justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3 text-xs">
                     <div>
                       <p className="font-medium text-[#E8EDF2]">{t.subject}</p>
                       <p className="font-mono text-[11px] text-[#94A3B8]">{t.ticketCode || t.id.slice(0, 8)} · {t.requesterEmail}</p>
@@ -394,7 +394,7 @@ export function OrganizationsPage() {
             {detailTab === "docs" && (
               <div className="space-y-2">
                 {detailQuery.data.documents.map((d) => (
-                  <div key={d.id} className="flex items-center justify-between border border-[#26313B] bg-[#141A20] p-3 text-xs">
+                  <div key={d.id} className="flex items-center justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3 text-xs">
                     <div>
                       <p className="font-medium text-[#E8EDF2]">{d.documentType} #{d.documentNumber}</p>
                       <p className="text-[11px] text-[#94A3B8]">{d.vendorName}</p>
@@ -411,7 +411,7 @@ export function OrganizationsPage() {
             {detailTab === "audit" && (
               <div className="space-y-2">
                 {detailQuery.data.auditLogs.slice(0, 20).map((a) => (
-                  <div key={a.id} className="border border-[#26313B] bg-[#141A20] p-3 text-xs">
+                  <div key={a.id} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[#E8EDF2]">{a.eventType}</span>
                       <StatusBadge status={a.outcome} />

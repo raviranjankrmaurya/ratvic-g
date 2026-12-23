@@ -576,7 +576,7 @@ export default function DocumentsPage() {
               aria-label="Filter by processing status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-md border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
+              className="rounded-xl border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
             >
               <option value="ALL">All Statuses</option>
               <option value="PENDING_EXTRACTION">Awaiting Review</option>
@@ -590,7 +590,7 @@ export default function DocumentsPage() {
               onChange={(e) =>
                 setSortBy(e.target.value as "newest" | "oldest" | "amount_desc" | "amount_asc")
               }
-              className="rounded-md border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
+              className="rounded-xl border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
             >
               <option value="newest">Newest First</option>
               <option value="oldest">Oldest First</option>
@@ -721,7 +721,7 @@ export default function DocumentsPage() {
           onClick={() => setInspectDoc(null)}
         >
           <div
-            className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-md border border-[#26313B] bg-[#141A20] shadow-2xl"
+            className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#26313B] px-5 py-3.5">
@@ -844,7 +844,7 @@ export default function DocumentsPage() {
 
               {/* Right Panel: Extracted Metadata & Editable Corrections */}
               <div className="space-y-5 p-5 lg:col-span-5">
-                <div className="rounded-md border border-[#26313B] bg-[#0B0F14] p-4 space-y-3">
+                <div className="rounded-2xl border border-[#26313B] bg-[#0B0F14] p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <p className="font-mono text-[10px] uppercase tracking-wider text-[#3DDC97]">
                       Extracted Details
@@ -936,7 +936,7 @@ export default function DocumentsPage() {
                               )
                             }
                             placeholder="SKU"
-                            className="col-span-4 rounded border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
+                            className="col-span-4 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
                           />
                           <input
                             aria-label={`Quantity ${idx + 1}`}
@@ -952,7 +952,7 @@ export default function DocumentsPage() {
                               )
                             }
                             placeholder="Qty"
-                            className="col-span-3 rounded border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
+                            className="col-span-3 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
                           />
                           <input
                             aria-label={`Unit Price ${idx + 1}`}
@@ -969,7 +969,7 @@ export default function DocumentsPage() {
                               )
                             }
                             placeholder="Price"
-                            className="col-span-4 rounded border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
+                            className="col-span-4 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
                           />
                           <button
                             type="button"
@@ -986,7 +986,7 @@ export default function DocumentsPage() {
                       ))}
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#26313B] rounded-md border border-[#26313B] bg-[#0B0F14]">
+                    <div className="divide-y divide-[#26313B] rounded-2xl border border-[#26313B] bg-[#0B0F14]">
                       {(inspectDoc.lineItems || []).length === 0 ? (
                         <p className="p-3 text-xs text-[#94A3B8]">No extracted line items yet. Edit the document to enter and review actual line details before verification.</p>
                       ) : (

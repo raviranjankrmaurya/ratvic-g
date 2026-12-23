@@ -107,7 +107,7 @@ export default function CompanyDetailPage() {
       </div>
 
       {tab === "Overview" && (
-        <div className="grid gap-4 border border-[#26313B] bg-[#141A20] p-5 sm:grid-cols-2 text-xs">
+        <div className="grid gap-4 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:grid-cols-2 text-xs">
           <div>
             <p className="font-mono text-[#94A3B8]">RELATIONSHIP STATUS</p>
             <div className="mt-1"><StatusPill status={company.relationshipStatus || "PROSPECT"} /></div>
@@ -132,7 +132,7 @@ export default function CompanyDetailPage() {
       )}
 
       {tab === "Contacts" && (
-        <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {contacts.length === 0 ? (
             <p className="p-6 text-xs text-[#94A3B8]">No contacts linked to this company yet.</p>
           ) : (
@@ -150,7 +150,7 @@ export default function CompanyDetailPage() {
       )}
 
       {tab === "Leads" && (
-        <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {leads.length === 0 ? (
             <p className="p-6 text-xs text-[#94A3B8]">No leads associated with {company.name}.</p>
           ) : (
@@ -168,7 +168,7 @@ export default function CompanyDetailPage() {
       )}
 
       {tab === "Deals" && (
-        <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {deals.length === 0 ? (
             <p className="p-6 text-xs text-[#94A3B8]">No deals recorded for this account.</p>
           ) : (
@@ -186,7 +186,7 @@ export default function CompanyDetailPage() {
       )}
 
       {tab === "Proposals" && (
-        <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {proposals.length === 0 ? (
             <p className="p-6 text-xs text-[#94A3B8]">No proposals linked to this account.</p>
           ) : (
@@ -205,7 +205,7 @@ export default function CompanyDetailPage() {
 
       {tab === "Activities & Tasks" && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2 text-xs">
+          <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2 text-xs">
             <p className="font-mono text-[#3DDC97]">ACTIVITIES</p>
             {activities.length === 0 ? <p className="text-[#94A3B8]">No account activities.</p> : activities.map((a) => (
               <div key={a.id} className="border-b border-[#26313B] pb-2">
@@ -214,7 +214,7 @@ export default function CompanyDetailPage() {
               </div>
             ))}
           </div>
-          <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2 text-xs">
+          <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2 text-xs">
             <p className="font-mono text-[#3DDC97]">TASKS</p>
             {tasks.length === 0 ? <p className="text-[#94A3B8]">No linked tasks.</p> : tasks.map((t) => (
               <div key={t.id} className="flex justify-between border-b border-[#26313B] pb-2">
@@ -227,7 +227,7 @@ export default function CompanyDetailPage() {
       )}
 
       {tab === "Audit" && (
-        <div className="border border-[#26313B] bg-[#141A20] p-4 space-y-2 text-xs">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-2 text-xs">
           {auditLogs.length === 0 ? (
             <p className="text-[#94A3B8]">No resource audit logs recorded directly for this ID yet.</p>
           ) : (

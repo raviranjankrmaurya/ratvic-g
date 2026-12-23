@@ -75,7 +75,7 @@ export default function EmailMarketingView() {
 
       {/* Dynamic Audience Segments */}
       <div className="space-y-4">
-        <div className="grid gap-3 border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-6">
+        <div className="grid gap-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-6">
           <div className="sm:col-span-2">
             <TextInput id="seg-name" label="Segment Name" value={segName} onChange={(e) => setSegName(e.target.value)} placeholder="Enterprise India Controllers" />
           </div>
@@ -129,7 +129,7 @@ export default function EmailMarketingView() {
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {segments.map((s) => (
-            <div key={s.id} className="border border-[#26313B] bg-[#141A20] p-5">
+            <div key={s.id} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-5">
               <div className="flex items-center justify-between">
                 <p className="font-mono text-xs text-[#3DDC97]">AUDIENCE SEGMENT</p>
                 <button
@@ -149,7 +149,7 @@ export default function EmailMarketingView() {
       </div>
 
       {/* Campaign & Template Composer + Live Sanitized Preview */}
-      <div className="grid gap-6 border border-[#26313B] bg-[#141A20] p-6 lg:grid-cols-2">
+      <div className="grid gap-6 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-6 lg:grid-cols-2">
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <p className="font-mono text-xs uppercase text-[#3DDC97]">Campaign &amp; Template Composer</p>
@@ -273,10 +273,10 @@ export default function EmailMarketingView() {
             value={testEmail}
             onChange={(e) => setTestEmail(e.target.value)}
             placeholder="Test email recipient for [TEST] send..."
-            className="w-72 border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
+            className="w-72 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
           />
         </div>
-        <div className="divide-y divide-[#26313B] border border-[#26313B] bg-[#141A20]">
+        <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {campaigns.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div>
@@ -377,7 +377,7 @@ export default function EmailMarketingView() {
               value={suppressEmail}
               onChange={(e) => setSuppressEmail(e.target.value)}
               placeholder="suppress@company.com"
-              className="border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
+              className="rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
             />
             <SecondaryButton
               type="button"
@@ -393,7 +393,7 @@ export default function EmailMarketingView() {
             </SecondaryButton>
           </div>
         </div>
-        <div className="border border-[#26313B] bg-[#141A20] divide-y divide-[#26313B]">
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] divide-y divide-[#26313B]">
           {suppressions.length === 0 ? (
             <p className="p-4 text-xs text-[#94A3B8]">No suppressed emails recorded.</p>
           ) : (
@@ -418,7 +418,7 @@ export default function EmailMarketingView() {
             <p className="text-[#94A3B8]">No delivery attempts logged for this campaign yet.</p>
           ) : (
             deliveries.map((d) => (
-              <div key={d.id} className="space-y-2 border border-[#26313B] bg-[#141A20] p-3">
+              <div key={d.id} className="space-y-2 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[#E8EDF2]">{d.recipientEmail}</span>
                   <StatusPill status={d.status} />
@@ -470,7 +470,7 @@ export default function EmailMarketingView() {
             <p className="py-4 text-[#94A3B8]">No eligible consented contacts match this segment rule.</p>
           ) : (
             segmentRecipients.map((c) => (
-              <div key={c.id} className="flex justify-between border border-[#26313B] bg-[#141A20] p-3">
+              <div key={c.id} className="flex justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-3">
                 <div>
                   <p className="font-medium text-[#E8EDF2]">{c.fullName}</p>
                   <p className="font-mono text-[#94A3B8]">{c.email}</p>

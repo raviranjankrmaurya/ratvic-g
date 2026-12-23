@@ -67,7 +67,7 @@ export function StatusBadge({ status }: { status?: string | null }) {
   }
 
   return (
-    <span className={`inline-flex items-center border px-2 py-0.5 font-mono text-[11px] uppercase tracking-wide ${cls}`}>
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium whitespace-nowrap ${cls}`}>
       {s}
     </span>
   );
@@ -95,17 +95,17 @@ export function KpiCard({
           ? "text-[#EF4444]"
           : "text-[#E8EDF2]";
   const baseCls =
-    "border border-[#26313B] bg-[#141A20] p-4 text-left transition-colors " +
-    (onClick ? "cursor-pointer hover:border-[#007A74] hover:bg-[#1B232B]" : "");
+    "rounded-2xl border border-[#26313B] bg-[#141A20] p-5 text-left transition-all duration-150 " +
+    (onClick ? "cursor-pointer hover:-translate-y-0.5 hover:border-[#007A74]/70 hover:bg-[#1B232B] hover:shadow-md" : "");
   return onClick ? (
     <button type="button" onClick={onClick} className={baseCls}>
-      <p className="font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">{label}</p>
+      <p className="text-xs font-medium text-[#94A3B8]">{label}</p>
       <p className={`mt-1.5 text-2xl font-semibold tabular-nums ${color}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-[#94A3B8]">{hint}</p>}
     </button>
   ) : (
     <div className={baseCls}>
-      <p className="font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">{label}</p>
+      <p className="text-xs font-medium text-[#94A3B8]">{label}</p>
       <p className={`mt-1.5 text-2xl font-semibold tabular-nums ${color}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-[#94A3B8]">{hint}</p>}
     </div>
@@ -122,7 +122,7 @@ export function QueryErrorBanner({
   const message =
     error instanceof Error ? error.message : typeof error === "string" ? error : "Backend API request failed.";
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border border-[#EF4444]/40 bg-[#EF4444]/10 p-4 text-xs text-[#E8EDF2]">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-4 text-xs text-[#E8EDF2]">
       <div className="flex items-center gap-2.5">
         <AlertCircle className="h-4 w-4 shrink-0 text-[#EF4444]" />
         <span>{message}</span>
@@ -146,7 +146,7 @@ export function EmptyStateBox({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="border border-[#26313B] bg-[#141A20] p-8 text-center">
+    <div className="rounded-3xl border border-[#26313B] bg-[#141A20] p-10 text-center">
       <p className="text-sm font-medium text-[#E8EDF2]">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-xs text-[#94A3B8]">{description}</p>
       {action && <div className="mt-4 flex justify-center">{action}</div>}
@@ -168,16 +168,16 @@ export function FilterToolbar({
   rightAction?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border border-[#26313B] bg-[#141A20] p-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#26313B] bg-[#141A20] p-3.5">
       <div className="flex flex-1 flex-wrap items-center gap-2.5">
         <div className="relative min-w-[220px] flex-1 max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
           <input
             type="text"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-full border border-[#26313B] bg-[#0B0F14] py-1.5 pl-8 pr-3 text-xs text-[#E8EDF2] placeholder:text-[#94A3B8]/60 focus:border-[#007A74] focus:outline-none"
+            className="w-full rounded-full border border-[#26313B] bg-[#0B0F14] py-2 pl-9 pr-4 text-xs text-[#E8EDF2] placeholder:text-[#94A3B8]/60 transition-colors focus:border-[#007A74] focus:outline-none"
           />
         </div>
         {filters}
@@ -203,7 +203,7 @@ export function PaginationBar({
   const end = Math.min(total, (page + 1) * pageSize);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border border-t-0 border-[#26313B] bg-[#141A20] px-4 py-2.5 text-xs text-[#94A3B8]">
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#26313B] bg-[#141A20] px-4 py-3 text-xs text-[#94A3B8]">
       <span className="font-mono">
         Showing {start}–{end} of {total}
       </span>
@@ -212,7 +212,7 @@ export function PaginationBar({
           type="button"
           disabled={page <= 0}
           onClick={() => onPageChange(Math.max(0, page - 1))}
-          className="inline-flex items-center gap-1 border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-xs text-[#E8EDF2] disabled:opacity-40"
+          className="inline-flex items-center gap-1 rounded-full border border-[#26313B] bg-[#0B0F14] px-3 py-1 text-xs text-[#E8EDF2] disabled:opacity-40"
         >
           <ChevronLeft className="h-3.5 w-3.5" /> Prev
         </button>
@@ -223,7 +223,7 @@ export function PaginationBar({
           type="button"
           disabled={page + 1 >= totalPages}
           onClick={() => onPageChange(Math.min(totalPages - 1, page + 1))}
-          className="inline-flex items-center gap-1 border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-xs text-[#E8EDF2] disabled:opacity-40"
+          className="inline-flex items-center gap-1 rounded-full border border-[#26313B] bg-[#0B0F14] px-3 py-1 text-xs text-[#E8EDF2] disabled:opacity-40"
         >
           Next <ChevronRight className="h-3.5 w-3.5" />
         </button>
@@ -257,7 +257,7 @@ export function ConfirmDialog({
   return (
     <Modal open={open} title={title} onClose={onCancel}>
       <div className="space-y-4">
-        <div className="flex items-start gap-3 border border-[#26313B] bg-[#0B0F14] p-3 text-xs text-[#94A3B8]">
+        <div className="flex items-start gap-3 rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3.5 text-xs text-[#94A3B8]">
           <ShieldAlert className={`mt-0.5 h-4 w-4 shrink-0 ${danger ? "text-[#EF4444]" : "text-[#F59E0B]"}`} />
           <p className="leading-relaxed">{description}</p>
         </div>
@@ -269,7 +269,7 @@ export function ConfirmDialog({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Enter reason for audit trail..."
-              className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-[#26313B] bg-[#0B0F14] px-3.5 py-2.5 text-xs text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
             />
           </div>
         )}
