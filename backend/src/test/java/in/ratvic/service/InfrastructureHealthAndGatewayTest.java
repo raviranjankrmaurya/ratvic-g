@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-class InfrastructureHealthProbesUnitTest {
+class InfrastructureHealthAndGatewayTest {
 
     @Test
     void doclingOrchestratorAndLiteLlmReportDisabledMisconfiguredUnavailableDegradedAndHealthyAccurately()
@@ -217,7 +217,7 @@ class InfrastructureHealthProbesUnitTest {
         member.setMemberRole("OWNER");
         when(memberRepo.findByOrganizationIdAndUserId(orgId, userId)).thenReturn(Optional.of(member));
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
-        when(jdbc.queryForList(anyString(), any(), any())).thenReturn(List.of(Map.of(
+        when(jdbc.queryForList(anyString(), any(UUID.class), any(UUID.class))).thenReturn(List.of(Map.of(
                 "candidate_id", UUID.randomUUID(),
                 "storage_key", "k1",
                 "review_status", "PENDING",
