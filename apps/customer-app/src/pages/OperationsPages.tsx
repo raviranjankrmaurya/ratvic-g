@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RefreshCw, ShieldAlert } from "lucide-react";
+import { GitBranch, Plus, RefreshCw, ShieldAlert } from "lucide-react";
 import {
   EmptyState,
   ErrorState,
@@ -40,12 +40,68 @@ export function AgentsPage() {
     "flag_exception",
   ]);
   const [confirmEmergency, setConfirmEmergency] = useState(false);
+  const [wfAgentId, setWfAgentId] = useState("");
+  const [wfPoDocId, setWfPoDocId] = useState("");
+  const [wfInvDocId, setWfInvDocId] = useState("");
+  const [wfSubmitting, setWfSubmitting] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   const { data: agents = [], isLoading, error, refetch } = useQuery({
     queryKey: ["app", "agents"],
     queryFn: apiClient.app.getAgents,
   });
+
+  const { data: documents = [] } = useQuery({
+    queryKey: ["app", "documents"],
+    queryFn: apiClient.app.getDocuments,
+  });
+
+  const { data: workflows = [], refetch: refetchWorkflows } = useQuery({
+    queryKey: ["app", "agent-workflows"],
+    queryFn: apiClient.app.getAgentWorkflows,
+  });
+
+  const verifiedPos = documents.filter(
+    (d) => d.documentType === "PURCHASE_ORDER" && d.extractionStatus === "HUMAN_VERIFIED"
+  );
+  const verifiedInvoices = documents.filter(
+    (d) => (d.documentType === "INVOICE" || d.documentType === "VENDOR_INVOICE") && d.extractionStatus === "HUMAN_VERIFIED"
+  );
+
+  const handleLaunchWorkflow = async () => {
+    const chosenAgentId = wfAgentId || agents.find((a) => a.status === "ACTIVE")?.id || "";
+    const chosenPoId = wfPoDocId || verifiedPos[0]?.id || "";
+    const chosenInvId = wfInvDocId || verifiedInvoices[0]?.id || "";
+    if (!chosenAgentId || !chosenPoId || !chosenInvId) {
+      setToast({
+        variant: "error",
+        title: "Select an ACTIVE agent plus human-verified PO and Invoice documents.",
+      });
+      return;
+    }
+    setWfSubmitting(true);
+    try {
+      await apiClient.app.startReconciliationWorkflow({
+        agentId: chosenAgentId,
+        purchaseOrderDocumentId: chosenPoId,
+        invoiceDocumentId: chosenInvId,
+        idempotencyKey: `ui-${chosenAgentId}-${chosenPoId}-${chosenInvId}-${Date.now()}`,
+      });
+      await qc.invalidateQueries({ queryKey: ["app"] });
+      await refetchWorkflows();
+      setToast({
+        variant: "success",
+        title: "Workflow completed deterministic check and queued for human approval.",
+      });
+    } catch (err) {
+      setToast({
+        variant: "error",
+        title: err instanceof ApiError ? err.message : "Could not launch reconciliation workflow",
+      });
+    } finally {
+      setWfSubmitting(false);
+    }
+  };
 
   const toggleTool = (tool: string) => {
     setSelectedTools((prev) =>
@@ -227,6 +283,86 @@ export function AgentsPage() {
           ))}
         </div>
       )}
+
+      <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <GitBranch className="h-4 w-4 text-[#3DDC97]" />
+            <h3 className="text-sm font-semibold text-[#E8EDF2]">
+              Governed Reconciliation Workflows
+            </h3>
+          </div>
+          <span className="font-mono text-[11px] text-[#94A3B8]">
+            Rust math + mandatory human sign-off
+          </span>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-4">
+          <SelectField
+            id="wf-agent"
+            label="Active Agent"
+            value={wfAgentId || agents.find((a) => a.status === "ACTIVE")?.id || ""}
+            onChange={(e) => setWfAgentId(e.target.value)}
+            options={[
+              { value: "", label: "Select agent..." },
+              ...agents.map((a) => ({ value: a.id, label: `${a.name} (${a.status})` })),
+            ]}
+          />
+          <SelectField
+            id="wf-po"
+            label="Verified PO"
+            value={wfPoDocId || verifiedPos[0]?.id || ""}
+            onChange={(e) => setWfPoDocId(e.target.value)}
+            options={[
+              { value: "", label: "Select PO..." },
+              ...verifiedPos.map((d) => ({ value: d.id, label: `${d.documentNumber} · ${d.vendorName}` })),
+            ]}
+          />
+          <SelectField
+            id="wf-inv"
+            label="Verified Invoice"
+            value={wfInvDocId || verifiedInvoices[0]?.id || ""}
+            onChange={(e) => setWfInvDocId(e.target.value)}
+            options={[
+              { value: "", label: "Select Invoice..." },
+              ...verifiedInvoices.map((d) => ({ value: d.id, label: `${d.documentNumber} · ${d.vendorName}` })),
+            ]}
+          />
+          <div className="flex items-end">
+            <PrimaryButton
+              type="button"
+              disabled={wfSubmitting}
+              onClick={() => void handleLaunchWorkflow()}
+              className="w-full py-2.5 text-xs"
+            >
+              {wfSubmitting ? "Running Graph..." : "Run Governed Workflow"}
+            </PrimaryButton>
+          </div>
+        </div>
+
+        {workflows.length > 0 && (
+          <div className="divide-y divide-[#26313B] border-t border-[#26313B] pt-2">
+            {workflows.slice(0, 6).map((wf) => (
+              <div key={wf.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[#E8EDF2]">{wf.workflowName}</span>
+                    <StatusBadge status={wf.status} />
+                  </div>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    Stage: {wf.currentStage}
+                    {wf.discrepancyClassification ? ` · ${wf.discrepancyClassification}` : ""}
+                    {wf.recommendedAction ? ` · Next: ${wf.recommendedAction}` : ""}
+                  </p>
+                </div>
+                <span className="font-mono text-[11px] text-[#94A3B8]">
+                  {wf.executionMode}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       <ConfirmationDialog
         open={confirmEmergency}

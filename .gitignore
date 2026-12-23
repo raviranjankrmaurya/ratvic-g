@@ -8,3 +8,6 @@ backend/target/
 backend/rust-engine/target/
 .DS_Store
 *.log
+__pycache__/
+*.pyc
+.pytest_cache/

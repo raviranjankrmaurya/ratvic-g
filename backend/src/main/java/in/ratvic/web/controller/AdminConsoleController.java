@@ -24,16 +24,19 @@ public class AdminConsoleController {
     private final AdminCmsService cmsService;
     private final AdminAuditSecurityService auditSecurityService;
     private final AdminSystemHealthService systemHealthService;
+    private final AgentOrchestrationService orchestrationService;
 
     public AdminConsoleController(
             AdminControlPlaneService controlPlaneService,
             AdminCmsService cmsService,
             AdminAuditSecurityService auditSecurityService,
-            AdminSystemHealthService systemHealthService) {
+            AdminSystemHealthService systemHealthService,
+            AgentOrchestrationService orchestrationService) {
         this.controlPlaneService = controlPlaneService;
         this.cmsService = cmsService;
         this.auditSecurityService = auditSecurityService;
         this.systemHealthService = systemHealthService;
+        this.orchestrationService = orchestrationService;
     }
 
     // ---------- Control Plane Overview ----------
@@ -143,6 +146,11 @@ public class AdminConsoleController {
     @GetMapping("/agents")
     public ResponseEntity<List<Map<String, Object>>> allAgents() {
         return ResponseEntity.ok(controlPlaneService.listAgents());
+    }
+
+    @GetMapping("/agent-workflows")
+    public ResponseEntity<Map<String, Object>> allAgentWorkflows() {
+        return ResponseEntity.ok(orchestrationService.listAllWorkflowsAndStackHealthForAdmin());
     }
 
     @PatchMapping("/agents/{id}/status")

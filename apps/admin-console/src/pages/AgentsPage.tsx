@@ -28,6 +28,11 @@ export function AgentsPage() {
     queryFn: apiClient.admin.getGlobalAgents,
   });
 
+  const { data: workflowTelemetry } = useQuery({
+    queryKey: ["admin-agent-workflows"],
+    queryFn: apiClient.admin.getGlobalAgentWorkflows,
+  });
+
   const updateStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
       apiClient.admin.updateGlobalAgentStatus(id, status),
@@ -208,6 +213,59 @@ export function AgentsPage() {
           }
         }}
       />
+
+      {workflowTelemetry && (
+        <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
+              Agent Factory Stack & Recent Orchestration Runs
+            </h3>
+            <div className="flex flex-wrap gap-2 font-mono text-[11px]">
+              <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 text-[#E8EDF2]">
+                Docling: {String(workflowTelemetry.stackHealth.docling?.status || "UNKNOWN")}
+              </span>
+              <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 text-[#E8EDF2]">
+                LiteLLM: {String(workflowTelemetry.stackHealth.liteLlm?.status || "UNKNOWN")}
+              </span>
+              <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 text-[#E8EDF2]">
+                LangGraph: {String(workflowTelemetry.stackHealth.langGraphOrchestrator?.status || "UNKNOWN")}
+              </span>
+              <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 text-[#E8EDF2]">
+                Langfuse: {workflowTelemetry.stackHealth.langfuseEnabled ? "ENABLED" : "DISABLED"}
+              </span>
+            </div>
+          </div>
+
+          {workflowTelemetry.workflows.length === 0 ? (
+            <p className="text-xs text-[#94A3B8]">No governed reconciliation workflow runs recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#26313B] text-[11px] text-[#94A3B8]">
+                  <tr>
+                    <th className="py-2 pr-3">Organization</th>
+                    <th className="py-2 pr-3">Stage</th>
+                    <th className="py-2 pr-3">Classification</th>
+                    <th className="py-2 pr-3">Status</th>
+                    <th className="py-2">Trace ID</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#26313B]/60">
+                  {workflowTelemetry.workflows.slice(0, 12).map((wf) => (
+                    <tr key={wf.id}>
+                      <td className="py-2 pr-3 text-[#E8EDF2]">{wf.organizationName || wf.organizationId}</td>
+                      <td className="py-2 pr-3 font-mono text-[11px] text-[#94A3B8]">{wf.currentStage}</td>
+                      <td className="py-2 pr-3 text-[#94A3B8]">{wf.discrepancyClassification || "—"}</td>
+                      <td className="py-2 pr-3"><StatusBadge status={wf.status} /></td>
+                      <td className="py-2 font-mono text-[11px] text-[#94A3B8]">{wf.langfuseTraceId || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

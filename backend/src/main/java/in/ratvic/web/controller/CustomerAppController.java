@@ -5,6 +5,8 @@ package in.ratvic.web.controller;
 import in.ratvic.domain.*;
 import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.RatvicUserPrincipal;
+import in.ratvic.service.AgentOrchestrationService;
+import in.ratvic.service.AgentOrchestrationService.StartReconciliationWorkflowRequest;
 import in.ratvic.service.CustomerAppService;
 import in.ratvic.web.dto.ReconcileDtos.ReconcileRequestDto;
 import in.ratvic.web.dto.ReconcileDtos.DocumentReconciliationRequestDto;
@@ -28,9 +30,13 @@ import org.springframework.web.multipart.MultipartFile;
 public class CustomerAppController {
 
     private final CustomerAppService appService;
+    private final AgentOrchestrationService orchestrationService;
 
-    public CustomerAppController(CustomerAppService appService) {
+    public CustomerAppController(
+            CustomerAppService appService,
+            AgentOrchestrationService orchestrationService) {
         this.appService = appService;
+        this.orchestrationService = orchestrationService;
     }
 
     @GetMapping("/overview")
@@ -280,6 +286,29 @@ public class CustomerAppController {
                 body.getOrDefault("decision", ""),
                 body.getOrDefault("notes", ""),
                 ClientIpResolver.resolve(req)));
+    }
+
+    @GetMapping("/agent-workflows")
+    public ResponseEntity<List<Map<String, Object>>> listAgentWorkflows(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(orchestrationService.listWorkflowRuns(principal.getUserId()));
+    }
+
+    @GetMapping("/agent-workflows/{id}")
+    public ResponseEntity<Map<String, Object>> getAgentWorkflow(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(orchestrationService.getWorkflowRunDetail(principal.getUserId(), id));
+    }
+
+    @PostMapping("/agent-workflows/reconciliation")
+    public ResponseEntity<Map<String, Object>> startReconciliationWorkflow(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody StartReconciliationWorkflowRequest body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(orchestrationService.startReconciliationWorkflow(
+                        principal.getUserId(), body, ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/audit-logs")

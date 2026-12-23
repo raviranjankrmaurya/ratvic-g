@@ -1164,3 +1164,47 @@ export interface EmailDeliveryRecord {
   complainedAt?: string | null;
   createdAt: string;
 }
+
+export interface AgentWorkflowStepItem {
+  id: string;
+  stepOrder: number;
+  stageName: string;
+  status: string;
+  durationMs: number;
+  toolName?: string | null;
+  summary?: string | null;
+}
+
+export interface AgentWorkflowRunItem {
+  id: string;
+  organizationId: string;
+  organizationName?: string | null;
+  agentId: string;
+  purchaseOrderDocumentId: string;
+  invoiceDocumentId: string;
+  reconciliationRunId?: string | null;
+  idempotencyKey: string;
+  workflowName: string;
+  workflowVersion: string;
+  status: string;
+  currentStage: string;
+  executionMode: string;
+  discrepancyClassification?: string | null;
+  recommendedAction?: string | null;
+  exceptionSummary?: string | null;
+  langfuseTraceId?: string | null;
+  approvalDecision?: string | null;
+  steps?: AgentWorkflowStepItem[];
+  createdAt: string;
+  completedAt?: string | null;
+}
+
+export interface AdminAgentWorkflowsResponse {
+  workflows: AgentWorkflowRunItem[];
+  stackHealth: {
+    docling: Record<string, unknown>;
+    liteLlm: Record<string, unknown>;
+    langGraphOrchestrator: Record<string, unknown>;
+    langfuseEnabled: boolean;
+  };
+}

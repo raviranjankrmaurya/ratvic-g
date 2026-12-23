@@ -2,8 +2,10 @@
 
 package in.ratvic.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import in.ratvic.domain.DocumentEntity;
 import in.ratvic.repository.DocumentRepository;
+import in.ratvic.service.DocumentExtractionRouterService.RoutedExtraction;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,6 +22,7 @@ public class DocumentExtractionQueueService {
     private final DocumentRepository documents;
     private final NeonObjectStorageService objectStorage;
     private final AuditService audit;
+    private final ObjectMapper objectMapper;
     private final String workerId;
 
     public DocumentExtractionQueueService(
@@ -27,11 +30,13 @@ public class DocumentExtractionQueueService {
             DocumentRepository documents,
             NeonObjectStorageService objectStorage,
             AuditService audit,
+            ObjectMapper objectMapper,
             @Value("${RATVIC_DOCUMENT_EXTRACTION_WORKER_ID:}") String configuredWorkerId) {
         this.jdbc = jdbc;
         this.documents = documents;
         this.objectStorage = objectStorage;
         this.audit = audit;
+        this.objectMapper = objectMapper;
         this.workerId = configuredWorkerId == null || configuredWorkerId.isBlank()
                 ? "worker-" + UUID.randomUUID()
                 : configuredWorkerId.trim();
@@ -114,6 +119,20 @@ public class DocumentExtractionQueueService {
 
     @Transactional
     public void complete(ClaimedJob job, PdfTextExtractionService.ExtractionResult result) {
+        complete(job, new RoutedExtraction(
+                result.pageCount(),
+                result.text(),
+                result.truncated(),
+                false,
+                "PDFBOX_TEXT",
+                List.of(Map.of("page", 1, "charCount", result.text().length())),
+                Map.of("router", "PDFBOX_FAST_PATH")));
+    }
+
+    @Transactional
+    public void complete(ClaimedJob job, RoutedExtraction result) {
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
+                job.organizationId().toString());
         // Fence off a worker whose lease expired or was reclaimed by another instance.
         List<UUID> validLease = jdbc.query("""
                 SELECT id FROM document_extraction_jobs
@@ -131,20 +150,28 @@ public class DocumentExtractionQueueService {
             return;
         }
 
+        String pageSpansJson = toJsonSafe(result.pageSpans(), "[]");
+        String metadataJson = toJsonSafe(result.metadata(), "{}");
+
         jdbc.update("""
                 INSERT INTO document_extraction_results
                     (id, organization_id, document_id, storage_key, page_count,
-                     extracted_text, text_truncated, extraction_engine, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'PDFBOX_TEXT', NOW())
+                     extracted_text, text_truncated, extraction_engine, ocr_used,
+                     page_spans_json, extraction_metadata_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, NOW())
                 ON CONFLICT (organization_id, document_id, storage_key)
                 DO UPDATE SET page_count = EXCLUDED.page_count,
                               extracted_text = EXCLUDED.extracted_text,
                               text_truncated = EXCLUDED.text_truncated,
                               extraction_engine = EXCLUDED.extraction_engine,
+                              ocr_used = EXCLUDED.ocr_used,
+                              page_spans_json = EXCLUDED.page_spans_json,
+                              extraction_metadata_json = EXCLUDED.extraction_metadata_json,
                               created_at = NOW()
                 """,
                 UUID.randomUUID(), job.organizationId(), job.documentId(), job.storageKey(),
-                result.pageCount(), result.text(), result.truncated());
+                result.pageCount(), result.text(), result.truncated(), result.extractionEngine(),
+                result.ocrUsed(), pageSpansJson, metadataJson);
 
         jdbc.update("""
                 UPDATE documents SET extraction_status = 'TEXT_EXTRACTED_REVIEW'
@@ -172,7 +199,17 @@ public class DocumentExtractionQueueService {
             audit.record(job.organizationId(), null, "DOCUMENT_TEXT_EXTRACTION_SUCCEEDED",
                     "DOCUMENT", job.documentId().toString(), "SUCCESS", null,
                     Map.of("jobId", job.id().toString(), "pageCount", result.pageCount(),
-                            "textTruncated", result.truncated(), "engine", "PDFBOX_TEXT"));
+                            "textTruncated", result.truncated(), "engine", result.extractionEngine(),
+                            "ocrUsed", result.ocrUsed()));
+        }
+    }
+
+    private String toJsonSafe(Object value, String fallback) {
+        if (value == null) return fallback;
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception ex) {
+            return fallback;
         }
     }
 

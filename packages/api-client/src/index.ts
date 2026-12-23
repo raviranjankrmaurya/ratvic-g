@@ -2,6 +2,7 @@
 
 import type {
   AdminAgentItem,
+  AdminAgentWorkflowsResponse,
   AdminCmsArticleItem,
   AdminCmsSummary,
   AdminIntegrationItem,
@@ -13,6 +14,7 @@ import type {
   AdminSystemConfigSummary,
   AdminUserDetail,
   AgentConfigItem,
+  AgentWorkflowRunItem,
   ArticleItem,
   AudienceSegmentItem,
   AuditLedgerResponse,
@@ -418,6 +420,27 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           body: JSON.stringify({ decision, notes }),
         }),
       getAuditLogs: () => request<AuditLogRecord[]>("/api/v1/app/audit-logs"),
+      getAgentWorkflows: () => request<AgentWorkflowRunItem[]>("/api/v1/app/agent-workflows"),
+      getAgentWorkflow: (id: string) => request<AgentWorkflowRunItem>(`/api/v1/app/agent-workflows/${id}`),
+      startReconciliationWorkflow: (body: {
+        agentId: string;
+        purchaseOrderDocumentId: string;
+        invoiceDocumentId: string;
+        idempotencyKey?: string;
+        unitPriceTolerancePct?: number;
+        quantityTolerancePct?: number;
+        taxToleranceAbs?: number;
+      }) =>
+        request<AgentWorkflowRunItem>("/api/v1/app/agent-workflows/reconciliation", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      getAiGatewayPolicy: () => request<Record<string, unknown>>("/api/v1/app/ai-settings/policy"),
+      updateAiGatewayPolicy: (body: Record<string, unknown>) =>
+        request<Record<string, unknown>>("/api/v1/app/ai-settings/policy", {
+          method: "PUT",
+          body: JSON.stringify(body),
+        }),
       getOrganizations: () => request<OrganizationSummary[]>("/api/v1/app/organizations"),
       createOrganization: (body: { name: string; industry?: string; companySize?: string; country?: string }) =>
         request<OrganizationSummary>("/api/v1/app/organizations", { method: "POST", body: JSON.stringify(body) }),
@@ -564,6 +587,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       getCmsRevisions: (entityType: string, entityId: string) =>
         request<CmsContentRevisionItem[]>(`/api/v1/admin/cms/revisions/${entityType}/${entityId}`),
       getGlobalAuditLogs: () => request<AuditLogRecord[]>("/api/v1/admin/audit-logs"),
+      getGlobalAgentWorkflows: () => request<AdminAgentWorkflowsResponse>("/api/v1/admin/agent-workflows"),
       queryAuditLedger: (params?: {
         q?: string;
         eventType?: string;

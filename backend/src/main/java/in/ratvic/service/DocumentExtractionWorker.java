@@ -15,17 +15,17 @@ public class DocumentExtractionWorker {
 
     private static final Logger log = LoggerFactory.getLogger(DocumentExtractionWorker.class);
     private final DocumentExtractionQueueService queue;
-    private final PdfTextExtractionService pdfExtractor;
+    private final DocumentExtractionRouterService router;
     private final boolean enabled;
     private final int batchSize;
 
     public DocumentExtractionWorker(
             DocumentExtractionQueueService queue,
-            PdfTextExtractionService pdfExtractor,
+            DocumentExtractionRouterService router,
             @Value("${RATVIC_DOCUMENT_EXTRACTION_WORKER_ENABLED:false}") boolean enabled,
             @Value("${RATVIC_DOCUMENT_EXTRACTION_BATCH_SIZE:2}") int batchSize) {
         this.queue = queue;
-        this.pdfExtractor = pdfExtractor;
+        this.router = router;
         this.enabled = enabled;
         this.batchSize = Math.max(1, Math.min(batchSize, 5));
     }
@@ -44,8 +44,8 @@ public class DocumentExtractionWorker {
     private void process(ClaimedJob job) {
         try {
             SourceDocument source = queue.loadSource(job);
-            PdfTextExtractionService.ExtractionResult result =
-                    pdfExtractor.extract(source.bytes(), source.contentType());
+            DocumentExtractionRouterService.RoutedExtraction result = router.extract(
+                    job.organizationId(), job.documentId(), job.storageKey(), source.contentType(), source.bytes());
             queue.complete(job, result);
         } catch (PdfTextExtractionService.OcrRequiredException
                  | DocumentExtractionQueueService.DocumentNotProcessableException
