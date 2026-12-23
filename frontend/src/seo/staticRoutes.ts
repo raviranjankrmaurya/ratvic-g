@@ -366,6 +366,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       summary: "Built around multi-tier supplier documents, ERP ledgers, and compliance checkpoints.",
       image: "/assets/images/industry-manufacturing-photo.webp",
       imageAlt: "RATVIC industry automation blueprints",
+      lastmod: "2026-12-23",
+      changefreq: "weekly",
+      priority: "0.85",
       jsonLdGraph: [
         ...baseNodes,
         {
