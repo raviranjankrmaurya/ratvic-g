@@ -1058,6 +1058,8 @@ export interface CrmActivityItem {
 export interface CrmProposalLineItem {
   description: string;
   quantity?: number;
+  unitPrice?: number;
+  lineTotal?: number;
   unitPriceUsd?: number;
   amountUsd?: number;
 }

@@ -699,7 +699,8 @@ public class CrmRevenueService {
                     String desc = str(m.get("description"));
                     if (desc.isEmpty()) continue;
                     BigDecimal qty = decimal(m.get("quantity"), BigDecimal.ONE).max(BigDecimal.ZERO);
-                    BigDecimal unit = decimal(m.get("unitPrice"), BigDecimal.ZERO).max(BigDecimal.ZERO);
+                    Object rawUnit = m.get("unitPrice") != null ? m.get("unitPrice") : m.get("unitPriceUsd");
+                    BigDecimal unit = decimal(rawUnit, BigDecimal.ZERO).max(BigDecimal.ZERO);
                     BigDecimal lineTotal = qty.multiply(unit).setScale(2, RoundingMode.HALF_UP);
                     subtotal = subtotal.add(lineTotal);
                     Map<String, Object> entry = new LinkedHashMap<>();

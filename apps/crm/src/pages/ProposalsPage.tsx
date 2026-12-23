@@ -55,7 +55,7 @@ export default function ProposalsPage() {
   const [totalValueUsd, setTotalValueUsd] = useState("48000");
   const [taxRatePct, setTaxRatePct] = useState("0");
   const [lineItems, setLineItems] = useState<CrmProposalLineItem[]>([
-    { description: "Invoice & PO Reconciliation Platform Implementation", quantity: 1, unitPriceUsd: 48000 },
+    { description: "Invoice & PO Reconciliation Platform Implementation", quantity: 1, unitPrice: 48000 },
   ]);
   const [currency, setCurrency] = useState("USD");
   const [validUntil, setValidUntil] = useState("");
@@ -74,7 +74,7 @@ export default function ProposalsPage() {
   const [confirmStatusChange, setConfirmStatusChange] = useState<{ proposal: CrmProposalItem; nextStatus: string } | null>(null);
   const [confirmReason, setConfirmReason] = useState("");
 
-  const computedSubtotal = lineItems.reduce((sum, li) => sum + (Number(li.quantity || 1) * Number(li.unitPriceUsd || 0)), 0);
+  const computedSubtotal = lineItems.reduce((sum, li) => sum + (Number(li.quantity || 1) * Number(li.unitPrice ?? li.unitPriceUsd ?? 0)), 0);
   const computedTax = Math.round(computedSubtotal * (Number(taxRatePct) || 0)) / 100;
   const computedTotal = computedSubtotal > 0 ? computedSubtotal + computedTax : Number(totalValueUsd) || 0;
 
@@ -194,7 +194,13 @@ export default function ProposalsPage() {
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              const validLines = lineItems.filter((l) => l.description.trim().length > 0);
+              const validLines = lineItems
+                .filter((l) => l.description.trim().length > 0)
+                .map((l) => ({
+                  description: l.description.trim(),
+                  quantity: l.quantity ?? 1,
+                  unitPrice: l.unitPrice ?? l.unitPriceUsd ?? 0,
+                }));
               await apiClient.crm.createProposal({
                 title,
                 dealId: dealId || undefined,
@@ -239,7 +245,7 @@ export default function ProposalsPage() {
               <span className="font-mono text-[11px] text-[#3DDC97]">SOW LINE ITEMS</span>
               <button
                 type="button"
-                onClick={() => setLineItems((prev) => [...prev, { description: "", quantity: 1, unitPriceUsd: 0 }])}
+                onClick={() => setLineItems((prev) => [...prev, { description: "", quantity: 1, unitPrice: 0 }])}
                 className="font-mono text-[11px] text-[#3DDC97] hover:underline"
               >
                 + Add Line Item
@@ -264,8 +270,8 @@ export default function ProposalsPage() {
                 <input
                   type="number"
                   min="0"
-                  value={li.unitPriceUsd ?? 0}
-                  onChange={(e) => setLineItems((prev) => prev.map((x, i) => (i === idx ? { ...x, unitPriceUsd: Number(e.target.value) || 0 } : x)))}
+                  value={li.unitPrice ?? li.unitPriceUsd ?? 0}
+                  onChange={(e) => setLineItems((prev) => prev.map((x, i) => (i === idx ? { ...x, unitPrice: Number(e.target.value) || 0, unitPriceUsd: Number(e.target.value) || 0 } : x)))}
                   placeholder="Unit Price"
                   className="sm:col-span-3 rounded-lg border border-[#26313B] bg-[#141A20] px-2 py-1.5 text-xs text-[#E8EDF2]"
                 />
@@ -385,10 +391,10 @@ export default function ProposalsPage() {
                 {detail.proposal.lineItemsJson.map((li, idx) => (
                   <div key={idx} className="flex justify-between border-b border-[#26313B] pb-1.5 last:border-0">
                     <span className="text-[#E8EDF2]">
-                      {li.description} ({li.quantity ?? 1} × {formatMoney(li.unitPriceUsd ?? 0, detail.proposal.currency || "USD")})
+                      {li.description} ({li.quantity ?? 1} × {formatMoney(li.unitPrice ?? li.unitPriceUsd ?? 0, detail.proposal.currency || "USD")})
                     </span>
                     <span className="font-mono text-[#E8EDF2]">
-                      {formatMoney(li.amountUsd ?? (Number(li.quantity ?? 1) * Number(li.unitPriceUsd ?? 0)), detail.proposal.currency || "USD")}
+                      {formatMoney(li.lineTotal ?? li.amountUsd ?? (Number(li.quantity ?? 1) * Number(li.unitPrice ?? li.unitPriceUsd ?? 0)), detail.proposal.currency || "USD")}
                     </span>
                   </div>
                 ))}
