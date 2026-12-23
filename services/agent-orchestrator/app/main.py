@@ -166,11 +166,17 @@ def create_app(
     def health() -> dict[str, Any]:
         # Intentionally unauthenticated for private Docker/orchestrator liveness probes only.
         runner = state_holder["runner"]
+        handle: CheckpointerHandle | None = state_holder["handle"]
+        compiled = runner is not None and runner._compiled_graph is not None
+        auth_ok = bool(get_internal_secret())
+        db_healthy = handle.ping() if handle is not None else compiled
+        status = "UP" if (compiled and auth_ok and db_healthy) else "DEGRADED"
         return {
-            "status": "UP",
+            "status": status,
             "service": "ratvic-agent-orchestrator",
-            "authConfigured": bool(get_internal_secret()),
-            "langgraphCompiled": runner is not None and runner._compiled_graph is not None,
+            "authConfigured": auth_ok,
+            "langgraphCompiled": compiled,
+            "databaseHealthy": db_healthy,
             "checkpointerBackend": runner.backend_name if runner is not None else "UNINITIALIZED",
         }
 

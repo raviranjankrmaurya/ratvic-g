@@ -1,17 +1,31 @@
 # RATVIC Centralized Model Gateway (LiteLLM Proxy)
-# All API keys remain empty here; BYOK tenant keys are supplied ephemerally per-request
-# by ratvic-backend over the private Docker/Render network and are never persisted in config.
+# All provider credentials stay out of static config:
+# - Workspace BYOK keys remain AES-256-GCM encrypted in PostgreSQL and are forwarded per-request by ratvic-backend.
+# - Internal master auth is enforced fail-closed via LITELLM_MASTER_KEY.
 
 model_list:
   - model_name: openai/*
     litellm_params:
       model: openai/*
+      rpm: 120
+      timeout: 25
   - model_name: gemini/*
     litellm_params:
       model: gemini/*
+      rpm: 120
+      timeout: 25
   - model_name: anthropic/*
     litellm_params:
       model: anthropic/*
+      rpm: 120
+      timeout: 25
+
+router_settings:
+  routing_strategy: simple-shuffle
+  num_retries: 2
+  timeout: 25
+  allowed_fails: 3
+  cooldown_time: 30
 
 litellm_settings:
   drop_params: true

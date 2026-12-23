@@ -248,17 +248,26 @@ export function AgentsPage() {
               Agent Factory Stack & Recent Orchestration Runs
             </h3>
             <div className="flex flex-wrap gap-2 font-mono text-[11px]">
-              <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 text-[#E8EDF2]">
-                Docling: {String(workflowTelemetry.stackHealth.docling?.status || "UNKNOWN")}
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#26313B] bg-[#0B0F14] px-2.5 py-0.5 text-[#E8EDF2]"
+                title={String(workflowTelemetry.stackHealth.docling?.reason || "")}
+              >
+                Docling <StatusBadge status={String(workflowTelemetry.stackHealth.docling?.status || "UNKNOWN")} />
               </span>
-              <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 text-[#E8EDF2]">
-                LiteLLM: {String(workflowTelemetry.stackHealth.liteLlm?.status || "UNKNOWN")}
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#26313B] bg-[#0B0F14] px-2.5 py-0.5 text-[#E8EDF2]"
+                title={String(workflowTelemetry.stackHealth.liteLlm?.reason || "")}
+              >
+                LiteLLM <StatusBadge status={String(workflowTelemetry.stackHealth.liteLlm?.status || "UNKNOWN")} />
               </span>
-              <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 text-[#E8EDF2]">
-                LangGraph: {String(workflowTelemetry.stackHealth.langGraphOrchestrator?.status || "UNKNOWN")}
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#26313B] bg-[#0B0F14] px-2.5 py-0.5 text-[#E8EDF2]"
+                title={String(workflowTelemetry.stackHealth.langGraphOrchestrator?.reason || "")}
+              >
+                LangGraph <StatusBadge status={String(workflowTelemetry.stackHealth.langGraphOrchestrator?.status || "UNKNOWN")} />
               </span>
-              <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 text-[#E8EDF2]">
-                Langfuse: {workflowTelemetry.stackHealth.langfuseEnabled ? "ENABLED" : "DISABLED"}
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#26313B] bg-[#0B0F14] px-2.5 py-0.5 text-[#E8EDF2]">
+                Langfuse <StatusBadge status={workflowTelemetry.stackHealth.langfuseEnabled ? "HEALTHY" : "DISABLED"} />
               </span>
             </div>
           </div>

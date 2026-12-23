@@ -541,10 +541,14 @@ export interface AuthSessionItem {
 // Admin Console Types
 export interface InfrastructureHealthCheckItem {
   serviceName: string;
-  status: "HEALTHY" | "DEGRADED" | "UNREACHABLE" | "UNKNOWN";
+  status: "HEALTHY" | "DEGRADED" | "DISABLED" | "UNAVAILABLE" | "MISCONFIGURED" | "UNREACHABLE" | "UNKNOWN";
   latencyMs?: number | null;
   endpointOrTarget?: string | null;
   errorMessage?: string | null;
+  reason?: string | null;
+  configurationStatus?: string | null;
+  deploymentMode?: string | null;
+  details?: Record<string, unknown>;
   lastCheckedAt: string;
   lastSuccessAt?: string | null;
   lastFailureAt?: string | null;

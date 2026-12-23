@@ -3,9 +3,12 @@
 package in.ratvic.service;
 
 import in.ratvic.config.RatvicProperties;
+import in.ratvic.service.AiStackProbeSupport.ProbeSnapshot;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ByteArrayResource;
@@ -16,9 +19,10 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 /**
- * Authenticated internal client for the RATVIC Docling document-intelligence sidecar.
+ * Authenticated internal client for the RATVIC Docling document-intelligence worker.
  * Only clean, malware-verified document bytes from Spring Boot are forwarded; public storage URLs are never used.
  */
 @Service
@@ -29,34 +33,119 @@ public class DoclingClient {
 
     private final RatvicProperties properties;
     private final RestClient restClient;
+    private final RestClient healthRestClient;
 
     public DoclingClient(RatvicProperties properties) {
         this.properties = properties;
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         int timeoutMs = Math.max(1000, properties.getDocling().getTimeoutMs());
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(Math.min(timeoutMs, 5000)));
         factory.setReadTimeout(Duration.ofMillis(timeoutMs));
         this.restClient = RestClient.builder().requestFactory(factory).build();
+
+        SimpleClientHttpRequestFactory healthFactory = new SimpleClientHttpRequestFactory();
+        healthFactory.setConnectTimeout(Duration.ofMillis(2500));
+        healthFactory.setReadTimeout(Duration.ofMillis(4000));
+        this.healthRestClient = RestClient.builder().requestFactory(healthFactory).build();
     }
 
     public boolean isEnabled() {
         return properties.getDocling().isEnabled()
-                && StringUtils.hasText(properties.getDocling().getBaseUrl());
+                && AiStackProbeSupport.isHttpUrlValid(properties.getDocling().getBaseUrl());
+    }
+
+    public ProbeSnapshot probeHealth() {
+        return probeHealth(properties.getCookies().isSecure());
+    }
+
+    public ProbeSnapshot probeHealth(boolean productionEnvironment) {
+        var cfg = properties.getDocling();
+        Optional<ProbeSnapshot> preCheck = AiStackProbeSupport.validateServiceConfiguration(
+                "Docling document worker",
+                cfg.isEnabled(),
+                cfg.getBaseUrl(),
+                cfg.getInternalSecret(),
+                "RATVIC_DOCLING_ENABLED",
+                "RATVIC_DOCLING_URL",
+                "RATVIC_DOCLING_INTERNAL_SECRET",
+                productionEnvironment);
+        if (preCheck.isPresent()) {
+            return preCheck.get();
+        }
+
+        String baseUrl = cfg.getBaseUrl();
+        String deploymentMode = AiStackProbeSupport.classifyDeploymentMode(true, baseUrl);
+        long start = System.nanoTime();
+        try {
+            Map<String, Object> response = AiStackProbeSupport.executeWithBoundedRetry(
+                    cfg.getMaxRetries(), 100L, () -> healthRestClient.get()
+                            .uri(baseUrl + "/health")
+                            .retrieve()
+                            .body(MAP_TYPE));
+            long latencyMs = (System.nanoTime() - start) / 1_000_000L;
+            if (response == null) {
+                return new ProbeSnapshot(
+                        AiStackProbeSupport.STATUS_DEGRADED, true, false, baseUrl + "/health", latencyMs,
+                        "CONFIGURED", deploymentMode,
+                        "Docling /health returned an empty response body.", Map.of());
+            }
+
+            boolean authConfigured = !Boolean.FALSE.equals(response.get("authConfigured"));
+            if (!authConfigured) {
+                return new ProbeSnapshot(
+                        AiStackProbeSupport.STATUS_MISCONFIGURED, true, false, baseUrl + "/health", latencyMs,
+                        "REMOTE_AUTH_MISCONFIGURED", deploymentMode,
+                        "Docling worker is running without RATVIC_DOCLING_INTERNAL_SECRET configured.",
+                        sanitizeDetails(response));
+            }
+
+            boolean doclingReady = !Boolean.FALSE.equals(response.get("doclingReady"));
+            String remoteStatus = String.valueOf(response.getOrDefault("status", "DOWN"));
+            boolean remoteUp = "UP".equalsIgnoreCase(remoteStatus)
+                    || "OK".equalsIgnoreCase(remoteStatus)
+                    || "HEALTHY".equalsIgnoreCase(remoteStatus);
+
+            if (remoteUp && doclingReady) {
+                return new ProbeSnapshot(
+                        AiStackProbeSupport.STATUS_HEALTHY, true, true, baseUrl + "/health", latencyMs,
+                        "CONFIGURED", deploymentMode,
+                        "Docling OCR & hybrid PDF extraction runtime verified.",
+                        sanitizeDetails(response));
+            }
+            return new ProbeSnapshot(
+                    AiStackProbeSupport.STATUS_DEGRADED, true, false, baseUrl + "/health", latencyMs,
+                    "CONFIGURED", deploymentMode,
+                    !doclingReady
+                            ? "Docling worker process is up, but the Docling OCR/parser engine is not ready."
+                            : "Docling worker reported degraded status: " + remoteStatus,
+                    sanitizeDetails(response));
+        } catch (RestClientResponseException ex) {
+            long latencyMs = (System.nanoTime() - start) / 1_000_000L;
+            int code = ex.getStatusCode().value();
+            if (code == 401 || code == 403) {
+                return new ProbeSnapshot(
+                        AiStackProbeSupport.STATUS_MISCONFIGURED, true, false, baseUrl + "/health", latencyMs,
+                        "REMOTE_AUTH_MISCONFIGURED", deploymentMode,
+                        "Docling worker rejected health check credentials (HTTP " + code + ").",
+                        Map.of("httpStatus", code));
+            }
+            return new ProbeSnapshot(
+                    AiStackProbeSupport.STATUS_UNAVAILABLE, true, false, baseUrl + "/health", latencyMs,
+                    "CONFIGURED", deploymentMode,
+                    "Docling worker returned HTTP " + code + " from /health.",
+                    Map.of("httpStatus", code));
+        } catch (Exception ex) {
+            long latencyMs = (System.nanoTime() - start) / 1_000_000L;
+            return new ProbeSnapshot(
+                    AiStackProbeSupport.STATUS_UNAVAILABLE, true, false, baseUrl + "/health", latencyMs,
+                    "CONFIGURED", deploymentMode,
+                    "Docling worker unreachable at " + baseUrl + " (" + ex.getClass().getSimpleName() + ").",
+                    Map.of("errorType", ex.getClass().getSimpleName()));
+        }
     }
 
     public Map<String, Object> health() {
-        if (!isEnabled()) {
-            return Map.of("status", "DISABLED", "enabled", false);
-        }
-        try {
-            Map<String, Object> response = restClient.get()
-                    .uri(properties.getDocling().getBaseUrl() + "/health")
-                    .retrieve()
-                    .body(MAP_TYPE);
-            return response == null ? Map.of("status", "DOWN", "enabled", true) : response;
-        } catch (Exception ex) {
-            return Map.of("status", "DOWN", "enabled", true, "errorType", ex.getClass().getSimpleName());
-        }
+        return probeHealth().toHealthMap();
     }
 
     public DoclingExtractionResponse extract(
@@ -76,6 +165,11 @@ public class DoclingClient {
             throw new IllegalArgumentException("Document exceeds Docling maximum byte size limit.");
         }
 
+        String secret = properties.getDocling().getInternalSecret();
+        if (!StringUtils.hasText(secret)) {
+            throw new IllegalStateException("RATVIC_DOCLING_INTERNAL_SECRET must be configured when Docling is enabled.");
+        }
+
         String safeFileName = StringUtils.hasText(fileName) ? fileName : "document";
         MultiValueMap<String, Object> multipart = new LinkedMultiValueMap<>();
         multipart.add("file", new ByteArrayResource(bytes) {
@@ -92,15 +186,15 @@ public class DoclingClient {
             multipart.add("document_id", documentId.toString());
         }
 
-        var spec = restClient.post()
-                .uri(properties.getDocling().getBaseUrl() + "/api/v1/extract")
-                .contentType(MediaType.MULTIPART_FORM_DATA);
-        String secret = properties.getDocling().getInternalSecret();
-        if (!StringUtils.hasText(secret)) {
-            throw new IllegalStateException("RATVIC_DOCLING_INTERNAL_SECRET must be configured when Docling is enabled.");
-        }
-        spec = spec.header("X-Internal-Service-Secret", secret.trim());
-        Map<String, Object> body = spec.body(multipart).retrieve().body(MAP_TYPE);
+        final String trimmedSecret = secret.trim();
+        Map<String, Object> body = AiStackProbeSupport.executeWithBoundedRetry(
+                properties.getDocling().getMaxRetries(), 150L, () -> restClient.post()
+                        .uri(properties.getDocling().getBaseUrl() + "/api/v1/extract")
+                        .contentType(MediaType.MULTIPART_FORM_DATA)
+                        .header("X-Internal-Service-Secret", trimmedSecret)
+                        .body(multipart)
+                        .retrieve()
+                        .body(MAP_TYPE));
         if (body == null || body.get("extractedText") == null) {
             throw new IllegalStateException("Docling returned an empty extraction response.");
         }
@@ -122,6 +216,16 @@ public class DoclingClient {
                 ? (Map<String, Object>) meta : Map.of();
 
         return new DoclingExtractionResponse(pageCount, text, truncated, ocrUsed, engine, pageSpans, tables, metadata);
+    }
+
+    private static Map<String, Object> sanitizeDetails(Map<String, Object> response) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        for (String key : List.of("service", "doclingReady", "authConfigured", "maxFileBytes", "maxPages", "supportedMimeTypes", "ocrAvailable")) {
+            if (response.containsKey(key)) {
+                details.put(key, response.get(key));
+            }
+        }
+        return details;
     }
 
     public record DoclingExtractionResponse(

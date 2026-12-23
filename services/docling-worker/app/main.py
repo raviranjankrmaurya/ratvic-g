@@ -88,13 +88,18 @@ def create_app(
     @app.get("/health")
     def health() -> dict[str, Any]:
         # Intentionally unauthenticated for private Docker/orchestrator liveness probes only.
+        ready = active_extractor.is_ready()
+        auth_ok = bool(get_internal_secret())
+        status = "UP" if (ready and auth_ok) else "DEGRADED"
         return {
-            "status": "UP",
+            "status": status,
             "service": "ratvic-docling-worker",
-            "doclingReady": active_extractor.is_ready(),
-            "authConfigured": bool(get_internal_secret()),
+            "doclingReady": ready,
+            "ocrAvailable": ready,
+            "authConfigured": auth_ok,
             "maxFileBytes": active_extractor.max_file_bytes,
             "maxPages": active_extractor.max_pages,
+            "supportedMimeTypes": sorted(SUPPORTED_MIME_EXTENSIONS.keys()),
         }
 
     @app.post("/api/v1/extract", dependencies=[Depends(verify_internal_secret)])

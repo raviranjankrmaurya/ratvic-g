@@ -1,0 +1,88 @@
+# Render Blueprint for RATVIC Control Plane + Agent Factory Services.
+# Docling, LangGraph Agent Orchestrator, and LiteLLM run as separate private services
+# (never on localhost inside the Spring Boot container in production).
+
+services:
+  - type: web
+    name: ratvic-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health/ping
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: RATVIC_CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RATVIC_DOCLING_ENABLED
+        value: "true"
+      - key: RATVIC_DOCLING_URL
+        value: http://ratvic-docling-worker:8091
+      - key: RATVIC_DOCLING_INTERNAL_SECRET
+        sync: false
+      - key: RATVIC_AGENT_ORCHESTRATOR_ENABLED
+        value: "true"
+      - key: RATVIC_AGENT_ORCHESTRATOR_URL
+        value: http://ratvic-agent-orchestrator:8092
+      - key: RATVIC_AGENT_ORCHESTRATOR_SECRET
+        sync: false
+      - key: RATVIC_LITELLM_ENABLED
+        value: "true"
+      - key: RATVIC_LITELLM_URL
+        value: http://ratvic-litellm-gateway:4000
+      - key: RATVIC_LITELLM_MASTER_KEY
+        sync: false
+
+  - type: pserv
+    name: ratvic-docling-worker
+    runtime: docker
+    dockerfilePath: ./services/docling-worker/Dockerfile
+    dockerContext: ./services/docling-worker
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8091"
+      - key: RATVIC_DOCLING_INTERNAL_SECRET
+        sync: false
+      - key: RATVIC_DOCLING_MAX_FILE_BYTES
+        value: "12582912"
+      - key: RATVIC_DOCLING_MAX_PAGES
+        value: "40"
+
+  - type: pserv
+    name: ratvic-agent-orchestrator
+    runtime: docker
+    dockerfilePath: ./services/agent-orchestrator/Dockerfile
+    dockerContext: ./services/agent-orchestrator
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8092"
+      - key: RATVIC_AGENT_ORCHESTRATOR_SECRET
+        sync: false
+      - key: LANGGRAPH_POSTGRES_URI
+        sync: false
+      - key: RATVIC_LITELLM_URL
+        value: http://ratvic-litellm-gateway:4000
+      - key: LITELLM_MASTER_KEY
+        sync: false
+
+  - type: pserv
+    name: ratvic-litellm-gateway
+    runtime: docker
+    dockerfilePath: ./services/litellm-gateway/Dockerfile
+    dockerContext: ./services/litellm-gateway
+    healthCheckPath: /health/liveliness
+    envVars:
+      - key: PORT
+        value: "4000"
+      - key: LITELLM_MASTER_KEY
+        sync: false

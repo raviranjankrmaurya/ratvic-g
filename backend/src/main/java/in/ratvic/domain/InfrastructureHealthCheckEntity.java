@@ -4,6 +4,9 @@ package in.ratvic.domain;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.Map;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "infrastructure_health_checks")
@@ -24,6 +27,16 @@ public class InfrastructureHealthCheckEntity {
     @Column(name = "error_message", length = 500)
     private String errorMessage;
 
+    @Column(name = "configuration_status", length = 48)
+    private String configurationStatus;
+
+    @Column(name = "deployment_mode", length = 48)
+    private String deploymentMode;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "details_json", nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> details = Map.of();
+
     @Column(name = "last_checked_at", nullable = false)
     private Instant lastCheckedAt = Instant.now();
 
@@ -43,6 +56,12 @@ public class InfrastructureHealthCheckEntity {
     public void setEndpointOrTarget(String endpointOrTarget) { this.endpointOrTarget = endpointOrTarget; }
     public String getErrorMessage() { return errorMessage; }
     public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
+    public String getConfigurationStatus() { return configurationStatus; }
+    public void setConfigurationStatus(String configurationStatus) { this.configurationStatus = configurationStatus; }
+    public String getDeploymentMode() { return deploymentMode; }
+    public void setDeploymentMode(String deploymentMode) { this.deploymentMode = deploymentMode; }
+    public Map<String, Object> getDetails() { return details; }
+    public void setDetails(Map<String, Object> details) { this.details = details == null ? Map.of() : details; }
     public Instant getLastCheckedAt() { return lastCheckedAt; }
     public void setLastCheckedAt(Instant lastCheckedAt) { this.lastCheckedAt = lastCheckedAt; }
     public Instant getLastSuccessAt() { return lastSuccessAt; }

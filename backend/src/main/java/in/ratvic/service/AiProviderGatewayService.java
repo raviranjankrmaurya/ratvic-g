@@ -102,23 +102,29 @@ public class AiProviderGatewayService {
         UUID orgId = credential.getOrganizationId();
         ProviderResult result = invokeForOrganization(orgId, credential.getProvider(), credential.getModelId(),
                 crypto.decrypt(credential.getEncryptedSecret()), prompt, tokens, "ratvic.app.complete");
+        BigDecimal estimatedCostUsd = estimateCostUsd(result.inputTokens(), result.outputTokens());
         jdbc.update("""
                 INSERT INTO ai_usage_events
-                    (organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, orgId, credential.getId(), credential.getProvider(), credential.getModelId(),
+                    (organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens,
+                     estimated_cost_usd, gateway_route, fallback_used)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, orgId, credential.getId(), credential.getProvider(), result.effectiveModel(),
                 result.inputTokens() < 0 ? null : result.inputTokens(),
                 result.outputTokens() < 0 ? null : result.outputTokens(),
-                result.inputTokens() < 0 || result.outputTokens() < 0 ? null : result.inputTokens() + result.outputTokens());
+                result.inputTokens() < 0 || result.outputTokens() < 0 ? null : result.inputTokens() + result.outputTokens(),
+                estimatedCostUsd, result.route(), result.fallbackUsed());
         auditService.record(orgId, userId, "AI_REQUEST_COMPLETED", "AI_PROVIDER_CREDENTIAL", credential.getId().toString(),
-                "SUCCESS", null, Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                "SUCCESS", null, Map.of("provider", credential.getProvider(), "model", result.effectiveModel(),
                         "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
-                        "gatewayRoute", result.route(), "traceId", result.traceId()));
-        return Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                        "gatewayRoute", result.route(), "fallbackUsed", result.fallbackUsed(),
+                        "traceId", result.traceId()));
+        return Map.of("provider", credential.getProvider(), "model", result.effectiveModel(),
                 "status", "COMPLETED", "output", result.text(),
                 "gatewayRoute", result.route(),
+                "fallbackUsed", result.fallbackUsed(),
                 "traceId", result.traceId(),
                 "usage", Map.of("inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
+                        "estimatedCostUsd", estimatedCostUsd == null ? 0 : estimatedCostUsd,
                         "measured", result.inputTokens() >= 0 && result.outputTokens() >= 0));
     }
 
@@ -148,22 +154,26 @@ public class AiProviderGatewayService {
         }
         ProviderResult result = invokeForOrganization(organizationId, credential.getProvider(), credential.getModelId(),
                 crypto.decrypt(credential.getEncryptedSecret()), prompt, tokens, "ratvic.worker.structured_extraction");
+        BigDecimal estimatedCostUsd = estimateCostUsd(result.inputTokens(), result.outputTokens());
         jdbc.update("""
                 INSERT INTO ai_usage_events
-                    (organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, organizationId, credential.getId(), credential.getProvider(), credential.getModelId(),
+                    (organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens,
+                     estimated_cost_usd, gateway_route, fallback_used)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, organizationId, credential.getId(), credential.getProvider(), result.effectiveModel(),
                 result.inputTokens() < 0 ? null : result.inputTokens(),
                 result.outputTokens() < 0 ? null : result.outputTokens(),
-                result.inputTokens() < 0 || result.outputTokens() < 0 ? null : result.inputTokens() + result.outputTokens());
+                result.inputTokens() < 0 || result.outputTokens() < 0 ? null : result.inputTokens() + result.outputTokens(),
+                estimatedCostUsd, result.route(), result.fallbackUsed());
         auditService.record(organizationId, null, "DOCUMENT_STRUCTURED_EXTRACTION_AI_COMPLETED",
                 "AI_PROVIDER_CREDENTIAL", credential.getId().toString(), "SUCCESS", null,
-                Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                Map.of("provider", credential.getProvider(), "model", result.effectiveModel(),
                         "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
-                        "gatewayRoute", result.route(), "traceId", result.traceId()));
-        return Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                        "gatewayRoute", result.route(), "fallbackUsed", result.fallbackUsed(),
+                        "traceId", result.traceId()));
+        return Map.of("provider", credential.getProvider(), "model", result.effectiveModel(),
                 "output", result.text(), "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
-                "gatewayRoute", result.route(), "traceId", result.traceId());
+                "gatewayRoute", result.route(), "fallbackUsed", result.fallbackUsed(), "traceId", result.traceId());
     }
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
@@ -221,6 +231,20 @@ public class AiProviderGatewayService {
             }
             policy.setDailyBudgetUsd(budget);
         }
+        if (body.get("maxRequestsPerMinute") != null) {
+            int rpm;
+            try {
+                rpm = Integer.parseInt(String.valueOf(body.get("maxRequestsPerMinute")).trim());
+            } catch (NumberFormatException ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RATE_LIMIT",
+                        "maxRequestsPerMinute must be an integer between 1 and 5000.");
+            }
+            if (rpm < 1 || rpm > 5000) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RATE_LIMIT",
+                        "maxRequestsPerMinute must be between 1 and 5000.");
+            }
+            policy.setMaxRequestsPerMinute(rpm);
+        }
         if (body.containsKey("allowFallbackModels")) {
             policy.setAllowFallbackModels(Boolean.parseBoolean(String.valueOf(body.get("allowFallbackModels"))));
         }
@@ -248,28 +272,48 @@ public class AiProviderGatewayService {
 
     private ProviderResult invokeForOrganization(
             UUID orgId, String provider, String model, String key, String prompt, int maxTokens, String traceName) {
-        boolean useLiteLlm = liteLlmClient.isEnabled() && (orgId == null
-                || policyRepository.findByOrganizationId(orgId)
-                        .map(p -> "LITELLM_PROXY".equalsIgnoreCase(p.getRoutingMode()))
-                        .orElse(true));
+        AiGatewayPolicyEntity policy = orgId == null
+                ? null
+                : policyRepository.findByOrganizationId(orgId).orElse(null);
+
+        if (orgId != null && policy != null) {
+            enforceRateAndSpendLimits(orgId, policy);
+        }
+
+        boolean useLiteLlm = liteLlmClient.isEnabled()
+                && (policy == null || "LITELLM_PROXY".equalsIgnoreCase(policy.getRoutingMode()));
         String route = useLiteLlm ? "LITELLM_PROXY" : "DIRECT_PROVIDER";
+        String primaryModel = (policy != null && policy.getPreferredModel() != null && !policy.getPreferredModel().isBlank())
+                ? policy.getPreferredModel().trim()
+                : model;
+        String effectiveModel = primaryModel;
+        boolean fallbackUsed = false;
+
         try {
             JsonNode response;
             String parseProvider = provider;
             if (useLiteLlm && List.of("OPENAI", "GEMINI", "ANTHROPIC").contains(provider)) {
-                response = liteLlmClient.complete(provider, model, key, prompt, maxTokens);
+                try {
+                    response = liteLlmClient.complete(provider, primaryModel, key, prompt, maxTokens);
+                } catch (RestClientResponseException | ResourceAccessException primaryEx) {
+                    boolean retryWithFallback = policy != null
+                            && policy.isAllowFallbackModels()
+                            && policy.getFallbackModel() != null
+                            && !policy.getFallbackModel().isBlank()
+                            && !policy.getFallbackModel().trim().equalsIgnoreCase(primaryModel)
+                            && (!(primaryEx instanceof RestClientResponseException rce)
+                                    || rce.getStatusCode().value() == 429
+                                    || rce.getStatusCode().value() >= 500);
+                    if (!retryWithFallback) {
+                        throw primaryEx;
+                    }
+                    effectiveModel = policy.getFallbackModel().trim();
+                    fallbackUsed = true;
+                    response = liteLlmClient.complete(provider, effectiveModel, key, prompt, maxTokens);
+                }
                 parseProvider = "OPENAI"; // LiteLLM normalizes responses to OpenAI ChatCompletions format.
             } else {
-                response = switch (provider) {
-                    case "OPENAI" -> openAi(model, key, prompt, maxTokens);
-                    case "GEMINI" -> gemini(model, key, prompt, maxTokens);
-                    case "ANTHROPIC" -> anthropic(model, key, prompt, maxTokens);
-                    case "OPENAI_COMPATIBLE" -> throw new ApiException(HttpStatus.NOT_IMPLEMENTED,
-                            "AI_PROVIDER_NOT_SUPPORTED",
-                            "OpenAI-compatible execution is disabled until endpoint allowlisting and SSRF protections are implemented.");
-                    default -> throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_AI_PROVIDER",
-                            "The configured AI provider is not supported.");
-                };
+                response = invokeDirectProvider(provider, primaryModel, key, prompt, maxTokens);
             }
             String text = extractText(parseProvider, response);
             if (text.isBlank()) throw providerFailure();
@@ -286,10 +330,10 @@ public class AiProviderGatewayService {
                 default -> -1;
             };
             String traceId = langfuse.recordAiSpan(
-                    orgId, traceName, provider, model, inputTokens, outputTokens, true,
-                    Map.of("gatewayRoute", route));
+                    orgId, traceName, provider, effectiveModel, inputTokens, outputTokens, true,
+                    Map.of("gatewayRoute", route, "fallbackUsed", fallbackUsed));
             return new ProviderResult(text.length() > 60_000 ? text.substring(0, 60_000) : text,
-                    inputTokens, outputTokens, route, traceId);
+                    inputTokens, outputTokens, route, effectiveModel, fallbackUsed, traceId);
         } catch (RestClientResponseException ex) {
             int status = ex.getStatusCode().value();
             if (status == 401 || status == 403) {
@@ -314,6 +358,58 @@ public class AiProviderGatewayService {
         } catch (Exception ex) {
             throw providerFailure();
         }
+    }
+
+    private JsonNode invokeDirectProvider(
+            String provider, String model, String key, String prompt, int maxTokens) {
+        return switch (provider) {
+            case "OPENAI" -> openAi(model, key, prompt, maxTokens);
+            case "GEMINI" -> gemini(model, key, prompt, maxTokens);
+            case "ANTHROPIC" -> anthropic(model, key, prompt, maxTokens);
+            case "OPENAI_COMPATIBLE" -> throw new ApiException(HttpStatus.NOT_IMPLEMENTED,
+                    "AI_PROVIDER_NOT_SUPPORTED",
+                    "OpenAI-compatible execution is disabled until endpoint allowlisting and SSRF protections are implemented.");
+            default -> throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_AI_PROVIDER",
+                    "The configured AI provider is not supported.");
+        };
+    }
+
+    private void enforceRateAndSpendLimits(UUID orgId, AiGatewayPolicyEntity policy) {
+        int maxRpm = Math.max(1, policy.getMaxRequestsPerMinute());
+        Long recentCount = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ai_usage_events
+                WHERE organization_id = ? AND created_at >= NOW() - INTERVAL '1 minute'
+                """, Long.class, orgId);
+        if (recentCount != null && recentCount >= maxRpm) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_RATE_LIMITED",
+                    "Workspace AI gateway rate limit (" + maxRpm + " requests/min) exceeded.");
+        }
+
+        BigDecimal dailyBudget = policy.getDailyBudgetUsd();
+        if (dailyBudget != null) {
+            if (dailyBudget.signum() <= 0) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
+                        "Workspace AI daily spend limit is set to $0.00; requests are blocked by policy.");
+            }
+            BigDecimal spendToday = jdbc.queryForObject("""
+                    SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM ai_usage_events
+                    WHERE organization_id = ? AND created_at >= DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC')
+                    """, BigDecimal.class, orgId);
+            if (spendToday != null && spendToday.compareTo(dailyBudget) >= 0) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
+                        "Workspace AI daily spend limit ($" + dailyBudget.toPlainString() + ") reached.");
+            }
+        }
+    }
+
+    private static BigDecimal estimateCostUsd(int inputTokens, int outputTokens) {
+        if (inputTokens < 0 || outputTokens < 0) {
+            return null;
+        }
+        // Conservative metered blended rate ($0.50 / 1M input, $2.00 / 1M output) for policy budget accounting.
+        BigDecimal inCost = BigDecimal.valueOf(inputTokens).multiply(new BigDecimal("0.0000005"));
+        BigDecimal outCost = BigDecimal.valueOf(outputTokens).multiply(new BigDecimal("0.0000020"));
+        return inCost.add(outCost).setScale(6, java.math.RoundingMode.HALF_UP);
     }
 
     private JsonNode openAi(String model, String key, String prompt, int maxTokens) {
@@ -360,7 +456,9 @@ public class AiProviderGatewayService {
         };
     }
 
-    private record ProviderResult(String text, int inputTokens, int outputTokens, String route, String traceId) {}
+    private record ProviderResult(
+            String text, int inputTokens, int outputTokens, String route, String effectiveModel,
+            boolean fallbackUsed, String traceId) {}
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Map<String, Object> getUsage(UUID userId) {
