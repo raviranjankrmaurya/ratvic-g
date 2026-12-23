@@ -52,9 +52,6 @@ import publicRobots from "../../public/robots-public.txt?raw";
 import privateRobots from "../../public/robots-private.txt?raw";
 import llmsTxt from "../../public/llms.txt?raw";
 import vercelConfigRaw from "../../vercel.json?raw";
-import customerAppHtml from "../../../apps/customer-app/index.html?raw";
-import crmAppHtml from "../../../apps/crm/index.html?raw";
-import adminConsoleHtml from "../../../apps/admin-console/index.html?raw";
 import { resolveBrowserApiBaseUrl } from "../../../packages/api-client/src";
 
 describe("RATVIC Phase 2 Design System & Interactive Components", () => {
@@ -573,11 +570,6 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
       if (snap.path.startsWith("/services/") || snap.path.startsWith("/solutions/") || snap.path.startsWith("/industries/")) {
         expect(snap.sections && snap.sections.length > 0, `Missing static sections for ${snap.path}`).toBe(true);
       }
-    }
-
-    for (const portalHtml of [customerAppHtml, crmAppHtml, adminConsoleHtml]) {
-      expect(portalHtml).toContain('content="noindex, nofollow"');
-      expect(portalHtml).not.toContain('rel="canonical"');
     }
 
     const vercelConfig = JSON.parse(vercelConfigRaw) as {

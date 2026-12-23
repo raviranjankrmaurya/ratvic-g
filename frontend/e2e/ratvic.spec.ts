@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { test, expect } from "@playwright/test";
 
 const PUBLIC_ROUTES = [
@@ -713,5 +715,14 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(page.getByText(/Three-Way Invoice Matching/i).first()).toBeVisible();
     const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
     expect(canonical).toBe("https://ratvic.in/insights");
+
+    for (const portalApp of ["customer-app", "crm", "admin-console"]) {
+      const portalHtml = fs.readFileSync(
+        path.resolve(process.cwd(), `../apps/${portalApp}/index.html`),
+        "utf-8",
+      );
+      expect(portalHtml).toContain('content="noindex, nofollow"');
+      expect(portalHtml).not.toContain('rel="canonical"');
+    }
   });
 });
