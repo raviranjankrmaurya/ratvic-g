@@ -6,7 +6,7 @@
       "has": [
         {
           "type": "host",
-          "value": "www.ratvic.in"
+          "value": "www\\.ratvic\\.in"
         }
       ],
       "destination": "https://ratvic.in/",
@@ -17,7 +17,7 @@
       "has": [
         {
           "type": "host",
-          "value": "www.ratvic.in"
+          "value": "www\\.ratvic\\.in"
         }
       ],
       "destination": "https://ratvic.in/:path*",
