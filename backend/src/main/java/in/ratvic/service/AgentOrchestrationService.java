@@ -197,10 +197,23 @@ public class AgentOrchestrationService {
         wf = workflowRunRepo.save(wf);
 
         Map<String, Object> graphOutput;
+        if (orchestratorClient.isEnabled()) {
+            AiStackProbeSupport.ProbeSnapshot probe = orchestratorClient.probeHealth();
+            if (probe != null && AiStackProbeSupport.STATUS_MISCONFIGURED.equals(probe.status())) {
+                wf.setStatus("FAILED");
+                wf.setErrorCode("AGENT_ORCHESTRATOR_MISCONFIGURED");
+                wf.setErrorMessage(truncateError(probe.reason()));
+                workflowRunRepo.save(wf);
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "AGENT_ORCHESTRATOR_MISCONFIGURED",
+                        "LangGraph agent orchestrator is misconfigured: " + probe.reason());
+            }
+        }
         try {
             graphOutput = orchestratorClient.isEnabled()
                     ? invokeRemoteLangGraph(wf, agent, po, invoice, reconRun)
                     : runLocalDeterministicStages(wf, po, invoice, reconRun);
+        } catch (ApiException ex) {
+            throw ex;
         } catch (Exception ex) {
             wf.setStatus("FAILED");
             wf.setErrorCode("ORCHESTRATOR_UNAVAILABLE");
@@ -534,9 +547,9 @@ public class AgentOrchestrationService {
         return Map.of(
                 "workflows", runs.stream().limit(100).toList(),
                 "stackHealth", Map.of(
-                        "docling", doclingClient.health(),
-                        "liteLlm", liteLlmClient.health(),
-                        "langGraphOrchestrator", orchestratorClient.health(),
+                        "docling", doclingClient.probeHealth().toHealthMap(),
+                        "liteLlm", liteLlmClient.probeHealth().toHealthMap(),
+                        "langGraphOrchestrator", orchestratorClient.probeHealth().toHealthMap(),
                         "langfuseEnabled", langfuse.isEnabled()));
     }
 

@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,6 +38,7 @@ public class AdminSystemHealthService {
     private DoclingClient doclingClient;
     private AgentOrchestratorClient orchestratorClient;
     private LiteLlmGatewayClient liteLlmClient;
+    private Environment springEnvironment;
 
     public AdminSystemHealthService(
             SystemConfigurationRepository configRepo,
@@ -67,6 +69,25 @@ public class AdminSystemHealthService {
         this.doclingClient = doclingClient;
         this.orchestratorClient = orchestratorClient;
         this.liteLlmClient = liteLlmClient;
+    }
+
+    @Autowired(required = false)
+    public void setSpringEnvironment(Environment springEnvironment) {
+        this.springEnvironment = springEnvironment;
+    }
+
+    public boolean isProductionEnvironment() {
+        if (properties.getCookies().isSecure()) {
+            return true;
+        }
+        if (springEnvironment != null) {
+            for (String profile : springEnvironment.getActiveProfiles()) {
+                if ("prod".equalsIgnoreCase(profile) || "production".equalsIgnoreCase(profile)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Transactional(readOnly = true)
@@ -178,17 +199,20 @@ public class AdminSystemHealthService {
         List<Map<String, Object>> results = new ArrayList<>();
 
         // 1. Spring Boot Control Plane API (self)
-        results.add(recordProbe("SPRING_BACKEND_API", "HEALTHY", 0L, properties.getPublicApiUrl(), null));
+        results.add(recordProbe("SPRING_BACKEND_API", "HEALTHY", 0L, properties.getPublicApiUrl(),
+                "Spring Boot control plane online.", "CONFIGURED", "PRIMARY_CONTROL_PLANE", Map.of()));
 
         // 2. PostgreSQL Primary Database
         long dbStart = System.nanoTime();
         try {
             jdbcTemplate.queryForObject("SELECT 1", Integer.class);
             long ms = (System.nanoTime() - dbStart) / 1_000_000L;
-            results.add(recordProbe("POSTGRES_DATABASE", "HEALTHY", ms, "jdbc:postgresql", null));
+            results.add(recordProbe("POSTGRES_DATABASE", "HEALTHY", ms, "jdbc:postgresql",
+                    "PostgreSQL primary database reachable.", "CONFIGURED", "MANAGED_CLOUD", Map.of()));
         } catch (Exception ex) {
             long ms = (System.nanoTime() - dbStart) / 1_000_000L;
-            results.add(recordProbe("POSTGRES_DATABASE", "UNREACHABLE", ms, "jdbc:postgresql", ex.getMessage()));
+            results.add(recordProbe("POSTGRES_DATABASE", "UNAVAILABLE", ms, "jdbc:postgresql",
+                    ex.getMessage(), "CONFIGURED", "MANAGED_CLOUD", Map.of()));
         }
 
         // 3. PostgreSQL Row-Level Security verification (both ENABLE and FORCE)
@@ -209,20 +233,30 @@ public class AdminSystemHealthService {
                     ok ? "HEALTHY" : "DEGRADED",
                     ms,
                     ok ? forcedTables + "/" + rlsTables + " tenant tables FORCE RLS active" : "Insufficient FORCE RLS enforcement",
-                    ok ? null : "Fail-closed FORCE ROW LEVEL SECURITY policies are incomplete."));
+                    ok ? "Fail-closed FORCE ROW LEVEL SECURITY verified across tenant tables."
+                            : "Fail-closed FORCE ROW LEVEL SECURITY policies are incomplete.",
+                    ok ? "CONFIGURED" : "MISCONFIGURED",
+                    "DATABASE_POLICY",
+                    Map.of("rlsTables", rlsTables == null ? 0 : rlsTables,
+                            "forcedTables", forcedTables == null ? 0 : forcedTables)));
         } catch (Exception ex) {
             long ms = (System.nanoTime() - rlsStart) / 1_000_000L;
-            results.add(recordProbe("POSTGRES_RLS", "UNKNOWN", ms, "pg_class", ex.getMessage()));
+            results.add(recordProbe("POSTGRES_RLS", "DEGRADED", ms, "pg_class", ex.getMessage(),
+                    "UNKNOWN", "DATABASE_POLICY", Map.of()));
         }
 
         // 4. Rust Deterministic Reconciliation & Policy Engine (strict real probe)
         RustEngineClient.RustProbeResult rust = rustEngineClient.probeHealth();
         results.add(recordProbe(
                 "RUST_RECONCILIATION_ENGINE",
-                rust.healthy() ? "HEALTHY" : "UNREACHABLE",
+                rust.healthy() ? "HEALTHY" : "UNAVAILABLE",
                 rust.latencyMs(),
                 rust.endpoint(),
-                rust.healthy() ? null : (rust.errorMessage() != null ? rust.errorMessage() : "Rust sidecar unreachable")));
+                rust.healthy() ? "Deterministic fixed-point decimal Rust engine verified."
+                        : (rust.errorMessage() != null ? rust.errorMessage() : "Rust sidecar unreachable"),
+                "CONFIGURED",
+                rust.endpoint() != null && rust.endpoint().contains("127.0.0.1") ? "EMBEDDED_SIDECAR" : "EXTERNAL_SERVICE",
+                Map.of()));
 
         // 5. Redis Rate-Limit / Session Cache
         if (redisConnectionFactory.isPresent()) {
@@ -231,13 +265,17 @@ public class AdminSystemHealthService {
                 String pong = conn.ping();
                 long ms = (System.nanoTime() - redisStart) / 1_000_000L;
                 boolean ok = pong != null && pong.equalsIgnoreCase("PONG");
-                results.add(recordProbe("REDIS_CACHE", ok ? "HEALTHY" : "DEGRADED", ms, "redis", ok ? null : "Unexpected PING response: " + pong));
+                results.add(recordProbe("REDIS_CACHE", ok ? "HEALTHY" : "DEGRADED", ms, "redis",
+                        ok ? "Redis cache PING verified." : "Unexpected PING response: " + pong,
+                        "CONFIGURED", "MANAGED_CLOUD", Map.of()));
             } catch (Exception ex) {
                 long ms = (System.nanoTime() - redisStart) / 1_000_000L;
-                results.add(recordProbe("REDIS_CACHE", "UNREACHABLE", ms, "redis", ex.getMessage()));
+                results.add(recordProbe("REDIS_CACHE", "UNAVAILABLE", ms, "redis", ex.getMessage(),
+                        "CONFIGURED", "MANAGED_CLOUD", Map.of()));
             }
         } else {
-            results.add(recordProbe("REDIS_CACHE", "UNKNOWN", 0L, "not-wired", "RedisConnectionFactory bean unavailable"));
+            results.add(recordProbe("REDIS_CACHE", "DISABLED", 0L, "not-wired",
+                    "RedisConnectionFactory bean unavailable.", "DISABLED_BY_CONFIG", "NOT_CONFIGURED", Map.of()));
         }
 
         // 6. Email Delivery Provider (Resend)
@@ -248,45 +286,54 @@ public class AdminSystemHealthService {
                 resendReady ? "HEALTHY" : "DEGRADED",
                 0L,
                 properties.getResend().getBaseUrl(),
-                resendReady ? null : "RESEND_API_KEY not configured; transactional mail falls back to server log mode."));
+                resendReady ? "Resend transactional email API key configured."
+                        : "RESEND_API_KEY not configured; transactional mail falls back to server log mode.",
+                resendReady ? "CONFIGURED" : "MISSING_API_KEY",
+                "MANAGED_CLOUD",
+                Map.of()));
+
+        boolean productionEnv = isProductionEnvironment();
 
         // 7. Document Intelligence (Docling)
         if (doclingClient != null) {
-            Map<String, Object> docling = doclingClient.health();
-            String st = String.valueOf(docling.getOrDefault("status", "DOWN"));
-            boolean healthy = "UP".equalsIgnoreCase(st) || "OK".equalsIgnoreCase(st) || "healthy".equalsIgnoreCase(st);
+            AiStackProbeSupport.ProbeSnapshot docling = doclingClient.probeHealth(productionEnv);
             results.add(recordProbe(
                     "DOCLING_DOCUMENT_WORKER",
-                    "DISABLED".equals(st) ? "DEGRADED" : (healthy ? "HEALTHY" : "UNREACHABLE"),
-                    0L,
-                    properties.getDocling().getBaseUrl(),
-                    healthy ? null : "Docling worker status: " + st));
+                    docling.status(),
+                    docling.latencyMs(),
+                    docling.endpoint(),
+                    docling.reason(),
+                    docling.configurationStatus(),
+                    docling.deploymentMode(),
+                    docling.details()));
         }
 
         // 8. LangGraph Agent Orchestrator
         if (orchestratorClient != null) {
-            Map<String, Object> orch = orchestratorClient.health();
-            String st = String.valueOf(orch.getOrDefault("status", "DOWN"));
-            boolean healthy = "UP".equalsIgnoreCase(st) || "OK".equalsIgnoreCase(st) || "healthy".equalsIgnoreCase(st);
+            AiStackProbeSupport.ProbeSnapshot orch = orchestratorClient.probeHealth(productionEnv);
             results.add(recordProbe(
                     "LANGGRAPH_AGENT_ORCHESTRATOR",
-                    "DISABLED".equals(st) ? "DEGRADED" : (healthy ? "HEALTHY" : "UNREACHABLE"),
-                    0L,
-                    properties.getAgentOrchestrator().getBaseUrl(),
-                    healthy ? null : "Agent orchestrator status: " + st));
+                    orch.status(),
+                    orch.latencyMs(),
+                    orch.endpoint(),
+                    orch.reason(),
+                    orch.configurationStatus(),
+                    orch.deploymentMode(),
+                    orch.details()));
         }
 
         // 9. LiteLLM AI Gateway
         if (liteLlmClient != null) {
-            Map<String, Object> llm = liteLlmClient.health();
-            String st = String.valueOf(llm.getOrDefault("status", "DOWN"));
-            boolean healthy = "UP".equalsIgnoreCase(st) || "OK".equalsIgnoreCase(st) || "healthy".equalsIgnoreCase(st);
+            AiStackProbeSupport.ProbeSnapshot llm = liteLlmClient.probeHealth(productionEnv);
             results.add(recordProbe(
                     "LITELLM_AI_GATEWAY",
-                    "DISABLED".equals(st) ? "DEGRADED" : (healthy ? "HEALTHY" : "UNREACHABLE"),
-                    0L,
-                    properties.getLiteLlm().getBaseUrl(),
-                    healthy ? null : "LiteLLM gateway status: " + st));
+                    llm.status(),
+                    llm.latencyMs(),
+                    llm.endpoint(),
+                    llm.reason(),
+                    llm.configurationStatus(),
+                    llm.deploymentMode(),
+                    llm.details()));
         }
 
         return results;
@@ -297,7 +344,10 @@ public class AdminSystemHealthService {
             String status,
             Long latencyMs,
             String target,
-            String errorMessage) {
+            String reasonOrError,
+            String configurationStatus,
+            String deploymentMode,
+            Map<String, Object> details) {
         Instant now = Instant.now();
         InfrastructureHealthCheckEntity entity = healthRepo.findById(serviceName)
                 .orElseGet(() -> {
@@ -305,14 +355,25 @@ public class AdminSystemHealthService {
                     created.setServiceName(serviceName);
                     return created;
                 });
+        boolean unhealthy = "UNAVAILABLE".equals(status)
+                || "UNREACHABLE".equals(status)
+                || "MISCONFIGURED".equals(status)
+                || "DEGRADED".equals(status);
+        String truncatedError = reasonOrError != null && reasonOrError.length() > 490
+                ? reasonOrError.substring(0, 490)
+                : reasonOrError;
         entity.setStatus(status);
         entity.setLatencyMs(latencyMs);
         entity.setEndpointOrTarget(target != null && target.length() > 250 ? target.substring(0, 250) : target);
-        entity.setErrorMessage(errorMessage != null && errorMessage.length() > 490 ? errorMessage.substring(0, 490) : errorMessage);
+        // Persist diagnostic/remediation reason in errorMessage only when non-healthy, while always returning reason in DTO.
+        entity.setErrorMessage("HEALTHY".equals(status) ? null : truncatedError);
+        entity.setConfigurationStatus(configurationStatus);
+        entity.setDeploymentMode(deploymentMode);
+        entity.setDetails(details != null ? details : Map.of());
         entity.setLastCheckedAt(now);
         if ("HEALTHY".equals(status)) {
             entity.setLastSuccessAt(now);
-        } else if ("UNREACHABLE".equals(status) || "DEGRADED".equals(status)) {
+        } else if (unhealthy) {
             entity.setLastFailureAt(now);
         }
         healthRepo.save(entity);
@@ -323,6 +384,10 @@ public class AdminSystemHealthService {
         dto.put("latencyMs", entity.getLatencyMs());
         dto.put("endpointOrTarget", entity.getEndpointOrTarget());
         dto.put("errorMessage", entity.getErrorMessage());
+        dto.put("reason", reasonOrError);
+        dto.put("configurationStatus", entity.getConfigurationStatus());
+        dto.put("deploymentMode", entity.getDeploymentMode());
+        dto.put("details", entity.getDetails());
         dto.put("lastCheckedAt", entity.getLastCheckedAt());
         dto.put("lastSuccessAt", entity.getLastSuccessAt());
         dto.put("lastFailureAt", entity.getLastFailureAt());

@@ -124,9 +124,14 @@ public class StructuredDocumentReviewService {
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOTAL_AMOUNT", "Enter a non-negative amount with at most two decimal places.");
         }
+        Object rawTax = fields.get("taxAmount");
+        if (rawTax == null || String.valueOf(rawTax).isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "TAX_AMOUNT_REQUIRED",
+                    "Tax amount cannot be omitted; confirm extracted tax or enter 0.00 explicitly for tax-exempt documents.");
+        }
         BigDecimal taxAmount;
         try {
-            taxAmount = new BigDecimal(String.valueOf(fields.getOrDefault("taxAmount", "0.00")))
+            taxAmount = new BigDecimal(String.valueOf(rawTax).trim())
                     .setScale(2, RoundingMode.UNNECESSARY);
             if (taxAmount.signum() < 0 || taxAmount.precision() > 16) throw new NumberFormatException();
         } catch (Exception ex) {

@@ -1,0 +1,249 @@
+// Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
+
+package in.ratvic.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+import in.ratvic.config.RatvicProperties;
+import in.ratvic.domain.OrganizationMemberEntity;
+import in.ratvic.repository.OrganizationMemberRepository;
+import in.ratvic.service.AiStackProbeSupport.ProbeSnapshot;
+import in.ratvic.web.exception.ApiException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class InfrastructureHealthAndGatewayTest {
+
+    @Test
+    void doclingOrchestratorAndLiteLlmReportDisabledMisconfiguredUnavailableDegradedAndHealthyAccurately()
+            throws Exception {
+        // 1. DISABLED when enabled=false
+        RatvicProperties props = new RatvicProperties();
+        assertThat(new DoclingClient(props).probeHealth(false))
+                .satisfies(p -> {
+                    assertThat(p.status()).isEqualTo(AiStackProbeSupport.STATUS_DISABLED);
+                    assertThat(p.configurationStatus()).isEqualTo("DISABLED_BY_FLAG");
+                    assertThat(p.reason()).contains("RATVIC_DOCLING_ENABLED=false");
+                });
+        assertThat(new AgentOrchestratorClient(props).probeHealth(false))
+                .satisfies(p -> {
+                    assertThat(p.status()).isEqualTo(AiStackProbeSupport.STATUS_DISABLED);
+                    assertThat(p.configurationStatus()).isEqualTo("DISABLED_BY_FLAG");
+                });
+        assertThat(new LiteLlmGatewayClient(props).probeHealth(false))
+                .satisfies(p -> {
+                    assertThat(p.status()).isEqualTo(AiStackProbeSupport.STATUS_DISABLED);
+                    assertThat(p.configurationStatus()).isEqualTo("DISABLED_BY_FLAG");
+                });
+
+        // 2. MISCONFIGURED when enabled=true with localhost in production OR missing secrets OR bad URL
+        RatvicProperties prodLocalhost = new RatvicProperties();
+        prodLocalhost.getDocling().setEnabled(true);
+        prodLocalhost.getDocling().setBaseUrl("http://localhost:8091");
+        prodLocalhost.getDocling().setInternalSecret("doc-sec");
+        assertThat(new DoclingClient(prodLocalhost).probeHealth(true))
+                .satisfies(p -> {
+                    assertThat(p.status()).isEqualTo(AiStackProbeSupport.STATUS_MISCONFIGURED);
+                    assertThat(p.configurationStatus()).isEqualTo("LOCALHOST_INVALID_IN_PROD");
+                });
+
+        RatvicProperties missingSecret = new RatvicProperties();
+        missingSecret.getDocling().setEnabled(true);
+        missingSecret.getDocling().setBaseUrl("https://docling.internal:8091");
+        missingSecret.getDocling().setInternalSecret("");
+        assertThat(new DoclingClient(missingSecret).probeHealth(true))
+                .satisfies(p -> {
+                    assertThat(p.status()).isEqualTo(AiStackProbeSupport.STATUS_MISCONFIGURED);
+                    assertThat(p.configurationStatus()).isEqualTo("MISSING_SECRET");
+                });
+
+        RatvicProperties badUrl = new RatvicProperties();
+        badUrl.getLiteLlm().setEnabled(true);
+        badUrl.getLiteLlm().setBaseUrl("not-a-valid-url");
+        badUrl.getLiteLlm().setMasterKey("sk-master");
+        assertThat(new LiteLlmGatewayClient(badUrl).probeHealth(true))
+                .satisfies(p -> {
+                    assertThat(p.status()).isEqualTo(AiStackProbeSupport.STATUS_MISCONFIGURED);
+                    assertThat(p.configurationStatus()).isEqualTo("INVALID_URL");
+                });
+
+        // 3. UNAVAILABLE when validly configured but nothing is listening
+        HttpServer closedServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int unusedPort = closedServer.getAddress().getPort();
+        closedServer.stop(0);
+
+        RatvicProperties unreachableProps = new RatvicProperties();
+        unreachableProps.getDocling().setEnabled(true);
+        unreachableProps.getDocling().setBaseUrl("http://127.0.0.1:" + unusedPort);
+        unreachableProps.getDocling().setInternalSecret("doc-sec");
+        unreachableProps.getDocling().setMaxRetries(1);
+        ProbeSnapshot unavail = new DoclingClient(unreachableProps).probeHealth(false);
+        assertThat(unavail.status()).isEqualTo(AiStackProbeSupport.STATUS_UNAVAILABLE);
+        assertThat(unavail.configurationStatus()).isEqualTo("CONFIGURED");
+
+        // 4. DEGRADED, MISCONFIGURED (remote auth), and HEALTHY against real loopback HttpServer
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        AtomicInteger doclingMode = new AtomicInteger(0); // 0=healthy, 1=not ready (DEGRADED), 2=no auth (MISCONFIGURED)
+        AtomicInteger orchMode = new AtomicInteger(0); // 0=healthy, 1=db down (DEGRADED)
+        AtomicInteger llmMode = new AtomicInteger(0); // 0=healthy, 1=empty routes (DEGRADED), 2=401 (MISCONFIGURED)
+
+        server.createContext("/docling/health", ex -> {
+            int m = doclingMode.get();
+            String json = switch (m) {
+                case 1 -> "{\"status\":\"DEGRADED\",\"doclingReady\":false,\"authConfigured\":true}";
+                case 2 -> "{\"status\":\"UP\",\"doclingReady\":true,\"authConfigured\":false}";
+                default -> "{\"status\":\"UP\",\"doclingReady\":true,\"authConfigured\":true,\"supportedMimeTypes\":[\"application/pdf\",\"image/png\"]}";
+            };
+            writeJson(ex, 200, json);
+        });
+        AtomicInteger extractAttempts = new AtomicInteger(0);
+        server.createContext("/docling/api/v1/extract", ex -> {
+            int attempt = extractAttempts.incrementAndGet();
+            if (attempt == 1) {
+                writeJson(ex, 503, "{\"error\":\"cold start\"}");
+                return;
+            }
+            writeJson(ex, 200, "{\"pageCount\":1,\"extractedText\":\"Invoice INV-9\",\"ocrUsed\":true,\"engine\":\"DOCLING_OCR\",\"pageSpans\":[{\"page\":1}],\"tables\":[],\"metadata\":{}}");
+        });
+        server.createContext("/orch/health", ex -> {
+            int m = orchMode.get();
+            String json = m == 1
+                    ? "{\"status\":\"DEGRADED\",\"authConfigured\":true,\"langgraphCompiled\":true,\"databaseHealthy\":false,\"checkpointerBackend\":\"POSTGRES_SAVER\"}"
+                    : "{\"status\":\"UP\",\"authConfigured\":true,\"langgraphCompiled\":true,\"databaseHealthy\":true,\"checkpointerBackend\":\"POSTGRES_SAVER\"}";
+            writeJson(ex, 200, json);
+        });
+        server.createContext("/llm/health/liveliness", ex -> writeJson(ex, 200, "I'm alive!"));
+        server.createContext("/llm/v1/models", ex -> {
+            int m = llmMode.get();
+            String auth = ex.getRequestHeaders().getFirst("Authorization");
+            if (m == 2 || !"Bearer sk-master-ok".equals(auth)) {
+                writeJson(ex, 401, "{\"error\":\"unauthorized\"}");
+                return;
+            }
+            if (m == 1) {
+                writeJson(ex, 200, "{\"data\":[]}");
+                return;
+            }
+            writeJson(ex, 200, "{\"data\":[{\"id\":\"openai/*\"},{\"id\":\"gemini/*\"}]}");
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            RatvicProperties live = new RatvicProperties();
+            live.getDocling().setEnabled(true);
+            live.getDocling().setBaseUrl("http://127.0.0.1:" + port + "/docling");
+            live.getDocling().setInternalSecret("doc-sec");
+            live.getAgentOrchestrator().setEnabled(true);
+            live.getAgentOrchestrator().setBaseUrl("http://127.0.0.1:" + port + "/orch");
+            live.getAgentOrchestrator().setInternalSecret("orch-sec");
+            live.getLiteLlm().setEnabled(true);
+            live.getLiteLlm().setBaseUrl("http://127.0.0.1:" + port + "/llm");
+            live.getLiteLlm().setMasterKey("sk-master-ok");
+
+            DoclingClient docClient = new DoclingClient(live);
+            AgentOrchestratorClient orchClient = new AgentOrchestratorClient(live);
+            LiteLlmGatewayClient llmClient = new LiteLlmGatewayClient(live);
+
+            assertThat(docClient.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_HEALTHY);
+            assertThat(orchClient.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_HEALTHY);
+            assertThat(llmClient.probeHealth(false)).satisfies(p -> {
+                assertThat(p.status()).isEqualTo(AiStackProbeSupport.STATUS_HEALTHY);
+                assertThat(p.details().get("configuredModelRoutes")).isEqualTo(2);
+            });
+
+            // Docling extract retries once on transient 503 and succeeds
+            var extracted = docClient.extract(UUID.randomUUID(), UUID.randomUUID(), "inv.pdf", "application/pdf", "%PDF-1.4 ok".getBytes(StandardCharsets.UTF_8));
+            assertThat(extracted.extractedText()).isEqualTo("Invoice INV-9");
+            assertThat(extractAttempts.get()).isEqualTo(2);
+
+            doclingMode.set(1);
+            assertThat(docClient.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_DEGRADED);
+            doclingMode.set(2);
+            assertThat(docClient.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_MISCONFIGURED);
+
+            orchMode.set(1);
+            assertThat(orchClient.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_DEGRADED);
+
+            llmMode.set(1);
+            assertThat(llmClient.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_DEGRADED);
+            llmMode.set(2);
+            assertThat(llmClient.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_MISCONFIGURED);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void structuredExtractionAndReviewNeverSilentlyZeroOutMissingFields() throws Exception {
+        StructuredDocumentExtractionService extractor =
+                new StructuredDocumentExtractionService(null, new ObjectMapper());
+        String source = "Invoice No INV-88\nTax: N/A\nTotal: INR 500.00";
+        String aiJson = """
+                {
+                  "documentType":"INVOICE",
+                  "fields":{
+                    "invoiceNumber":{"value":"INV-88","confidence":0.95,"evidence":"Invoice No INV-88"},
+                    "taxAmount":{"value":"N/A","confidence":0.95,"evidence":"Tax: N/A"},
+                    "totalAmount":{"value":"500.00","confidence":0.96,"evidence":"Total: INR 500.00"}
+                  },
+                  "lineItems":[]
+                }
+                """;
+        var filtered = extractor.validateAndFilter(aiJson, source);
+        assertThat(filtered.path("fields").has("invoiceNumber")).isTrue();
+        assertThat(filtered.path("fields").has("taxAmount")).isFalse();
+
+        UUID userId = UUID.randomUUID();
+        UUID orgId = UUID.randomUUID();
+        TenantContextService tenantContext = mock(TenantContextService.class);
+        when(tenantContext.resolveAndBindOrganization(userId)).thenReturn(orgId);
+        OrganizationMemberRepository memberRepo = mock(OrganizationMemberRepository.class);
+        OrganizationMemberEntity member = new OrganizationMemberEntity();
+        member.setMemberRole("OWNER");
+        when(memberRepo.findByOrganizationIdAndUserId(orgId, userId)).thenReturn(Optional.of(member));
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForList(anyString(), any(UUID.class), any(UUID.class))).thenReturn(List.of(Map.of(
+                "candidate_id", UUID.randomUUID(),
+                "storage_key", "k1",
+                "review_status", "PENDING",
+                "current_storage_key", "k1",
+                "malware_scan_status", "CLEAN",
+                "file_size_bytes", 120L)));
+
+        StructuredDocumentReviewService review = new StructuredDocumentReviewService(
+                tenantContext, memberRepo, jdbc, mock(AuditService.class), new ObjectMapper());
+        assertThatThrownBy(() -> review.approve(userId, UUID.randomUUID(), Map.of("fields", Map.of(
+                "documentType", "VENDOR_INVOICE",
+                "documentNumber", "INV-88",
+                "vendorName", "Acme",
+                "currency", "INR",
+                "totalAmount", "500.00")), "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .hasFieldOrPropertyWithValue("code", "TAX_AMOUNT_REQUIRED");
+    }
+
+    private static void writeJson(com.sun.net.httpserver.HttpExchange ex, int status, String body)
+            throws java.io.IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().add("Content-Type", "application/json");
+        ex.sendResponseHeaders(status, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+}

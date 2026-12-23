@@ -190,6 +190,22 @@ class ReconciliationAgentGraph:
         policy = initial["policy"]
         if str(policy.get("agent_status", "")).upper() != "ACTIVE":
             return self._fail_policy(initial, "AGENT_NOT_ACTIVE", "Agent must be ACTIVE before execution.")
+        if not bool(policy.get("require_human_approval", True)):
+            return self._fail_policy(
+                initial,
+                "HUMAN_APPROVAL_REQUIRED",
+                "Autonomous financial execution without human approval is forbidden by RATVIC policy.",
+            )
+        try:
+            spend_cap = float(str(policy.get("max_spend_per_run_usd", "0")).strip() or "0")
+        except ValueError:
+            spend_cap = 0.0
+        if spend_cap <= 0:
+            return self._fail_policy(
+                initial,
+                "SPEND_CAP_INVALID",
+                "Agent maxSpendPerRunUsd must be positive before workflow execution.",
+            )
         allowed = set(policy.get("allowed_tools") or [])
         missing = sorted(REQUIRED_TOOLS - allowed)
         if missing:
@@ -385,6 +401,9 @@ class ReconciliationAgentGraph:
                 return self._fail(state, "EXTRACTION_COMPLETENESS", "MISSING_LINE_ITEMS", f"{label} has no verified line items.")
             if len(str(doc.get("currency", "")).strip()) != 3:
                 return self._fail(state, "EXTRACTION_COMPLETENESS", "INVALID_CURRENCY", f"{label} is missing an ISO-4217 currency code.")
+            raw_total = str(doc.get("total_amount", "")).strip()
+            if not raw_total or raw_total.upper() in ("MISSING", "NULL", "NONE"):
+                return self._fail(state, "EXTRACTION_COMPLETENESS", "MISSING_TOTAL_AMOUNT", f"{label} is missing a verified total amount.")
         dt = int((time.perf_counter() - t0) * 1000)
         return {
             "current_stage": "EXTRACTION_COMPLETENESS",
@@ -507,12 +526,15 @@ class ReconciliationAgentGraph:
                 f"(variance {verdict.get('total_variance', '0.00')}). Human approval is still required."
             )
         else:
+            policy = state.get("policy") or {}
             explanation = self.explanation_fn(
                 {
                     "classification": classification,
                     "exceptions": exceptions[:8],
                     "variance": verdict.get("total_variance"),
                     "decision": verdict.get("decision"),
+                    "litellm_enabled": bool(policy.get("litellm_enabled")),
+                    "litellm_model": str(policy.get("litellm_model") or ""),
                 }
             )
         dt = int((time.perf_counter() - t0) * 1000)
@@ -608,12 +630,14 @@ class ReconciliationAgentGraph:
             f"Rust decision={context.get('decision')}, variance={context.get('variance')}. "
             f"Exceptions: {exceptions}"
         )
-        if os.getenv("RATVIC_ORCHESTRATOR_USE_LITELLM", "false").lower() != "true":
+        enabled_by_policy = bool(context.get("litellm_enabled"))
+        enabled_by_env = os.getenv("RATVIC_ORCHESTRATOR_USE_LITELLM", "false").lower() == "true"
+        if not (enabled_by_policy or enabled_by_env):
             return base[:800]
         litellm_url = os.getenv("RATVIC_LITELLM_URL", "").rstrip("/")
-        model = os.getenv("RATVIC_ORCHESTRATOR_EXPLAIN_MODEL", "")
+        model = str(context.get("litellm_model") or os.getenv("RATVIC_ORCHESTRATOR_EXPLAIN_MODEL", "")).strip()
         master_key = os.getenv("LITELLM_MASTER_KEY", "")
-        if not (litellm_url and model):
+        if not (litellm_url and model and master_key):
             return base[:800]
         try:
             import httpx

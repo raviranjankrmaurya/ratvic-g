@@ -106,7 +106,7 @@ public class StructuredDocumentExtractionService {
                 String value = field.path("value").asText("");
                 String evidence = field.path("evidence").asText("");
                 double confidence = field.path("confidence").asDouble(-1);
-                if (value.isBlank() || value.length() > 500 || !validConfidence(confidence)
+                if (isMissingPlaceholder(value) || value.length() > 500 || !validConfidence(confidence)
                         || !evidenceInSource(sourceText, evidence) || !evidenceSupportsValue(evidence, value)) continue;
                 ObjectNode accepted = fields.putObject(entry.getKey());
                 accepted.put("value", value);
@@ -142,10 +142,22 @@ public class StructuredDocumentExtractionService {
     }
 
     private static void copyTextIfEvidenced(JsonNode source, ObjectNode target, String field, String evidence) {
-        String value = source.path(field).asText("");
-        if (!value.isBlank() && value.length() <= 500 && evidenceSupportsValue(evidence, value)) {
+        JsonNode rawNode = source.path(field);
+        if (rawNode.isMissingNode() || rawNode.isNull()) {
+            return;
+        }
+        String value = rawNode.asText("");
+        if (!isMissingPlaceholder(value) && value.length() <= 500 && evidenceSupportsValue(evidence, value)) {
             target.put(field, value);
         }
+    }
+
+    private static boolean isMissingPlaceholder(String value) {
+        if (value == null) return true;
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) return true;
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        return "null".equals(lower) || "none".equals(lower) || "n/a".equals(lower) || "unknown".equals(lower);
     }
 
     private static boolean validConfidence(double value) {

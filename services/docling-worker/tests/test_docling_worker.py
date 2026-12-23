@@ -255,3 +255,40 @@ def test_extract_truncates_oversized_text():
     result = extractor.extract_bytes(PDF_HEADER + b" sample", "application/pdf", "big.pdf")
     assert result.text_truncated is True
     assert len(result.extracted_text) == MAX_EXTRACTED_CHARS
+
+
+def test_health_reports_supported_mime_types_and_ocr_usage_not_hardcoded():
+    class _NativeOrigin:
+        ocr_used = False
+
+    class _NativePdfDoc(_StubDoc):
+        origin = _NativeOrigin()
+
+    class _OcrOrigin:
+        ocr_used = True
+
+    class _OcrPdfDoc(_StubDoc):
+        origin = _OcrOrigin()
+
+    assert DoclingDocumentExtractor._detect_ocr_usage(_NativePdfDoc()) is False
+    assert DoclingDocumentExtractor._detect_ocr_usage(_OcrPdfDoc()) is True
+
+    extractor = DoclingDocumentExtractor(
+        converter_factory=lambda: type(
+            "_C", (), {"convert": lambda _self, _p: type("_R", (), {"document": _NativePdfDoc()})()}
+        )()
+    )
+    res = extractor.extract_bytes(PDF_HEADER + b" selectable text", "application/pdf", "native.pdf")
+    assert res.ocr_used is False
+
+
+def test_health_reports_degraded_if_auth_secret_missing(monkeypatch):
+    monkeypatch.delenv("RATVIC_DOCLING_INTERNAL_SECRET", raising=False)
+    client = TestClient(create_app(DoclingDocumentExtractor(converter_factory=lambda: _StubConverter())))
+    res = client.get("/health")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "DEGRADED"
+    assert body["authConfigured"] is False
+    assert "application/pdf" in body["supportedMimeTypes"]
+    assert "image/png" in body["supportedMimeTypes"]

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 from dataclasses import dataclass
 from typing import Any, Callable
 
+logger = logging.getLogger("ratvic.docling.extractor")
 MAX_EXTRACTED_CHARS = 100_000
 
 SUPPORTED_MIME_EXTENSIONS: dict[str, str] = {
@@ -234,8 +236,9 @@ class DoclingDocumentExtractor:
                     df = table.export_to_dataframe()
                     rows.append([str(c) for c in df.columns])
                     for row in df.head(50).itertuples(index=False):
-                        rows.append([str(cell) for cell in row])
-                except Exception:
+                        rows.append(["" if cell is None else str(cell) for cell in row])
+                except Exception as exc:
+                    logger.warning("Docling table dataframe export failed for table %d: %s", index, exc)
                     rows = []
             elif isinstance(table, dict):
                 rows = table.get("rows", [])[:50]
@@ -245,6 +248,9 @@ class DoclingDocumentExtractor:
     @staticmethod
     def _detect_ocr_usage(doc: Any) -> bool:
         origin = getattr(doc, "origin", None)
-        if origin and getattr(origin, "ocr_used", False):
-            return True
-        return True
+        if origin is not None and hasattr(origin, "ocr_used"):
+            return bool(getattr(origin, "ocr_used"))
+        pages_obj = getattr(doc, "pages", None)
+        if isinstance(pages_obj, dict):
+            return any(bool(getattr(page, "ocr_used", False)) for page in pages_obj.values())
+        return False

@@ -14,6 +14,18 @@ class CheckpointerHandle:
     backend_name: str
     pool: Any | None = None
 
+    def ping(self) -> bool:
+        if self.pool is None:
+            return True
+        try:
+            with self.pool.connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+                    cur.fetchone()
+            return True
+        except Exception:
+            return False
+
     def close(self) -> None:
         if self.pool is not None:
             try:

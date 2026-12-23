@@ -347,3 +347,52 @@ def test_langfuse_metadata_sanitizes_secrets_and_emails():
     assert cleaned["apiKey"] == "[REDACTED]"
     assert "buyer@vendor.com" not in cleaned["notes"]
     assert "sk-abc12345678" not in cleaned["notes"]
+
+
+def test_policy_blocks_autonomous_approval_zero_spend_and_missing_total(tmp_path):
+    graph = ReconciliationAgentGraph(
+        checkpointer=_DiskPersistedTestSaver(str(tmp_path / "gov_strict.db")),
+        backend_name="SQLITE_TEST",
+    )
+
+    no_human = _sample_input(workflow_run_id="wf-no-human")
+    no_human.policy.require_human_approval = False
+    res_human = graph.run(no_human)
+    assert res_human["status"] == "BLOCKED_POLICY"
+    assert res_human["errorCode"] == "HUMAN_APPROVAL_REQUIRED"
+    assert res_human["autoApproved"] is False
+
+    zero_spend = _sample_input(workflow_run_id="wf-zero-spend")
+    zero_spend.policy.max_spend_per_run_usd = "0"
+    res_spend = graph.run(zero_spend)
+    assert res_spend["status"] == "BLOCKED_POLICY"
+    assert res_spend["errorCode"] == "SPEND_CAP_INVALID"
+
+    missing_total = _sample_input(workflow_run_id="wf-missing-total")
+    missing_total.invoice.total_amount = "MISSING"
+    res_total = graph.run(missing_total)
+    assert res_total["status"] == "FAILED"
+    assert res_total["errorCode"] == "MISSING_TOTAL_AMOUNT"
+
+
+def test_health_reports_degraded_when_database_ping_fails(monkeypatch):
+    class _BrokenHandle:
+        saver = MemorySaver()
+        backend_name = "POSTGRES_SAVER"
+
+        def ping(self) -> bool:
+            return False
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setenv("RATVIC_AGENT_ORCHESTRATOR_SECRET", "orchestrator-secret-123")
+    monkeypatch.setattr("app.main.create_postgres_checkpointer", lambda: _BrokenHandle())
+
+    with TestClient(create_app()) as client:
+        res = client.get("/health")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["status"] == "DEGRADED"
+        assert body["databaseHealthy"] is False
+        assert body["langgraphCompiled"] is True

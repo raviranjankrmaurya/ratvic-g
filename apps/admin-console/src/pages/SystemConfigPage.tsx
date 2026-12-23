@@ -70,25 +70,42 @@ export function SystemConfigPage() {
         </div>
 
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          {(data.healthChecks || []).map((probe) => (
-            <div key={probe.serviceName} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono font-medium text-[#E8EDF2]">{probe.serviceName}</span>
-                <StatusBadge status={probe.status} />
-              </div>
-              <p className="mt-2 truncate font-mono text-[11px] text-[#94A3B8]" title={probe.endpointOrTarget || ""}>
-                Target: {probe.endpointOrTarget || "—"}
-              </p>
-              <p className="mt-1 font-mono text-[11px] text-[#94A3B8]">
-                Latency: {probe.latencyMs ?? 0} ms · Checked: {formatTimestamp(probe.lastCheckedAt)}
-              </p>
-              {probe.errorMessage && (
-                <p className="mt-2 border border-[#EF4444]/30 bg-[#EF4444]/5 p-2 font-mono text-[11px] text-[#EF4444]">
-                  {probe.errorMessage}
+          {(data.healthChecks || []).map((probe) => {
+            const message = probe.reason || probe.errorMessage;
+            const messageBoxClass =
+              probe.status === "HEALTHY"
+                ? "border-[#22C55E]/30 bg-[#22C55E]/5 text-[#3DDC97]"
+                : probe.status === "DISABLED"
+                  ? "border-[#26313B] bg-[#0B0F14] text-[#94A3B8]"
+                  : probe.status === "DEGRADED"
+                    ? "border-[#F59E0B]/40 bg-[#F59E0B]/5 text-[#F59E0B]"
+                    : "border-[#EF4444]/30 bg-[#EF4444]/5 text-[#EF4444]";
+            return (
+              <div key={probe.serviceName} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-medium text-[#E8EDF2]">{probe.serviceName}</span>
+                  <StatusBadge status={probe.status} />
+                </div>
+                <p className="mt-2 truncate font-mono text-[11px] text-[#94A3B8]" title={probe.endpointOrTarget || ""}>
+                  Target: {probe.endpointOrTarget || "—"}
                 </p>
-              )}
-            </div>
-          ))}
+                <p className="mt-1 font-mono text-[11px] text-[#94A3B8]">
+                  Config: {probe.configurationStatus || "—"} · Mode: {probe.deploymentMode || "—"}
+                </p>
+                <p className="mt-1 font-mono text-[11px] text-[#94A3B8]">
+                  Latency: {probe.latencyMs ?? 0} ms · Checked: {formatTimestamp(probe.lastCheckedAt)}
+                </p>
+                <p className="mt-1 font-mono text-[11px] text-[#94A3B8]">
+                  Last Healthy: {probe.lastSuccessAt ? formatTimestamp(probe.lastSuccessAt) : "Never"}
+                </p>
+                {message && (
+                  <p className={`mt-2 rounded-lg border p-2 font-mono text-[11px] ${messageBoxClass}`}>
+                    {message}
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 

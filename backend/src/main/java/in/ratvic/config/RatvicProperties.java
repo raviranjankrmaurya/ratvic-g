@@ -423,6 +423,7 @@ public class RatvicProperties {
         private String baseUrl = "http://localhost:8091";
         private String internalSecret = "";
         private int timeoutMs = 20000;
+        private int maxRetries = 2;
         private int maxFileBytes = 12 * 1024 * 1024;
         private int maxPages = 40;
 
@@ -436,6 +437,8 @@ public class RatvicProperties {
         public void setInternalSecret(String internalSecret) { this.internalSecret = internalSecret; }
         public int getTimeoutMs() { return timeoutMs; }
         public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+        public int getMaxRetries() { return maxRetries; }
+        public void setMaxRetries(int maxRetries) { this.maxRetries = maxRetries; }
         public int getMaxFileBytes() { return maxFileBytes; }
         public void setMaxFileBytes(int maxFileBytes) { this.maxFileBytes = maxFileBytes; }
         public int getMaxPages() { return maxPages; }
@@ -447,6 +450,7 @@ public class RatvicProperties {
         private String baseUrl = "http://localhost:4000";
         private String masterKey = "";
         private int timeoutMs = 30000;
+        private int maxRetries = 2;
         private String defaultFallbackModel = "";
 
         public boolean isEnabled() { return enabled; }
@@ -459,6 +463,8 @@ public class RatvicProperties {
         public void setMasterKey(String masterKey) { this.masterKey = masterKey; }
         public int getTimeoutMs() { return timeoutMs; }
         public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+        public int getMaxRetries() { return maxRetries; }
+        public void setMaxRetries(int maxRetries) { this.maxRetries = maxRetries; }
         public String getDefaultFallbackModel() { return defaultFallbackModel; }
         public void setDefaultFallbackModel(String defaultFallbackModel) {
             this.defaultFallbackModel = defaultFallbackModel;
@@ -470,6 +476,7 @@ public class RatvicProperties {
         private String baseUrl = "http://localhost:8092";
         private String internalSecret = "";
         private int timeoutMs = 30000;
+        private int maxRetries = 2;
 
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -481,6 +488,8 @@ public class RatvicProperties {
         public void setInternalSecret(String internalSecret) { this.internalSecret = internalSecret; }
         public int getTimeoutMs() { return timeoutMs; }
         public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+        public int getMaxRetries() { return maxRetries; }
+        public void setMaxRetries(int maxRetries) { this.maxRetries = maxRetries; }
     }
 
     public static class Langfuse {

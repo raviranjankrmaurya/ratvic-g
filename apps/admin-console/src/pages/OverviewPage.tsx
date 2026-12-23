@@ -112,10 +112,22 @@ export function OverviewPage() {
             {(data.runtimeHealth || []).map((probe) => (
               <div key={probe.serviceName} className="flex items-center justify-between gap-3 px-5 py-3 text-xs">
                 <div className="min-w-0">
-                  <p className="font-mono text-[#E8EDF2]">{probe.serviceName}</p>
-                  <p className="truncate text-[11px] text-[#94A3B8]">
-                    {probe.errorMessage ? probe.errorMessage : probe.endpointOrTarget || "Probe verified"}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-mono text-[#E8EDF2]">{probe.serviceName}</p>
+                    {probe.configurationStatus && (
+                      <span className="font-mono text-[10px] text-[#94A3B8]">
+                        ({probe.configurationStatus})
+                      </span>
+                    )}
+                  </div>
+                  <p className="truncate text-[11px] text-[#94A3B8]" title={probe.reason || probe.errorMessage || probe.endpointOrTarget || ""}>
+                    {probe.reason || probe.errorMessage || probe.endpointOrTarget || "Probe verified"}
                   </p>
+                  {probe.lastSuccessAt && (
+                    <p className="font-mono text-[10px] text-[#94A3B8]/80">
+                      Last healthy: {formatTimestamp(probe.lastSuccessAt)}
+                    </p>
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2.5">
                   <span className="font-mono text-[11px] text-[#94A3B8]">

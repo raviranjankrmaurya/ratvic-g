@@ -46,12 +46,15 @@ export function StatusBadge({ status }: { status?: string | null }) {
     ].includes(s)
   ) {
     cls = "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]";
+  } else if (["DISABLED", "UNKNOWN"].includes(s)) {
+    cls = "border-[#475569]/60 bg-[#1B232B] text-[#CBD5E1]";
   } else if (
     [
       "SUSPENDED",
-      "DISABLED",
       "DISABLED_EMERGENCY",
       "ERROR",
+      "MISCONFIGURED",
+      "UNAVAILABLE",
       "UNREACHABLE",
       "BLOCKED",
       "PAST_DUE",
