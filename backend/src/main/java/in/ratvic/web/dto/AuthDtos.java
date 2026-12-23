@@ -117,8 +117,19 @@ public final class AuthDtos {
             String userAgent,
             String ipAddress,
             Instant createdAt,
-            Instant expiresAt
-    ) {}
+            Instant expiresAt,
+            boolean current
+    ) {
+        public ActiveSessionResponse(
+                UUID id,
+                UUID familyId,
+                String userAgent,
+                String ipAddress,
+                Instant createdAt,
+                Instant expiresAt) {
+            this(id, familyId, userAgent, ipAddress, createdAt, expiresAt, false);
+        }
+    }
 
     public record AuthMessageResponse(
             String status,

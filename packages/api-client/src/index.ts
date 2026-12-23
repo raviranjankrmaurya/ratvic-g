@@ -14,6 +14,7 @@ import type {
   AdminSystemConfigSummary,
   AdminUserDetail,
   AgentConfigItem,
+  AgentVersionItem,
   AgentWorkflowRunItem,
   ArticleItem,
   AudienceSegmentItem,
@@ -21,6 +22,7 @@ import type {
   AuditLogRecord,
   AuthMessageResponse,
   AuthSessionItem,
+  AutomationExecutionItem,
   AutomationWorkflowItem,
   BatchReconcileRequest,
   BatchReconcileResponse,
@@ -53,6 +55,7 @@ import type {
   CrmSearchHit,
   CrmTaskItem,
   CustomerAnalyticsSummary,
+  CustomerBillingSummary,
   CustomerOverviewStats,
   DocumentChecksumRequest,
   DocumentChecksumResponse,
@@ -64,7 +67,9 @@ import type {
   EmailTemplateItem,
   IndustryItem,
   IntegrationConnectorItem,
+  IntegrationSyncLogItem,
   OnboardingProfile,
+  OrganizationInvitationItem,
   OrganizationMemberItem,
   OrganizationSummary,
   PlatformProductItem,
@@ -76,6 +81,8 @@ import type {
   SupportTicketItem,
   SystemConfigItem,
   UserProfile,
+  WorkspaceNotificationItem,
+  WorkspaceNotificationPreferences,
 } from "../../types/src";
 
 export class ApiError extends Error {
@@ -204,8 +211,14 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       request<UserProfile>("/api/v1/auth/me", { method: "PATCH", body: JSON.stringify(body) }),
 
     getSessions: () => request<AuthSessionItem[]>("/api/v1/auth/sessions"),
+    getSessionsSummary: () =>
+      request<{ activeSessionCount: number; distinctIpCount: number; distinctDeviceCount: number; reviewRecommended: boolean; advisory: string }>(
+        "/api/v1/auth/sessions/summary"
+      ),
     revokeSession: (sessionId: string) =>
       request<AuthMessageResponse>(`/api/v1/auth/sessions/${sessionId}`, { method: "DELETE" }),
+    revokeOtherSessions: () =>
+      request<{ status: string; revokedCount: number }>("/api/v1/auth/sessions/revoke-others", { method: "POST" }),
     revokeAllSessions: () =>
       request<{ status: string; revokedCount: number }>("/api/v1/auth/sessions/revoke-all", { method: "POST" }),
     login: (body: { email: string; password: string }) =>
@@ -306,10 +319,31 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         request<Record<string, unknown>>("/api/v1/app/ai-settings", { method: "DELETE" }),
       getOverview: (days?: number) =>
         request<CustomerOverviewStats>(days ? `/api/v1/app/overview?days=${days}` : "/api/v1/app/overview"),
-      getAnalytics: () => request<CustomerAnalyticsSummary>("/api/v1/app/analytics"),
+      getAnalytics: (params?: { days?: number; from?: string; to?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.days && params.days > 0) sp.set("days", String(params.days));
+        if (params?.from) sp.set("from", params.from);
+        if (params?.to) sp.set("to", params.to);
+        const qs = sp.toString();
+        return request<CustomerAnalyticsSummary>(`/api/v1/app/analytics${qs ? `?${qs}` : ""}`);
+      },
+      exportAnalyticsCsvUrl: (params?: { days?: number; from?: string; to?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.days && params.days > 0) sp.set("days", String(params.days));
+        if (params?.from) sp.set("from", params.from);
+        if (params?.to) sp.set("to", params.to);
+        const qs = sp.toString();
+        return `${activeBase}/api/v1/app/analytics/export${qs ? `?${qs}` : ""}`;
+      },
+      exportPurchaseOrdersCsvUrl: () => `${activeBase}/api/v1/app/purchase-orders/export`,
       getAgents: () => request<AgentConfigItem[]>("/api/v1/app/agents"),
       createAgent: (body: Record<string, unknown>) =>
         request<AgentConfigItem>("/api/v1/app/agents", { method: "POST", body: JSON.stringify(body) }),
+      updateAgent: (id: string, body: Record<string, unknown>) =>
+        request<AgentConfigItem>(`/api/v1/app/agents/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      getAgentVersions: (id: string) => request<AgentVersionItem[]>(`/api/v1/app/agents/${id}/versions`),
+      rollbackAgent: (id: string, version: number) =>
+        request<AgentConfigItem>(`/api/v1/app/agents/${id}/rollback/${version}`, { method: "POST" }),
       toggleAgentStatus: (id: string, status: string) =>
         request<AgentConfigItem>(`/api/v1/app/agents/${id}/status`, {
           method: "PATCH",
@@ -328,11 +362,35 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       getAutomations: () => request<AutomationWorkflowItem[]>("/api/v1/app/automations"),
       createAutomation: (body: Record<string, unknown>) =>
         request<AutomationWorkflowItem>("/api/v1/app/automations", { method: "POST", body: JSON.stringify(body) }),
+      updateAutomation: (id: string, body: Record<string, unknown>) =>
+        request<AutomationWorkflowItem>(`/api/v1/app/automations/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       toggleAutomation: (id: string) =>
         request<AutomationWorkflowItem>(`/api/v1/app/automations/${id}/toggle`, { method: "PATCH" }),
+      executeAutomation: (id: string, body?: { triggerEvent?: string; idempotencyKey?: string; payload?: Record<string, unknown> }) =>
+        request<AutomationExecutionItem>(`/api/v1/app/automations/${id}/execute`, {
+          method: "POST",
+          body: JSON.stringify(body || {}),
+        }),
+      getAutomationExecutions: (automationId?: string) =>
+        request<AutomationExecutionItem[]>(
+          automationId ? `/api/v1/app/automations/executions?automationId=${automationId}` : "/api/v1/app/automations/executions"
+        ),
+      retryAutomationExecution: (executionId: string) =>
+        request<AutomationExecutionItem>(`/api/v1/app/automations/executions/${executionId}/retry`, { method: "POST" }),
       getIntegrations: () => request<IntegrationConnectorItem[]>("/api/v1/app/integrations"),
       createIntegration: (body: Record<string, unknown>) =>
         request<IntegrationConnectorItem>("/api/v1/app/integrations", { method: "POST", body: JSON.stringify(body) }),
+      updateIntegrationCredentials: (id: string, body: { authType?: string; secret?: string; endpointUrl?: string }) =>
+        request<IntegrationConnectorItem>(`/api/v1/app/integrations/${id}/credentials`, {
+          method: "PUT",
+          body: JSON.stringify(body),
+        }),
+      verifyIntegration: (id: string, liveProbe = false) =>
+        request<IntegrationConnectorItem>(`/api/v1/app/integrations/${id}/verify?liveProbe=${liveProbe}`, {
+          method: "POST",
+        }),
+      getIntegrationLogs: (id: string) =>
+        request<IntegrationSyncLogItem[]>(`/api/v1/app/integrations/${id}/logs`),
       syncIntegration: (id: string) =>
         request<IntegrationConnectorItem>(`/api/v1/app/integrations/${id}/sync`, { method: "POST" }),
       getDocuments: () => request<DocumentRecordItem[]>("/api/v1/app/documents"),
@@ -407,7 +465,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         return { blobUrl: URL.createObjectURL(blob), mime: blob.type || "application/pdf" };
       },
       getReconciliations: () => request<ReconciliationRunRecord[]>("/api/v1/app/reconciliations"),
-      runDocumentBackedReconciliation: (body: { purchaseOrderDocumentId: string; invoiceDocumentId: string; unitPriceTolerancePct?: number; quantityTolerancePct?: number; taxToleranceAbs?: number }) =>
+      runDocumentBackedReconciliation: (body: { purchaseOrderDocumentId: string; invoiceDocumentId: string; goodsReceiptDocumentId?: string; idempotencyKey?: string; unitPriceTolerancePct?: number; quantityTolerancePct?: number; taxToleranceAbs?: number }) =>
         request<ReconciliationRunRecord>("/api/v1/app/reconciliations/from-documents", {
           method: "POST",
           body: JSON.stringify(body),
@@ -417,7 +475,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "POST",
           body: JSON.stringify(body),
         }),
-      decideApproval: (id: string, decision: "APPROVED" | "REJECTED", notes: string) =>
+      decideApproval: (id: string, decision: "APPROVED" | "REJECTED" | "REQUEST_CHANGES", notes: string) =>
         request<ReconciliationRunRecord>(`/api/v1/app/approvals/${id}/decision`, {
           method: "POST",
           body: JSON.stringify({ decision, notes }),
@@ -453,7 +511,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         request<OrganizationSummary>("/api/v1/app/organizations", { method: "POST", body: JSON.stringify(body) }),
       getOrganization: () => request<OrganizationSummary>("/api/v1/app/organization"),
       archiveOrganization: (confirmationName: string) => request<{ id: string; status: string; message: string }>("/api/v1/app/organization/archive", { method: "POST", body: JSON.stringify({ confirmationName }) }),
-      updateOrganization: (body: { name?: string; industry?: string; companySize?: string; country?: string; website?: string; primaryContact?: string; businessEmail?: string; gstin?: string; billingAddress?: string }) =>
+      updateOrganization: (body: { name?: string; industry?: string; companySize?: string; country?: string; website?: string; primaryContact?: string; businessEmail?: string; gstin?: string; billingAddress?: string; defaultCurrency?: string; timezone?: string }) =>
         request<OrganizationSummary>("/api/v1/app/organization", { method: "PATCH", body: JSON.stringify(body) }),
       getMembers: () => request<OrganizationMemberItem[]>("/api/v1/app/members"),
       inviteMember: (body: { email: string; role: string }) =>
@@ -463,8 +521,45 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "PATCH",
           body: JSON.stringify({ role }),
         }),
+      updateMemberStatus: (userId: string, status: "ACTIVE" | "DEACTIVATED") =>
+        request<{ userId: string; memberStatus: string }>(`/api/v1/app/members/${userId}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        }),
       removeMember: (userId: string) =>
         request<{ status: string; userId: string }>(`/api/v1/app/members/${userId}`, { method: "DELETE" }),
+      getInvitations: () => request<OrganizationInvitationItem[]>("/api/v1/app/members/invitations"),
+      createInvitation: (body: { email: string; role: string }) =>
+        request<{ invitation: OrganizationInvitationItem; acceptToken: string }>("/api/v1/app/members/invitations", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      revokeInvitation: (id: string) =>
+        request<OrganizationInvitationItem>(`/api/v1/app/members/invitations/${id}/revoke`, { method: "POST" }),
+      acceptInvitation: (token: string) =>
+        request<{ status: string; organizationId: string; role: string }>("/api/v1/app/members/invitations/accept", {
+          method: "POST",
+          body: JSON.stringify({ token }),
+        }),
+      getBilling: () => request<CustomerBillingSummary>("/api/v1/app/billing"),
+      requestBillingUpgrade: (body: { planTier: string; billingInterval: "MONTHLY" | "ANNUAL" }) =>
+        request<CustomerBillingSummary>("/api/v1/app/billing/upgrade", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      getNotifications: () =>
+        request<{ unreadCount: number; items: WorkspaceNotificationItem[]; preferences: WorkspaceNotificationPreferences }>(
+          "/api/v1/app/notifications"
+        ),
+      markNotificationRead: (id: string) =>
+        request<WorkspaceNotificationItem>(`/api/v1/app/notifications/${id}/read`, { method: "POST" }),
+      markAllNotificationsRead: () =>
+        request<{ markedRead: number; unreadCount: number }>("/api/v1/app/notifications/read-all", { method: "POST" }),
+      updateNotificationPreferences: (body: Partial<WorkspaceNotificationPreferences>) =>
+        request<WorkspaceNotificationPreferences>("/api/v1/app/notifications/preferences", {
+          method: "PUT",
+          body: JSON.stringify(body),
+        }),
     },
 
     // Admin Console (/api/v1/admin/**)

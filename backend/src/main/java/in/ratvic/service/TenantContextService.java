@@ -57,6 +57,10 @@ public class TenantContextService {
                             HttpStatus.FORBIDDEN,
                             "ORGANIZATION_ACCESS_DENIED",
                             "You do not have membership access to the requested organization."));
+            if ("DEACTIVATED".equalsIgnoreCase(membership.getMemberStatus())) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "MEMBER_DEACTIVATED",
+                        "Your access to this workspace has been deactivated by an administrator.");
+            }
             orgId = membership.getOrganizationId();
             ensureWorkspaceActive(orgId);
             bindPostgresOrgContext(orgId);
@@ -89,6 +93,10 @@ public class TenantContextService {
                         HttpStatus.FORBIDDEN,
                         "ORGANIZATION_ACCESS_DENIED",
                         "You are not a member of this organization."));
+        if ("DEACTIVATED".equalsIgnoreCase(membership.getMemberStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "MEMBER_DEACTIVATED",
+                    "Your access to this workspace has been deactivated.");
+        }
         if (!ORG_ADMIN_ROLES.contains(membership.getMemberRole())) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
@@ -228,6 +236,21 @@ public class TenantContextService {
         map.put("status", org.getStatus());
         map.put("gstin", org.getGstin());
         map.put("billingAddress", org.getBillingAddress());
+        map.put("defaultCurrency", org.getDefaultCurrency());
+        map.put("timezone", org.getTimezone());
+        List<String> missingFields = new ArrayList<>();
+        if (org.getIndustry() == null || org.getIndustry().isBlank()) missingFields.add("industry");
+        if (org.getCompanySize() == null || org.getCompanySize().isBlank()) missingFields.add("companySize");
+        if (org.getCountry() == null || org.getCountry().isBlank()) missingFields.add("country");
+        if (org.getWebsite() == null || org.getWebsite().isBlank()) missingFields.add("website");
+        if (org.getPrimaryContact() == null || org.getPrimaryContact().isBlank()) missingFields.add("primaryContact");
+        if (org.getBusinessEmail() == null || org.getBusinessEmail().isBlank()) missingFields.add("businessEmail");
+        if (org.getGstin() == null || org.getGstin().isBlank()) missingFields.add("gstin");
+        if (org.getBillingAddress() == null || org.getBillingAddress().isBlank()) missingFields.add("billingAddress");
+        int totalTracked = 8;
+        int completedPct = Math.round(((totalTracked - missingFields.size()) * 100.0f) / totalTracked);
+        map.put("profileCompletionPct", completedPct);
+        map.put("missingProfileFields", missingFields);
         map.put("memberRole", memberRole);
         map.put("createdAt", org.getCreatedAt());
         return map;

@@ -68,6 +68,7 @@ export default function ReconciliationWorkbenchPage() {
   const [invNumber, setInvNumber] = useState("INV-88210");
   const [selectedPoDocumentId, setSelectedPoDocumentId] = useState("");
   const [selectedInvoiceDocumentId, setSelectedInvoiceDocumentId] = useState("");
+  const [selectedGrnDocumentId, setSelectedGrnDocumentId] = useState("");
   const [currency, setCurrency] = useState("INR");
   const [priceTol, setPriceTol] = useState("0.50");
   const [qtyTol, setQtyTol] = useState("0.00");
@@ -233,6 +234,8 @@ export default function ReconciliationWorkbenchPage() {
       const saved = await apiClient.app.runDocumentBackedReconciliation({
         purchaseOrderDocumentId: selectedPoDocumentId,
         invoiceDocumentId: selectedInvoiceDocumentId,
+        goodsReceiptDocumentId: selectedGrnDocumentId || undefined,
+        idempotencyKey: `pair-${selectedPoDocumentId}-${selectedInvoiceDocumentId}-${selectedGrnDocumentId || "no-grn"}`,
         unitPriceTolerancePct: Number(priceTol),
         quantityTolerancePct: Number(qtyTol),
         taxToleranceAbs: Number(taxTol),
@@ -254,18 +257,27 @@ export default function ReconciliationWorkbenchPage() {
     }
   };
 
-  const handleDecision = async (run: ReconciliationRunRecord, decision: "APPROVED" | "REJECTED") => {
+  const handleDecision = async (run: ReconciliationRunRecord, decision: "APPROVED" | "REJECTED" | "REQUEST_CHANGES") => {
+    const note = (notesById[run.id] || "").trim();
+    if (decision !== "APPROVED" && !note) {
+      setToast({
+        variant: "error",
+        title: "Reviewer comment required",
+        msg: "Please provide a specific reason before rejecting or requesting changes.",
+      });
+      return;
+    }
     try {
-      await apiClient.app.decideApproval(
+      const updated = await apiClient.app.decideApproval(
         run.id,
         decision,
-        notesById[run.id] || `Marked ${decision.toLowerCase()} after reviewer check`
+        note || `Marked ${decision.toLowerCase()} after reviewer check`
       );
       await qc.invalidateQueries({ queryKey: ["app"] });
-      setInspectRun((prev) => (prev && prev.id === run.id ? { ...prev, approvalStatus: decision } : prev));
+      setInspectRun((prev) => (prev && prev.id === run.id ? updated : prev));
       setToast({
         variant: "success",
-        title: `${run.invoiceNumber} ${decision === "APPROVED" ? "approved" : "rejected"}`,
+        title: `${run.invoiceNumber} ${decision.toLowerCase().replace(/_/g, " ")}`,
         msg: "Reviewer decision saved to the workspace audit log.",
       });
     } catch (err) {
@@ -307,6 +319,7 @@ export default function ReconciliationWorkbenchPage() {
 
   const poDocs = documents.filter((d) => d.documentType === "PURCHASE_ORDER");
   const invDocs = documents.filter((d) => d.documentType === "VENDOR_INVOICE" || d.documentType === "INVOICE");
+  const grnDocs = documents.filter((d) => d.documentType === "GOODS_RECEIPT");
   const verifiedPoDocs = poDocs.filter((d) => d.extractionStatus === "HUMAN_VERIFIED" && d.malwareScanStatus === "CLEAN" && d.hasFile);
   const verifiedInvoiceDocs = invDocs.filter((d) => d.extractionStatus === "HUMAN_VERIFIED" && d.malwareScanStatus === "CLEAN" && d.hasFile);
 
@@ -448,7 +461,7 @@ export default function ReconciliationWorkbenchPage() {
           </div>
         )}
 
-        <div className="grid gap-3 rounded border border-[#007A74]/50 bg-[#007A74]/5 p-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
+        <div className="grid gap-3 rounded border border-[#007A74]/50 bg-[#007A74]/5 p-4 md:grid-cols-[1fr_1fr_1fr_auto] md:items-end">
           <div>
             <label htmlFor="verified-po-source" className="block text-[11px] font-medium text-[#94A3B8]">Human-verified PO source ({verifiedPoDocs.length})</label>
             <select id="verified-po-source" value={selectedPoDocumentId} onChange={e=>setSelectedPoDocumentId(e.target.value)} className="mt-1 w-full rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-2 text-xs text-[#E8EDF2]">
@@ -463,10 +476,17 @@ export default function ReconciliationWorkbenchPage() {
               {verifiedInvoiceDocs.map(d=><option key={d.id} value={d.id}>{d.documentNumber} — {d.vendorName} ({d.currency} {d.totalAmount.toFixed(2)})</option>)}
             </select>
           </div>
+          <div>
+            <label htmlFor="verified-grn-source" className="block text-[11px] font-medium text-[#94A3B8]">Optional 3-Way GRN ({grnDocs.length})</label>
+            <select id="verified-grn-source" value={selectedGrnDocumentId} onChange={e=>setSelectedGrnDocumentId(e.target.value)} className="mt-1 w-full rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-2 text-xs text-[#E8EDF2]">
+              <option value="">2-Way PO vs Invoice</option>
+              {grnDocs.map(d=><option key={d.id} value={d.id}>{d.documentNumber} — {d.vendorName}</option>)}
+            </select>
+          </div>
           <button type="button" disabled={submitting || !verifiedPoDocs.length || !verifiedInvoiceDocs.length} onClick={runVerifiedDocumentPair} className="rounded bg-[#007A74] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#008C83] disabled:cursor-not-allowed disabled:opacity-50">
             {submitting ? "Reconciling…" : "Reconcile verified pair"}
           </button>
-          <p className="text-[10px] leading-4 text-[#94A3B8] md:col-span-3">Only CLEAN original files with HUMAN_VERIFIED extraction are eligible. Exact matches still enter human approval; this action never pays invoices or writes to an ERP.</p>
+          <p className="text-[10px] leading-4 text-[#94A3B8] md:col-span-4">Only CLEAN original files with HUMAN_VERIFIED extraction are eligible. Attach a Goods Receipt for strict 3-way quantity checks. Exact matches still enter human approval; this action never pays invoices or writes to an ERP.</p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
@@ -714,8 +734,12 @@ export default function ReconciliationWorkbenchPage() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2.5">
                       <span className="font-mono text-sm font-semibold text-[#E8EDF2]">
-                        {run.purchaseOrderNumber} &rarr; {run.invoiceNumber}
+                        {run.purchaseOrderNumber} {run.goodsReceiptNumber ? `→ ${run.goodsReceiptNumber}` : ""} &rarr; {run.invoiceNumber}
                       </span>
+                      {run.reconciliationStatus && <StatusBadge status={run.reconciliationStatus} />}
+                      {run.exceptionStatus && run.exceptionStatus !== "NONE" && (
+                        <StatusBadge status={`EXC_${run.exceptionStatus}`} label={`Exception: ${run.exceptionStatus}`} tone="warning" />
+                      )}
                       <StatusBadge status={run.decision} />
                       <StatusBadge status={run.approvalStatus} />
                     </div>
@@ -759,6 +783,13 @@ export default function ReconciliationWorkbenchPage() {
                       className="inline-flex items-center gap-1.5 rounded border border-[#22C55E] bg-[#22C55E]/15 px-3 py-1.5 text-xs font-medium text-[#22C55E] hover:bg-[#22C55E]/25"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" /> Approve Exception
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDecision(run, "REQUEST_CHANGES")}
+                      className="inline-flex items-center gap-1.5 rounded border border-[#F59E0B] bg-[#F59E0B]/15 px-3 py-1.5 text-xs font-medium text-[#F59E0B] hover:bg-[#F59E0B]/25"
+                    >
+                      Request Changes
                     </button>
                     <button
                       type="button"

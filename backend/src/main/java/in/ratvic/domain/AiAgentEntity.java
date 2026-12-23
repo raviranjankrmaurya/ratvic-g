@@ -57,6 +57,18 @@ public class AiAgentEntity {
     @Column(name = "last_run_at")
     private Instant lastRunAt;
 
+    @Column(name = "operational_role", nullable = false, length = 80)
+    private String operationalRole = "RECONCILIATION_ANALYST";
+
+    @Column(nullable = false)
+    private int version = 1;
+
+    @Column(name = "timeout_ms", nullable = false)
+    private int timeoutMs = 30000;
+
+    @Column(name = "max_retries", nullable = false)
+    private int maxRetries = 2;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -99,6 +111,14 @@ public class AiAgentEntity {
     public void setDisabledAt(Instant disabledAt) { this.disabledAt = disabledAt; }
     public Instant getLastRunAt() { return lastRunAt; }
     public void setLastRunAt(Instant lastRunAt) { this.lastRunAt = lastRunAt; }
+    public String getOperationalRole() { return operationalRole; }
+    public void setOperationalRole(String operationalRole) { this.operationalRole = operationalRole; }
+    public int getVersion() { return version; }
+    public void setVersion(int version) { this.version = version; }
+    public int getTimeoutMs() { return timeoutMs; }
+    public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+    public int getMaxRetries() { return maxRetries; }
+    public void setMaxRetries(int maxRetries) { this.maxRetries = maxRetries; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public String getOperationalReadiness() { return operationalReadiness; }

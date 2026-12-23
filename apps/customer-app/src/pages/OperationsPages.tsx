@@ -4,15 +4,18 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GitBranch, Plus, RefreshCw, ShieldAlert } from "lucide-react";
 import {
+  Drawer,
   EmptyState,
   ErrorState,
   LoadingSkeleton,
+  Modal,
   PrimaryButton,
   SecondaryButton,
   SelectField,
   TextInput,
   Toast,
 } from "../../../../packages/ui/src";
+import type { AgentConfigItem, IntegrationConnectorItem } from "../../../../packages/types/src";
 import { apiClient, ApiError } from "../lib/api";
 import {
   ConfirmationDialog,
@@ -32,14 +35,26 @@ export function AgentsPage() {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [purpose, setPurpose] = useState("");
+  const [operationalRole, setOperationalRole] = useState("RECONCILIATION_ANALYST");
   const [modelProvider, setModelProvider] = useState("Managed AI Gateway");
   const [maxSpend, setMaxSpend] = useState("25");
+  const [timeoutMs, setTimeoutMs] = useState("15000");
+  const [maxRetries, setMaxRetries] = useState("2");
   const [selectedTools, setSelectedTools] = useState<string[]>([
     "erp_read_po",
     "reconcile_invoice",
     "flag_exception",
   ]);
   const [confirmEmergency, setConfirmEmergency] = useState(false);
+  const [editingAgent, setEditingAgent] = useState<AgentConfigItem | null>(null);
+  const [versionsAgent, setVersionsAgent] = useState<AgentConfigItem | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPurpose, setEditPurpose] = useState("");
+  const [editRole, setEditRole] = useState("RECONCILIATION_ANALYST");
+  const [editProvider, setEditProvider] = useState("");
+  const [editSpend, setEditSpend] = useState("25");
+  const [editTimeout, setEditTimeout] = useState("15000");
+  const [editRetries, setEditRetries] = useState("2");
   const [wfAgentId, setWfAgentId] = useState("");
   const [wfPoDocId, setWfPoDocId] = useState("");
   const [wfInvDocId, setWfInvDocId] = useState("");
@@ -59,6 +74,12 @@ export function AgentsPage() {
   const { data: workflows = [], refetch: refetchWorkflows } = useQuery({
     queryKey: ["app", "agent-workflows"],
     queryFn: apiClient.app.getAgentWorkflows,
+  });
+
+  const { data: agentVersions = [] } = useQuery({
+    queryKey: ["app", "agent-versions", versionsAgent?.id],
+    queryFn: () => apiClient.app.getAgentVersions(versionsAgent!.id),
+    enabled: Boolean(versionsAgent?.id),
   });
 
   const verifiedPos = documents.filter(
@@ -118,10 +139,13 @@ export function AgentsPage() {
       await apiClient.app.createAgent({
         name: name.trim(),
         purpose: purpose.trim(),
+        operationalRole: operationalRole.trim() || "RECONCILIATION_ANALYST",
         modelProvider,
         requireHumanApproval: true,
         allowedTools: selectedTools.length > 0 ? selectedTools : ["erp_read_po"],
         maxSpendPerRunUsd: Number(maxSpend) || 25,
+        timeoutMs: Number(timeoutMs) || 15000,
+        maxRetries: Number(maxRetries) || 2,
       });
       setName("");
       setPurpose("");
@@ -197,6 +221,31 @@ export function AgentsPage() {
             value={maxSpend}
             onChange={(e) => setMaxSpend(e.target.value)}
           />
+          <SelectField
+            id="ag-role"
+            label="Operational Specialty"
+            value={operationalRole}
+            onChange={(e) => setOperationalRole(e.target.value)}
+          >
+            <option value="RECONCILIATION_ANALYST">Reconciliation Analyst</option>
+            <option value="DOCUMENT_EXTRACTOR">Document Extractor</option>
+            <option value="EXCEPTION_TRIAGE">Exception Triage</option>
+            <option value="ERP_SYNC_OPERATOR">ERP Sync Operator</option>
+          </SelectField>
+          <TextInput
+            id="ag-timeout"
+            label="Timeout (ms)"
+            type="number"
+            value={timeoutMs}
+            onChange={(e) => setTimeoutMs(e.target.value)}
+          />
+          <TextInput
+            id="ag-retries"
+            label="Max Retries"
+            type="number"
+            value={maxRetries}
+            onChange={(e) => setMaxRetries(e.target.value)}
+          />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#26313B] pt-4">
           <div className="flex flex-wrap items-center gap-3">
@@ -235,11 +284,20 @@ export function AgentsPage() {
         <div className="grid gap-4 md:grid-cols-2">
           {agents.map((a) => (
             <div key={a.id} className="rounded-2xl border border-[#26313B] bg-[#141A20] p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-base font-semibold text-[#E8EDF2]">{a.name}</h3>
-                <StatusBadge status={a.status} />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-semibold text-[#E8EDF2]">{a.name}</h3>
+                  <span className="font-mono text-[10px] text-[#94A3B8]">v{a.version ?? 1}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {a.operationalReadiness && <StatusBadge status={a.operationalReadiness} />}
+                  <StatusBadge status={a.status} />
+                </div>
               </div>
               <p className="text-xs leading-relaxed text-[#94A3B8]">{a.purpose}</p>
+              {a.readinessReasons && a.readinessReasons.length > 0 && (
+                <p className="text-[11px] text-[#F59E0B]">{a.readinessReasons.join(" · ")}</p>
+              )}
               <div className="flex flex-wrap gap-1.5">
                 {a.allowedTools.map((t) => {
                   const label = AVAILABLE_TOOLS.find((item) => item.id === t)?.label || t.replace(/_/g, " ");
@@ -253,31 +311,56 @@ export function AgentsPage() {
                   );
                 })}
               </div>
-              <div className="flex items-center justify-between border-t border-[#26313B] pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26313B] pt-3">
                 <span className="text-xs text-[#94A3B8]">
-                  {a.modelProvider} · Max ${a.maxSpendPerRunUsd}/run
+                  {a.modelProvider} · Max ${a.maxSpendPerRunUsd}/run · {a.timeoutMs ?? 15000}ms · {a.maxRetries ?? 2} retries
                 </span>
-                <SecondaryButton
-                  type="button"
-                  className="py-1.5 text-xs"
-                  onClick={async () => {
-                    try {
-                      await apiClient.app.toggleAgentStatus(
-                        a.id,
-                        a.status === "ACTIVE" ? "PAUSED" : "ACTIVE"
-                      );
-                      await qc.invalidateQueries({ queryKey: ["app"] });
-                      setToast({ variant: "success", title: `${a.name} updated` });
-                    } catch (err) {
-                      setToast({
-                        variant: "error",
-                        title: err instanceof ApiError ? err.message : "Update failed",
-                      });
-                    }
-                  }}
-                >
-                  {a.status === "ACTIVE" ? "Pause Agent" : "Activate Agent"}
-                </SecondaryButton>
+                <div className="flex flex-wrap gap-1.5">
+                  <SecondaryButton
+                    type="button"
+                    className="py-1.5 text-xs"
+                    onClick={() => setVersionsAgent(a)}
+                  >
+                    Versions
+                  </SecondaryButton>
+                  <SecondaryButton
+                    type="button"
+                    className="py-1.5 text-xs"
+                    onClick={() => {
+                      setEditingAgent(a);
+                      setEditName(a.name);
+                      setEditPurpose(a.purpose);
+                      setEditRole(a.operationalRole || "RECONCILIATION_ANALYST");
+                      setEditProvider(a.modelProvider);
+                      setEditSpend(String(a.maxSpendPerRunUsd));
+                      setEditTimeout(String(a.timeoutMs ?? 15000));
+                      setEditRetries(String(a.maxRetries ?? 2));
+                    }}
+                  >
+                    Edit
+                  </SecondaryButton>
+                  <SecondaryButton
+                    type="button"
+                    className="py-1.5 text-xs"
+                    onClick={async () => {
+                      try {
+                        await apiClient.app.toggleAgentStatus(
+                          a.id,
+                          a.status === "ACTIVE" ? "PAUSED" : "ACTIVE"
+                        );
+                        await qc.invalidateQueries({ queryKey: ["app"] });
+                        setToast({ variant: "success", title: `${a.name} updated` });
+                      } catch (err) {
+                        setToast({
+                          variant: "error",
+                          title: err instanceof ApiError ? err.message : "Update failed",
+                        });
+                      }
+                    }}
+                  >
+                    {a.status === "ACTIVE" ? "Pause Agent" : "Activate Agent"}
+                  </SecondaryButton>
+                </div>
               </div>
             </div>
           ))}
@@ -400,6 +483,107 @@ export function AgentsPage() {
         onConfirm={() => void handleEmergencyStop()}
         onCancel={() => setConfirmEmergency(false)}
       />
+
+      {editingAgent && (
+        <Modal
+          open={Boolean(editingAgent)}
+          title={`Edit Agent: ${editingAgent.name}`}
+          onClose={() => setEditingAgent(null)}
+        >
+          <div className="space-y-4">
+            <TextInput id="edit-ag-name" label="Agent Name" value={editName} onChange={(e) => setEditName(e.target.value)} />
+            <TextInput id="edit-ag-purpose" label="Operational Role" value={editPurpose} onChange={(e) => setEditPurpose(e.target.value)} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextInput id="edit-ag-prov" label="AI Service Profile" value={editProvider} onChange={(e) => setEditProvider(e.target.value)} />
+              <TextInput id="edit-ag-role" label="Specialty" value={editRole} onChange={(e) => setEditRole(e.target.value)} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <TextInput id="edit-ag-spend" label="Budget (USD)" type="number" value={editSpend} onChange={(e) => setEditSpend(e.target.value)} />
+              <TextInput id="edit-ag-timeout" label="Timeout (ms)" type="number" value={editTimeout} onChange={(e) => setEditTimeout(e.target.value)} />
+              <TextInput id="edit-ag-retries" label="Max Retries" type="number" value={editRetries} onChange={(e) => setEditRetries(e.target.value)} />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <SecondaryButton type="button" onClick={() => setEditingAgent(null)}>Cancel</SecondaryButton>
+              <PrimaryButton
+                type="button"
+                onClick={async () => {
+                  try {
+                    await apiClient.app.updateAgent(editingAgent.id, {
+                      name: editName.trim(),
+                      purpose: editPurpose.trim(),
+                      operationalRole: editRole.trim(),
+                      modelProvider: editProvider.trim(),
+                      maxSpendPerRunUsd: Number(editSpend) || 25,
+                      timeoutMs: Number(editTimeout) || 15000,
+                      maxRetries: Number(editRetries) || 2,
+                    });
+                    setEditingAgent(null);
+                    await qc.invalidateQueries({ queryKey: ["app", "agents"] });
+                    setToast({ variant: "success", title: "Agent configuration updated & version snapshotted" });
+                  } catch (err) {
+                    setToast({
+                      variant: "error",
+                      title: err instanceof ApiError ? err.message : "Could not update agent",
+                    });
+                  }
+                }}
+              >
+                Save New Version
+              </PrimaryButton>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      <Drawer
+        open={Boolean(versionsAgent)}
+        title={versionsAgent ? `Version History · ${versionsAgent.name}` : "Versions"}
+        onClose={() => setVersionsAgent(null)}
+      >
+        {versionsAgent && (
+          <div className="space-y-3 text-xs">
+            <p className="text-[#94A3B8]">
+              Current active version: <span className="font-mono text-[#3DDC97]">v{versionsAgent.version ?? 1}</span>
+            </p>
+            {agentVersions.length === 0 ? (
+              <p className="text-[#94A3B8]">No prior snapshots recorded yet.</p>
+            ) : (
+              agentVersions.map((ver) => (
+                <div key={ver.id} className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-semibold text-[#E8EDF2]">v{ver.version} · {ver.name}</span>
+                    {ver.version !== versionsAgent.version && (
+                      <SecondaryButton
+                        type="button"
+                        className="py-1 text-[11px]"
+                        onClick={async () => {
+                          try {
+                            await apiClient.app.rollbackAgent(versionsAgent.id, ver.version);
+                            setVersionsAgent(null);
+                            await qc.invalidateQueries({ queryKey: ["app", "agents"] });
+                            setToast({ variant: "success", title: `Rolled back ${versionsAgent.name} to v${ver.version}` });
+                          } catch (err) {
+                            setToast({
+                              variant: "error",
+                              title: err instanceof ApiError ? err.message : "Rollback failed",
+                            });
+                          }
+                        }}
+                      >
+                        Rollback to v{ver.version}
+                      </SecondaryButton>
+                    )}
+                  </div>
+                  <p className="text-[#94A3B8]">{ver.purpose}</p>
+                  <p className="font-mono text-[10px] text-[#64748B]">
+                    {ver.modelProvider} · ${ver.maxSpendPerRunUsd}/run · {new Date(ver.createdAt).toLocaleString()}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </Drawer>
     </div>
   );
 }
@@ -409,11 +593,21 @@ export function AutomationsPage() {
   const [name, setName] = useState("");
   const [triggerType, setTriggerType] = useState("ERP_EVENT");
   const [targetSystem, setTargetSystem] = useState("SAP S/4HANA");
+  const [conditionExpr, setConditionExpr] = useState("");
+  const [timeoutMs, setTimeoutMs] = useState("15000");
+  const [maxRetries, setMaxRetries] = useState("3");
+  const [execDrawerAutoId, setExecDrawerAutoId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   const { data: items = [], isLoading, error, refetch } = useQuery({
     queryKey: ["app", "automations"],
     queryFn: apiClient.app.getAutomations,
+  });
+
+  const { data: executions = [], refetch: refetchExecutions } = useQuery({
+    queryKey: ["app", "automation-executions", execDrawerAutoId],
+    queryFn: () => apiClient.app.getAutomationExecutions(execDrawerAutoId || undefined),
+    enabled: Boolean(execDrawerAutoId),
   });
 
   return (
@@ -450,7 +644,28 @@ export function AutomationsPage() {
           value={targetSystem}
           onChange={(e) => setTargetSystem(e.target.value)}
         />
-        <div className="flex items-end">
+        <TextInput
+          id="auto-cond"
+          label="Condition Expression (optional)"
+          value={conditionExpr}
+          onChange={(e) => setConditionExpr(e.target.value)}
+          placeholder="amount > 10000"
+        />
+        <TextInput
+          id="auto-timeout"
+          label="Timeout (ms)"
+          type="number"
+          value={timeoutMs}
+          onChange={(e) => setTimeoutMs(e.target.value)}
+        />
+        <TextInput
+          id="auto-retries"
+          label="Max Retries"
+          type="number"
+          value={maxRetries}
+          onChange={(e) => setMaxRetries(e.target.value)}
+        />
+        <div className="flex items-end sm:col-span-2">
           <PrimaryButton
             type="button"
             className="w-full py-2 text-xs"
@@ -464,8 +679,12 @@ export function AutomationsPage() {
                   name: name.trim(),
                   triggerType,
                   targetSystem,
+                  conditionExpr: conditionExpr.trim() || undefined,
+                  timeoutMs: Number(timeoutMs) || 15000,
+                  maxRetries: Number(maxRetries) || 3,
                 });
                 setName("");
+                setConditionExpr("");
                 await qc.invalidateQueries({ queryKey: ["app", "automations"] });
                 setToast({ variant: "success", title: "Automation workflow created" });
               } catch (err) {
@@ -501,33 +720,116 @@ export function AutomationsPage() {
                     status={w.enabled ? "ACTIVE" : "PAUSED"}
                     label={w.enabled ? "Enabled" : "Paused"}
                   />
+                  {w.lastStatus && <StatusBadge status={w.lastStatus} />}
                 </div>
                 <p className="mt-1 text-xs text-[#94A3B8]">
-                  {w.triggerType.replace(/_/g, " ")} &rarr; {w.targetSystem} · {w.runCount} runs completed
+                  {w.triggerType.replace(/_/g, " ")} &rarr; {w.targetSystem} · {w.runCount} runs · Timeout {w.timeoutMs ?? 15000}ms · {w.maxRetries ?? 3} retries
+                  {w.conditionExpr ? ` · Condition: ${w.conditionExpr}` : ""}
                 </p>
               </div>
-              <SecondaryButton
-                type="button"
-                className="py-1.5 text-xs"
-                onClick={async () => {
-                  try {
-                    await apiClient.app.toggleAutomation(w.id);
-                    await qc.invalidateQueries({ queryKey: ["app"] });
-                    setToast({ variant: "success", title: `${w.name} updated` });
-                  } catch (err) {
-                    setToast({
-                      variant: "error",
-                      title: err instanceof ApiError ? err.message : "Toggle failed",
-                    });
-                  }
-                }}
-              >
-                {w.enabled ? "Pause" : "Enable"}
-              </SecondaryButton>
+              <div className="flex flex-wrap items-center gap-2">
+                <SecondaryButton
+                  type="button"
+                  className="py-1.5 text-xs"
+                  disabled={!w.enabled}
+                  onClick={async () => {
+                    try {
+                      const exec = await apiClient.app.executeAutomation(w.id, { triggerEvent: w.triggerType });
+                      await qc.invalidateQueries({ queryKey: ["app", "automations"] });
+                      setExecDrawerAutoId(w.id);
+                      setToast({
+                        variant: exec.status === "SUCCEEDED" ? "success" : "error",
+                        title: `Execution ${exec.status}: ${exec.resultSummary || exec.errorMessage || w.name}`,
+                      });
+                    } catch (err) {
+                      setToast({
+                        variant: "error",
+                        title: err instanceof ApiError ? err.message : "Execution failed",
+                      });
+                    }
+                  }}
+                >
+                  Run Now
+                </SecondaryButton>
+                <SecondaryButton
+                  type="button"
+                  className="py-1.5 text-xs"
+                  onClick={() => setExecDrawerAutoId(w.id)}
+                >
+                  History & DLQ
+                </SecondaryButton>
+                <SecondaryButton
+                  type="button"
+                  className="py-1.5 text-xs"
+                  onClick={async () => {
+                    try {
+                      await apiClient.app.toggleAutomation(w.id);
+                      await qc.invalidateQueries({ queryKey: ["app"] });
+                      setToast({ variant: "success", title: `${w.name} updated` });
+                    } catch (err) {
+                      setToast({
+                        variant: "error",
+                        title: err instanceof ApiError ? err.message : "Toggle failed",
+                      });
+                    }
+                  }}
+                >
+                  {w.enabled ? "Pause" : "Enable"}
+                </SecondaryButton>
+              </div>
             </div>
           ))}
         </div>
       )}
+
+      <Drawer
+        open={Boolean(execDrawerAutoId)}
+        title="Workflow Execution History & Retries"
+        onClose={() => setExecDrawerAutoId(null)}
+      >
+        <div className="space-y-3 text-xs">
+          {executions.length === 0 ? (
+            <p className="text-[#94A3B8]">No executions recorded for this workflow yet.</p>
+          ) : (
+            executions.map((ex) => (
+              <div key={ex.id} className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[#E8EDF2]">
+                    {ex.triggerEvent} · Attempt {ex.attemptCount}/{ex.maxAttempts}
+                  </span>
+                  <StatusBadge status={ex.status} />
+                </div>
+                {ex.resultSummary && <p className="text-[#94A3B8]">{ex.resultSummary}</p>}
+                {ex.errorMessage && <p className="text-[#EF4444]">{ex.errorMessage}</p>}
+                <div className="flex items-center justify-between text-[10px] text-[#64748B]">
+                  <span className="font-mono">{new Date(ex.createdAt).toLocaleString()}</span>
+                  {(ex.status === "FAILED" || ex.status === "DEAD_LETTER") && (
+                    <SecondaryButton
+                      type="button"
+                      className="py-1 text-[11px]"
+                      onClick={async () => {
+                        try {
+                          await apiClient.app.retryAutomationExecution(ex.id);
+                          await refetchExecutions();
+                          await qc.invalidateQueries({ queryKey: ["app", "automations"] });
+                          setToast({ variant: "success", title: "Execution retried" });
+                        } catch (err) {
+                          setToast({
+                            variant: "error",
+                            title: err instanceof ApiError ? err.message : "Retry failed",
+                          });
+                        }
+                      }}
+                    >
+                      Retry Execution
+                    </SecondaryButton>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </Drawer>
     </div>
   );
 }
@@ -536,12 +838,23 @@ export function IntegrationsPage() {
   const qc = useQueryClient();
   const [provider, setProvider] = useState("Oracle NetSuite");
   const [category, setCategory] = useState("ERP");
-  const [endpointUrl, setEndpointUrl] = useState("https://erp-gateway.company.example/v2");
+  const [endpointUrl, setEndpointUrl] = useState("");
+  const [credTarget, setCredTarget] = useState<IntegrationConnectorItem | null>(null);
+  const [credAuthType, setCredAuthType] = useState("API_KEY");
+  const [credSecret, setCredSecret] = useState("");
+  const [credUrl, setCredUrl] = useState("");
+  const [logsTarget, setLogsTarget] = useState<IntegrationConnectorItem | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   const { data: items = [], isLoading, error, refetch } = useQuery({
     queryKey: ["app", "integrations"],
     queryFn: apiClient.app.getIntegrations,
+  });
+
+  const { data: integrationLogs = [] } = useQuery({
+    queryKey: ["app", "integration-logs", logsTarget?.id],
+    queryFn: () => apiClient.app.getIntegrationLogs(logsTarget!.id),
+    enabled: Boolean(logsTarget?.id),
   });
 
   return (
@@ -592,8 +905,9 @@ export function IntegrationsPage() {
                   category,
                   endpointUrl: endpointUrl.trim(),
                 });
+                setEndpointUrl("");
                 await qc.invalidateQueries({ queryKey: ["app"] });
-                setToast({ variant: "success", title: `Connected ${provider.trim()}` });
+                setToast({ variant: "success", title: `Registered ${provider.trim()} (unverified). Configure credentials and test connectivity.` });
               } catch (err) {
                 setToast({
                   variant: "error",
@@ -621,42 +935,191 @@ export function IntegrationsPage() {
           {items.map((c) => (
             <div
               key={c.id}
-              className="flex items-center justify-between gap-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5"
+              className="flex flex-col justify-between gap-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5"
             >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2.5">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-semibold text-[#E8EDF2]">{c.provider}</p>
-                  <StatusBadge status={c.status} />
+                  <div className="flex items-center gap-1.5">
+                    {c.verificationStatus && <StatusBadge status={c.verificationStatus} />}
+                    <StatusBadge status={c.status} />
+                  </div>
                 </div>
-                <p className="text-xs text-[#94A3B8]">{c.category}</p>
+                <p className="text-xs text-[#94A3B8]">
+                  {c.category}
+                  {c.endpointUrl ? ` · ${c.endpointUrl}` : " · No endpoint configured"}
+                </p>
+                {c.keyFingerprint && (
+                  <p className="font-mono text-[11px] text-[#3DDC97]">
+                    Encrypted Credential: {c.authType || "SECRET"} ({c.keyFingerprint})
+                  </p>
+                )}
+                {c.lastErrorMessage && (
+                  <p className="text-[11px] text-[#EF4444]">Last error: {c.lastErrorMessage}</p>
+                )}
                 {c.lastSyncedAt && (
                   <p className="font-mono text-[11px] text-[#94A3B8]">
                     Last synced: {new Date(c.lastSyncedAt).toLocaleString()}
                   </p>
                 )}
               </div>
-              <SecondaryButton
-                type="button"
-                className="py-1.5 text-xs"
-                onClick={async () => {
-                  try {
-                    await apiClient.app.syncIntegration(c.id);
-                    await qc.invalidateQueries({ queryKey: ["app"] });
-                    setToast({ variant: "success", title: `${c.provider} synced` });
-                  } catch (err) {
-                    setToast({
-                      variant: "error",
-                      title: err instanceof ApiError ? err.message : "Sync failed",
-                    });
-                  }
-                }}
-              >
-                <RefreshCw className="h-3.5 w-3.5" /> Sync Now
-              </SecondaryButton>
+              <div className="flex flex-wrap items-center gap-2 border-t border-[#26313B] pt-3">
+                <SecondaryButton
+                  type="button"
+                  className="py-1.5 text-xs"
+                  onClick={() => {
+                    setCredTarget(c);
+                    setCredAuthType(c.authType || "API_KEY");
+                    setCredUrl(c.endpointUrl || "");
+                    setCredSecret("");
+                  }}
+                >
+                  Credentials
+                </SecondaryButton>
+                <SecondaryButton
+                  type="button"
+                  className="py-1.5 text-xs"
+                  onClick={async () => {
+                    try {
+                      const updated = await apiClient.app.verifyIntegration(c.id, true);
+                      await qc.invalidateQueries({ queryKey: ["app"] });
+                      setToast({
+                        variant: updated.verificationStatus === "VERIFIED" ? "success" : "error",
+                        title:
+                          updated.verificationStatus === "VERIFIED"
+                            ? `${c.provider} connectivity verified`
+                            : `${c.provider} probe failed: ${updated.lastErrorMessage || "Unreachable"}`,
+                      });
+                    } catch (err) {
+                      setToast({
+                        variant: "error",
+                        title: err instanceof ApiError ? err.message : "Verification failed",
+                      });
+                    }
+                  }}
+                >
+                  Test Connection
+                </SecondaryButton>
+                <SecondaryButton
+                  type="button"
+                  className="py-1.5 text-xs"
+                  onClick={() => setLogsTarget(c)}
+                >
+                  Logs
+                </SecondaryButton>
+                <SecondaryButton
+                  type="button"
+                  className="py-1.5 text-xs"
+                  onClick={async () => {
+                    try {
+                      await apiClient.app.syncIntegration(c.id);
+                      await qc.invalidateQueries({ queryKey: ["app"] });
+                      setToast({ variant: "success", title: `${c.provider} synced` });
+                    } catch (err) {
+                      setToast({
+                        variant: "error",
+                        title: err instanceof ApiError ? err.message : "Sync failed",
+                      });
+                    }
+                  }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Sync
+                </SecondaryButton>
+              </div>
             </div>
           ))}
         </div>
       )}
+
+      {credTarget && (
+        <Modal
+          open={Boolean(credTarget)}
+          title={`Configure Credentials · ${credTarget.provider}`}
+          onClose={() => setCredTarget(null)}
+        >
+          <div className="space-y-4">
+            <TextInput
+              id="cred-url"
+              label="HTTPS Endpoint URL"
+              value={credUrl}
+              onChange={(e) => setCredUrl(e.target.value)}
+              placeholder="https://erp-gateway.your-company.com/api"
+            />
+            <SelectField
+              id="cred-auth-type"
+              label="Authentication Scheme"
+              value={credAuthType}
+              onChange={(e) => setCredAuthType(e.target.value)}
+            >
+              <option value="API_KEY">API Key / Bearer Token</option>
+              <option value="OAUTH2">OAuth2 Client Credentials</option>
+              <option value="WEBHOOK_HMAC">Webhook HMAC Secret</option>
+            </SelectField>
+            <TextInput
+              id="cred-secret"
+              label="Encrypted Secret / Token (write-only)"
+              type="password"
+              value={credSecret}
+              onChange={(e) => setCredSecret(e.target.value)}
+              placeholder={credTarget.keyFingerprint ? "Leave blank to keep existing key" : "Paste secret"}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <SecondaryButton type="button" onClick={() => setCredTarget(null)}>Cancel</SecondaryButton>
+              <PrimaryButton
+                type="button"
+                onClick={async () => {
+                  try {
+                    await apiClient.app.updateIntegrationCredentials(credTarget.id, {
+                      authType: credAuthType,
+                      endpointUrl: credUrl.trim() || undefined,
+                      secret: credSecret.trim() || undefined,
+                    });
+                    setCredTarget(null);
+                    setCredSecret("");
+                    await qc.invalidateQueries({ queryKey: ["app", "integrations"] });
+                    setToast({ variant: "success", title: "Encrypted credentials stored safely." });
+                  } catch (err) {
+                    setToast({
+                      variant: "error",
+                      title: err instanceof ApiError ? err.message : "Failed to store credentials",
+                    });
+                  }
+                }}
+              >
+                Save Credentials
+              </PrimaryButton>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      <Drawer
+        open={Boolean(logsTarget)}
+        title={logsTarget ? `Sync & Connectivity Logs · ${logsTarget.provider}` : "Logs"}
+        onClose={() => setLogsTarget(null)}
+      >
+        <div className="space-y-3 text-xs">
+          {integrationLogs.length === 0 ? (
+            <p className="text-[#94A3B8]">No connectivity probes or sync attempts recorded yet.</p>
+          ) : (
+            integrationLogs.map((log) => (
+              <div key={log.id} className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-semibold text-[#E8EDF2]">{log.operation}</span>
+                  <StatusBadge status={log.status} />
+                </div>
+                {log.summary && <p className="text-[#94A3B8]">{log.summary}</p>}
+                {log.errorDetail && <p className="text-[#EF4444]">{log.errorDetail}</p>}
+                <p className="font-mono text-[10px] text-[#64748B]">
+                  {log.httpStatus ? `HTTP ${log.httpStatus} · ` : ""}
+                  {log.latencyMs != null ? `${log.latencyMs}ms · ` : ""}
+                  {new Date(log.createdAt).toLocaleString()}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+      </Drawer>
     </div>
   );
 }

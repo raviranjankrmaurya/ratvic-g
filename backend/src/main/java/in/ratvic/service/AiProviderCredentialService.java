@@ -38,7 +38,12 @@ public class AiProviderCredentialService {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         tenantContext.requireOrgAdminOrOwner(orgId, userId);
         return repository.findByOrganizationId(orgId).map(this::safeView)
-                .orElseGet(() -> Map.of("mode", "NONE", "configured", false));
+                .orElseGet(() -> Map.of(
+                        "mode", "NONE",
+                        "configured", false,
+                        "status", "NOT_CONFIGURED",
+                        "connectionState", "NOT_CONFIGURED",
+                        "defaultModels", DEFAULT_MODELS));
     }
 
     @Transactional
@@ -84,14 +89,22 @@ public class AiProviderCredentialService {
     }
 
     private Map<String, Object> safeView(AiProviderCredentialEntity entity) {
-        return Map.of(
-                "mode", "BYOK",
-                "configured", true,
-                "provider", entity.getProvider(),
-                "model", entity.getModelId(),
-                "status", entity.getStatus(),
-                "keyFingerprint", entity.getKeyFingerprint(),
-                "createdAt", entity.getCreatedAt(),
-                "updatedAt", entity.getUpdatedAt());
+        String state = switch (entity.getStatus()) {
+            case "ACTIVE" -> "CONNECTED";
+            case "INVALID" -> "ERROR";
+            case "STORED_UNVERIFIED" -> "CONFIGURED";
+            default -> "CONFIGURED";
+        };
+        return Map.ofEntries(
+                Map.entry("mode", "BYOK"),
+                Map.entry("configured", true),
+                Map.entry("provider", entity.getProvider()),
+                Map.entry("model", entity.getModelId()),
+                Map.entry("status", entity.getStatus()),
+                Map.entry("connectionState", state),
+                Map.entry("keyFingerprint", entity.getKeyFingerprint()),
+                Map.entry("defaultModels", DEFAULT_MODELS),
+                Map.entry("createdAt", entity.getCreatedAt()),
+                Map.entry("updatedAt", entity.getUpdatedAt()));
     }
 }

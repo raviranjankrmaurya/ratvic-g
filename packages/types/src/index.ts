@@ -120,6 +120,10 @@ export interface LineItemInput {
   quantity: number;
   unitPrice: number;
   taxRatePct?: number;
+  hsnCode?: string | null;
+  discountAmount?: number | null;
+  rejectedQuantity?: number | null;
+  damagedQuantity?: number | null;
 }
 
 export interface ReconcileRequest {
@@ -229,12 +233,36 @@ export interface AgentConfigItem {
   organizationId: string;
   name: string;
   purpose: string;
+  operationalRole?: string;
   modelProvider: string;
   status: "ACTIVE" | "PAUSED" | "DISABLED_EMERGENCY";
   requireHumanApproval: boolean;
   allowedTools: string[];
   maxSpendPerRunUsd: number;
+  version?: number;
+  timeoutMs?: number;
+  maxRetries?: number;
+  operationalReadiness?: "READY" | "DEGRADED" | "DISABLED" | "ERROR";
+  readinessReasons?: string[];
   updatedAt: string;
+}
+
+export interface AgentVersionItem {
+  id: string;
+  organizationId: string;
+  agentId: string;
+  version: number;
+  name: string;
+  purpose: string;
+  operationalRole: string;
+  modelProvider: string;
+  allowedTools: string[];
+  requireHumanApproval: boolean;
+  maxSpendPerRunUsd: number;
+  timeoutMs: number;
+  maxRetries: number;
+  createdByEmail?: string | null;
+  createdAt: string;
 }
 
 export interface AutomationWorkflowItem {
@@ -244,8 +272,30 @@ export interface AutomationWorkflowItem {
   triggerType: string;
   targetSystem: string;
   enabled: boolean;
+  conditionExpr?: string | null;
+  timeoutMs?: number;
+  maxRetries?: number;
+  version?: number;
+  lastStatus?: string | null;
   lastRunAt?: string | null;
   runCount: number;
+}
+
+export interface AutomationExecutionItem {
+  id: string;
+  organizationId: string;
+  automationId: string;
+  triggerEvent: string;
+  idempotencyKey: string;
+  status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "DEAD_LETTER";
+  attemptCount: number;
+  maxAttempts: number;
+  resultSummary?: string | null;
+  errorMessage?: string | null;
+  nextRetryAt?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  createdAt: string;
 }
 
 export interface IntegrationConnectorItem {
@@ -253,9 +303,29 @@ export interface IntegrationConnectorItem {
   organizationId: string;
   provider: string;
   category: string;
-  status: "CONNECTED" | "SYNCING" | "ERROR" | "DISCONNECTED";
+  status: "CONNECTED" | "CONFIGURED" | "NOT_CONNECTED" | "SYNCING" | "ERROR" | "DISCONNECTED";
+  verificationStatus?: string;
+  authType?: string;
+  keyFingerprint?: string | null;
   endpointUrl?: string | null;
   lastSyncedAt?: string | null;
+  lastVerifiedAt?: string | null;
+  lastErrorMessage?: string | null;
+  retryCount?: number;
+  dlqStatus?: string | null;
+}
+
+export interface IntegrationSyncLogItem {
+  id: string;
+  organizationId: string;
+  integrationId: string;
+  operation: string;
+  status: string;
+  httpStatus?: number | null;
+  latencyMs?: number | null;
+  summary?: string | null;
+  errorDetail?: string | null;
+  createdAt: string;
 }
 
 export interface DocumentRecordItem {
@@ -264,9 +334,21 @@ export interface DocumentRecordItem {
   documentType: "PURCHASE_ORDER" | "VENDOR_INVOICE" | "INVOICE" | "GOODS_RECEIPT" | "PACKING_LIST" | "CONTRACT";
   documentNumber: string;
   vendorName: string;
+  supplierGstin?: string | null;
+  invoiceDate?: string | null;
+  dueDate?: string | null;
+  receiptDate?: string | null;
+  warehouseName?: string | null;
+  linkedPoDocumentId?: string | null;
   currency: string;
+  subtotalAmount?: number | null;
+  taxTotal?: number | null;
+  discountTotal?: number | null;
   totalAmount: number;
-  extractionStatus: "EXTRACTED" | "VERIFIED" | "HUMAN_VERIFIED" | "QUARANTINED" | "PENDING_EXTRACTION";
+  amountState?: "VERIFIED" | "MISSING" | "UNVERIFIED" | "EXTRACTION_FAILED";
+  version?: number;
+  extractionConfidence?: Record<string, unknown>;
+  extractionStatus: "EXTRACTED" | "TEXT_EXTRACTED_REVIEW" | "VERIFIED" | "HUMAN_VERIFIED" | "QUARANTINED" | "PENDING_EXTRACTION";
   malwareScanStatus?: "CLEAN" | "PENDING" | "INFECTED" | "ERROR" | "NOT_SCANNED";
   storageKey: string;
   fileName?: string | null;
@@ -282,9 +364,12 @@ export interface ReconciliationRunRecord {
   organizationId: string;
   purchaseOrderNumber: string;
   invoiceNumber: string;
+  goodsReceiptNumber?: string | null;
   currency: string;
   decision: string;
-  approvalStatus: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "AUTO_CLEARED";
+  reconciliationStatus?: "PROCESSING" | "MATCHED" | "NEEDS_REVIEW" | "MISMATCHED" | "APPROVED" | "REJECTED" | "FAILED";
+  exceptionStatus?: "NONE" | "OPEN" | "RESOLVED" | "OVERRIDDEN";
+  approvalStatus: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "CHANGES_REQUESTED" | "AUTO_CLEARED";
   poGrandTotal: number;
   invoiceGrandTotal: number;
   totalVariance: number;
@@ -292,8 +377,12 @@ export interface ReconciliationRunRecord {
   lineComparisons: LineComparison[];
   auditDigestSha256: string;
   executionMode?: string;
+  ruleVersion?: string;
+  escalationLevel?: number;
+  requestedChangesNote?: string | null;
   purchaseOrderDocumentId?: string | null;
   invoiceDocumentId?: string | null;
+  goodsReceiptDocumentId?: string | null;
   reviewedByEmail?: string | null;
   reviewNotes?: string | null;
   createdAt: string;
@@ -319,13 +408,21 @@ export interface CustomerAnalyticsSummary {
   pendingApprovals: number;
   approvedRuns: number;
   rejectedRuns: number;
+  mismatchedRuns?: number;
   totalReconciledPoValue: number;
   totalReconciledInvoiceValue: number;
   totalAbsoluteVariance: number;
   autoClearanceRatePct: number;
   documentsCount: number;
+  verifiedDocumentsCount?: number;
+  purchaseOrdersCount?: number;
+  goodsReceiptsCount?: number;
   activeAgentsCount: number;
   enabledAutomationsCount: number;
+  connectedIntegrationsCount?: number;
+  rangeDays?: number | null;
+  fromDate?: string | null;
+  toDate?: string | null;
 }
 
 export interface OrganizationMemberItem {
@@ -333,8 +430,69 @@ export interface OrganizationMemberItem {
   email: string;
   fullName: string;
   memberRole: string;
+  memberStatus?: "ACTIVE" | "DEACTIVATED";
   accountStatus: string;
   createdAt: string;
+}
+
+export interface OrganizationInvitationItem {
+  id: string;
+  organizationId: string;
+  email: string;
+  memberRole: string;
+  status: "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED";
+  expiresAt: string;
+  acceptedAt?: string | null;
+  createdAt: string;
+}
+
+export interface WorkspaceNotificationItem {
+  id: string;
+  organizationId: string;
+  category: string;
+  severity: "INFO" | "WARNING" | "ERROR";
+  title: string;
+  message: string;
+  resourceType?: string | null;
+  resourceId?: string | null;
+  actionRoute?: string | null;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface WorkspaceNotificationPreferences {
+  id?: string;
+  notifyDocEvents: boolean;
+  notifyReconciliation: boolean;
+  notifyApprovals: boolean;
+  notifyIntegrations: boolean;
+  notifySecurity: boolean;
+  emailDigestEnabled: boolean;
+}
+
+export interface CustomerBillingSummary {
+  organizationId: string;
+  organizationName: string;
+  hasActiveSubscription: boolean;
+  subscription?: BillingSubscriptionItem | null;
+  invoices: BillingInvoiceItem[];
+  planCatalog: Array<{
+    code: string;
+    name: string;
+    monthlyUsd: number;
+    seatLimit: number;
+    docQuotaMonthly: number;
+    features: string[];
+  }>;
+  metering: {
+    documentsLast30Days: number;
+    activeDocumentsTotal: number;
+    activeSeats: number;
+    aiRequestsTotal: number;
+    aiTokensTotal: number;
+    paymentGatewayConfigured: boolean;
+    paymentGatewayNote: string;
+  };
 }
 
 export interface AuditLogRecord {
@@ -362,6 +520,10 @@ export interface OrganizationSummary {
   businessEmail?: string | null;
   gstin?: string | null;
   billingAddress?: string | null;
+  defaultCurrency?: string;
+  timezone?: string;
+  profileCompletionPct?: number;
+  missingProfileFields?: string[];
   memberRole: string;
   createdAt: string;
 }
@@ -373,6 +535,7 @@ export interface AuthSessionItem {
   ipAddress?: string | null;
   createdAt: string;
   expiresAt: string;
+  current?: boolean;
 }
 
 // Admin Console Types
