@@ -44,12 +44,14 @@ import { ArchitectureDiagram } from "../components/diagrams/ArchitectureDiagram"
 import { INDUSTRY_EXTENSIONS, SERVICE_DIAGRAMS, SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
 import { ARTICLE_AEO_GUIDES } from "../data/aeoArticles";
 import { FALLBACK_ARTICLES } from "../data/catalogFallback";
-import { buildStaticRouteSnapshots } from "../seo/staticRoutes";
-import { useSeo, resolveOgImagePath } from "../lib/seo";
+import { buildSitemapXml, buildStaticRouteSnapshots } from "../seo/staticRoutes";
+import { useSeo, resolveOgImagePath, PUBLISHER_ORGANIZATION, ORGANIZATION_ID } from "../lib/seo";
 import { CookieConsentBanner } from "../components/interactive/CookieConsentBanner";
 import sitemapXml from "../../public/sitemap.xml?raw";
 import publicRobots from "../../public/robots-public.txt?raw";
 import privateRobots from "../../public/robots-private.txt?raw";
+import llmsTxt from "../../public/llms.txt?raw";
+import vercelConfigRaw from "../../vercel.json?raw";
 import { resolveBrowserApiBaseUrl } from "../../../packages/api-client/src";
 
 describe("RATVIC Phase 2 Design System & Interactive Components", () => {
@@ -553,6 +555,38 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
     expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex,nofollow");
     expect(document.querySelector('link[rel="canonical"]')).toBeNull();
     expect(document.getElementById("ratvic-route-jsonld")).toBeNull();
+  });
+
+  it("synchronizes buildSitemapXml with public/sitemap.xml, deduplicates Organization JSON-LD, and protects private portals", () => {
+    expect(sitemapXml.trim()).toBe(buildSitemapXml("https://ratvic.in").trim());
+
+    expect(PUBLISHER_ORGANIZATION).toEqual({ "@id": ORGANIZATION_ID });
+    const snapshots = buildStaticRouteSnapshots("https://ratvic.in");
+    for (const snap of snapshots) {
+      if (snap.noindex) continue;
+      for (const node of snap.jsonLdGraph) {
+        expect(node["@type"], `Unexpected duplicate Organization node in ${snap.path}`).not.toBe("Organization");
+      }
+      if (snap.path.startsWith("/services/") || snap.path.startsWith("/solutions/") || snap.path.startsWith("/industries/")) {
+        expect(snap.sections && snap.sections.length > 0, `Missing static sections for ${snap.path}`).toBe(true);
+      }
+    }
+
+    const vercelConfig = JSON.parse(vercelConfigRaw) as {
+      cleanUrls?: boolean;
+      trailingSlash?: boolean;
+      rewrites?: Array<{ source: string }>;
+      headers?: Array<{ source: string }>;
+    };
+    expect(vercelConfig.cleanUrls).toBe(true);
+    expect(vercelConfig.trailingSlash).toBe(false);
+    expect(vercelConfig.rewrites?.some((r) => r.source === "/insights/(.*)")).toBe(false);
+    expect(vercelConfig.rewrites?.some((r) => r.source === "/case-studies/(.*)")).toBe(false);
+    expect(vercelConfig.headers?.some((h) => h.source === "/api/(.*)")).toBe(true);
+
+    expect(publicRobots).toContain("Disallow: /404");
+    expect(llmsTxt).toContain("Sitemap: https://ratvic.in/sitemap.xml");
+    expect(llmsTxt).toContain("rust_decimal");
   });
 
   it("renders CookieConsentBanner and persists ratvic_consent cookie on decision", () => {

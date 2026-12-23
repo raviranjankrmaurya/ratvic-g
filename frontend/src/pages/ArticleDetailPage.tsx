@@ -81,11 +81,7 @@ export default function ArticleDetailPage() {
             articleSection: article.category,
             datePublished: article.publishedDate,
             dateModified: article.publishedDate,
-            author: {
-              "@type": "Organization",
-              name: article.authorName,
-              url: SITE_URL,
-            },
+            author: PUBLISHER_ORGANIZATION,
             publisher: PUBLISHER_ORGANIZATION,
             image: `${SITE_URL}${article.imagePath}`,
             mainEntityOfPage: {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
 import { Link } from "react-router-dom";
-import { CONSOLE_URL, CRM_URL, DASHBOARD_URL } from "../../lib/api";
+import { DASHBOARD_URL } from "../../lib/api";
 import { OPEN_CONSENT_EVENT } from "../interactive/CookieConsentBanner";
 
 const LINK_CLS =
@@ -60,9 +60,7 @@ export function Footer() {
                 <li><Link to="/about" className={LINK_CLS}>About RATVIC</Link></li>
                 <li><Link to="/contact" className={LINK_CLS}>Contact</Link></li>
                 <li><Link to="/book-consultation" className={LINK_CLS}>Book Technical Demo</Link></li>
-                <li><a href={DASHBOARD_URL} target="_blank" rel="noreferrer" className={LINK_CLS}>app.ratvic.in</a></li>
-                <li><a href={CONSOLE_URL} target="_blank" rel="noreferrer" className={LINK_CLS}>console.ratvic.in</a></li>
-                <li><a href={CRM_URL} target="_blank" rel="noreferrer" className={LINK_CLS}>crm.ratvic.in</a></li>
+                <li><a href={DASHBOARD_URL} target="_blank" rel="nofollow noopener noreferrer" className={LINK_CLS}>Customer Workspace</a></li>
               </ul>
             </div>
           </div>

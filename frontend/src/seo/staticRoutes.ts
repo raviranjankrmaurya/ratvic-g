@@ -7,7 +7,13 @@ import {
   FALLBACK_INDUSTRIES,
   FALLBACK_SERVICES,
 } from "../data/catalogFallback";
-import { SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
+import { INDUSTRY_EXTENSIONS, SOLUTION_DETAILS } from "../data/detailCatalogExtensions";
+
+export interface StaticRouteSection {
+  heading: string;
+  body?: string;
+  items?: string[];
+}
 
 export interface StaticRouteSnapshot {
   path: string;
@@ -16,12 +22,17 @@ export interface StaticRouteSnapshot {
   description: string;
   heading: string;
   summary: string;
+  lastmod?: string;
+  changefreq?: "daily" | "weekly" | "monthly" | "yearly";
+  priority?: string;
   type?: "website" | "article";
   image?: string;
   imageAlt?: string;
   publishedTime?: string;
   modifiedTime?: string;
   noindex?: boolean;
+  sections?: StaticRouteSection[];
+  faqs?: { question: string; answer: string }[];
   jsonLdGraph: Record<string, unknown>[];
   links: { href: string; label: string }[];
 }
@@ -64,8 +75,50 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       heading: "Make enterprise operations verifiable",
       summary:
         "RATVIC builds governed AI systems, deterministic Rust financial verification, and ERP integrations with human approval gates.",
+      lastmod: "2026-12-23",
+      changefreq: "weekly",
+      priority: "1.0",
       image: "/assets/images/hero-operations-facility.webp",
       imageAlt: "RATVIC governed AI operations control plane and robotics facility",
+      sections: [
+        {
+          heading: "What is RATVIC?",
+          body: "RATVIC is an enterprise AI engineering and governed workflow automation company serving manufacturing, export and supply chain, financial operations, logistics, and professional services. Unstructured vendor PDFs and requests are normalized into typed JSON schemas, while all financial arithmetic and compliance rules run deterministically in Rust fixed-point decimal services with SHA-256 audit digests and role-based human approval queues.",
+        },
+        {
+          heading: "Core Engineering Practices & Applied Solutions",
+          items: [
+            ...FALLBACK_SERVICES.map((s) => `${s.title}: ${s.summary}`),
+            ...SOLUTION_DETAILS.map((sol) => `${sol.title}: ${sol.overview}`),
+          ],
+        },
+        {
+          heading: "Industries Served",
+          items: FALLBACK_INDUSTRIES.map((i) => `${i.title}: ${i.summary}`),
+        },
+      ],
+      faqs: [
+        {
+          question: "How is AI extraction separated from financial verification?",
+          answer:
+            "AI parsers only extract unstructured text from vendor PDFs, packing lists, and receipts into strict typed JSON schemas. Every unit-price multiplication, tax tolerance check, and variance verdict runs deterministically in fixed-point decimal Rust code (rust_decimal), never inside a language model.",
+        },
+        {
+          question: "How does human approval work in automated workflows?",
+          answer:
+            "When any line item misses a PO reference, exceeds configured price or quantity tolerances, or breaks a tax threshold, the engine sets HOLD_FOR_HUMAN_APPROVAL. Exceptions route exclusively to role-authorized controllers who inspect line comparisons before approving or rejecting release.",
+        },
+        {
+          question: "How is customer data isolated across organizations?",
+          answer:
+            "Authenticated requests resolve the user's verified organization membership server-side and bind app.current_org_id on PostgreSQL transactions governed by Row-Level Security policies, preventing cross-tenant access at the database query layer.",
+        },
+        {
+          question: "Which ERP systems can RATVIC integrate with?",
+          answer:
+            "RATVIC builds custom integration adapters per engagement for SAP S/4HANA, Oracle NetSuite, Zoho Books, TallyPrime, and custom internal REST or PostgreSQL ledgers, decoupled through versioned schema contracts.",
+        },
+      ],
       jsonLdGraph: [
         ...baseNodes,
         {
@@ -91,8 +144,21 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       heading: "Inspectable, deterministic software built for enterprise operations.",
       summary:
         "Probabilistic AI handles messy inputs. Fixed-point Rust code and human approval gates govern financial execution.",
+      lastmod: "2026-12-23",
+      changefreq: "monthly",
+      priority: "0.8",
       image: "/assets/images/hero-operations-facility.webp",
       imageAlt: "RATVIC governed operations facility and robotics automation",
+      sections: [
+        {
+          heading: "Engineering Principles",
+          items: [
+            "No probabilistic guesswork in financial math — Rust fixed-point decimal arithmetic verifies totals, taxes, and tolerances.",
+            "Typed Contracts — every service boundary enforces explicit JSON schemas and database constraints.",
+            "Enterprise security without friction — HttpOnly cookie sessions, rotating refresh token families, BCrypt(12) hashing, and PostgreSQL Row-Level Security.",
+          ],
+        },
+      ],
       jsonLdGraph: [
         ...baseNodes,
         {
@@ -122,8 +188,17 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       heading: "Seven engineering practices for governed automation.",
       summary:
         "Focused engineering sprints or full-platform delivery across ERPs, document pipelines, and policy control planes.",
+      lastmod: "2026-12-23",
+      changefreq: "weekly",
+      priority: "0.9",
       image: "/assets/images/service-engineering-photo.webp",
       imageAlt: "RATVIC enterprise software and governed AI engineering services",
+      sections: [
+        {
+          heading: "Enterprise Engineering Services",
+          items: FALLBACK_SERVICES.map((s) => `${s.title} (${s.deliveryModel}): ${s.summary}`),
+        },
+      ],
       jsonLdGraph: [
         ...baseNodes,
         {
@@ -133,6 +208,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
           url: `${siteUrl}/services`,
           inLanguage: "en",
           isPartOf: { "@id": `${siteUrl}/#website` },
+          about: { "@id": `${siteUrl}/#organization` },
         },
         breadcrumbNode(siteUrl, [
           { name: "Home", path: "/" },
@@ -148,10 +224,28 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       description: svc.summary,
       heading: svc.title,
       summary: svc.summary,
+      lastmod: "2026-12-23",
+      changefreq: "monthly" as const,
+      priority: "0.8",
       image: svc.imagePath,
       imageAlt: `${svc.title} architecture overview`,
+      sections: [
+        { heading: "Architecture Approach", body: svc.architectureNotes },
+        { heading: "Engineering Capabilities", items: svc.capabilities },
+        { heading: "Governance Controls", items: svc.governanceControls },
+        { heading: "Production Deliverables", items: svc.deliverables },
+      ],
       jsonLdGraph: [
         ...baseNodes,
+        {
+          "@type": "WebPage",
+          "@id": `${siteUrl}/services/${svc.slug}#webpage`,
+          name: `${svc.title} | RATVIC`,
+          description: svc.summary,
+          url: `${siteUrl}/services/${svc.slug}`,
+          inLanguage: "en",
+          isPartOf: { "@id": `${siteUrl}/#website` },
+        },
         {
           "@type": "Service",
           name: svc.title,
@@ -177,8 +271,17 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       heading: "Operational workflows built around strict reconciliation rules.",
       summary:
         "Each solution pairs structured document extraction with deterministic rule execution and human approval gates.",
+      lastmod: "2026-12-23",
+      changefreq: "weekly",
+      priority: "0.9",
       image: "/assets/images/solution-reconciliation-photo.webp",
       imageAlt: "RATVIC deterministic operational workflow solutions",
+      sections: [
+        {
+          heading: "Applied Automation Solutions",
+          items: SOLUTION_DETAILS.map((sol) => `${sol.title}: ${sol.overview}`),
+        },
+      ],
       jsonLdGraph: [
         ...baseNodes,
         {
@@ -188,6 +291,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
           url: `${siteUrl}/solutions`,
           inLanguage: "en",
           isPartOf: { "@id": `${siteUrl}/#website` },
+          about: { "@id": `${siteUrl}/#organization` },
         },
         breadcrumbNode(siteUrl, [
           { name: "Home", path: "/" },
@@ -203,10 +307,29 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       description: sol.overview,
       heading: sol.title,
       summary: sol.overview,
+      lastmod: "2026-12-23",
+      changefreq: (sol.slug === "invoice-po-reconciliation" ? "weekly" : "monthly") as "weekly" | "monthly",
+      priority: sol.slug === "invoice-po-reconciliation" ? "0.95" : "0.8",
       image: "/assets/images/solution-reconciliation-photo.webp",
       imageAlt: `${sol.title} architecture`,
+      sections: [
+        { heading: "Business Problem", body: sol.businessProblem },
+        { heading: "Architecture Approach", body: sol.architectureApproach },
+        { heading: "Core Capabilities", items: sol.coreCapabilities },
+        { heading: "Validation & Governance Controls", items: sol.governanceControls },
+        { heading: "Integration Requirements & Boundaries", items: sol.integrationRequirements },
+      ],
       jsonLdGraph: [
         ...baseNodes,
+        {
+          "@type": "WebPage",
+          "@id": `${siteUrl}/solutions/${sol.slug}#webpage`,
+          name: `${sol.title} | RATVIC`,
+          description: sol.overview,
+          url: `${siteUrl}/solutions/${sol.slug}`,
+          inLanguage: "en",
+          isPartOf: { "@id": `${siteUrl}/#website` },
+        },
         sol.slug === "invoice-po-reconciliation"
           ? {
               "@type": "SoftwareApplication",
@@ -243,6 +366,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       summary: "Built around multi-tier supplier documents, ERP ledgers, and compliance checkpoints.",
       image: "/assets/images/industry-manufacturing-photo.webp",
       imageAlt: "RATVIC industry automation blueprints",
+      lastmod: "2026-12-23",
+      changefreq: "weekly",
+      priority: "0.85",
       jsonLdGraph: [
         ...baseNodes,
         {
@@ -260,32 +386,54 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       ],
       links: FALLBACK_INDUSTRIES.map((i) => ({ href: `/industries/${i.slug}`, label: i.title })),
     },
-    ...FALLBACK_INDUSTRIES.map((ind) => ({
-      path: `/industries/${ind.slug}`,
-      outFile: `industries/${ind.slug}.html`,
-      title: `${ind.title} | RATVIC`,
-      description: ind.summary,
-      heading: ind.title,
-      summary: ind.operationalContext,
-      image: ind.imagePath,
-      imageAlt: `${ind.title} automation architecture`,
-      jsonLdGraph: [
-        ...baseNodes,
-        {
-          "@type": "Service",
-          name: `${ind.title} Operations Automation`,
-          description: ind.summary,
-          provider: { "@id": `${siteUrl}/#organization` },
-          url: `${siteUrl}/industries/${ind.slug}`,
-        },
-        breadcrumbNode(siteUrl, [
-          { name: "Home", path: "/" },
-          { name: "Industries", path: "/industries" },
-          { name: ind.title, path: `/industries/${ind.slug}` },
-        ]),
-      ],
-      links: defaultNavLinks,
-    })),
+    ...FALLBACK_INDUSTRIES.map((ind) => {
+      const ext = INDUSTRY_EXTENSIONS[ind.slug];
+      return {
+        path: `/industries/${ind.slug}`,
+        outFile: `industries/${ind.slug}.html`,
+        title: `${ind.title} Automation | RATVIC`,
+        description: ind.summary,
+        heading: ind.title,
+        summary: ind.operationalContext,
+        lastmod: "2026-12-23",
+        changefreq: "monthly" as const,
+        priority: "0.8",
+        image: ind.imagePath,
+        imageAlt: `${ind.title} automation architecture`,
+        sections: [
+          ...(ext ? [{ heading: "Architecture Approach", body: ext.architectureApproach }] : []),
+          { heading: "Operational Challenges", items: ind.painPoints },
+          { heading: "Automated Workflows", items: ind.automations },
+          { heading: "Compliance & Controls", items: ind.compliance },
+        ],
+        jsonLdGraph: [
+          ...baseNodes,
+          {
+            "@type": "WebPage",
+            "@id": `${siteUrl}/industries/${ind.slug}#webpage`,
+            name: `${ind.title} Automation | RATVIC`,
+            description: ind.summary,
+            url: `${siteUrl}/industries/${ind.slug}`,
+            inLanguage: "en",
+            isPartOf: { "@id": `${siteUrl}/#website` },
+          },
+          {
+            "@type": "Service",
+            name: `${ind.title} Operations Automation`,
+            description: ind.summary,
+            serviceType: ext?.label || "Sector Automation Architecture",
+            provider: { "@id": `${siteUrl}/#organization` },
+            url: `${siteUrl}/industries/${ind.slug}`,
+          },
+          breadcrumbNode(siteUrl, [
+            { name: "Home", path: "/" },
+            { name: "Industries", path: "/industries" },
+            { name: ind.title, path: `/industries/${ind.slug}` },
+          ]),
+        ],
+        links: defaultNavLinks,
+      };
+    }),
     {
       path: "/case-studies",
       outFile: "case-studies.html",
@@ -295,8 +443,17 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       heading: "Product Demonstrations and Reference Concept Projects.",
       summary:
         "Every entry is explicitly labeled as a runnable Product Demonstration or architectural Concept Project.",
+      lastmod: "2026-12-23",
+      changefreq: "monthly",
+      priority: "0.8",
       image: "/assets/images/solution-reconciliation-photo.webp",
       imageAlt: "RATVIC engineering demonstrations and concept blueprints",
+      sections: [
+        {
+          heading: "Published Engineering Blueprints",
+          items: FALLBACK_CASE_STUDIES.map((cs) => `[${cs.classificationLabel}] ${cs.title}: ${cs.summary}`),
+        },
+      ],
       jsonLdGraph: [
         ...baseNodes,
         {
@@ -306,6 +463,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
           url: `${siteUrl}/case-studies`,
           inLanguage: "en",
           isPartOf: { "@id": `${siteUrl}/#website` },
+          about: { "@id": `${siteUrl}/#organization` },
         },
         breadcrumbNode(siteUrl, [
           { name: "Home", path: "/" },
@@ -321,8 +479,17 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       description: cs.summary,
       heading: cs.title,
       summary: cs.summary,
+      lastmod: "2026-12-23",
+      changefreq: "monthly" as const,
+      priority: "0.75",
       image: cs.imagePath,
       imageAlt: `${cs.title} blueprint`,
+      sections: [
+        { heading: "Operational Challenge", body: cs.challenge },
+        { heading: "System Architecture", body: cs.architecture },
+        { heading: "Governance Notes", body: cs.governanceNotes },
+        { heading: "Key Outcomes", items: cs.outcomes },
+      ],
       jsonLdGraph: [
         ...baseNodes,
         {
@@ -333,6 +500,12 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
           author: { "@id": `${siteUrl}/#organization` },
           publisher: { "@id": `${siteUrl}/#organization` },
           image: `${siteUrl}${cs.imagePath}`,
+          mainEntityOfPage: {
+            "@type": "WebPage",
+            "@id": `${siteUrl}/case-studies/${cs.slug}#webpage`,
+            url: `${siteUrl}/case-studies/${cs.slug}`,
+            isPartOf: { "@id": `${siteUrl}/#website` },
+          },
         },
         breadcrumbNode(siteUrl, [
           { name: "Home", path: "/" },
@@ -351,8 +524,17 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       heading: "Technical notes on governed AI and deterministic systems.",
       summary:
         "Engineering guides covering Invoice & PO Reconciliation, three-way matching, document intelligence, supply-chain parity, and AI audit trails.",
+      lastmod: "2026-12-23",
+      changefreq: "weekly",
+      priority: "0.85",
       image: "/assets/images/solution-reconciliation-photo.webp",
       imageAlt: "RATVIC engineering insights and operational automation guides",
+      sections: [
+        {
+          heading: "Technical Guides",
+          items: FALLBACK_ARTICLES.map((art) => `${art.title} (${art.category}): ${art.excerpt}`),
+        },
+      ],
       jsonLdGraph: [
         ...baseNodes,
         {
@@ -362,6 +544,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
           url: `${siteUrl}/insights`,
           inLanguage: "en",
           isPartOf: { "@id": `${siteUrl}/#website` },
+          about: { "@id": `${siteUrl}/#organization` },
         },
         breadcrumbNode(siteUrl, [
           { name: "Home", path: "/" },
@@ -379,11 +562,27 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
         description: art.excerpt,
         heading: art.title,
         summary: guide ? `${guide.directAnswer}` : art.excerpt,
+        lastmod: art.publishedDate,
+        changefreq: "monthly" as const,
+        priority: art.slug.includes("reconciliation") || art.slug.includes("three-way") ? "0.85" : "0.8",
         type: "article" as const,
         image: art.imagePath,
         imageAlt: `${art.title} visual`,
         publishedTime: art.publishedDate,
         modifiedTime: art.publishedDate,
+        sections: guide
+          ? [
+              { heading: guide.question, body: guide.directAnswer },
+              {
+                heading: guide.workflowTitle,
+                body: guide.workflowScenario,
+                items: guide.workflowSteps.map((st) => `${st.stage}: ${st.detail}`),
+              },
+              { heading: "Engineering Benefits", items: guide.benefits },
+              { heading: "Operational Limitations", items: guide.limitations },
+            ]
+          : undefined,
+        faqs: guide ? guide.faqs.map((f) => ({ question: f.title, answer: f.content })) : undefined,
         jsonLdGraph: [
           ...baseNodes,
           {
@@ -393,13 +592,14 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
             articleSection: art.category,
             datePublished: art.publishedDate,
             dateModified: art.publishedDate,
-            author: { "@type": "Organization", name: art.authorName, url: siteUrl },
+            author: { "@id": `${siteUrl}/#organization` },
             publisher: { "@id": `${siteUrl}/#organization` },
             image: `${siteUrl}${art.imagePath}`,
             mainEntityOfPage: {
               "@type": "WebPage",
               "@id": `${siteUrl}/insights/${art.slug}#webpage`,
               url: `${siteUrl}/insights/${art.slug}`,
+              isPartOf: { "@id": `${siteUrl}/#website` },
             },
           },
           ...(guide && guide.faqs.length > 0
@@ -432,6 +632,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       heading: "Speak directly with our systems team.",
       summary:
         "Share your target ERP, document volume, or compliance requirements with RATVIC systems engineers (operations@ratvic.in).",
+      lastmod: "2026-12-23",
+      changefreq: "monthly",
+      priority: "0.7",
       image: "/assets/images/service-integration-photo.webp",
       imageAlt: "Contact RATVIC systems engineering team",
       jsonLdGraph: [
@@ -459,6 +662,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       description: "Schedule a timezone-aware technical architecture consultation with RATVIC engineers.",
       heading: "Schedule a technical consultation.",
       summary: "Book a live engineering walkthrough covering PO reconciliation, ERP adapters, or AI workflow controls.",
+      lastmod: "2026-12-23",
+      changefreq: "monthly",
+      priority: "0.85",
       image: "/assets/images/solution-reconciliation-photo.webp",
       imageAlt: "Schedule a technical architecture consultation with RATVIC engineers",
       jsonLdGraph: [
@@ -470,6 +676,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
           url: `${siteUrl}/book-consultation`,
           inLanguage: "en",
           isPartOf: { "@id": `${siteUrl}/#website` },
+          about: { "@id": `${siteUrl}/#organization` },
         },
         breadcrumbNode(siteUrl, [
           { name: "Home", path: "/" },
@@ -485,6 +692,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       description: "Privacy Policy for RATVIC (ratvic.in).",
       heading: "Privacy Policy",
       summary: "Data collection, security retention, BCrypt(12)/SHA-256 handling, and subprocessor transparency for ratvic.in.",
+      lastmod: "2026-12-01",
+      changefreq: "yearly",
+      priority: "0.3",
       image: "/ratvic-logo.png",
       imageAlt: "RATVIC Privacy Policy",
       jsonLdGraph: [
@@ -503,6 +713,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       description: "Terms & Conditions for RATVIC (ratvic.in).",
       heading: "Terms & Conditions",
       summary: "Platform scope, acceptable use, and enterprise engagement terms for ratvic.in.",
+      lastmod: "2026-12-01",
+      changefreq: "yearly",
+      priority: "0.3",
       image: "/ratvic-logo.png",
       imageAlt: "RATVIC Terms & Conditions",
       jsonLdGraph: [
@@ -521,6 +734,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       description: "Cookie Policy for RATVIC (ratvic.in).",
       heading: "Cookie Policy",
       summary: "Strictly necessary HttpOnly authentication cookies and zero advertising trackers on ratvic.in.",
+      lastmod: "2026-12-01",
+      changefreq: "yearly",
+      priority: "0.3",
       image: "/ratvic-logo.png",
       imageAlt: "RATVIC Cookie Policy",
       jsonLdGraph: [
@@ -548,4 +764,19 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
   ];
 
   return routes;
+}
+
+export function buildSitemapXml(rawSiteUrl = "https://ratvic.in"): string {
+  const siteUrl = rawSiteUrl.replace(/\/$/, "");
+  const snapshots = buildStaticRouteSnapshots(siteUrl).filter((s) => !s.noindex);
+  const urls = snapshots
+    .map((s) => {
+      const loc = s.path === "/" ? `${siteUrl}/` : `${siteUrl}${s.path}`;
+      const lastmod = s.lastmod || "2026-12-23";
+      const changefreq = s.changefreq || "monthly";
+      const priority = s.priority || "0.8";
+      return `  <url><loc>${loc}</loc><lastmod>${lastmod}</lastmod><changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
+    })
+    .join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }

@@ -29,28 +29,9 @@ export function resolveOgImagePath(imagePath?: string): string {
   return OG_IMAGE_BY_ASSET[imagePath] || "/og/og-default.jpg";
 }
 
-export function getOrganizationSameAs(): string[] {
-  const raw = (import.meta.env.VITE_ORGANIZATION_SAME_AS || "").trim();
-  if (!raw) return [];
-  return raw
-    .split(",")
-    .map((u: string) => u.trim())
-    .filter((u: string) => /^https:\/\//i.test(u));
-}
-
-const SAME_AS_URLS = getOrganizationSameAs();
-
 export const PUBLISHER_ORGANIZATION = {
-  "@type": "Organization",
   "@id": ORGANIZATION_ID,
-  name: "RATVIC",
-  url: SITE_URL,
-  logo: {
-    "@type": "ImageObject",
-    url: `${SITE_URL}/ratvic-logo.png`,
-  },
-  ...(SAME_AS_URLS.length > 0 ? { sameAs: SAME_AS_URLS } : {}),
-};
+} as const;
 
 export interface BreadcrumbJsonLdItem {
   name: string;
@@ -133,6 +114,7 @@ export function useSeo({
     setMeta('meta[name="description"]', "content", description);
     setMeta('meta[name="robots"]', "content", noindex ? "noindex,nofollow" : "index,follow");
     setMeta('meta[property="og:locale"]', "content", "en_US");
+    setMeta('meta[property="og:locale:alternate"]', "content", "en_IN");
     setMeta('meta[property="og:site_name"]', "content", "RATVIC");
     setMeta('meta[property="og:type"]', "content", type);
     setMeta('meta[property="og:title"]', "content", fullTitle);

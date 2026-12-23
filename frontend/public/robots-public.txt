@@ -15,6 +15,7 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /404
 Disallow: /api/
 Disallow: /oauth2/
 Disallow: /login/oauth2/
@@ -31,6 +32,7 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /404
 Disallow: /api/
 Disallow: /oauth2/
 Disallow: /login/oauth2/
@@ -47,6 +49,7 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /404
 Disallow: /api/
 Disallow: /oauth2/
 Disallow: /login/oauth2/
@@ -64,6 +67,7 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /404
 Disallow: /api/
 Disallow: /oauth2/
 Disallow: /login/oauth2/
@@ -80,6 +84,7 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /404
 Disallow: /api/
 Disallow: /oauth2/
 Disallow: /login/oauth2/
@@ -96,6 +101,7 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /404
 Disallow: /api/
 Disallow: /oauth2/
 Disallow: /login/oauth2/
@@ -112,6 +118,7 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /404
 Disallow: /api/
 Disallow: /oauth2/
 Disallow: /login/oauth2/
@@ -135,6 +142,7 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /404
 Disallow: /api/
 
 User-agent: GPTBot
@@ -155,6 +163,7 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /404
 Disallow: /api/
 
 User-agent: ClaudeBot
@@ -175,6 +184,7 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /404
 Disallow: /api/
 
 # Undifferentiated Bulk Archival / Commercial Scrapers (Blocked)
@@ -197,6 +207,7 @@ Disallow: /verification-success
 Disallow: /account-pending
 Disallow: /auth-error
 Disallow: /dashboard
+Disallow: /404
 Disallow: /api/
 Disallow: /oauth2/
 Disallow: /login/oauth2/

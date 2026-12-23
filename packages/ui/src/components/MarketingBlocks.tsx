@@ -87,17 +87,19 @@ export function SolutionCard({
   summary,
   imagePath,
   ctaLabel,
+  imagePriority = false,
 }: {
   domain: string;
   title: string;
   summary: string;
   imagePath: string;
   ctaLabel: string;
+  imagePriority?: boolean;
 }) {
   return (
     <div className="group flex h-full flex-col justify-between rounded-md bg-[#141A20] p-6 transition-colors hover:bg-[#1B232B]">
       <div>
-        <ImageReveal src={imagePath} alt={`${title} visual`} className="mb-5 aspect-video rounded" />
+        <ImageReveal src={imagePath} alt={`${title} visual`} className="mb-5 aspect-video rounded" lazy={!imagePriority} priority={imagePriority} />
         <p className="text-xs font-medium text-[#94A3B8]">{domain}</p>
         <h3 className="mt-2 line-clamp-1 text-xl font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">{title}</h3>
         <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#94A3B8]">{summary}</p>
@@ -115,16 +117,18 @@ export function IndustryCard({
   summary,
   imagePath,
   footerLabel = "Explore Sector Architecture",
+  imagePriority = false,
 }: {
   title: string;
   summary: string;
   imagePath: string;
   footerLabel?: string;
+  imagePriority?: boolean;
 }) {
   return (
     <div className="group flex h-full flex-col justify-between rounded-md bg-[#141A20] p-6 transition-colors hover:bg-[#1B232B]">
       <div>
-        <ImageReveal src={imagePath} alt={`${title} operations`} className="mb-5 aspect-video rounded" />
+        <ImageReveal src={imagePath} alt={`${title} operations`} className="mb-5 aspect-video rounded" lazy={!imagePriority} priority={imagePriority} />
         <h3 className="line-clamp-1 text-lg font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">{title}</h3>
         <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#94A3B8]">{summary}</p>
       </div>
@@ -142,6 +146,7 @@ export function CaseStudyCard({
   summary,
   stack,
   imagePath,
+  imagePriority = false,
 }: {
   classificationLabel: string;
   industrySlug: string;
@@ -149,11 +154,12 @@ export function CaseStudyCard({
   summary: string;
   stack: string[];
   imagePath: string;
+  imagePriority?: boolean;
 }) {
   return (
     <div className="group flex h-full flex-col justify-between rounded-md bg-[#141A20] p-6 transition-colors hover:bg-[#1B232B]">
       <div>
-        <ImageReveal src={imagePath} alt={`${title} visual`} className="mb-5 aspect-video rounded" />
+        <ImageReveal src={imagePath} alt={`${title} visual`} className="mb-5 aspect-video rounded" lazy={!imagePriority} priority={imagePriority} />
         <p className="text-xs font-medium text-[#94A3B8]">{classificationLabel}</p>
         <h3 className="mt-2 line-clamp-1 text-base font-semibold text-[#E8EDF2] group-hover:text-[#007A74]">{title}</h3>
         <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#94A3B8]">{summary}</p>
@@ -173,6 +179,7 @@ export function ArticleCard({
   excerpt,
   publishedDate,
   imagePath,
+  imagePriority = false,
 }: {
   category: string;
   readTimeMinutes: number;
@@ -180,11 +187,12 @@ export function ArticleCard({
   excerpt: string;
   publishedDate: string;
   imagePath: string;
+  imagePriority?: boolean;
 }) {
   return (
     <div className="group flex h-full flex-col justify-between rounded-md bg-[#141A20] p-6 transition-colors hover:bg-[#1B232B]">
       <div>
-        <ImageReveal src={imagePath} alt={`${title} cover`} className="mb-5 aspect-video rounded" />
+        <ImageReveal src={imagePath} alt={`${title} cover`} className="mb-5 aspect-video rounded" lazy={!imagePriority} priority={imagePriority} />
         <div className="flex items-center justify-between text-xs text-[#94A3B8]">
           <span className="font-medium text-[#007A74]">{category}</span>
           <span>{readTimeMinutes} min read</span>

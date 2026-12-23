@@ -1160,9 +1160,46 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 7. Architecture Stack, Engagement Selector Panel & Verification FAQ */}
+      {/* 7. GEO Entity Summary, Architecture Stack, Engagement Selector Panel & Verification FAQ */}
       <section className="bg-[#0B0F14] py-16 sm:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          {/* Structured GEO / AEO Company Entity Overview */}
+          <div className="mb-14 rounded-3xl border border-[#26313B] bg-[#141A20] p-6 sm:p-8">
+            <div className="max-w-3xl">
+              <h2 className="text-2xl font-medium text-[#E8EDF2] sm:text-3xl">
+                What is RATVIC?
+              </h2>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8] sm:text-base">
+                RATVIC builds <strong className="font-medium text-[#E8EDF2]">governed AI operations infrastructure</strong> for enterprises in manufacturing, export supply chains, financial operations, logistics, and professional services. Unstructured vendor documents and operator requests are parsed into strict JSON schemas, verified mathematically inside deterministic <code className="font-mono text-xs text-[#3DDC97]">rust_decimal</code> services, and routed to human approval gates before any financial commitment.
+              </p>
+            </div>
+            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  q: "Core Problems Solved",
+                  a: "Eliminates manual AP matching errors, invoice-to-PO overbilling, pre-customs document mismatches, and unverified autonomous writes.",
+                },
+                {
+                  q: "Deterministic Verification",
+                  a: "Separates probabilistic extraction from fixed-point Rust unit price, quantity, GRN, and tax calculations with SHA-256 digests.",
+                },
+                {
+                  q: "Enterprise Integration",
+                  a: "Connects cleanly to SAP S/4HANA, Oracle NetSuite, Zoho Books, TallyPrime, or REST ledgers through custom schema-bounded adapters.",
+                },
+                {
+                  q: "Isolation & Auditability",
+                  a: "Enforces PostgreSQL Row-Level Security per tenant, HttpOnly rotating refresh cookies, and role-scoped review queues.",
+                },
+              ].map((fact) => (
+                <div key={fact.q} className="rounded-2xl bg-[#0B0F14] p-4">
+                  <h3 className="text-xs font-semibold text-[#007A74]">{fact.q}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">{fact.a}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="mb-14">
             <h2 className="text-2xl font-medium text-[#E8EDF2] sm:text-3xl">
               {copy.sections.architectureTitle}
