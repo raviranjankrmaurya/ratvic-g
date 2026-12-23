@@ -93,17 +93,18 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+          cache-dependency-path: services/**/requirements.txt
       - name: Test agent-orchestrator service against PostgreSQL 16
         working-directory: services/agent-orchestrator
         env:
           LANGGRAPH_POSTGRES_URI: postgresql://ratvic:ratvic_test@localhost:5432/ratvic_test
         run: |
-          pip install --no-cache-dir -r requirements.txt
+          pip install -r requirements.txt
           PYTHONPATH=. pytest -v
       - name: Test docling-worker bounded uploads and fail-closed auth
         working-directory: services/docling-worker
         run: |
-          pip install --no-cache-dir fastapi==0.115.6 pydantic==2.10.4 python-multipart==0.0.20 httpx==0.28.1 pytest==8.3.4
+          pip install fastapi==0.115.6 pydantic==2.10.4 python-multipart==0.0.20 httpx==0.28.1 pytest==8.3.4
           PYTHONPATH=. pytest -v
 
   backend:
