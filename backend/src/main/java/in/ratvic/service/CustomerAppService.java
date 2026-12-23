@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -44,6 +45,7 @@ public class CustomerAppService {
     private final EmailDomainSecurityService emailDomainSecurityService;
     private final DocumentMalwareScanner documentMalwareScanner;
     private final NeonObjectStorageService neonObjectStorageService;
+    private final AgentOrchestrationService agentOrchestrationService;
 
     public CustomerAppService(
             TenantContextService tenantContext,
@@ -64,6 +66,33 @@ public class CustomerAppService {
             EmailDomainSecurityService emailDomainSecurityService,
             DocumentMalwareScanner documentMalwareScanner,
             NeonObjectStorageService neonObjectStorageService) {
+        this(tenantContext, agentRepo, automationRepo, integrationRepo, documentRepo, documentExtractionJobRepo,
+                reconciliationRepo, orgRepo, memberRepo, userRepo, auditLogRepo, reconciliationService, rustEngineClient,
+                auditService, systemConfigService, emailDomainSecurityService, documentMalwareScanner,
+                neonObjectStorageService, null);
+    }
+
+    @Autowired
+    public CustomerAppService(
+            TenantContextService tenantContext,
+            AiAgentRepository agentRepo,
+            AutomationRepository automationRepo,
+            IntegrationRepository integrationRepo,
+            DocumentRepository documentRepo,
+            DocumentExtractionJobRepository documentExtractionJobRepo,
+            ReconciliationRunRepository reconciliationRepo,
+            OrganizationRepository orgRepo,
+            OrganizationMemberRepository memberRepo,
+            UserRepository userRepo,
+            AuditLogRepository auditLogRepo,
+            ReconciliationService reconciliationService,
+            RustEngineClient rustEngineClient,
+            AuditService auditService,
+            AdminSystemHealthService systemConfigService,
+            EmailDomainSecurityService emailDomainSecurityService,
+            DocumentMalwareScanner documentMalwareScanner,
+            NeonObjectStorageService neonObjectStorageService,
+            AgentOrchestrationService agentOrchestrationService) {
         this.tenantContext = tenantContext;
         this.agentRepo = agentRepo;
         this.automationRepo = automationRepo;
@@ -82,6 +111,7 @@ public class CustomerAppService {
         this.emailDomainSecurityService = emailDomainSecurityService;
         this.documentMalwareScanner = documentMalwareScanner;
         this.neonObjectStorageService = neonObjectStorageService;
+        this.agentOrchestrationService = agentOrchestrationService;
     }
 
     @Transactional
@@ -1127,6 +1157,10 @@ public class CustomerAppService {
         run.setReviewNotes(notes);
         run.setReviewedAt(Instant.now());
         run = reconciliationRepo.save(run);
+        if (agentOrchestrationService != null) {
+            agentOrchestrationService.resumeWorkflowsForReconciliation(
+                    orgId, run.getId(), userId, decision, notes, ip);
+        }
 
         auditService.record(orgId, userId, "RECONCILIATION_" + decision, "RECONCILIATION", run.getId().toString(),
                 "SUCCESS", ip, Map.of("notes", notes == null ? "" : notes));

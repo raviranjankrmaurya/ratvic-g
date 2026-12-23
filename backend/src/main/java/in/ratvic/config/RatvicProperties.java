@@ -18,6 +18,10 @@ public class RatvicProperties {
     private RustEngine rustEngine = new RustEngine();
     private Auth auth = new Auth();
     private Turnstile turnstile = new Turnstile();
+    private Docling docling = new Docling();
+    private LiteLlm liteLlm = new LiteLlm();
+    private AgentOrchestrator agentOrchestrator = new AgentOrchestrator();
+    private Langfuse langfuse = new Langfuse();
 
     public String getFrontendUrl() {
         return frontendUrl;
@@ -380,5 +384,126 @@ public class RatvicProperties {
         public void setTimeoutMs(int timeoutMs) {
             this.timeoutMs = timeoutMs;
         }
+    }
+
+    public Docling getDocling() {
+        return docling;
+    }
+
+    public void setDocling(Docling docling) {
+        this.docling = docling;
+    }
+
+    public LiteLlm getLiteLlm() {
+        return liteLlm;
+    }
+
+    public void setLiteLlm(LiteLlm liteLlm) {
+        this.liteLlm = liteLlm;
+    }
+
+    public AgentOrchestrator getAgentOrchestrator() {
+        return agentOrchestrator;
+    }
+
+    public void setAgentOrchestrator(AgentOrchestrator agentOrchestrator) {
+        this.agentOrchestrator = agentOrchestrator;
+    }
+
+    public Langfuse getLangfuse() {
+        return langfuse;
+    }
+
+    public void setLangfuse(Langfuse langfuse) {
+        this.langfuse = langfuse;
+    }
+
+    public static class Docling {
+        private boolean enabled = false;
+        private String baseUrl = "http://localhost:8091";
+        private String internalSecret = "";
+        private int timeoutMs = 20000;
+        private int maxFileBytes = 12 * 1024 * 1024;
+        private int maxPages = 40;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
+        }
+        public String getInternalSecret() { return internalSecret; }
+        public void setInternalSecret(String internalSecret) { this.internalSecret = internalSecret; }
+        public int getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+        public int getMaxFileBytes() { return maxFileBytes; }
+        public void setMaxFileBytes(int maxFileBytes) { this.maxFileBytes = maxFileBytes; }
+        public int getMaxPages() { return maxPages; }
+        public void setMaxPages(int maxPages) { this.maxPages = maxPages; }
+    }
+
+    public static class LiteLlm {
+        private boolean enabled = false;
+        private String baseUrl = "http://localhost:4000";
+        private String masterKey = "";
+        private int timeoutMs = 30000;
+        private String defaultFallbackModel = "";
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
+        }
+        public String getMasterKey() { return masterKey; }
+        public void setMasterKey(String masterKey) { this.masterKey = masterKey; }
+        public int getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+        public String getDefaultFallbackModel() { return defaultFallbackModel; }
+        public void setDefaultFallbackModel(String defaultFallbackModel) {
+            this.defaultFallbackModel = defaultFallbackModel;
+        }
+    }
+
+    public static class AgentOrchestrator {
+        private boolean enabled = false;
+        private String baseUrl = "http://localhost:8092";
+        private String internalSecret = "";
+        private int timeoutMs = 30000;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
+        }
+        public String getInternalSecret() { return internalSecret; }
+        public void setInternalSecret(String internalSecret) { this.internalSecret = internalSecret; }
+        public int getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+    }
+
+    public static class Langfuse {
+        private boolean enabled = false;
+        private String baseUrl = "http://localhost:3000";
+        private String publicKey = "";
+        private String secretKey = "";
+        private boolean redactPrompts = true;
+        private int timeoutMs = 3000;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
+        }
+        public String getPublicKey() { return publicKey; }
+        public void setPublicKey(String publicKey) { this.publicKey = publicKey; }
+        public String getSecretKey() { return secretKey; }
+        public void setSecretKey(String secretKey) { this.secretKey = secretKey; }
+        public boolean isRedactPrompts() { return redactPrompts; }
+        public void setRedactPrompts(boolean redactPrompts) { this.redactPrompts = redactPrompts; }
+        public int getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
     }
 }

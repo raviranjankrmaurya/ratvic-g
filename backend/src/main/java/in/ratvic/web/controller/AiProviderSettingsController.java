@@ -61,6 +61,17 @@ public class AiProviderSettingsController {
                 principal.getUserId(), body.prompt(), body.maxOutputTokens()));
     }
 
+    @GetMapping("/policy")
+    public ResponseEntity<Map<String, Object>> getPolicy(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(gateway.getGatewayPolicy(principal.getUserId()));
+    }
+
+    @PutMapping("/policy")
+    public ResponseEntity<Map<String, Object>> updatePolicy(
+            @AuthenticationPrincipal RatvicUserPrincipal principal, @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(gateway.updateGatewayPolicy(principal.getUserId(), body));
+    }
+
     @DeleteMapping
     public ResponseEntity<Map<String, Object>> disconnect(@AuthenticationPrincipal RatvicUserPrincipal principal) {
         return ResponseEntity.ok(service.deleteSettings(principal.getUserId()));

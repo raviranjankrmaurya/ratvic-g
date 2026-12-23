@@ -3,10 +3,14 @@
 package in.ratvic.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import in.ratvic.domain.AiGatewayPolicyEntity;
+import in.ratvic.repository.AiGatewayPolicyRepository;
 import in.ratvic.web.exception.ApiException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,16 +30,25 @@ public class AiProviderGatewayService {
     private final AiCredentialCryptoService crypto;
     private final TenantContextService tenantContext;
     private final in.ratvic.repository.AiProviderCredentialRepository repository;
+    private final AiGatewayPolicyRepository policyRepository;
+    private final LiteLlmGatewayClient liteLlmClient;
+    private final LangfuseTelemetryService langfuse;
     private final RestClient client;
     private final JdbcTemplate jdbc;
     private final AuditService auditService;
 
     public AiProviderGatewayService(AiCredentialCryptoService crypto, TenantContextService tenantContext,
             in.ratvic.repository.AiProviderCredentialRepository repository,
+            AiGatewayPolicyRepository policyRepository,
+            LiteLlmGatewayClient liteLlmClient,
+            LangfuseTelemetryService langfuse,
             JdbcTemplate jdbc, AuditService auditService) {
         this.crypto = crypto;
         this.tenantContext = tenantContext;
         this.repository = repository;
+        this.policyRepository = policyRepository;
+        this.liteLlmClient = liteLlmClient;
+        this.langfuse = langfuse;
         this.jdbc = jdbc;
         this.auditService = auditService;
         var httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -86,9 +99,8 @@ public class AiProviderGatewayService {
             throw new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_VERIFIED",
                     "Verify the saved provider credential before running AI requests.");
         }
-        ProviderResult result = invoke(credential.getProvider(), credential.getModelId(),
-                crypto.decrypt(credential.getEncryptedSecret()), prompt, tokens);
-        UUID orgId = credential.getOrganizationId();
+        ProviderResult result = invokeForOrganization(orgId, credential.getProvider(), credential.getModelId(),
+                crypto.decrypt(credential.getEncryptedSecret()), prompt, tokens, "ratvic.app.complete");
         jdbc.update("""
                 INSERT INTO ai_usage_events
                     (organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens)
@@ -99,9 +111,12 @@ public class AiProviderGatewayService {
                 result.inputTokens() < 0 || result.outputTokens() < 0 ? null : result.inputTokens() + result.outputTokens());
         auditService.record(orgId, userId, "AI_REQUEST_COMPLETED", "AI_PROVIDER_CREDENTIAL", credential.getId().toString(),
                 "SUCCESS", null, Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
-                        "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens()));
+                        "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
+                        "gatewayRoute", result.route(), "traceId", result.traceId()));
         return Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
                 "status", "COMPLETED", "output", result.text(),
+                "gatewayRoute", result.route(),
+                "traceId", result.traceId(),
                 "usage", Map.of("inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
                         "measured", result.inputTokens() >= 0 && result.outputTokens() >= 0));
     }
@@ -121,6 +136,8 @@ public class AiProviderGatewayService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_OUTPUT_LIMIT",
                     "The internal extraction output limit is invalid.");
         }
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
+                organizationId.toString());
         var credential = repository.findByOrganizationId(organizationId).orElseThrow(() ->
                 new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_CONFIGURED",
                         "Configure and verify a workspace AI provider before structured extraction."));
@@ -128,8 +145,8 @@ public class AiProviderGatewayService {
             throw new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_VERIFIED",
                     "Verify the workspace AI provider before structured extraction.");
         }
-        ProviderResult result = invoke(credential.getProvider(), credential.getModelId(),
-                crypto.decrypt(credential.getEncryptedSecret()), prompt, tokens);
+        ProviderResult result = invokeForOrganization(organizationId, credential.getProvider(), credential.getModelId(),
+                crypto.decrypt(credential.getEncryptedSecret()), prompt, tokens, "ratvic.worker.structured_extraction");
         jdbc.update("""
                 INSERT INTO ai_usage_events
                     (organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens)
@@ -141,9 +158,79 @@ public class AiProviderGatewayService {
         auditService.record(organizationId, null, "DOCUMENT_STRUCTURED_EXTRACTION_AI_COMPLETED",
                 "AI_PROVIDER_CREDENTIAL", credential.getId().toString(), "SUCCESS", null,
                 Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
-                        "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens()));
+                        "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
+                        "gatewayRoute", result.route(), "traceId", result.traceId()));
         return Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
-                "output", result.text(), "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens());
+                "output", result.text(), "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
+                "gatewayRoute", result.route(), "traceId", result.traceId());
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Map<String, Object> getGatewayPolicy(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
+        AiGatewayPolicyEntity policy = policyRepository.findByOrganizationId(orgId).orElseGet(() -> {
+            AiGatewayPolicyEntity def = new AiGatewayPolicyEntity();
+            def.setOrganizationId(orgId);
+            return def;
+        });
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("organizationId", orgId);
+        res.put("routingMode", policy.getRoutingMode());
+        res.put("preferredModel", policy.getPreferredModel() == null ? "" : policy.getPreferredModel());
+        res.put("fallbackModel", policy.getFallbackModel() == null ? "" : policy.getFallbackModel());
+        res.put("dailyBudgetUsd", policy.getDailyBudgetUsd());
+        res.put("maxRequestsPerMinute", policy.getMaxRequestsPerMinute());
+        res.put("allowFallbackModels", policy.isAllowFallbackModels());
+        res.put("redactPiiInTraces", policy.isRedactPiiInTraces());
+        res.put("liteLlmEnabled", liteLlmClient.isEnabled());
+        res.put("langfuseEnabled", langfuse.isEnabled());
+        return res;
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String, Object> updateGatewayPolicy(UUID userId, Map<String, Object> body) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
+        AiGatewayPolicyEntity policy = policyRepository.findByOrganizationId(orgId).orElseGet(() -> {
+            AiGatewayPolicyEntity created = new AiGatewayPolicyEntity();
+            created.setOrganizationId(orgId);
+            return created;
+        });
+        if (body.get("routingMode") != null) {
+            String mode = String.valueOf(body.get("routingMode")).trim().toUpperCase(java.util.Locale.ROOT);
+            if (!List.of("DIRECT", "LITELLM_PROXY").contains(mode)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ROUTING_MODE",
+                        "Routing mode must be DIRECT or LITELLM_PROXY.");
+            }
+            policy.setRoutingMode(mode);
+        }
+        if (body.containsKey("preferredModel")) {
+            String m = body.get("preferredModel") == null ? "" : String.valueOf(body.get("preferredModel")).trim();
+            policy.setPreferredModel(m.isEmpty() ? null : m.substring(0, Math.min(m.length(), 120)));
+        }
+        if (body.containsKey("fallbackModel")) {
+            String f = body.get("fallbackModel") == null ? "" : String.valueOf(body.get("fallbackModel")).trim();
+            policy.setFallbackModel(f.isEmpty() ? null : f.substring(0, Math.min(f.length(), 120)));
+        }
+        if (body.get("dailyBudgetUsd") != null) {
+            BigDecimal budget = new BigDecimal(String.valueOf(body.get("dailyBudgetUsd")));
+            if (budget.signum() < 0) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BUDGET", "Daily budget must be non-negative.");
+            }
+            policy.setDailyBudgetUsd(budget);
+        }
+        if (body.containsKey("allowFallbackModels")) {
+            policy.setAllowFallbackModels(Boolean.parseBoolean(String.valueOf(body.get("allowFallbackModels"))));
+        }
+        if (body.containsKey("redactPiiInTraces")) {
+            policy.setRedactPiiInTraces(Boolean.parseBoolean(String.valueOf(body.get("redactPiiInTraces"))));
+        }
+        policy = policyRepository.save(policy);
+        auditService.record(orgId, userId, "AI_GATEWAY_POLICY_UPDATED", "AI_GATEWAY_POLICY",
+                policy.getId().toString(), "SUCCESS", null,
+                Map.of("routingMode", policy.getRoutingMode(), "dailyBudgetUsd", policy.getDailyBudgetUsd()));
+        return getGatewayPolicy(userId);
     }
 
     private in.ratvic.domain.AiProviderCredentialEntity loadCredential(java.util.UUID userId) {
@@ -155,33 +242,53 @@ public class AiProviderGatewayService {
     }
 
     private ProviderResult invoke(String provider, String model, String key, String prompt, int maxTokens) {
+        return invokeForOrganization(null, provider, model, key, prompt, maxTokens, "ratvic.ai.verify");
+    }
+
+    private ProviderResult invokeForOrganization(
+            UUID orgId, String provider, String model, String key, String prompt, int maxTokens, String traceName) {
+        boolean useLiteLlm = liteLlmClient.isEnabled() && (orgId == null
+                || policyRepository.findByOrganizationId(orgId)
+                        .map(p -> "LITELLM_PROXY".equalsIgnoreCase(p.getRoutingMode()))
+                        .orElse(true));
+        String route = useLiteLlm ? "LITELLM_PROXY" : "DIRECT_PROVIDER";
         try {
-            JsonNode response = switch (provider) {
-                case "OPENAI" -> openAi(model, key, prompt, maxTokens);
-                case "GEMINI" -> gemini(model, key, prompt, maxTokens);
-                case "ANTHROPIC" -> anthropic(model, key, prompt, maxTokens);
-                case "OPENAI_COMPATIBLE" -> throw new ApiException(HttpStatus.NOT_IMPLEMENTED,
-                        "AI_PROVIDER_NOT_SUPPORTED",
-                        "OpenAI-compatible execution is disabled until endpoint allowlisting and SSRF protections are implemented.");
-                default -> throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_AI_PROVIDER",
-                        "The configured AI provider is not supported.");
-            };
-            String text = extractText(provider, response);
+            JsonNode response;
+            String parseProvider = provider;
+            if (useLiteLlm && List.of("OPENAI", "GEMINI", "ANTHROPIC").contains(provider)) {
+                response = liteLlmClient.complete(provider, model, key, prompt, maxTokens);
+                parseProvider = "OPENAI"; // LiteLLM normalizes responses to OpenAI ChatCompletions format.
+            } else {
+                response = switch (provider) {
+                    case "OPENAI" -> openAi(model, key, prompt, maxTokens);
+                    case "GEMINI" -> gemini(model, key, prompt, maxTokens);
+                    case "ANTHROPIC" -> anthropic(model, key, prompt, maxTokens);
+                    case "OPENAI_COMPATIBLE" -> throw new ApiException(HttpStatus.NOT_IMPLEMENTED,
+                            "AI_PROVIDER_NOT_SUPPORTED",
+                            "OpenAI-compatible execution is disabled until endpoint allowlisting and SSRF protections are implemented.");
+                    default -> throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_AI_PROVIDER",
+                            "The configured AI provider is not supported.");
+                };
+            }
+            String text = extractText(parseProvider, response);
             if (text.isBlank()) throw providerFailure();
-            int inputTokens = switch (provider) {
+            int inputTokens = switch (parseProvider) {
                 case "OPENAI" -> response.path("usage").path("prompt_tokens").asInt(-1);
                 case "GEMINI" -> response.path("usageMetadata").path("promptTokenCount").asInt(-1);
                 case "ANTHROPIC" -> response.path("usage").path("input_tokens").asInt(-1);
                 default -> -1;
             };
-            int outputTokens = switch (provider) {
+            int outputTokens = switch (parseProvider) {
                 case "OPENAI" -> response.path("usage").path("completion_tokens").asInt(-1);
                 case "GEMINI" -> response.path("usageMetadata").path("candidatesTokenCount").asInt(-1);
                 case "ANTHROPIC" -> response.path("usage").path("output_tokens").asInt(-1);
                 default -> -1;
             };
+            String traceId = langfuse.recordAiSpan(
+                    orgId, traceName, provider, model, inputTokens, outputTokens, true,
+                    Map.of("gatewayRoute", route));
             return new ProviderResult(text.length() > 60_000 ? text.substring(0, 60_000) : text,
-                    inputTokens, outputTokens);
+                    inputTokens, outputTokens, route, traceId);
         } catch (RestClientResponseException ex) {
             int status = ex.getStatusCode().value();
             if (status == 401 || status == 403) {
@@ -252,7 +359,7 @@ public class AiProviderGatewayService {
         };
     }
 
-    private record ProviderResult(String text, int inputTokens, int outputTokens) {}
+    private record ProviderResult(String text, int inputTokens, int outputTokens, String route, String traceId) {}
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Map<String, Object> getUsage(UUID userId) {

@@ -84,8 +84,55 @@ services:
       COOKIE_SAME_SITE: Lax
       JWT_SECRET: local-dev-ratvic-jwt-signing-secret-minimum-32-bytes-long
       RESEND_API_KEY: ""
+      RATVIC_DOCLING_ENABLED: ${RATVIC_DOCLING_ENABLED:-false}
+      RATVIC_DOCLING_URL: http://docling-worker:8091
+      RATVIC_DOCLING_INTERNAL_SECRET: ${RATVIC_DOCLING_INTERNAL_SECRET:-dev-docling-secret}
+      RATVIC_LITELLM_ENABLED: ${RATVIC_LITELLM_ENABLED:-false}
+      RATVIC_LITELLM_URL: http://litellm-gateway:4000
+      RATVIC_LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-ratvic-local-dev-master}
+      RATVIC_AGENT_ORCHESTRATOR_ENABLED: ${RATVIC_AGENT_ORCHESTRATOR_ENABLED:-false}
+      RATVIC_AGENT_ORCHESTRATOR_URL: http://agent-orchestrator:8092
+      RATVIC_AGENT_ORCHESTRATOR_SECRET: ${RATVIC_AGENT_ORCHESTRATOR_SECRET:-dev-orchestrator-secret}
     ports:
       - "8080:8080"
+
+  docling-worker:
+    build:
+      context: ./services/docling-worker
+      dockerfile: Dockerfile
+    profiles: ["agent-factory"]
+    environment:
+      RATVIC_DOCLING_INTERNAL_SECRET: ${RATVIC_DOCLING_INTERNAL_SECRET:-dev-docling-secret}
+      RATVIC_DOCLING_MAX_FILE_BYTES: "12582912"
+      RATVIC_DOCLING_MAX_PAGES: "40"
+    ports:
+      - "8091:8091"
+
+  litellm-gateway:
+    build:
+      context: ./services/litellm-gateway
+      dockerfile: Dockerfile
+    profiles: ["agent-factory"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-ratvic-local-dev-master}
+    ports:
+      - "4000:4000"
+
+  agent-orchestrator:
+    build:
+      context: ./services/agent-orchestrator
+      dockerfile: Dockerfile
+    profiles: ["agent-factory"]
+    environment:
+      RATVIC_AGENT_ORCHESTRATOR_SECRET: ${RATVIC_AGENT_ORCHESTRATOR_SECRET:-dev-orchestrator-secret}
+      RATVIC_LITELLM_URL: http://litellm-gateway:4000
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-ratvic-local-dev-master}
+      RATVIC_LANGFUSE_ENABLED: ${RATVIC_LANGFUSE_ENABLED:-false}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+    ports:
+      - "8092:8092"
 
   frontend:
     image: node:22-alpine
