@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Clock, Plus } from "lucide-react";
+import { Bell, CheckCircle2, Clock, Plus } from "lucide-react";
 import {
   ErrorState,
   LoadingSkeleton,
@@ -28,6 +28,7 @@ export function TasksPage() {
   const qc = useQueryClient();
   const [statusFilter, setStatusFilter] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
+  const [assigneeFilter, setAssigneeFilter] = useState("");
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
   const [dueDate, setDueDate] = useState("");
@@ -35,11 +36,12 @@ export function TasksPage() {
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const { data: tasks = [], isLoading, error, refetch } = useQuery({
-    queryKey: ["crm", "tasks", statusFilter, overdueOnly],
+    queryKey: ["crm", "tasks", statusFilter, overdueOnly, assigneeFilter],
     queryFn: () =>
       apiClient.crm.getTasks({
         status: statusFilter || undefined,
         overdueOnly,
+        assignee: assigneeFilter.trim() || undefined,
       }),
   });
 
@@ -117,6 +119,12 @@ export function TasksPage() {
             </button>
           );
         })}
+        <input
+          value={assigneeFilter}
+          onChange={(e) => setAssigneeFilter(e.target.value)}
+          placeholder="Filter assignee email..."
+          className="ml-auto rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
+        />
       </div>
 
       {isLoading ? (
@@ -131,13 +139,38 @@ export function TasksPage() {
             tasks.map((t) => (
               <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div>
-                  <p className={`text-sm font-medium ${t.status === "DONE" ? "line-through text-[#94A3B8]" : "text-[#E8EDF2]"}`}>{t.title}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className={`text-sm font-medium ${t.status === "DONE" ? "line-through text-[#94A3B8]" : "text-[#E8EDF2]"}`}>{t.title}</p>
+                    {t.overdue && (
+                      <span className="rounded-full border border-[#EF4444]/50 bg-[#EF4444]/10 px-2 py-0.5 font-mono text-[10px] text-[#EF4444]">
+                        OVERDUE {t.daysOverdue ? `(${t.daysOverdue}d)` : ""}
+                      </span>
+                    )}
+                    {(t.reminderCount ?? 0) > 0 && (
+                      <span className="rounded-full border border-[#007A74]/50 bg-[#007A74]/10 px-2 py-0.5 font-mono text-[10px] text-[#3DDC97]">
+                        Reminded ×{t.reminderCount}
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-0.5 font-mono text-[11px] text-[#94A3B8]">
                     {t.relatedType || "GENERAL"} • Assignee: {t.assigneeEmail} • Due: {t.dueDate || "No date"}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <StatusPill status={t.priority || "MEDIUM"} />
+                  {t.status !== "DONE" && t.status !== "CANCELLED" && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiClient.crm.triggerTaskReminder(t.id);
+                        await qc.invalidateQueries({ queryKey: ["crm"] });
+                        setToast({ variant: "info", title: `Reminder logged for ${t.title}` });
+                      }}
+                      className="inline-flex items-center gap-1 border border-[#26313B] px-2 py-1 font-mono text-xs text-[#94A3B8] hover:border-[#007A74] hover:text-[#3DDC97]"
+                    >
+                      <Bell className="h-3 w-3" /> Remind
+                    </button>
+                  )}
                   <select
                     aria-label={`Status for ${t.title}`}
                     value={t.status}

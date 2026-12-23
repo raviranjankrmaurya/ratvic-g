@@ -986,6 +986,10 @@ export interface CrmTaskItem {
   dueDate?: string | null;
   status: "OPEN" | "IN_PROGRESS" | "DONE" | "CANCELLED";
   completedAt?: string | null;
+  reminderSentAt?: string | null;
+  reminderCount?: number;
+  overdue?: boolean;
+  daysOverdue?: number;
   createdAt: string;
 }
 
@@ -1051,6 +1055,13 @@ export interface CrmActivityItem {
   createdAt: string;
 }
 
+export interface CrmProposalLineItem {
+  description: string;
+  quantity?: number;
+  unitPriceUsd?: number;
+  amountUsd?: number;
+}
+
 export interface CrmProposalItem {
   id: string;
   proposalNumber?: string | null;
@@ -1059,6 +1070,10 @@ export interface CrmProposalItem {
   contactId?: string | null;
   title: string;
   status: "DRAFT" | "IN_REVIEW" | "SENT" | "VIEWED" | "ACCEPTED" | "REJECTED" | "DECLINED" | "EXPIRED" | "CANCELLED";
+  lineItemsJson?: CrmProposalLineItem[];
+  subtotalAmount?: number;
+  taxRatePct?: number;
+  taxAmount?: number;
   totalValueUsd: number;
   currency?: string;
   version?: number;
@@ -1066,6 +1081,12 @@ export interface CrmProposalItem {
   scopeSummary?: string | null;
   deliverables?: string | null;
   paymentTerms?: string | null;
+  approvalStatus?: string | null;
+  approvedByEmail?: string | null;
+  approvedAt?: string | null;
+  viewedCount?: number;
+  lastViewedAt?: string | null;
+  viewedAt?: string | null;
   ownerEmail?: string | null;
   sentAt?: string | null;
   acceptedAt?: string | null;
@@ -1078,6 +1099,10 @@ export interface CrmProposalVersionItem {
   proposalId: string;
   version: number;
   title: string;
+  lineItemsJson?: CrmProposalLineItem[];
+  subtotalAmount?: number;
+  taxRatePct?: number;
+  taxAmount?: number;
   totalValueUsd: number;
   scopeSummary?: string | null;
   deliverables?: string | null;
@@ -1094,6 +1119,7 @@ export interface CrmReportsSummary {
   consentedContacts: number;
   suppressedContacts: number;
   totalCompanies: number;
+  activeCompanies?: number;
   totalDeals: number;
   openPipelineUsd: number;
   weightedPipelineUsd?: number;
@@ -1103,6 +1129,7 @@ export interface CrmReportsSummary {
   averageDealSizeUsd?: number;
   avgSalesCycleDays?: number;
   totalProposals: number;
+  pendingProposalsCount?: number;
   acceptedProposalsUsd: number;
   proposalAcceptanceRatePct?: number;
   totalCampaigns: number;
@@ -1110,6 +1137,8 @@ export interface CrmReportsSummary {
   totalEmailsAccepted?: number;
   totalEmailsDelivered: number;
   totalEmailsBounced: number;
+  totalEmailsComplained?: number;
+  emailBounceRatePct?: number;
   leadsBySource?: Record<string, number>;
 }
 
@@ -1123,6 +1152,7 @@ export interface CrmOverviewResponse {
     consentedContacts: number;
     suppressedContacts: number;
     totalCompanies: number;
+    activeCompanies?: number;
     customerCompanies: number;
     openDealsCount: number;
     openPipelineUsd: number;
@@ -1136,6 +1166,8 @@ export interface CrmOverviewResponse {
     totalEmailsAccepted: number;
     totalEmailsDelivered: number;
     totalEmailsBounced: number;
+    totalEmailsComplained?: number;
+    emailBounceRatePct?: number;
   };
   pipelineFunnel: Array<{ stage: string; count: number; valueUsd: number }>;
   ownerPerformance: Array<{
@@ -1173,11 +1205,38 @@ export interface EmailDeliveryRecord {
   status: string;
   providerMessageId?: string | null;
   errorMessage?: string | null;
+  lastEventType?: string | null;
   acceptedAt?: string | null;
+  sentAt?: string | null;
   deliveredAt?: string | null;
+  delayedAt?: string | null;
   bouncedAt?: string | null;
   complainedAt?: string | null;
   createdAt: string;
+}
+
+export interface EmailDeliveryEventItem {
+  id: string;
+  svixId?: string | null;
+  providerMessageId?: string | null;
+  eventType: string;
+  payloadJson?: Record<string, unknown>;
+  processedAt: string;
+}
+
+export interface CrmEmailDiagnosticsResponse {
+  resendConfigured: boolean;
+  webhookSecretConfigured: boolean;
+  fromEmail: string;
+  defaultReplyTo: string;
+  deliveryStatusCounts: Record<string, number>;
+  recentWebhookEvents: EmailDeliveryEventItem[];
+}
+
+export interface CrmDuplicatesResponse {
+  duplicateLeadEmails: Array<{ email: string; count: number; leads: CrmLeadItem[] }>;
+  duplicateCompanyDomains: Array<{ domain: string; count: number; companies: CrmCompanyItem[] }>;
+  duplicateCompanyNames: Array<{ name: string; count: number; companies: CrmCompanyItem[] }>;
 }
 
 export interface AgentWorkflowStepItem {

@@ -90,6 +90,7 @@ const TONE_CLASSES: Record<string, string> = {
   CONVERTED: "border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]",
   ACCEPTED: "border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]",
   DELIVERED: "border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]",
+  DELAYED: "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]",
   CONSENTED: "border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]",
   CUSTOMER: "border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]",
   DONE: "border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]",
@@ -271,5 +272,56 @@ export function ModalShell({
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+export function CrmConfirmDialog({
+  open,
+  title,
+  description,
+  confirmLabel = "Confirm",
+  destructive = false,
+  busy = false,
+  onConfirm,
+  onCancel,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  destructive?: boolean;
+  busy?: boolean;
+  onConfirm: () => void | Promise<void>;
+  onCancel: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <ModalShell open={open} title={title} onClose={onCancel}>
+      <div className="space-y-4 text-xs">
+        <p className="leading-relaxed text-[#94A3B8]">{description}</p>
+        {children}
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+            className="rounded-xl border border-[#26313B] bg-[#1B232B] px-4 py-2 font-medium text-[#E8EDF2] hover:bg-[#26313B] disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void onConfirm()}
+            className={`rounded-xl px-4 py-2 font-medium text-[#E8EDF2] transition-colors disabled:opacity-50 ${
+              destructive ? "bg-[#EF4444] hover:bg-[#DC2626]" : "bg-[#007A74] hover:bg-[#00625D]"
+            }`}
+          >
+            {busy ? "Working..." : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </ModalShell>
   );
 }

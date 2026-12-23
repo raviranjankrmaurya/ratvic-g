@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Plus } from "lucide-react";
+import { Building2, GitMerge, Plus } from "lucide-react";
 import {
   ErrorState,
   LoadingSkeleton,
@@ -15,6 +15,7 @@ import {
 } from "../../../../packages/ui/src";
 import { apiClient } from "../lib/api";
 import {
+  CrmConfirmDialog,
   CrmPageHeader,
   CrmToast,
   ModalShell,
@@ -31,6 +32,8 @@ export default function CompaniesPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [industryFilter, setIndustryFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const [mergePair, setMergePair] = useState<{ primaryId: string; duplicateId: string; label: string } | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const [name, setName] = useState("");
@@ -52,6 +55,19 @@ export default function CompaniesPage() {
         industry: industryFilter.trim() || undefined,
       }),
   });
+  const { data: duplicates } = useQuery({
+    queryKey: ["crm", "duplicates"],
+    queryFn: apiClient.crm.getDuplicates,
+  });
+  const duplicateCount =
+    (duplicates?.duplicateCompanyDomains?.length ?? 0) +
+    (duplicates?.duplicateCompanyNames?.length ?? 0) +
+    (duplicates?.duplicateLeadEmails?.length ?? 0);
+        q: q.trim() || undefined,
+        relationshipStatus: statusFilter || undefined,
+        industry: industryFilter.trim() || undefined,
+      }),
+  });
 
   return (
     <div className="space-y-5">
@@ -60,9 +76,16 @@ export default function CompaniesPage() {
         title="Companies"
         description="Manage prospect and customer organizations with linked contacts, deals, SOW proposals, and relationship lifecycle."
         actions={
-          <PrimaryButton type="button" onClick={() => setCreateOpen(true)}>
-            <Plus className="mr-1.5 h-3.5 w-3.5" /> New Company
-          </PrimaryButton>
+          <div className="flex flex-wrap gap-2">
+            {duplicateCount > 0 && (
+              <SecondaryButton type="button" onClick={() => setDuplicatesOpen(true)}>
+                <GitMerge className="mr-1.5 h-3.5 w-3.5 text-[#F59E0B]" /> Review Duplicates ({duplicateCount})
+              </SecondaryButton>
+            )}
+            <PrimaryButton type="button" onClick={() => setCreateOpen(true)}>
+              <Plus className="mr-1.5 h-3.5 w-3.5" /> New Company
+            </PrimaryButton>
+          </div>
         }
       />
 
@@ -170,6 +193,80 @@ export default function CompaniesPage() {
           </div>
         </form>
       </ModalShell>
+
+      <ModalShell open={duplicatesOpen} title="Non-Destructive Duplicate Detection" onClose={() => setDuplicatesOpen(false)}>
+        <div className="space-y-4 text-xs">
+          <p className="text-[#94A3B8]">
+            Duplicate company domains/names and lead emails are surfaced here for explicit review. Merging reassigns contacts, deals, and proposals to the primary company and marks the duplicate INACTIVE with an audit entry.
+          </p>
+          {duplicates?.duplicateCompanyDomains?.map((grp) => (
+            <div key={grp.domain} className="space-y-2 rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3">
+              <p className="font-mono text-[#3DDC97]">Domain match: {grp.domain} ({grp.count})</p>
+              {grp.companies.length >= 2 && (
+                <SecondaryButton
+                  type="button"
+                  onClick={() =>
+                    setMergePair({
+                      primaryId: grp.companies[0].id,
+                      duplicateId: grp.companies[1].id,
+                      label: `Merge "${grp.companies[1].name}" into "${grp.companies[0].name}"`,
+                    })
+                  }
+                >
+                  <GitMerge className="mr-1 h-3.5 w-3.5" /> Merge into {grp.companies[0].name}
+                </SecondaryButton>
+              )}
+            </div>
+          ))}
+          {duplicates?.duplicateCompanyNames?.map((grp) => (
+            <div key={grp.name} className="space-y-2 rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3">
+              <p className="font-mono text-[#F59E0B]">Name match: {grp.name} ({grp.count})</p>
+              {grp.companies.length >= 2 && (
+                <SecondaryButton
+                  type="button"
+                  onClick={() =>
+                    setMergePair({
+                      primaryId: grp.companies[0].id,
+                      duplicateId: grp.companies[1].id,
+                      label: `Merge "${grp.companies[1].name}" into "${grp.companies[0].name}"`,
+                    })
+                  }
+                >
+                  <GitMerge className="mr-1 h-3.5 w-3.5" /> Merge into {grp.companies[0].name}
+                </SecondaryButton>
+              )}
+            </div>
+          ))}
+          {duplicates?.duplicateLeadEmails?.map((grp) => (
+            <div key={grp.email} className="rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3">
+              <p className="font-mono text-[#E8EDF2]">Duplicate Lead Email: {grp.email} ({grp.count} records)</p>
+            </div>
+          ))}
+        </div>
+      </ModalShell>
+
+      <CrmConfirmDialog
+        open={mergePair !== null}
+        title="Confirm Non-Destructive Company Merge"
+        description={
+          mergePair
+            ? `${mergePair.label}. All contacts, deals, and proposals on the secondary account will be reassigned to the primary account and the secondary record will be marked INACTIVE.`
+            : ""
+        }
+        confirmLabel="Confirm Merge"
+        onCancel={() => setMergePair(null)}
+        onConfirm={async () => {
+          if (!mergePair) return;
+          const res = await apiClient.crm.mergeCompanies(mergePair.primaryId, mergePair.duplicateId);
+          setMergePair(null);
+          await qc.invalidateQueries({ queryKey: ["crm"] });
+          setToast({
+            variant: "success",
+            title: "Companies merged",
+            description: `Moved ${res.movedContacts} contact(s), ${res.movedDeals} deal(s), ${res.movedProposals} proposal(s).`,
+          });
+        }}
+      />
     </div>
   );
 }

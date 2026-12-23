@@ -82,7 +82,11 @@ export default function ContactsPage() {
               <Upload className="mr-1.5 h-3.5 w-3.5" /> Import CSV
             </SecondaryButton>
             <a
-              href={apiClient.crm.exportContactsCsvUrl()}
+              href={apiClient.crm.exportContactsCsvUrl({
+                q: q.trim() || undefined,
+                consentStatus: consentFilter || undefined,
+                suppressed: suppressedFilter === "" ? undefined : suppressedFilter === "true",
+              })}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
             >
               <Download className="h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
@@ -290,6 +294,11 @@ export default function ContactsPage() {
             <p className="text-[#94A3B8]">
               Action: <strong className="text-[#E8EDF2]">{consentGrantValue ? "Grant Explicit Opt-In Consent" : "Withdraw Marketing Consent"}</strong> for <span className="font-mono text-[#3DDC97]">{consentTarget.email}</span>
             </p>
+            {!consentGrantValue && (
+              <p className="rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-2.5 text-[#F59E0B]">
+                Withdrawing consent removes this contact from all active email segments and records an immutable audit event.
+              </p>
+            )}
             <TextInput id="cg-src" label="Consent Source" value={modalConsentSource} onChange={(e) => setModalConsentSource(e.target.value)} />
             <TextInput id="cg-ver" label="Policy Version" value={modalPolicyVer} onChange={(e) => setModalPolicyVer(e.target.value)} />
             <TextAreaField id="cg-notes" label="Audit Notes" rows={2} value={modalNotes} onChange={(e) => setModalNotes(e.target.value)} />

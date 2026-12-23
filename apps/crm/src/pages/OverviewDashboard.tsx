@@ -116,12 +116,12 @@ export default function OverviewDashboard() {
           accent={kpis.overdueTasksCount > 0 ? "amber" : "green"}
           onClick={() => navigate("/tasks")}
         />
-        <KpiCard label="Active Companies" value={kpis.totalCompanies} hint={`${kpis.customerCompanies} marked Customer`} onClick={() => navigate("/companies")} />
+        <KpiCard label="Active Companies" value={kpis.activeCompanies ?? kpis.totalCompanies} hint={`${kpis.customerCompanies} marked Customer`} onClick={() => navigate("/companies")} />
         <KpiCard label="Consented Contacts" value={kpis.consentedContacts} hint={`Of ${kpis.totalContacts} total`} accent="green" onClick={() => navigate("/contacts")} />
         <KpiCard label="Suppressed Emails" value={kpis.suppressedContacts} hint="Opted out or bounced" accent={kpis.suppressedContacts > 0 ? "red" : undefined} onClick={() => navigate("/email-campaigns")} />
         <KpiCard label="Pending Proposals" value={kpis.pendingProposalsCount} hint={`${formatMoney(kpis.acceptedProposalsUsd)} accepted`} onClick={() => navigate("/proposals")} />
         <KpiCard label="Emails Accepted" value={kpis.totalEmailsAccepted} hint={`${kpis.totalCampaigns} campaigns`} onClick={() => navigate("/email-campaigns")} />
-        <KpiCard label="Confirmed Delivered" value={kpis.totalEmailsDelivered} hint={`${kpis.totalEmailsBounced} bounced via webhook`} accent="teal" onClick={() => navigate("/email-campaigns")} />
+        <KpiCard label="Confirmed Delivered" value={kpis.totalEmailsDelivered} hint={`${kpis.totalEmailsBounced} bounced (${kpis.emailBounceRatePct ?? 0}%)`} accent="teal" onClick={() => navigate("/email-campaigns")} />
       </div>
 
       {/* Pipeline Funnel + Owner Performance */}

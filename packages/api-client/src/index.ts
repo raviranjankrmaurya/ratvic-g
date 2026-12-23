@@ -41,6 +41,8 @@ import type {
   CrmContactItem,
   CrmDealItem,
   CrmDealStageHistoryItem,
+  CrmDuplicatesResponse,
+  CrmEmailDiagnosticsResponse,
   CrmLeadItem,
   CrmLeadStatusHistoryItem,
   CrmOverviewResponse,
@@ -56,6 +58,7 @@ import type {
   DocumentChecksumResponse,
   DocumentRecordItem,
   EmailCampaignItem,
+  EmailDeliveryEventItem,
   EmailDeliveryRecord,
   EmailSuppressionItem,
   EmailTemplateItem,
@@ -702,7 +705,22 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "POST",
           body: JSON.stringify({ csv }),
         }),
-      exportLeadsCsvUrl: () => `${activeBase}/api/v1/crm/leads/export`,
+      exportLeadsCsvUrl: (params?: { q?: string; stage?: string; source?: string; priority?: string; owner?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.q) sp.set("q", params.q);
+        if (params?.stage) sp.set("stage", params.stage);
+        if (params?.source) sp.set("source", params.source);
+        if (params?.priority) sp.set("priority", params.priority);
+        if (params?.owner) sp.set("owner", params.owner);
+        const qs = sp.toString();
+        return `${activeBase}/api/v1/crm/leads/export${qs ? `?${qs}` : ""}`;
+      },
+      getDuplicates: () => request<CrmDuplicatesResponse>("/api/v1/crm/duplicates"),
+      mergeCompanies: (primaryCompanyId: string, duplicateCompanyId: string) =>
+        request<{ primaryCompany: CrmCompanyItem; archivedDuplicateCompanyId: string; movedContacts: number; movedDeals: number; movedProposals: number }>(
+          "/api/v1/crm/companies/merge",
+          { method: "POST", body: JSON.stringify({ primaryCompanyId, duplicateCompanyId }) },
+        ),
       getCompanies: (params?: { q?: string; industry?: string; relationshipStatus?: string; country?: string }) => {
         const sp = new URLSearchParams();
         if (params?.q) sp.set("q", params.q);
@@ -761,7 +779,16 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "POST",
           body: JSON.stringify({ csv }),
         }),
-      exportContactsCsvUrl: () => `${activeBase}/api/v1/crm/contacts/export`,
+      exportContactsCsvUrl: (params?: { q?: string; consentStatus?: string; suppressed?: boolean; lifecycleStage?: string; companyId?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.q) sp.set("q", params.q);
+        if (params?.consentStatus) sp.set("consentStatus", params.consentStatus);
+        if (params?.suppressed !== undefined) sp.set("suppressed", String(params.suppressed));
+        if (params?.lifecycleStage) sp.set("lifecycleStage", params.lifecycleStage);
+        if (params?.companyId) sp.set("companyId", params.companyId);
+        const qs = sp.toString();
+        return `${activeBase}/api/v1/crm/contacts/export${qs ? `?${qs}` : ""}`;
+      },
       getDeals: (params?: { q?: string; stage?: string; owner?: string; includeArchived?: boolean }) => {
         const sp = new URLSearchParams();
         if (params?.q) sp.set("q", params.q);
@@ -804,6 +831,9 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       updateTask: (id: string, body: Record<string, unknown>) =>
         request<CrmTaskItem>(`/api/v1/crm/tasks/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       toggleTask: (id: string) => request<CrmTaskItem>(`/api/v1/crm/tasks/${id}/toggle`, { method: "PATCH" }),
+      getTaskReminders: () => request<CrmTaskItem[]>("/api/v1/crm/tasks/reminders"),
+      triggerTaskReminder: (id: string) =>
+        request<CrmTaskItem>(`/api/v1/crm/tasks/${id}/remind`, { method: "POST" }),
       getActivities: (params?: { relatedType?: string; relatedId?: string; activityType?: string }) => {
         const sp = new URLSearchParams();
         if (params?.relatedType) sp.set("relatedType", params.relatedType);
@@ -839,6 +869,13 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "PATCH",
           body: JSON.stringify(rejectedReason ? { status, rejectedReason } : { status }),
         }),
+      approveProposal: (id: string) =>
+        request<CrmProposalItem>(`/api/v1/crm/proposals/${id}/approve`, { method: "POST" }),
+      generateProposalShareLink: (id: string) =>
+        request<{ proposalId: string; shareToken: string; shareUrl: string }>(`/api/v1/crm/proposals/${id}/share-link`, {
+          method: "POST",
+        }),
+      getProposalPdfUrl: (id: string) => `${activeBase}/api/v1/crm/proposals/${id}/pdf`,
       getReports: (params?: { rangeDays?: number; ownerEmail?: string }) => {
         const sp = new URLSearchParams();
         if (params?.rangeDays) sp.set("rangeDays", String(params.rangeDays));
@@ -846,7 +883,13 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         const qs = sp.toString();
         return request<CrmReportsSummary>(`/api/v1/crm/reports${qs ? `?${qs}` : ""}`);
       },
-      exportReportsCsvUrl: () => `${activeBase}/api/v1/crm/reports/export`,
+      exportReportsCsvUrl: (params?: { rangeDays?: number; ownerEmail?: string }) => {
+        const sp = new URLSearchParams();
+        if (params?.rangeDays) sp.set("rangeDays", String(params.rangeDays));
+        if (params?.ownerEmail) sp.set("ownerEmail", params.ownerEmail);
+        const qs = sp.toString();
+        return `${activeBase}/api/v1/crm/reports/export${qs ? `?${qs}` : ""}`;
+      },
       getTemplates: () => request<EmailTemplateItem[]>("/api/v1/crm/email/templates"),
       createTemplate: (body: Record<string, unknown>) =>
         request<EmailTemplateItem>("/api/v1/crm/email/templates", { method: "POST", body: JSON.stringify(body) }),
@@ -876,6 +919,12 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         request<EmailCampaignItem>(`/api/v1/crm/email/campaigns/${id}/send`, { method: "POST" }),
       getCampaignDeliveries: (id: string) =>
         request<EmailDeliveryRecord[]>(`/api/v1/crm/email/campaigns/${id}/deliveries`),
+      getDeliveryTimeline: (deliveryId: string) =>
+        request<{ delivery: EmailDeliveryRecord; events: EmailDeliveryEventItem[] }>(
+          `/api/v1/crm/email/deliveries/${deliveryId}/events`,
+        ),
+      getEmailDiagnostics: () =>
+        request<CrmEmailDiagnosticsResponse>("/api/v1/crm/email/diagnostics"),
       retryFailedDeliveries: (id: string) =>
         request<EmailCampaignItem>(`/api/v1/crm/email/campaigns/${id}/retry-failed`, { method: "POST" }),
       recordBounce: (deliveryId: string, reason: string, complaint = false) =>

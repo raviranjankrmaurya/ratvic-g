@@ -4,6 +4,7 @@ package in.ratvic.repository;
 
 import in.ratvic.domain.CrmProposalEntity;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -11,4 +12,5 @@ public interface CrmProposalRepository extends JpaRepository<CrmProposalEntity, 
     List<CrmProposalEntity> findAllByOrderByCreatedAtDesc();
     List<CrmProposalEntity> findByDealIdOrderByCreatedAtDesc(UUID dealId);
     List<CrmProposalEntity> findByCompanyIdOrderByCreatedAtDesc(UUID companyId);
+    Optional<CrmProposalEntity> findByShareTokenHash(String shareTokenHash);
 }

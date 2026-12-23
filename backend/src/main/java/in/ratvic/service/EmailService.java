@@ -102,6 +102,8 @@ public class EmailService {
         dispatch(notifyTo, subject, html, "LEAD_NOTIFICATION");
     }
 
+    public record SendEmailResult(boolean accepted, String providerMessageId, String errorDetail) {}
+
     public String sendMarketingEmail(String toEmail, String subject, String htmlBody) {
         return sendMarketingEmail(toEmail, subject, htmlBody, null, null, null, null);
     }
@@ -114,10 +116,23 @@ public class EmailService {
             String replyTo,
             String fromName,
             String unsubscribeUrl) {
+        SendEmailResult result = sendMarketingEmailDetailed(
+                toEmail, subject, htmlBody, plainTextBody, replyTo, fromName, unsubscribeUrl);
+        return result.accepted() ? result.providerMessageId() : null;
+    }
+
+    public SendEmailResult sendMarketingEmailDetailed(
+            String toEmail,
+            String subject,
+            String htmlBody,
+            String plainTextBody,
+            String replyTo,
+            String fromName,
+            String unsubscribeUrl) {
         String apiKey = properties.getResend().getApiKey();
         if (!StringUtils.hasText(apiKey) || apiKey.startsWith("re_test_placeholder")) {
             log.info("[CAMPAIGN_EMAIL] Local/test mode simulated delivery to={} subject='{}'", toEmail, subject);
-            return "local-" + java.util.UUID.randomUUID();
+            return new SendEmailResult(true, "local-" + java.util.UUID.randomUUID(), null);
         }
         try {
             String fromAddress = properties.getResend().getFromEmail();
@@ -125,6 +140,9 @@ public class EmailService {
                 String addr = fromAddress.substring(fromAddress.indexOf('<'));
                 fromAddress = fromName.replace("<", "").replace(">", "").trim() + " " + addr;
             }
+            String effectiveReplyTo = StringUtils.hasText(replyTo)
+                    ? replyTo.trim()
+                    : properties.getResend().getNotifyEmail();
             java.util.LinkedHashMap<String, Object> payload = new java.util.LinkedHashMap<>();
             payload.put("from", fromAddress);
             payload.put("to", List.of(toEmail));
@@ -133,8 +151,8 @@ public class EmailService {
             if (StringUtils.hasText(plainTextBody)) {
                 payload.put("text", plainTextBody);
             }
-            if (StringUtils.hasText(replyTo)) {
-                payload.put("reply_to", replyTo);
+            if (StringUtils.hasText(effectiveReplyTo)) {
+                payload.put("reply_to", effectiveReplyTo);
             }
             if (StringUtils.hasText(unsubscribeUrl)) {
                 payload.put("headers", Map.of(
@@ -150,10 +168,18 @@ public class EmailService {
                     .body(payload)
                     .retrieve()
                     .body(Map.class);
-            return res != null && res.get("id") != null ? String.valueOf(res.get("id")) : "resend-accepted";
+            String msgId = res != null && res.get("id") != null ? String.valueOf(res.get("id")) : null;
+            if (!StringUtils.hasText(msgId)) {
+                return new SendEmailResult(false, null, "Resend returned response without provider message id");
+            }
+            return new SendEmailResult(true, msgId, null);
         } catch (Exception ex) {
-            log.warn("[CAMPAIGN_EMAIL] Failed to deliver campaign email to {}: {}", toEmail, ex.getMessage());
-            return null;
+            String safeErr = ex.getClass().getSimpleName() + ": " + (ex.getMessage() == null ? "Resend request failed" : ex.getMessage());
+            if (safeErr.length() > 300) {
+                safeErr = safeErr.substring(0, 300);
+            }
+            log.warn("[CAMPAIGN_EMAIL] Failed to submit campaign email: {}", safeErr);
+            return new SendEmailResult(false, null, safeErr);
         }
     }
 
@@ -164,16 +190,19 @@ public class EmailService {
             return;
         }
         try {
+            java.util.LinkedHashMap<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("from", properties.getResend().getFromEmail());
+            body.put("to", List.of(to));
+            body.put("subject", subject);
+            body.put("html", html);
+            if (StringUtils.hasText(properties.getResend().getNotifyEmail())) {
+                body.put("reply_to", properties.getResend().getNotifyEmail());
+            }
             restClient.post()
                     .uri("/emails")
                     .header("Authorization", "Bearer " + apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of(
-                            "from", properties.getResend().getFromEmail(),
-                            "to", List.of(to),
-                            "subject", subject,
-                            "html", html
-                    ))
+                    .body(body)
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception ex) {

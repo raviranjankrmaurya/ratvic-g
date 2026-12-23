@@ -34,14 +34,23 @@ public class EmailDeliveryEntity {
     @Column(name = "accepted_at")
     private Instant acceptedAt;
 
+    @Column(name = "sent_at")
+    private Instant sentAt;
+
     @Column(name = "delivered_at")
     private Instant deliveredAt;
+
+    @Column(name = "delayed_at")
+    private Instant delayedAt;
 
     @Column(name = "bounced_at")
     private Instant bouncedAt;
 
     @Column(name = "complained_at")
     private Instant complainedAt;
+
+    @Column(name = "last_event_type", length = 80)
+    private String lastEventType;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
@@ -69,12 +78,18 @@ public class EmailDeliveryEntity {
     public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
     public Instant getAcceptedAt() { return acceptedAt; }
     public void setAcceptedAt(Instant acceptedAt) { this.acceptedAt = acceptedAt; }
+    public Instant getSentAt() { return sentAt; }
+    public void setSentAt(Instant sentAt) { this.sentAt = sentAt; }
     public Instant getDeliveredAt() { return deliveredAt; }
     public void setDeliveredAt(Instant deliveredAt) { this.deliveredAt = deliveredAt; }
+    public Instant getDelayedAt() { return delayedAt; }
+    public void setDelayedAt(Instant delayedAt) { this.delayedAt = delayedAt; }
     public Instant getBouncedAt() { return bouncedAt; }
     public void setBouncedAt(Instant bouncedAt) { this.bouncedAt = bouncedAt; }
     public Instant getComplainedAt() { return complainedAt; }
     public void setComplainedAt(Instant complainedAt) { this.complainedAt = complainedAt; }
+    public String getLastEventType() { return lastEventType; }
+    public void setLastEventType(String lastEventType) { this.lastEventType = lastEventType; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

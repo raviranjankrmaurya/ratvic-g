@@ -73,6 +73,11 @@ public class CrmController {
         return ResponseEntity.ok(crmService.handleResendWebhookRaw(rawPayload, svixId, svixTimestamp, svixSignature));
     }
 
+    @GetMapping("/api/v1/public/proposals/view")
+    public ResponseEntity<Map<String, Object>> viewPublicProposal(@RequestParam String token) {
+        return ResponseEntity.ok(crmService.viewProposalByShareToken(token));
+    }
+
     // ---- CRM Overview & Global Search ----
 
     @GetMapping("/api/v1/crm/overview")
@@ -157,15 +162,25 @@ public class CrmController {
     @GetMapping("/api/v1/crm/leads/export")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP', 'VIEWER')")
     public ResponseEntity<String> exportLeads(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String stage,
             @RequestParam(required = false) String source,
             @RequestParam(required = false) String priority,
-            @RequestParam(required = false) String owner) {
+            @RequestParam(required = false) String owner,
+            HttpServletRequest req) {
+        String csv = crmService.exportLeadsCsv(q, stage, source, priority, owner);
+        crmService.recordCrmAudit(
+                principal.getUserId(),
+                "CRM_LEADS_EXPORTED",
+                "CRM_LEAD",
+                "export",
+                ClientIpResolver.resolve(req),
+                Map.of("actorEmail", principal.getEmail(), "hasFilter", q != null || stage != null || source != null));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"ratvic-crm-leads.csv\"")
                 .contentType(MediaType.parseMediaType("text/csv"))
-                .body(crmService.exportLeadsCsv(q, stage, source, priority, owner));
+                .body(csv);
     }
 
     @PostMapping("/api/v1/crm/leads/import")
@@ -210,6 +225,31 @@ public class CrmController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body) {
         return ResponseEntity.ok(crmService.updateCompany(id, body, principal.getEmail()));
+    }
+
+    @GetMapping("/api/v1/crm/duplicates")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP', 'VIEWER')")
+    public ResponseEntity<Map<String, Object>> duplicateCandidates() {
+        return ResponseEntity.ok(crmService.findDuplicateCandidates());
+    }
+
+    @PostMapping("/api/v1/crm/companies/merge")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<Map<String, Object>> mergeCompanies(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        UUID primaryId = UUID.fromString(body.get("primaryCompanyId"));
+        UUID duplicateId = UUID.fromString(body.get("duplicateCompanyId"));
+        Map<String, Object> res = crmService.mergeCompanies(primaryId, duplicateId, principal.getEmail());
+        crmService.recordCrmAudit(
+                principal.getUserId(),
+                "CRM_COMPANIES_MERGED",
+                "CRM_COMPANY",
+                primaryId.toString(),
+                ClientIpResolver.resolve(req),
+                Map.of("duplicateCompanyId", duplicateId.toString(), "actorEmail", principal.getEmail()));
+        return ResponseEntity.ok(res);
     }
 
     // ---- Contacts & Consent Governance ----
@@ -270,15 +310,25 @@ public class CrmController {
     @GetMapping("/api/v1/crm/contacts/export")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP', 'MARKETING_MANAGER', 'VIEWER')")
     public ResponseEntity<String> exportContacts(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String consentStatus,
             @RequestParam(required = false) Boolean suppressed,
             @RequestParam(required = false) String lifecycleStage,
-            @RequestParam(required = false) UUID companyId) {
+            @RequestParam(required = false) UUID companyId,
+            HttpServletRequest req) {
+        String csv = crmService.exportContactsCsv(q, consentStatus, suppressed, lifecycleStage, companyId);
+        crmService.recordCrmAudit(
+                principal.getUserId(),
+                "CRM_CONTACTS_EXPORTED",
+                "CRM_CONTACT",
+                "export",
+                ClientIpResolver.resolve(req),
+                Map.of("actorEmail", principal.getEmail(), "hasFilter", q != null || consentStatus != null));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"ratvic-crm-contacts.csv\"")
                 .contentType(MediaType.parseMediaType("text/csv"))
-                .body(crmService.exportContactsCsv(q, consentStatus, suppressed, lifecycleStage, companyId));
+                .body(csv);
     }
 
     @PostMapping("/api/v1/crm/contacts/import")
@@ -381,6 +431,20 @@ public class CrmController {
         return ResponseEntity.ok(crmService.toggleTask(id, principal.getEmail()));
     }
 
+    @GetMapping("/api/v1/crm/tasks/reminders")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP', 'MARKETING_MANAGER', 'VIEWER')")
+    public ResponseEntity<List<CrmTaskEntity>> taskReminders() {
+        return ResponseEntity.ok(crmService.listTaskReminders());
+    }
+
+    @PostMapping("/api/v1/crm/tasks/{id}/remind")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP', 'MARKETING_MANAGER')")
+    public ResponseEntity<CrmTaskEntity> triggerTaskReminder(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(crmService.triggerTaskReminder(id, principal.getEmail()));
+    }
+
     // ---- Activities ----
 
     @GetMapping("/api/v1/crm/activities")
@@ -447,6 +511,60 @@ public class CrmController {
                 principal.getEmail()));
     }
 
+    @PostMapping("/api/v1/crm/proposals/{id}/approve")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
+    public ResponseEntity<CrmProposalEntity> approveProposal(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        CrmProposalEntity approved = crmService.approveProposal(id, principal.getEmail());
+        crmService.recordCrmAudit(
+                principal.getUserId(),
+                "CRM_PROPOSAL_APPROVED",
+                "CRM_PROPOSAL",
+                id.toString(),
+                ClientIpResolver.resolve(req),
+                Map.of("actorEmail", principal.getEmail(), "version", approved.getVersion()));
+        return ResponseEntity.ok(approved);
+    }
+
+    @PostMapping("/api/v1/crm/proposals/{id}/share-link")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP')")
+    public ResponseEntity<Map<String, Object>> generateProposalShareLink(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        Map<String, Object> link = crmService.generateProposalShareLink(id, principal.getEmail());
+        crmService.recordCrmAudit(
+                principal.getUserId(),
+                "CRM_PROPOSAL_SHARE_LINK_GENERATED",
+                "CRM_PROPOSAL",
+                id.toString(),
+                ClientIpResolver.resolve(req),
+                Map.of("actorEmail", principal.getEmail()));
+        return ResponseEntity.ok(link);
+    }
+
+    @GetMapping("/api/v1/crm/proposals/{id}/pdf")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP', 'VIEWER')")
+    public ResponseEntity<byte[]> downloadProposalPdf(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        byte[] pdf = crmService.renderProposalPdf(id, principal.getEmail());
+        crmService.recordCrmAudit(
+                principal.getUserId(),
+                "CRM_PROPOSAL_PDF_EXPORTED",
+                "CRM_PROPOSAL",
+                id.toString(),
+                ClientIpResolver.resolve(req),
+                Map.of("actorEmail", principal.getEmail()));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"ratvic-proposal-" + id + ".pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
     // ---- Reports & Analytics ----
 
     @GetMapping("/api/v1/crm/reports")
@@ -460,12 +578,22 @@ public class CrmController {
     @GetMapping("/api/v1/crm/reports/export")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP', 'MARKETING_MANAGER', 'VIEWER')")
     public ResponseEntity<String> exportReports(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
             @RequestParam(required = false) Integer rangeDays,
-            @RequestParam(required = false) String ownerEmail) {
+            @RequestParam(required = false) String ownerEmail,
+            HttpServletRequest req) {
+        String csv = crmService.exportReportsCsv(rangeDays, ownerEmail);
+        crmService.recordCrmAudit(
+                principal.getUserId(),
+                "CRM_REPORTS_EXPORTED",
+                "CRM_REPORT",
+                "export",
+                ClientIpResolver.resolve(req),
+                Map.of("actorEmail", principal.getEmail()));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"ratvic-crm-reports.csv\"")
                 .contentType(MediaType.parseMediaType("text/csv"))
-                .body(crmService.exportReportsCsv(rangeDays, ownerEmail));
+                .body(csv);
     }
 
     // ---- Email Marketing (Templates, Segments, Campaigns, Deliveries, Suppressions) ----
@@ -559,6 +687,18 @@ public class CrmController {
         return ResponseEntity.ok(crmService.listCampaignDeliveries(id));
     }
 
+    @GetMapping("/api/v1/crm/email/deliveries/{deliveryId}/events")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'MARKETING_MANAGER', 'VIEWER')")
+    public ResponseEntity<Map<String, Object>> deliveryEvents(@PathVariable UUID deliveryId) {
+        return ResponseEntity.ok(crmService.getDeliveryTimeline(deliveryId));
+    }
+
+    @GetMapping("/api/v1/crm/email/diagnostics")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'MARKETING_MANAGER', 'VIEWER')")
+    public ResponseEntity<Map<String, Object>> emailDiagnostics() {
+        return ResponseEntity.ok(crmService.getEmailDiagnostics());
+    }
+
     @PostMapping("/api/v1/crm/email/campaigns/{id}/retry-failed")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'MARKETING_MANAGER')")
     public ResponseEntity<EmailCampaignEntity> retryFailed(
@@ -571,11 +711,21 @@ public class CrmController {
     @PostMapping("/api/v1/crm/email/deliveries/{deliveryId}/bounce")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'MARKETING_MANAGER')")
     public ResponseEntity<EmailDeliveryEntity> recordBounce(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID deliveryId,
-            @RequestBody Map<String, Object> body) {
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
         String reason = String.valueOf(body.getOrDefault("reason", "HARD_BOUNCE"));
         boolean complaint = Boolean.parseBoolean(String.valueOf(body.getOrDefault("complaint", "false")));
-        return ResponseEntity.ok(crmService.recordBounceOrComplaint(deliveryId, reason, complaint));
+        EmailDeliveryEntity res = crmService.recordBounceOrComplaint(deliveryId, reason, complaint);
+        crmService.recordCrmAudit(
+                principal.getUserId(),
+                complaint ? "EMAIL_DELIVERY_COMPLAINT_RECORDED" : "EMAIL_DELIVERY_BOUNCE_RECORDED",
+                "EMAIL_DELIVERY",
+                deliveryId.toString(),
+                ClientIpResolver.resolve(req),
+                Map.of("reason", reason, "actorEmail", principal.getEmail()));
+        return ResponseEntity.ok(res);
     }
 
     @GetMapping("/api/v1/crm/email/suppressions")
@@ -586,8 +736,20 @@ public class CrmController {
 
     @PostMapping("/api/v1/crm/email/suppressions")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'MARKETING_MANAGER')")
-    public ResponseEntity<EmailSuppressionEntity> addSuppression(@RequestBody Map<String, String> body) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(crmService.suppressEmail(body.getOrDefault("email", ""), body.getOrDefault("reason", "MANUAL")));
+    public ResponseEntity<EmailSuppressionEntity> addSuppression(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        String email = body.getOrDefault("email", "");
+        String reason = body.getOrDefault("reason", "MANUAL");
+        EmailSuppressionEntity saved = crmService.suppressEmail(email, reason);
+        crmService.recordCrmAudit(
+                principal.getUserId(),
+                "EMAIL_SUPPRESSION_ADDED",
+                "EMAIL_SUPPRESSION",
+                saved.getId().toString(),
+                ClientIpResolver.resolve(req),
+                Map.of("reason", reason, "actorEmail", principal.getEmail()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 }

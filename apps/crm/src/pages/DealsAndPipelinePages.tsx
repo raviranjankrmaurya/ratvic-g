@@ -17,6 +17,7 @@ import {
 import type { CrmDealItem } from "../../../../packages/types/src";
 import { apiClient } from "../lib/api";
 import {
+  CrmConfirmDialog,
   CrmPageHeader,
   CrmToast,
   ModalShell,
@@ -40,6 +41,12 @@ export function DealsPage() {
   const [activeDealId, setActiveDealId] = useState<string | null>(searchParams.get("focus"));
   const [lostModalDeal, setLostModalDeal] = useState<CrmDealItem | null>(null);
   const [lostReason, setLostReason] = useState("");
+  const [confirmArchiveDeal, setConfirmArchiveDeal] = useState<CrmDealItem | null>(null);
+  const [editDealTarget, setEditDealTarget] = useState<CrmDealItem | null>(null);
+  const [editAmount, setEditAmount] = useState("");
+  const [editProbability, setEditProbability] = useState("");
+  const [editCloseDate, setEditCloseDate] = useState("");
+  const [editNotes, setEditNotes] = useState("");
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const [title, setTitle] = useState("");
@@ -156,12 +163,21 @@ export function DealsPage() {
                   </select>
                   <button
                     type="button"
-                    title="Archive deal"
-                    onClick={async () => {
-                      await apiClient.crm.updateDeal(d.id, { archived: !d.archived });
-                      await qc.invalidateQueries({ queryKey: ["crm"] });
-                      setToast({ variant: "info", title: d.archived ? "Deal restored" : "Deal archived" });
+                    onClick={() => {
+                      setEditDealTarget(d);
+                      setEditAmount(String(d.amountUsd));
+                      setEditProbability(String(d.probability ?? 20));
+                      setEditCloseDate(d.expectedCloseDate || "");
+                      setEditNotes(d.notes || "");
                     }}
+                    className="border border-[#26313B] px-2.5 py-1.5 font-mono text-[11px] text-[#E8EDF2] hover:border-[#007A74]"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    title={d.archived ? "Restore deal" : "Archive deal"}
+                    onClick={() => setConfirmArchiveDeal(d)}
                     className="border border-[#26313B] p-1.5 text-[#94A3B8] hover:text-[#E8EDF2]"
                   >
                     <Archive className="h-3.5 w-3.5" />
@@ -290,6 +306,65 @@ export function DealsPage() {
           </div>
         )}
       </Drawer>
+
+      <ModalShell open={editDealTarget !== null} title={editDealTarget ? `Edit Deal: ${editDealTarget.title}` : "Edit Deal"} onClose={() => setEditDealTarget(null)}>
+        {editDealTarget && (
+          <div className="space-y-3 text-xs">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <TextInput id="ed-amt" label="Amount" type="number" min="0" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
+              <TextInput id="ed-prob" label="Probability %" type="number" min="0" max="100" value={editProbability} onChange={(e) => setEditProbability(e.target.value)} />
+              <TextInput id="ed-dt" label="Expected Close" type="date" value={editCloseDate} onChange={(e) => setEditCloseDate(e.target.value)} />
+            </div>
+            <TextAreaField id="ed-notes" label="Notes" rows={3} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+            <div className="flex justify-end gap-2 pt-2">
+              <SecondaryButton type="button" onClick={() => setEditDealTarget(null)}>Cancel</SecondaryButton>
+              <PrimaryButton
+                type="button"
+                onClick={async () => {
+                  try {
+                    await apiClient.crm.updateDeal(editDealTarget.id, {
+                      amountUsd: Number(editAmount) || 0,
+                      probability: Number(editProbability) || 0,
+                      expectedCloseDate: editCloseDate || null,
+                      notes: editNotes,
+                    });
+                    setEditDealTarget(null);
+                    await qc.invalidateQueries({ queryKey: ["crm"] });
+                    setToast({ variant: "success", title: "Deal updated" });
+                  } catch (err) {
+                    setToast({ variant: "error", title: "Update failed", description: extractErrorMessage(err, "Check deal values.") });
+                  }
+                }}
+              >
+                Save Changes
+              </PrimaryButton>
+            </div>
+          </div>
+        )}
+      </ModalShell>
+
+      <CrmConfirmDialog
+        open={confirmArchiveDeal !== null}
+        title={confirmArchiveDeal?.archived ? "Restore Archived Deal" : "Confirm Deal Archive"}
+        description={
+          confirmArchiveDeal
+            ? confirmArchiveDeal.archived
+              ? `Restore "${confirmArchiveDeal.title}" back into the active sales pipeline?`
+              : `Archive "${confirmArchiveDeal.title}"? Archived deals are excluded from active pipeline forecasts.`
+            : ""
+        }
+        confirmLabel={confirmArchiveDeal?.archived ? "Restore Deal" : "Archive Deal"}
+        destructive={!confirmArchiveDeal?.archived}
+        onCancel={() => setConfirmArchiveDeal(null)}
+        onConfirm={async () => {
+          if (!confirmArchiveDeal) return;
+          const target = confirmArchiveDeal;
+          await apiClient.crm.updateDeal(target.id, { archived: !target.archived });
+          setConfirmArchiveDeal(null);
+          await qc.invalidateQueries({ queryKey: ["crm"] });
+          setToast({ variant: "info", title: target.archived ? "Deal restored" : "Deal archived" });
+        }}
+      />
     </div>
   );
 }
