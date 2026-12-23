@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class AgentOrchestrationServiceTest {
 
@@ -53,13 +54,14 @@ class AgentOrchestrationServiceTest {
 
         AiAgentRepository agentRepo = mock(AiAgentRepository.class);
         AiAgentEntity agent = new AiAgentEntity();
+        ReflectionTestUtils.setField(agent, "id", agentId);
         agent.setOrganizationId(orgId);
         agent.setStatus("ACTIVE");
         agent.setAllowedTools(List.of("erp_read_po", "reconcile_invoice", "flag_exception"));
         when(agentRepo.findByIdAndOrganizationId(agentId, orgId)).thenReturn(Optional.of(agent));
 
-        DocumentEntity po = verifiedDoc(orgId, "PURCHASE_ORDER", "PO-100", "Acme Steel", "100.00");
-        DocumentEntity inv = verifiedDoc(orgId, "INVOICE", "INV-200", "Acme Steel", "100.00");
+        DocumentEntity po = verifiedDoc(poId, orgId, "PURCHASE_ORDER", "PO-100", "Acme Steel", "100.00");
+        DocumentEntity inv = verifiedDoc(invId, orgId, "INVOICE", "INV-200", "Acme Steel", "100.00");
         DocumentRepository docRepo = mock(DocumentRepository.class);
         when(docRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(poId, orgId)).thenReturn(Optional.of(po));
         when(docRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(invId, orgId)).thenReturn(Optional.of(inv));
@@ -74,11 +76,19 @@ class AgentOrchestrationServiceTest {
                 "abc123", "2026-12-23T00:00:00Z", "1.0.0", "RUST_ENGINE"));
 
         ReconciliationRunRepository reconRepo = mock(ReconciliationRunRepository.class);
-        when(reconRepo.save(any())).thenAnswer(invoc -> invoc.getArgument(0));
+        when(reconRepo.save(any())).thenAnswer(invoc -> {
+            ReconciliationRunEntity entity = invoc.getArgument(0);
+            if (entity.getId() == null) ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());
+            return entity;
+        });
 
         AgentWorkflowRunRepository wfRepo = mock(AgentWorkflowRunRepository.class);
         when(wfRepo.findByOrganizationIdAndIdempotencyKey(any(), any())).thenReturn(Optional.empty());
-        when(wfRepo.save(any())).thenAnswer(invoc -> invoc.getArgument(0));
+        when(wfRepo.save(any())).thenAnswer(invoc -> {
+            AgentWorkflowRunEntity entity = invoc.getArgument(0);
+            if (entity.getId() == null) ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());
+            return entity;
+        });
 
         AgentWorkflowStepRepository stepRepo = mock(AgentWorkflowStepRepository.class);
         when(stepRepo.save(any())).thenAnswer(invoc -> invoc.getArgument(0));
@@ -123,6 +133,7 @@ class AgentOrchestrationServiceTest {
 
         AiAgentRepository agentRepo = mock(AiAgentRepository.class);
         AiAgentEntity agent = new AiAgentEntity();
+        ReflectionTestUtils.setField(agent, "id", agentId);
         agent.setOrganizationId(orgId);
         agent.setStatus("DISABLED_EMERGENCY");
         when(agentRepo.findByIdAndOrganizationId(agentId, orgId)).thenReturn(Optional.of(agent));
@@ -146,8 +157,9 @@ class AgentOrchestrationServiceTest {
                 .hasMessageContaining("only ACTIVE agents");
     }
 
-    private static DocumentEntity verifiedDoc(UUID orgId, String type, String num, String vendor, String total) {
+    private static DocumentEntity verifiedDoc(UUID id, UUID orgId, String type, String num, String vendor, String total) {
         DocumentEntity doc = new DocumentEntity();
+        ReflectionTestUtils.setField(doc, "id", id);
         doc.setOrganizationId(orgId);
         doc.setDocumentType(type);
         doc.setDocumentNumber(num);

@@ -99,6 +99,7 @@ public class AiProviderGatewayService {
             throw new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_VERIFIED",
                     "Verify the saved provider credential before running AI requests.");
         }
+        UUID orgId = credential.getOrganizationId();
         ProviderResult result = invokeForOrganization(orgId, credential.getProvider(), credential.getModelId(),
                 crypto.decrypt(credential.getEncryptedSecret()), prompt, tokens, "ratvic.app.complete");
         jdbc.update("""

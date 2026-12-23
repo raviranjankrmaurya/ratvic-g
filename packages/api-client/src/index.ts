@@ -2,6 +2,7 @@
 
 import type {
   AdminAgentItem,
+  AdminAgentWorkflowsResponse,
   AdminCmsArticleItem,
   AdminCmsSummary,
   AdminIntegrationItem,
@@ -13,6 +14,7 @@ import type {
   AdminSystemConfigSummary,
   AdminUserDetail,
   AgentConfigItem,
+  AgentWorkflowRunItem,
   ArticleItem,
   AudienceSegmentItem,
   AuditLedgerResponse,

@@ -429,8 +429,10 @@ public class AgentOrchestrationService {
             step.setOrganizationId(orgId);
             step.setWorkflowRunId(runId);
             step.setStepOrder(map.get("stepOrder") instanceof Number n ? n.intValue() : order);
-            step.setStageName(String.valueOf(map.getOrDefault("stageName", "STAGE_" + order)));
-            step.setStatus(String.valueOf(map.getOrDefault("status", "SUCCEEDED")));
+            Object rawStage = map.get("stageName");
+            Object rawStatus = map.get("status");
+            step.setStageName(rawStage == null ? "STAGE_" + order : String.valueOf(rawStage));
+            step.setStatus(rawStatus == null ? "SUCCEEDED" : String.valueOf(rawStatus));
             step.setDurationMs(map.get("durationMs") instanceof Number d ? Math.max(0, d.intValue()) : 0);
             step.setToolName(map.get("toolName") == null ? null : String.valueOf(map.get("toolName")));
             step.setSummary(map.get("summary") == null ? null : String.valueOf(map.get("summary")));
@@ -453,18 +455,18 @@ public class AgentOrchestrationService {
     }
 
     private static Map<String, Object> toDocPayload(DocumentEntity doc) {
-        return Map.of(
-                "documentId", doc.getId().toString(),
-                "documentType", doc.getDocumentType(),
-                "documentNumber", doc.getDocumentNumber(),
-                "vendorName", doc.getVendorName(),
-                "currency", doc.getCurrency(),
-                "totalAmount", doc.getTotalAmount().toPlainString(),
-                "taxTotal", doc.getTaxTotal().toPlainString(),
-                "extractionStatus", doc.getExtractionStatus(),
-                "malwareScanStatus", doc.getMalwareScanStatus(),
-                "deleted", doc.getDeletedAt() != null,
-                "lineItems", doc.getLineItems());
+        return Map.ofEntries(
+                Map.entry("documentId", doc.getId().toString()),
+                Map.entry("documentType", doc.getDocumentType()),
+                Map.entry("documentNumber", doc.getDocumentNumber()),
+                Map.entry("vendorName", doc.getVendorName()),
+                Map.entry("currency", doc.getCurrency()),
+                Map.entry("totalAmount", doc.getTotalAmount().toPlainString()),
+                Map.entry("taxTotal", doc.getTaxTotal().toPlainString()),
+                Map.entry("extractionStatus", doc.getExtractionStatus()),
+                Map.entry("malwareScanStatus", doc.getMalwareScanStatus()),
+                Map.entry("deleted", doc.getDeletedAt() != null),
+                Map.entry("lineItems", doc.getLineItems()));
     }
 
     private static void validateVerifiedDocument(DocumentEntity document, String expectedType) {
