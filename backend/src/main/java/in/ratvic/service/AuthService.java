@@ -351,15 +351,21 @@ public class AuthService {
         }
 
         String hash = JwtService.sha256Hex(rawRefreshToken);
-        RefreshTokenEntity current = refreshTokenRepository.findByTokenHash(hash)
+        // Lock the refresh token row FOR UPDATE to serialize concurrent multi-tab / multi-subdomain refresh requests.
+        RefreshTokenEntity current = refreshTokenRepository.findLockedByTokenHash(hash)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN",
                         "Session expired. Please sign in again."));
 
         if (current.getRevokedAt() != null) {
-            // Reuse detection: revoke entire token family immediately
-            refreshTokenRepository.revokeFamily(current.getFamilyId(), Instant.now());
+            // Reuse detection: atomically revoke the entire token family immediately and record incident.
+            int revokedInFamily = refreshTokenRepository.revokeFamily(current.getFamilyId(), Instant.now());
             auditService.record(current.getUserId(), "REFRESH_TOKEN_REUSE_DETECTED", "REFRESH_FAMILY",
-                    current.getFamilyId().toString(), "REVOKED", ipAddress, Map.of());
+                    current.getFamilyId().toString(), "REVOKED", ipAddress,
+                    Map.of(
+                            "familyId", current.getFamilyId().toString(),
+                            "tokenId", current.getId().toString(),
+                            "newlyRevokedTokens", revokedInFamily,
+                            "previouslyRevokedAt", current.getRevokedAt().toString()));
             throw new ApiException(HttpStatus.UNAUTHORIZED, "REFRESH_TOKEN_REUSED",
                     "Security alert: refresh token reuse detected. Please sign in again.");
         }

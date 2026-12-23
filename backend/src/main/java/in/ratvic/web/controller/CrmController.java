@@ -55,9 +55,13 @@ public class CrmController {
     }
 
     @PostMapping("/api/v1/public/resend-webhook")
-    public ResponseEntity<Map<String, Object>> resendWebhookLegacy(@RequestBody Map<String, Object> payload) {
-        crmService.handleResendWebhook(payload);
-        return ResponseEntity.ok(Map.of("status", "PROCESSED"));
+    public ResponseEntity<Map<String, Object>> resendWebhookLegacy(
+            @RequestBody String rawPayload,
+            @RequestHeader(value = "svix-id", required = false) String svixId,
+            @RequestHeader(value = "svix-timestamp", required = false) String svixTimestamp,
+            @RequestHeader(value = "svix-signature", required = false) String svixSignature) {
+        return ResponseEntity.ok(crmService.handleResendWebhookLegacyOrVerified(
+                rawPayload, svixId, svixTimestamp, svixSignature));
     }
 
     @PostMapping("/api/v1/webhooks/resend")

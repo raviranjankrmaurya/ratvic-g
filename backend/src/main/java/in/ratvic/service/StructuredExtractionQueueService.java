@@ -27,6 +27,7 @@ public class StructuredExtractionQueueService {
 
     @Transactional
     public Optional<ClaimedJob> claimNext() {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
         jdbc.update("""
                 UPDATE document_structured_extraction_jobs
                 SET status = 'DEAD_LETTER', lease_owner = NULL, lease_expires_at = NULL,
@@ -63,6 +64,9 @@ public class StructuredExtractionQueueService {
 
     @Transactional(readOnly = true)
     public String loadText(ClaimedJob job) {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
+                job.organizationId().toString());
         List<String> rows = jdbc.query("""
                 SELECT r.extracted_text
                 FROM document_extraction_results r
@@ -80,6 +84,9 @@ public class StructuredExtractionQueueService {
 
     @Transactional
     public void complete(ClaimedJob job, String candidateJson, String provider, String model) {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
+                job.organizationId().toString());
         if (!hasValidLease(job)) return;
         jdbc.update("""
                 INSERT INTO document_structured_extraction_results
@@ -109,6 +116,9 @@ public class StructuredExtractionQueueService {
 
     @Transactional
     public void block(ClaimedJob job, String reason) {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
+                job.organizationId().toString());
         int updated = jdbc.update("""
                 UPDATE document_structured_extraction_jobs
                 SET status = 'BLOCKED', lease_owner = NULL, lease_expires_at = NULL,
@@ -124,6 +134,9 @@ public class StructuredExtractionQueueService {
 
     @Transactional
     public void retryOrDeadLetter(ClaimedJob job, String reason) {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
+                job.organizationId().toString());
         boolean exhausted = job.attemptCount() >= job.maxAttempts();
         long delay = Math.min(900L, 20L * (1L << Math.min(job.attemptCount() - 1, 5)));
         int updated = jdbc.update("""

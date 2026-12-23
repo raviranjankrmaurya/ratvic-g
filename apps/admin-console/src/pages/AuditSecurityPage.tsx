@@ -209,10 +209,16 @@ export function AuditSecurityPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={alert.severity} />
                     <StatusBadge status={alert.status} />
+                    {(alert.occurrenceCount ?? 1) > 1 && (
+                      <span className="border border-[#26313B] bg-[#0B0F14] px-2 py-0.5 font-mono text-[10px] text-[#F59E0B]">
+                        {alert.occurrenceCount}× CLUSTERED
+                      </span>
+                    )}
                     <p className="font-medium text-[#E8EDF2]">{alert.summary}</p>
                   </div>
                   <p className="mt-1 font-mono text-[11px] text-[#94A3B8]">
-                    Actor: {alert.actorEmail || "system"} · Triggered: {formatTimestamp(alert.createdAt)}
+                    Actor: {alert.actorEmail || "system"} · Triggered: {formatTimestamp(alert.firstSeenAt || alert.createdAt)}
+                    {alert.lastSeenAt && alert.lastSeenAt !== alert.createdAt ? ` · Last Seen: ${formatTimestamp(alert.lastSeenAt)}` : ""}
                   </p>
                   {alert.resolutionNote && (
                     <p className="mt-1 text-[#3DDC97]">Resolution: {alert.resolutionNote} ({alert.resolvedByEmail})</p>

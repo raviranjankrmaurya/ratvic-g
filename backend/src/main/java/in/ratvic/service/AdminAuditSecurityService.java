@@ -8,9 +8,11 @@ import in.ratvic.repository.AuditLogRepository;
 import in.ratvic.repository.OrganizationRepository;
 import in.ratvic.repository.SecurityAlertRepository;
 import in.ratvic.repository.UserRepository;
+import in.ratvic.security.RlsContextHelper;
 import in.ratvic.web.exception.ApiException;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +26,7 @@ public class AdminAuditSecurityService {
     private final OrganizationRepository orgRepo;
     private final UserRepository userRepo;
     private final AuditService auditService;
+    private RlsContextHelper rlsContext;
 
     public AdminAuditSecurityService(
             AuditLogRepository auditRepo,
@@ -38,8 +41,20 @@ public class AdminAuditSecurityService {
         this.auditService = auditService;
     }
 
+    @Autowired(required = false)
+    public void setRlsContext(RlsContextHelper rlsContext) {
+        this.rlsContext = rlsContext;
+    }
+
+    private void enableAdminBypass() {
+        if (rlsContext != null) {
+            rlsContext.enableAdminBypass();
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<AuditLogEntity> getLegacyTop100() {
+        enableAdminBypass();
         return auditRepo.findTop100ByOrderByCreatedAtDesc().stream()
                 .map(this::withRedactedMetadata)
                 .toList();
@@ -57,6 +72,7 @@ public class AdminAuditSecurityService {
             Instant toDate,
             int page,
             int size) {
+        enableAdminBypass();
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(100, size));
 
@@ -148,6 +164,7 @@ public class AdminAuditSecurityService {
     @Transactional
     public SecurityAlertEntity updateAlertStatus(
             UUID actorUserId, String actorEmail, UUID alertId, String nextStatus, String resolutionNote, String ip) {
+        enableAdminBypass();
         SecurityAlertEntity alert = alertRepo.findById(alertId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ALERT_NOT_FOUND", "Security alert not found."));
         String normalized = nextStatus == null ? "" : nextStatus.trim().toUpperCase(Locale.ROOT);

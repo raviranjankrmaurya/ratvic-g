@@ -7,6 +7,7 @@ import { Drawer, LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, TextAre
 import { apiClient } from "../lib/api";
 import type { SupportTicketItem } from "../../../../packages/types/src";
 import {
+  ConfirmDialog,
   EmptyStateBox,
   FilterToolbar,
   formatTimestamp,
@@ -20,6 +21,7 @@ export function SupportPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pendingTicketStatus, setPendingTicketStatus] = useState<{ id: string; code: string; status: string } | null>(null);
   const [replyBody, setReplyBody] = useState("");
   const [internalNote, setInternalNote] = useState(false);
   const [form, setForm] = useState({
@@ -49,6 +51,7 @@ export function SupportPage() {
   const updateTicket = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => apiClient.admin.updateTicketStatus(id, body),
     onSuccess: () => {
+      setPendingTicketStatus(null);
       void qc.invalidateQueries({ queryKey: ["admin-tickets"] });
       void qc.invalidateQueries({ queryKey: ["admin-overview"] });
     },
@@ -135,8 +138,15 @@ export function SupportPage() {
                   <td className="px-3 py-3"><StatusBadge status={t.priority} /></td>
                   <td className="px-3 py-3">
                     <select
+                      aria-label={`Ticket status for ${t.ticketCode || t.id}`}
                       value={t.status}
-                      onChange={(e) => updateTicket.mutate({ id: t.id, body: { status: e.target.value } })}
+                      onChange={(e) =>
+                        setPendingTicketStatus({
+                          id: t.id,
+                          code: t.ticketCode || t.id.slice(0, 8),
+                          status: e.target.value,
+                        })
+                      }
                       className="border border-[#26313B] bg-[#0B0F14] px-2 py-1 font-mono text-[11px] text-[#E8EDF2]"
                     >
                       {["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "ESCALATED", "RESOLVED", "CLOSED"].map((st) => (
@@ -255,6 +265,19 @@ export function SupportPage() {
           </div>
         )}
       </Drawer>
+      <ConfirmDialog
+        open={Boolean(pendingTicketStatus)}
+        danger={pendingTicketStatus?.status === "ESCALATED" || pendingTicketStatus?.status === "CLOSED"}
+        title={`Update Support Ticket ${pendingTicketStatus?.code} → ${pendingTicketStatus?.status}`}
+        description="Transitioning ticket workflow state records an operational audit entry and notifies SLA tracking."
+        confirmLabel="Update Ticket Status"
+        onCancel={() => setPendingTicketStatus(null)}
+        onConfirm={() => {
+          if (pendingTicketStatus) {
+            updateTicket.mutate({ id: pendingTicketStatus.id, body: { status: pendingTicketStatus.status } });
+          }
+        }}
+      />
     </div>
   );
 }

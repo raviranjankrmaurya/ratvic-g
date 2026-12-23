@@ -3,13 +3,16 @@
 package in.ratvic.service;
 
 import in.ratvic.repository.DocumentRepository;
+import in.ratvic.security.RlsContextHelper;
 import java.time.Duration;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Removes only old objects under the application's generated document prefix
@@ -25,6 +28,7 @@ public class DocumentStorageReconciliationService {
     private final DocumentRepository documents;
     private final boolean enabled;
     private final Duration gracePeriod;
+    private RlsContextHelper rlsContext;
 
     public DocumentStorageReconciliationService(
             NeonObjectStorageService storage,
@@ -37,10 +41,19 @@ public class DocumentStorageReconciliationService {
         this.gracePeriod = Duration.ofHours(Math.max(24, Math.min(graceHours, 24L * 30)));
     }
 
+    @Autowired(required = false)
+    public void setRlsContext(RlsContextHelper rlsContext) {
+        this.rlsContext = rlsContext;
+    }
+
     @Scheduled(fixedDelayString = "${RATVIC_OBJECT_STORAGE_ORPHAN_CLEANUP_INTERVAL_MS:86400000}",
             initialDelayString = "${RATVIC_OBJECT_STORAGE_ORPHAN_CLEANUP_INITIAL_DELAY_MS:300000}")
+    @Transactional(readOnly = true)
     public void reconcileOrphanObjects() {
         if (!enabled || !storage.isEnabled()) return;
+        if (rlsContext != null) {
+            rlsContext.enableAdminBypass();
+        }
 
         Instant cutoff = Instant.now().minus(gracePeriod);
         int deleted = 0;

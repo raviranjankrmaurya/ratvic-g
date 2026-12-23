@@ -91,6 +91,8 @@ public class DocumentExtractionQueueService {
 
     @Transactional(readOnly = true)
     public SourceDocument loadSource(ClaimedJob job) {
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
+                job.organizationId().toString());
         DocumentEntity document = documents.findByIdAndOrganizationId(job.documentId(), job.organizationId())
                 .orElseThrow(() -> new DocumentNotProcessableException("Source document no longer exists."));
         if (document.getDeletedAt() != null) {

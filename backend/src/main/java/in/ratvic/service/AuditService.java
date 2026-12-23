@@ -7,11 +7,15 @@ import in.ratvic.domain.SecurityAlertEntity;
 import in.ratvic.repository.AuditLogRepository;
 import in.ratvic.repository.SecurityAlertRepository;
 import in.ratvic.repository.UserRepository;
+import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +25,7 @@ public class AuditService {
     private static final Set<String> SECRET_KEY_MARKERS = Set.of(
             "password", "secret", "token", "apikey", "api_key", "privatekey", "private_key",
             "authorization", "cookie", "credential", "otp", "passphrase");
+    private static final List<String> ACTIVE_ALERT_STATUSES = List.of("OPEN", "ACKNOWLEDGED", "INVESTIGATING");
 
     private final AuditLogRepository auditLogRepository;
     private final SecurityAlertRepository securityAlertRepository;
@@ -76,24 +81,63 @@ public class AuditService {
 
         String severity = classifySeverity(eventType, outcome);
         entry.setSeverity(severity);
-        entry.setCorrelationId(UUID.randomUUID().toString().substring(0, 12));
+        String mdcCorr = MDC.get("correlationId");
+        entry.setCorrelationId((mdcCorr != null && !mdcCorr.isBlank()) ? mdcCorr : UUID.randomUUID().toString().substring(0, 12));
 
         Map<String, Object> sanitized = redactMetadata(metadata);
         entry.setMetadataJson(sanitized);
         AuditLogEntity saved = auditLogRepository.save(entry);
 
         if ("HIGH".equals(severity) || "CRITICAL".equals(severity)) {
-            SecurityAlertEntity alert = new SecurityAlertEntity();
-            alert.setAuditLogId(saved.getId());
-            alert.setAlertType(eventType);
-            alert.setSeverity(severity);
-            alert.setStatus("OPEN");
-            alert.setOrganizationId(organizationId);
-            alert.setActorEmail(actorEmail);
-            alert.setSummary(buildAlertSummary(eventType, outcome, resourceType, resourceId));
-            alert.setDetailsJson(sanitized);
-            securityAlertRepository.save(alert);
+            Instant now = Instant.now();
+            String dedupKey = buildDedupKey(eventType, resourceType, resourceId, actorEmail);
+            Optional<SecurityAlertEntity> existingActive = dedupKey == null
+                    ? Optional.empty()
+                    : securityAlertRepository.findFirstByAlertTypeAndDedupKeyAndStatusInOrderByCreatedAtDesc(
+                            eventType, dedupKey, ACTIVE_ALERT_STATUSES);
+
+            if (existingActive.isPresent()) {
+                SecurityAlertEntity existing = existingActive.get();
+                int nextCount = existing.getOccurrenceCount() + 1;
+                existing.setOccurrenceCount(nextCount);
+                existing.setLastSeenAt(now);
+                existing.setUpdatedAt(now);
+                existing.setAuditLogId(saved.getId());
+                existing.setSummary(buildAlertSummary(eventType, outcome, resourceType, resourceId)
+                        + " (" + nextCount + " occurrences)");
+                Map<String, Object> mergedDetails = new LinkedHashMap<>(sanitized);
+                mergedDetails.put("occurrenceCount", nextCount);
+                mergedDetails.put("lastCorrelationId", entry.getCorrelationId());
+                existing.setDetailsJson(mergedDetails);
+                securityAlertRepository.save(existing);
+            } else {
+                SecurityAlertEntity alert = new SecurityAlertEntity();
+                alert.setAuditLogId(saved.getId());
+                alert.setAlertType(eventType);
+                alert.setSeverity(severity);
+                alert.setStatus("OPEN");
+                alert.setOrganizationId(organizationId);
+                alert.setActorEmail(actorEmail);
+                alert.setDedupKey(dedupKey);
+                alert.setOccurrenceCount(1);
+                alert.setFirstSeenAt(now);
+                alert.setLastSeenAt(now);
+                alert.setSummary(buildAlertSummary(eventType, outcome, resourceType, resourceId));
+                alert.setDetailsJson(sanitized);
+                securityAlertRepository.save(alert);
+            }
         }
+    }
+
+    private String buildDedupKey(String eventType, String resourceType, String resourceId, String actorEmail) {
+        String ev = eventType == null ? "" : eventType.toUpperCase(Locale.ROOT);
+        if (resourceId != null && !resourceId.isBlank()) {
+            return ev + ":" + (resourceType != null ? resourceType : "RESOURCE") + ":" + resourceId;
+        }
+        if (actorEmail != null && !actorEmail.isBlank()) {
+            return ev + ":ACTOR:" + actorEmail.toLowerCase(Locale.ROOT);
+        }
+        return null;
     }
 
     public static String classifySeverity(String eventType, String outcome) {

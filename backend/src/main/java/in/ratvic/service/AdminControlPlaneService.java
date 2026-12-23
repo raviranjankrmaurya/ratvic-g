@@ -4,6 +4,7 @@ package in.ratvic.service;
 
 import in.ratvic.domain.*;
 import in.ratvic.repository.*;
+import in.ratvic.security.RlsContextHelper;
 import in.ratvic.web.exception.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -12,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -53,6 +55,10 @@ public class AdminControlPlaneService {
     private final AuditService auditService;
     private final EmailDomainSecurityService emailDomainSecurityService;
     private final PasswordEncoder passwordEncoder;
+    private RlsContextHelper rlsContext;
+    private RustEngineClient rustEngineClient;
+    private DoclingClient doclingClient;
+    private AgentOrchestratorClient orchestratorClient;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public AdminControlPlaneService(
@@ -104,8 +110,27 @@ public class AdminControlPlaneService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    @Autowired(required = false)
+    public void setOperationalHelpers(
+            RlsContextHelper rlsContext,
+            RustEngineClient rustEngineClient,
+            DoclingClient doclingClient,
+            AgentOrchestratorClient orchestratorClient) {
+        this.rlsContext = rlsContext;
+        this.rustEngineClient = rustEngineClient;
+        this.doclingClient = doclingClient;
+        this.orchestratorClient = orchestratorClient;
+    }
+
+    private void bypassRls() {
+        if (rlsContext != null) {
+            rlsContext.enableAdminBypass();
+        }
+    }
+
     @Transactional
     public Map<String, Object> getOverviewSummary() {
+        bypassRls();
         List<OrganizationEntity> orgs = orgRepo.findAll();
         List<UserEntity> users = userRepo.findAll();
         List<PlatformProductEntity> products = productRepo.findAll();
@@ -197,14 +222,57 @@ public class AdminControlPlaneService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listOrganizations() {
+        bypassRls();
         return orgRepo.findAll().stream()
                 .sorted(Comparator.comparing(OrganizationEntity::getCreatedAt).reversed())
                 .map(this::toOrgSummary)
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, Object> findDuplicateOrganizations() {
+        bypassRls();
+        List<OrganizationEntity> orgs = orgRepo.findAll();
+        Map<String, List<OrganizationEntity>> byNormalizedName = new LinkedHashMap<>();
+        Map<String, List<OrganizationEntity>> byGstin = new LinkedHashMap<>();
+        for (OrganizationEntity org : orgs) {
+            String normName = org.getName() == null ? "" : org.getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "");
+            if (!normName.isBlank()) {
+                byNormalizedName.computeIfAbsent(normName, k -> new ArrayList<>()).add(org);
+            }
+            if (StringUtils.hasText(org.getGstin())) {
+                byGstin.computeIfAbsent(org.getGstin().trim().toUpperCase(Locale.ROOT), k -> new ArrayList<>()).add(org);
+            }
+        }
+        List<Map<String, Object>> duplicateClusters = new ArrayList<>();
+        byNormalizedName.forEach((key, group) -> {
+            if (group.size() > 1) {
+                duplicateClusters.add(Map.of(
+                        "matchType", "NORMALIZED_NAME",
+                        "matchKey", key,
+                        "count", group.size(),
+                        "organizations", group.stream().map(this::toOrgSummary).toList()));
+            }
+        });
+        byGstin.forEach((key, group) -> {
+            if (group.size() > 1) {
+                duplicateClusters.add(Map.of(
+                        "matchType", "GSTIN",
+                        "matchKey", key,
+                        "count", group.size(),
+                        "organizations", group.stream().map(this::toOrgSummary).toList()));
+            }
+        });
+        return Map.of(
+                "totalOrganizationsScanned", orgs.size(),
+                "duplicateClusterCount", duplicateClusters.size(),
+                "clusters", duplicateClusters,
+                "policyNote", "Detected duplicate candidates for non-destructive administrative review; zero records modified automatically.");
+    }
+
     @Transactional
     public Map<String, Object> createOrganization(UUID actorUserId, Map<String, Object> body, String ip) {
+        bypassRls();
         String name = String.valueOf(body.getOrDefault("name", "")).trim();
         if (!StringUtils.hasText(name)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ORGANIZATION_NAME", "Organization name is required.");
@@ -223,12 +291,20 @@ public class AdminControlPlaneService {
         org.setSlug(uniqueSlug);
         org.setIndustry(StringUtils.hasText(str(body.get("industry"))) ? str(body.get("industry")) : "Enterprise Operations");
         org.setCompanySize(StringUtils.hasText(str(body.get("companySize"))) ? str(body.get("companySize")) : "51-200");
-        org.setCountry(StringUtils.hasText(str(body.get("country"))) ? str(body.get("country")) : "India");
+        org.setCountry(normalizeCountry(str(body.get("country"))));
         org.setStatus("ACTIVE");
-        org.setWebsite(str(body.get("website")));
+        org.setWebsite(validateWebsiteUrl(str(body.get("website"))));
         org.setPrimaryContact(str(body.get("primaryContact")));
-        org.setBusinessEmail(str(body.get("businessEmail")));
-        org.setOwnerEmail(str(body.get("ownerEmail")));
+        String businessEmail = str(body.get("businessEmail"));
+        if (StringUtils.hasText(businessEmail)) {
+            org.setBusinessEmail(emailDomainSecurityService.normalizeAndValidateEmail(
+                    businessEmail, "admin_org_business_email", actorUserId, ip));
+        }
+        String ownerEmail = str(body.get("ownerEmail"));
+        if (StringUtils.hasText(ownerEmail)) {
+            org.setOwnerEmail(emailDomainSecurityService.normalizeAndValidateEmail(
+                    ownerEmail, "admin_org_owner_email", actorUserId, ip));
+        }
         org = orgRepo.save(org);
 
         auditService.record(org.getId(), actorUserId, "ORGANIZATION_CREATED", "ORGANIZATION", org.getId().toString(),
@@ -238,16 +314,27 @@ public class AdminControlPlaneService {
 
     @Transactional
     public Map<String, Object> updateOrganization(UUID actorUserId, UUID orgId, Map<String, Object> body, String ip) {
+        bypassRls();
         OrganizationEntity org = orgRepo.findById(orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORGANIZATION_NOT_FOUND", "Organization not found."));
         if (StringUtils.hasText(str(body.get("name")))) org.setName(str(body.get("name")));
         if (body.containsKey("industry")) org.setIndustry(str(body.get("industry")));
         if (body.containsKey("companySize")) org.setCompanySize(str(body.get("companySize")));
-        if (body.containsKey("country")) org.setCountry(str(body.get("country")));
-        if (body.containsKey("website")) org.setWebsite(str(body.get("website")));
+        if (body.containsKey("country")) org.setCountry(normalizeCountry(str(body.get("country"))));
+        if (body.containsKey("website")) org.setWebsite(validateWebsiteUrl(str(body.get("website"))));
         if (body.containsKey("primaryContact")) org.setPrimaryContact(str(body.get("primaryContact")));
-        if (body.containsKey("businessEmail")) org.setBusinessEmail(str(body.get("businessEmail")));
-        if (body.containsKey("ownerEmail")) org.setOwnerEmail(str(body.get("ownerEmail")));
+        if (body.containsKey("businessEmail")) {
+            String be = str(body.get("businessEmail"));
+            org.setBusinessEmail(StringUtils.hasText(be)
+                    ? emailDomainSecurityService.normalizeAndValidateEmail(be, "admin_org_business_email", actorUserId, ip)
+                    : null);
+        }
+        if (body.containsKey("ownerEmail")) {
+            String oe = str(body.get("ownerEmail"));
+            org.setOwnerEmail(StringUtils.hasText(oe)
+                    ? emailDomainSecurityService.normalizeAndValidateEmail(oe, "admin_org_owner_email", actorUserId, ip)
+                    : null);
+        }
         if (StringUtils.hasText(str(body.get("status")))) {
             String nextStatus = str(body.get("status")).toUpperCase(Locale.ROOT);
             if (!Set.of("ACTIVE", "SUSPENDED").contains(nextStatus)) {
@@ -266,6 +353,7 @@ public class AdminControlPlaneService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getOrganizationDetail(UUID orgId) {
+        bypassRls();
         OrganizationEntity org = orgRepo.findById(orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORGANIZATION_NOT_FOUND", "Organization not found."));
 
@@ -336,6 +424,7 @@ public class AdminControlPlaneService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listUsers() {
+        bypassRls();
         return userRepo.findAll().stream()
                 .sorted(Comparator.comparing(UserEntity::getCreatedAt).reversed())
                 .map(this::toUserSummary)
@@ -344,6 +433,7 @@ public class AdminControlPlaneService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getUserDetail(UUID userId) {
+        bypassRls();
         UserEntity u = userRepo.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
         List<Map<String, Object>> orgMemberships = memberRepo.findByUserIdOrderByCreatedAtAsc(userId).stream()
@@ -427,6 +517,7 @@ public class AdminControlPlaneService {
 
     @Transactional
     public Map<String, Object> updateUser(UUID actorUserId, UUID targetUserId, Map<String, Object> body, String ip) {
+        bypassRls();
         UserEntity user = userRepo.findById(targetUserId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
 
@@ -466,8 +557,15 @@ public class AdminControlPlaneService {
             String prevRole = user.getRole();
             user.setRole(nextRole);
             if (!prevRole.equals(nextRole)) {
+                int revokedSessions = refreshTokenRepo.revokeAllForUser(targetUserId, Instant.now());
+                String reason = StringUtils.hasText(str(body.get("reason"))) ? str(body.get("reason")) : "Role updated via RATVIC Console";
                 auditService.record(actorUserId, "USER_ROLE_CHANGED", "USER", targetUserId.toString(),
-                        "SUCCESS", ip, Map.of("email", user.getEmail(), "previousRole", prevRole, "newRole", nextRole));
+                        "SUCCESS", ip, Map.of(
+                                "email", user.getEmail(),
+                                "previousRole", prevRole,
+                                "newRole", nextRole,
+                                "revokedSessions", revokedSessions,
+                                "reason", reason));
             }
         }
 
@@ -647,10 +745,44 @@ public class AdminControlPlaneService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listAgents() {
+        bypassRls();
         Map<UUID, String> orgNames = orgNameMap();
+        Map<UUID, String> orgStatuses = new HashMap<>();
+        orgRepo.findAll().forEach(o -> orgStatuses.put(o.getId(), o.getStatus() != null ? o.getStatus() : "ACTIVE"));
+        boolean rustHealthy = rustEngineClient == null || rustEngineClient.probeHealth().healthy();
+        boolean doclingHealthy = doclingClient == null || !doclingClient.isEnabled()
+                || isHealthy(doclingClient.health().get("status"));
+        boolean orchestratorHealthy = orchestratorClient == null || !orchestratorClient.isEnabled()
+                || isHealthy(orchestratorClient.health().get("status"));
+
         return agentRepo.findAll().stream()
                 .sorted(Comparator.comparing(AiAgentEntity::getUpdatedAt).reversed())
                 .map(a -> {
+                    String orgStatus = orgStatuses.getOrDefault(a.getOrganizationId(), "ACTIVE");
+                    List<String> reasons = new ArrayList<>();
+                    String readiness;
+                    if ("DISABLED_EMERGENCY".equalsIgnoreCase(a.getStatus())) {
+                        readiness = "DISABLED";
+                        reasons.add("Emergency disabled by administrator.");
+                    } else if (!"ACTIVE".equalsIgnoreCase(a.getStatus())) {
+                        readiness = "DISABLED";
+                        reasons.add("Agent status is " + a.getStatus() + ".");
+                    } else if ("SUSPENDED".equalsIgnoreCase(orgStatus) || "ARCHIVED".equalsIgnoreCase(orgStatus)) {
+                        readiness = "ERROR";
+                        reasons.add("Organization workspace is " + orgStatus + ".");
+                    } else if (a.getAllowedTools() == null || a.getAllowedTools().isEmpty()) {
+                        readiness = "ERROR";
+                        reasons.add("No allowed tools configured.");
+                    } else if (!rustHealthy || !doclingHealthy || !orchestratorHealthy) {
+                        readiness = "DEGRADED";
+                        if (!rustHealthy) reasons.add("Rust engine unreachable.");
+                        if (!doclingHealthy) reasons.add("Docling worker unreachable.");
+                        if (!orchestratorHealthy) reasons.add("LangGraph orchestrator unreachable.");
+                    } else {
+                        readiness = "READY";
+                        reasons.add("All configured runtime dependencies verified.");
+                    }
+
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", a.getId());
                     m.put("organizationId", a.getOrganizationId());
@@ -659,6 +791,8 @@ public class AdminControlPlaneService {
                     m.put("purpose", a.getPurpose());
                     m.put("modelProvider", a.getModelProvider());
                     m.put("status", a.getStatus());
+                    m.put("operationalReadiness", readiness);
+                    m.put("readinessReasons", reasons);
                     m.put("requireHumanApproval", a.isRequireHumanApproval());
                     m.put("allowedTools", a.getAllowedTools());
                     m.put("maxSpendPerRunUsd", a.getMaxSpendPerRunUsd());
@@ -675,6 +809,7 @@ public class AdminControlPlaneService {
 
     @Transactional
     public AiAgentEntity updateAgentStatus(UUID actorUserId, String actorEmail, UUID id, String status, String reason, String ip) {
+        bypassRls();
         AiAgentEntity a = agentRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND", "Agent not found."));
         String normalized = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
@@ -700,6 +835,7 @@ public class AdminControlPlaneService {
 
     @Transactional
     public AiAgentEntity updateAgentGovernance(UUID actorUserId, UUID id, Map<String, Object> body, String ip) {
+        bypassRls();
         AiAgentEntity a = agentRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND", "Agent not found."));
         if (body.get("allowedTools") instanceof List<?> tools) {
@@ -722,6 +858,7 @@ public class AdminControlPlaneService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listIntegrations() {
+        bypassRls();
         Map<UUID, String> orgNames = orgNameMap();
         return integrationRepo.findAll().stream()
                 .sorted(Comparator.comparing(IntegrationEntity::getCreatedAt).reversed())
@@ -734,6 +871,10 @@ public class AdminControlPlaneService {
                     m.put("provider", clean.getProvider());
                     m.put("category", clean.getCategory());
                     m.put("status", clean.getStatus());
+                    m.put("verificationStatus", clean.getVerificationStatus());
+                    m.put("lastVerifiedAt", clean.getLastVerifiedAt());
+                    m.put("nextRetryAt", clean.getNextRetryAt());
+                    m.put("dlqStatus", clean.getDlqStatus());
                     m.put("endpointUrl", clean.getEndpointUrl());
                     m.put("syncFrequency", clean.getSyncFrequency());
                     m.put("retryCount", clean.getRetryCount());
@@ -749,12 +890,25 @@ public class AdminControlPlaneService {
 
     @Transactional
     public IntegrationEntity updateIntegrationStatus(UUID actorUserId, UUID id, String status, String ip) {
+        bypassRls();
         IntegrationEntity conn = integrationRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
         String normalized = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
-        if (!Set.of("CONNECTED", "PAUSED", "ERROR", "DISABLED").contains(normalized)) {
+        if (!Set.of("NOT_CONNECTED", "CONNECTED", "PAUSED", "ERROR", "DISABLED").contains(normalized)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INTEGRATION_STATUS",
-                    "Status must be CONNECTED, PAUSED, ERROR, or DISABLED.");
+                    "Status must be NOT_CONNECTED, CONNECTED, PAUSED, ERROR, or DISABLED.");
+        }
+        if ("CONNECTED".equals(normalized)) {
+            boolean hasEndpoint = StringUtils.hasText(conn.getEndpointUrl());
+            boolean hasSecret = StringUtils.hasText(conn.getSecretRef());
+            if (!hasEndpoint || !hasSecret) {
+                throw new ApiException(HttpStatus.CONFLICT, "INTEGRATION_NOT_VERIFIED",
+                        "Cannot mark integration CONNECTED without configured endpointUrl and vault secretRef.");
+            }
+            conn.setVerificationStatus("VERIFIED");
+            conn.setLastVerifiedAt(Instant.now());
+            conn.setLastErrorMessage(null);
+            conn.setDlqStatus(null);
         }
         conn.setStatus(normalized);
         conn.setUpdatedAt(Instant.now());
@@ -764,12 +918,73 @@ public class AdminControlPlaneService {
         return sanitizeIntegrationForReturn(conn);
     }
 
+    @Transactional
+    public IntegrationEntity verifyIntegration(UUID actorUserId, UUID id, String ip) {
+        bypassRls();
+        IntegrationEntity conn = integrationRepo.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
+        boolean hasEndpoint = StringUtils.hasText(conn.getEndpointUrl())
+                && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
+        boolean hasSecret = StringUtils.hasText(conn.getSecretRef());
+        Instant now = Instant.now();
+        if (!hasEndpoint || !hasSecret) {
+            int nextRetry = conn.getRetryCount() + 1;
+            conn.setRetryCount(nextRetry);
+            conn.setVerificationStatus("FAILED");
+            conn.setStatus("ERROR");
+            conn.setLastErrorMessage(!hasEndpoint
+                    ? "Valid HTTP/HTTPS endpointUrl is missing."
+                    : "Encrypted secretRef / vault credential reference is missing.");
+            conn.setDlqStatus(nextRetry >= 3 ? "DEAD_LETTER" : "RETRY_PENDING");
+            long delayMinutes = Math.min(360L, 15L * (1L << Math.min(nextRetry - 1, 5)));
+            conn.setNextRetryAt(now.plus(Duration.ofMinutes(delayMinutes)));
+        } else {
+            conn.setVerificationStatus("VERIFIED");
+            conn.setStatus("CONNECTED");
+            conn.setLastVerifiedAt(now);
+            conn.setLastErrorMessage(null);
+            conn.setRetryCount(0);
+            conn.setDlqStatus(null);
+            conn.setNextRetryAt(null);
+        }
+        conn.setUpdatedAt(now);
+        conn = integrationRepo.save(conn);
+        auditService.record(conn.getOrganizationId(), actorUserId, "ADMIN_INTEGRATION_VERIFIED",
+                "INTEGRATION", id.toString(), conn.getVerificationStatus(), ip,
+                Map.of("provider", conn.getProvider(), "retryCount", conn.getRetryCount()));
+        return sanitizeIntegrationForReturn(conn);
+    }
+
     // ---------- Delivery Projects ----------
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listProjects() {
+        bypassRls();
+        LocalDate today = LocalDate.now();
         return projectRepo.findAllByOrderByUpdatedAtDesc().stream()
                 .map(p -> {
+                    List<AdminProjectMilestoneEntity> milestones =
+                            milestoneRepo.findByProjectIdOrderByDueDateAscCreatedAtAsc(p.getId());
+                    int totalM = milestones.size();
+                    long completedM = milestones.stream().filter(ms -> "COMPLETED".equalsIgnoreCase(ms.getStatus())).count();
+                    long overdueM = milestones.stream()
+                            .filter(ms -> !"COMPLETED".equalsIgnoreCase(ms.getStatus())
+                                    && ms.getDueDate() != null && ms.getDueDate().isBefore(today))
+                            .count();
+                    int pct = totalM == 0 ? ("COMPLETED".equalsIgnoreCase(p.getStatus()) ? 100 : 0)
+                            : (int) Math.round((completedM * 100.0) / totalM);
+                    String computedHealth;
+                    if ("BLOCKED".equalsIgnoreCase(p.getStatus())) {
+                        computedHealth = "BLOCKED";
+                    } else if ("COMPLETED".equalsIgnoreCase(p.getStatus())
+                            || ("COMPLETED".equalsIgnoreCase(p.getPhase()) && totalM > 0 && completedM == totalM)) {
+                        computedHealth = "COMPLETED";
+                    } else if (overdueM > 0 || "AT_RISK".equalsIgnoreCase(p.getStatus())) {
+                        computedHealth = "AT_RISK";
+                    } else {
+                        computedHealth = "ON_TRACK";
+                    }
+
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", p.getId());
                     m.put("organizationId", p.getOrganizationId());
@@ -778,11 +993,16 @@ public class AdminControlPlaneService {
                     m.put("phase", p.getPhase());
                     m.put("status", p.getStatus());
                     m.put("health", p.getHealth());
+                    m.put("computedHealth", computedHealth);
+                    m.put("totalMilestones", totalM);
+                    m.put("completedMilestones", completedM);
+                    m.put("overdueMilestones", overdueM);
+                    m.put("completionPct", pct);
                     m.put("ownerEmail", p.getOwnerEmail());
                     m.put("startDate", p.getStartDate());
                     m.put("targetDate", p.getTargetDate());
                     m.put("summary", p.getSummary());
-                    m.put("milestones", milestoneRepo.findByProjectIdOrderByDueDateAscCreatedAtAsc(p.getId()));
+                    m.put("milestones", milestones);
                     m.put("history", projectHistoryRepo.findByProjectIdOrderByChangedAtDesc(p.getId()));
                     m.put("createdAt", p.getCreatedAt());
                     m.put("updatedAt", p.getUpdatedAt());
@@ -935,17 +1155,26 @@ public class AdminControlPlaneService {
 
     @Transactional
     public OrganizationSubscriptionEntity createSubscription(UUID actorUserId, Map<String, Object> body, String ip) {
+        bypassRls();
         String orgName = String.valueOf(body.getOrDefault("organizationName", "Enterprise Customer")).trim();
         BigDecimal monthlyUsd = new BigDecimal(String.valueOf(body.getOrDefault("monthlyUsd", "2500.00")));
         BigDecimal discountPct = body.get("discountPct") != null ? new BigDecimal(String.valueOf(body.get("discountPct"))) : BigDecimal.ZERO;
         if (monthlyUsd.compareTo(BigDecimal.ZERO) < 0 || discountPct.compareTo(BigDecimal.ZERO) < 0 || discountPct.compareTo(new BigDecimal("100")) > 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BILLING_AMOUNT", "Subscription amount and discount must be non-negative.");
         }
+        String productCode = str(body.get("productCode"));
+        if (StringUtils.hasText(productCode)) {
+            String normalizedCode = slugify(productCode);
+            productRepo.findByCode(normalizedCode)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PRODUCT_NOT_FOUND",
+                            "Referenced productCode does not exist: " + normalizedCode));
+            productCode = normalizedCode;
+        }
 
         OrganizationSubscriptionEntity sub = new OrganizationSubscriptionEntity();
         orgRepo.findByNameIgnoreCase(orgName).ifPresent(o -> sub.setOrganizationId(o.getId()));
         sub.setOrganizationName(orgName);
-        sub.setProductCode(str(body.get("productCode")));
+        sub.setProductCode(productCode);
         sub.setPlanTier(String.valueOf(body.getOrDefault("planTier", "ENTERPRISE_VPC")));
         sub.setBillingInterval(String.valueOf(body.getOrDefault("billingInterval", "MONTHLY")).toUpperCase(Locale.ROOT));
         sub.setCurrency(String.valueOf(body.getOrDefault("currency", "USD")).toUpperCase(Locale.ROOT));
@@ -986,22 +1215,54 @@ public class AdminControlPlaneService {
 
     @Transactional
     public OrganizationSubscriptionEntity updateSubscription(UUID actorUserId, UUID id, Map<String, Object> body, String ip) {
+        bypassRls();
         OrganizationSubscriptionEntity sub = subscriptionRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SUBSCRIPTION_NOT_FOUND", "Subscription not found."));
-        if (StringUtils.hasText(str(body.get("billingStatus")))) sub.setBillingStatus(str(body.get("billingStatus")).toUpperCase(Locale.ROOT));
+        String prevStatus = sub.getBillingStatus();
+        if (StringUtils.hasText(str(body.get("billingStatus")))) {
+            String nextStatus = str(body.get("billingStatus")).toUpperCase(Locale.ROOT);
+            if (!Set.of("TRIAL", "ACTIVE", "PENDING_INVOICE", "PAST_DUE", "SUSPENDED", "CANCELLED", "EXPIRED").contains(nextStatus)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BILLING_STATUS", "Unsupported billingStatus: " + nextStatus);
+            }
+            sub.setBillingStatus(nextStatus);
+        }
+        if (StringUtils.hasText(str(body.get("productCode")))) {
+            String normalizedCode = slugify(str(body.get("productCode")));
+            productRepo.findByCode(normalizedCode)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PRODUCT_NOT_FOUND",
+                            "Referenced productCode does not exist: " + normalizedCode));
+            sub.setProductCode(normalizedCode);
+        }
         if (StringUtils.hasText(str(body.get("planTier")))) sub.setPlanTier(str(body.get("planTier")));
         if (body.get("seatLimit") != null) sub.setSeatLimit(Integer.parseInt(String.valueOf(body.get("seatLimit"))));
-        if (body.get("monthlyUsd") != null) sub.setMonthlyUsd(new BigDecimal(String.valueOf(body.get("monthlyUsd"))));
-        if (body.get("discountPct") != null) sub.setDiscountPct(new BigDecimal(String.valueOf(body.get("discountPct"))));
+        if (body.get("monthlyUsd") != null) {
+            BigDecimal nextMonthly = new BigDecimal(String.valueOf(body.get("monthlyUsd")));
+            if (nextMonthly.compareTo(BigDecimal.ZERO) < 0) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BILLING_AMOUNT", "Monthly USD cannot be negative.");
+            }
+            sub.setMonthlyUsd(nextMonthly);
+        }
+        if (body.get("discountPct") != null) {
+            BigDecimal nextDiscount = new BigDecimal(String.valueOf(body.get("discountPct")));
+            if (nextDiscount.compareTo(BigDecimal.ZERO) < 0 || nextDiscount.compareTo(new BigDecimal("100")) > 0) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BILLING_AMOUNT", "Discount must be between 0 and 100%.");
+            }
+            sub.setDiscountPct(nextDiscount);
+        }
+        BigDecimal netFactor = BigDecimal.ONE.subtract(sub.getDiscountPct().divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP));
+        BigDecimal netMonthly = sub.getMonthlyUsd().multiply(netFactor).setScale(2, RoundingMode.HALF_UP);
+        sub.setContractValue(netMonthly.multiply(new BigDecimal("12")).setScale(2, RoundingMode.HALF_UP));
+        sub.setInvoicedAmount(netMonthly);
         sub.setUpdatedAt(Instant.now());
         sub = subscriptionRepo.save(sub);
         auditService.record(actorUserId, "ADMIN_BILLING_UPDATED", "BILLING_SUBSCRIPTION", id.toString(),
-                "SUCCESS", ip, Map.of("billingStatus", sub.getBillingStatus(), "planTier", sub.getPlanTier()));
+                "SUCCESS", ip, Map.of("previousStatus", prevStatus, "billingStatus", sub.getBillingStatus(), "planTier", sub.getPlanTier(), "monthlyUsd", sub.getMonthlyUsd()));
         return sub;
     }
 
     @Transactional
     public BillingInvoiceEntity recordInvoicePaymentOrAdjustment(UUID actorUserId, String actorEmail, UUID invoiceId, Map<String, Object> body, String ip) {
+        bypassRls();
         BillingInvoiceEntity inv = invoiceRepo.findById(invoiceId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVOICE_NOT_FOUND", "Invoice not found."));
         String action = String.valueOf(body.getOrDefault("action", "MARK_PAID")).toUpperCase(Locale.ROOT);
@@ -1011,20 +1272,45 @@ public class AdminControlPlaneService {
             inv.setCollectedAmount(inv.getTotalAmount());
             inv.setStatus("PAID");
             inv.setPaidAt(Instant.now());
-        } else if ("CREDIT".equals(action) && body.get("amount") != null) {
-            BigDecimal credit = new BigDecimal(String.valueOf(body.get("amount"))).max(BigDecimal.ZERO);
+        } else if (("CREDIT".equals(action) || "REFUND".equals(action)) && body.get("amount") != null) {
+            BigDecimal amount = new BigDecimal(String.valueOf(body.get("amount")));
+            if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ADJUSTMENT_AMOUNT", "Adjustment amount must be greater than zero.");
+            }
+            if ("REFUND".equals(action)) {
+                BigDecimal nextCollected = inv.getCollectedAmount().subtract(amount).max(BigDecimal.ZERO);
+                inv.setCollectedAmount(nextCollected);
+                inv.setStatus(nextCollected.compareTo(BigDecimal.ZERO) == 0 ? "REFUNDED" : "PARTIALLY_REFUNDED");
+            } else {
+                BigDecimal nextTotal = inv.getTotalAmount().subtract(amount).max(BigDecimal.ZERO);
+                inv.setDiscountAmount(inv.getDiscountAmount().add(amount).setScale(2, RoundingMode.HALF_UP));
+                inv.setTotalAmount(nextTotal);
+                inv.setCollectedAmount(inv.getCollectedAmount().min(nextTotal));
+                if (nextTotal.compareTo(BigDecimal.ZERO) == 0) {
+                    inv.setStatus("PAID");
+                }
+            }
             inv.setAdjustmentNote(reason);
             BillingAdjustmentEntity adj = new BillingAdjustmentEntity();
             adj.setSubscriptionId(inv.getSubscriptionId());
             adj.setInvoiceId(inv.getId());
-            adj.setAdjustmentType("CREDIT_NOTE");
-            adj.setAmount(credit);
+            adj.setAdjustmentType("REFUND".equals(action) ? "REFUND" : "CREDIT_NOTE");
+            adj.setAmount(amount);
             adj.setCurrency(inv.getCurrency());
             adj.setReason(reason);
             adj.setCreatedByEmail(actorEmail);
             adjustmentRepo.save(adj);
         }
         inv = invoiceRepo.save(inv);
+        final UUID subId = inv.getSubscriptionId();
+        subscriptionRepo.findById(subId).ifPresent(sub -> {
+            BigDecimal collectedSum = invoiceRepo.findAll().stream()
+                    .filter(i -> subId.equals(i.getSubscriptionId()))
+                    .map(BillingInvoiceEntity::getCollectedAmount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            sub.setCollectedAmount(collectedSum);
+            subscriptionRepo.save(sub);
+        });
         auditService.record(actorUserId, "BILLING_INVOICE_" + action, "BILLING_INVOICE", inv.getId().toString(),
                 inv.getStatus(), ip, Map.of("invoiceNumber", inv.getInvoiceNumber(), "reason", reason));
         return inv;
@@ -1195,6 +1481,7 @@ public class AdminControlPlaneService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getDisposableEmailAuditReport() {
+        bypassRls();
         List<UserEntity> allUsers = userRepo.findAll();
         List<Map<String, Object>> flaggedUsers = new ArrayList<>();
         for (UserEntity u : allUsers) {
@@ -1299,6 +1586,35 @@ public class AdminControlPlaneService {
             case "LOW" -> Duration.ofHours(72);
             default -> Duration.ofHours(24);
         };
+    }
+
+    private boolean isHealthy(Object raw) {
+        if (raw == null) return false;
+        String s = String.valueOf(raw);
+        return "UP".equalsIgnoreCase(s) || "OK".equalsIgnoreCase(s) || "healthy".equalsIgnoreCase(s);
+    }
+
+    private String normalizeCountry(String raw) {
+        if (!StringUtils.hasText(raw)) return "India";
+        String trimmed = raw.trim();
+        if ("IN".equalsIgnoreCase(trimmed) || "india".equalsIgnoreCase(trimmed)) return "India";
+        if ("US".equalsIgnoreCase(trimmed) || "USA".equalsIgnoreCase(trimmed) || "united states".equalsIgnoreCase(trimmed)) {
+            return "United States";
+        }
+        if ("UK".equalsIgnoreCase(trimmed) || "GB".equalsIgnoreCase(trimmed) || "united kingdom".equalsIgnoreCase(trimmed)) {
+            return "United Kingdom";
+        }
+        return trimmed;
+    }
+
+    private String validateWebsiteUrl(String raw) {
+        if (!StringUtils.hasText(raw)) return null;
+        String trimmed = raw.trim();
+        if (!trimmed.matches("^https?://[^\\s]{3,250}$")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_WEBSITE_URL",
+                    "Website URL must begin with https:// or http://.");
+        }
+        return trimmed;
     }
 
     private String slugify(String raw) {

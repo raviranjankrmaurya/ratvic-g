@@ -468,6 +468,13 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     admin: {
       getOverview: () => request<AdminOverviewSummary>("/api/v1/admin/overview"),
       getOrganizations: () => request<AdminOrganizationSummary[]>("/api/v1/admin/organizations"),
+      getDuplicateOrganizations: () =>
+        request<{
+          totalOrganizationsScanned: number;
+          duplicateClusterCount: number;
+          clusters: Array<{ matchType: string; matchKey: string; count: number; organizations: AdminOrganizationSummary[] }>;
+          policyNote: string;
+        }>("/api/v1/admin/organizations/duplicates"),
       getOrganizationDetail: (id: string) => request<AdminOrganizationDetail>(`/api/v1/admin/organizations/${id}`),
       createOrganization: (body: Record<string, unknown>) =>
         request<AdminOrganizationSummary>("/api/v1/admin/organizations", { method: "POST", body: JSON.stringify(body) }),
@@ -485,7 +492,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       getUserDetail: (id: string) => request<AdminUserDetail>(`/api/v1/admin/users/${id}`),
       updateUserRoleAndStatus: (
         id: string,
-        body: { role?: string; accountStatus?: string; fullName?: string; jobTitle?: string; email?: string }
+        body: { role?: string; accountStatus?: string; fullName?: string; jobTitle?: string; email?: string; reason?: string }
       ) =>
         request<UserProfile>(`/api/v1/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       getProducts: () => request<PlatformProductItem[]>("/api/v1/admin/products"),
@@ -520,6 +527,8 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "PATCH",
           body: JSON.stringify({ status }),
         }),
+      verifyGlobalIntegration: (id: string) =>
+        request<AdminIntegrationItem>(`/api/v1/admin/integrations/${id}/verify`, { method: "POST" }),
       getProjects: () => request<AdminProjectItem[]>("/api/v1/admin/projects"),
       createProject: (body: Record<string, unknown>) =>
         request<AdminProjectItem>("/api/v1/admin/projects", { method: "POST", body: JSON.stringify(body) }),

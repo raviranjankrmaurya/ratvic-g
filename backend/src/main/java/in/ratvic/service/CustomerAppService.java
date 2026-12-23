@@ -46,6 +46,8 @@ public class CustomerAppService {
     private final DocumentMalwareScanner documentMalwareScanner;
     private final NeonObjectStorageService neonObjectStorageService;
     private final AgentOrchestrationService agentOrchestrationService;
+    private DoclingClient doclingClient;
+    private AgentOrchestratorClient orchestratorClient;
 
     public CustomerAppService(
             TenantContextService tenantContext,
@@ -112,6 +114,12 @@ public class CustomerAppService {
         this.documentMalwareScanner = documentMalwareScanner;
         this.neonObjectStorageService = neonObjectStorageService;
         this.agentOrchestrationService = agentOrchestrationService;
+    }
+
+    @Autowired(required = false)
+    public void setAiStackClients(DoclingClient doclingClient, AgentOrchestratorClient orchestratorClient) {
+        this.doclingClient = doclingClient;
+        this.orchestratorClient = orchestratorClient;
     }
 
     @Transactional
@@ -251,7 +259,54 @@ public class CustomerAppService {
     @Transactional
     public List<AiAgentEntity> listAgents(UUID userId) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        return agentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+        OrganizationEntity org = orgRepo.findById(orgId).orElse(null);
+        boolean rustHealthy = rustEngineClient.probeHealth().healthy();
+        boolean doclingHealthy = doclingClient == null || !doclingClient.isEnabled()
+                || isHealthyStatus(doclingClient.health().get("status"));
+        boolean orchestratorHealthy = orchestratorClient == null || !orchestratorClient.isEnabled()
+                || isHealthyStatus(orchestratorClient.health().get("status"));
+        List<AiAgentEntity> agents = agentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+        for (AiAgentEntity a : agents) {
+            populateAgentReadiness(a, org, rustHealthy, doclingHealthy, orchestratorHealthy);
+        }
+        return agents;
+    }
+
+    private boolean isHealthyStatus(Object raw) {
+        if (raw == null) return false;
+        String st = String.valueOf(raw);
+        return "UP".equalsIgnoreCase(st) || "OK".equalsIgnoreCase(st) || "healthy".equalsIgnoreCase(st);
+    }
+
+    private void populateAgentReadiness(
+            AiAgentEntity a,
+            OrganizationEntity org,
+            boolean rustHealthy,
+            boolean doclingHealthy,
+            boolean orchestratorHealthy) {
+        List<String> reasons = new ArrayList<>();
+        if ("DISABLED_EMERGENCY".equalsIgnoreCase(a.getStatus())) {
+            a.setOperationalReadiness("DISABLED");
+            reasons.add("Emergency disabled by platform administration.");
+        } else if (!"ACTIVE".equalsIgnoreCase(a.getStatus())) {
+            a.setOperationalReadiness("DISABLED");
+            reasons.add("Agent status is " + a.getStatus() + " (must be ACTIVE).");
+        } else if (org != null && ("SUSPENDED".equalsIgnoreCase(org.getStatus()) || "ARCHIVED".equalsIgnoreCase(org.getStatus()))) {
+            a.setOperationalReadiness("ERROR");
+            reasons.add("Workspace organization is " + org.getStatus() + ".");
+        } else if (a.getAllowedTools() == null || a.getAllowedTools().isEmpty()) {
+            a.setOperationalReadiness("ERROR");
+            reasons.add("Agent has no allowed tools configured.");
+        } else if (!rustHealthy || !doclingHealthy || !orchestratorHealthy) {
+            a.setOperationalReadiness("DEGRADED");
+            if (!rustHealthy) reasons.add("Rust deterministic verification engine unreachable.");
+            if (!doclingHealthy) reasons.add("Docling document worker unreachable.");
+            if (!orchestratorHealthy) reasons.add("LangGraph orchestrator unreachable.");
+        } else {
+            a.setOperationalReadiness("READY");
+            reasons.add("All configured runtime dependencies healthy.");
+        }
+        a.setReadinessReasons(reasons);
     }
 
     @Transactional
@@ -455,14 +510,62 @@ public class CustomerAppService {
     @Transactional
     public IntegrationEntity createIntegration(UUID userId, Map<String, Object> body) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        String endpointUrl = body.get("endpointUrl") != null ? String.valueOf(body.get("endpointUrl")).trim() : null;
+        if (endpointUrl != null && !endpointUrl.isBlank() && !endpointUrl.matches("^https?://[^\\s]{3,500}$")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ENDPOINT_URL",
+                    "Integration endpointUrl must be a valid HTTP/HTTPS URL.");
+        }
         IntegrationEntity conn = new IntegrationEntity();
         conn.setOrganizationId(orgId);
-        conn.setProvider(String.valueOf(body.getOrDefault("provider", "Custom ERP")));
-        conn.setCategory(String.valueOf(body.getOrDefault("category", "ERP")));
-        conn.setEndpointUrl(body.get("endpointUrl") != null ? String.valueOf(body.get("endpointUrl")) : null);
-        conn.setStatus("CONNECTED");
-        conn.setLastSyncedAt(Instant.now());
+        conn.setProvider(String.valueOf(body.getOrDefault("provider", "Custom ERP")).trim());
+        conn.setCategory(String.valueOf(body.getOrDefault("category", "ERP")).trim());
+        conn.setEndpointUrl(endpointUrl == null || endpointUrl.isBlank() ? null : endpointUrl);
+        if (body.get("secretRef") != null && !String.valueOf(body.get("secretRef")).isBlank()) {
+            String rawRef = String.valueOf(body.get("secretRef")).trim();
+            conn.setSecretRef(rawRef.startsWith("vault://")
+                    ? rawRef
+                    : "vault://tenant/" + orgId.toString().substring(0, 8) + "/" + JwtService.sha256Hex(rawRef).substring(0, 12));
+        }
+        // Truthful initial state: never claim CONNECTED before verifying endpoint and credentials
+        conn.setStatus("NOT_CONNECTED");
+        conn.setVerificationStatus("UNVERIFIED");
+        conn.setLastSyncedAt(null);
         return integrationRepo.save(conn);
+    }
+
+    @Transactional
+    public IntegrationEntity verifyIntegration(UUID userId, UUID id) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
+        boolean hasEndpoint = conn.getEndpointUrl() != null && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
+        boolean hasSecret = conn.getSecretRef() != null && !conn.getSecretRef().isBlank();
+        Instant now = Instant.now();
+        if (!hasEndpoint || !hasSecret) {
+            int nextRetry = conn.getRetryCount() + 1;
+            conn.setRetryCount(nextRetry);
+            conn.setVerificationStatus("FAILED");
+            conn.setStatus("ERROR");
+            conn.setLastErrorMessage(!hasEndpoint
+                    ? "Valid endpointUrl is required before verification."
+                    : "Vault secretRef / connector credential is not configured.");
+            conn.setDlqStatus(nextRetry >= 3 ? "DEAD_LETTER" : "RETRY_PENDING");
+            long delayMinutes = Math.min(360L, 15L * (1L << Math.min(nextRetry - 1, 5)));
+            conn.setNextRetryAt(now.plus(Duration.ofMinutes(delayMinutes)));
+        } else {
+            conn.setVerificationStatus("VERIFIED");
+            conn.setStatus("CONNECTED");
+            conn.setLastVerifiedAt(now);
+            conn.setLastErrorMessage(null);
+            conn.setRetryCount(0);
+            conn.setDlqStatus(null);
+            conn.setNextRetryAt(null);
+        }
+        conn.setUpdatedAt(now);
+        conn = integrationRepo.save(conn);
+        auditService.record(orgId, userId, "INTEGRATION_VERIFIED", "INTEGRATION", id.toString(),
+                conn.getVerificationStatus(), null, Map.of("provider", conn.getProvider()));
+        return conn;
     }
 
     @Transactional
@@ -474,8 +577,22 @@ public class CustomerAppService {
             throw new ApiException(HttpStatus.CONFLICT, "INTEGRATION_PAUSED_BY_ADMIN",
                     "Integration connector is paused by platform control plane.");
         }
+        if (!"VERIFIED".equalsIgnoreCase(conn.getVerificationStatus())) {
+            int nextRetry = conn.getRetryCount() + 1;
+            conn.setRetryCount(nextRetry);
+            conn.setStatus("ERROR");
+            conn.setLastErrorMessage("Connector endpoint/credentials must be verified before synchronization.");
+            conn.setDlqStatus(nextRetry >= 3 ? "DEAD_LETTER" : "RETRY_PENDING");
+            long delayMinutes = Math.min(360L, 15L * (1L << Math.min(nextRetry - 1, 5)));
+            conn.setNextRetryAt(Instant.now().plus(Duration.ofMinutes(delayMinutes)));
+            conn.setUpdatedAt(Instant.now());
+            return integrationRepo.save(conn);
+        }
         conn.setLastSyncedAt(Instant.now());
         conn.setStatus("CONNECTED");
+        conn.setLastErrorMessage(null);
+        conn.setRetryCount(0);
+        conn.setDlqStatus(null);
         conn.setUpdatedAt(Instant.now());
         return integrationRepo.save(conn);
     }

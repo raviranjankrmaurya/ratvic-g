@@ -53,6 +53,11 @@ public class AdminConsoleController {
         return ResponseEntity.ok(controlPlaneService.listOrganizations());
     }
 
+    @GetMapping("/organizations/duplicates")
+    public ResponseEntity<Map<String, Object>> duplicateOrganizations() {
+        return ResponseEntity.ok(controlPlaneService.findDuplicateOrganizations());
+    }
+
     @PostMapping("/organizations")
     public ResponseEntity<Map<String, Object>> createOrganization(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
@@ -200,6 +205,14 @@ public class AdminConsoleController {
             HttpServletRequest req) {
         String status = String.valueOf(body.getOrDefault("status", "PAUSED"));
         return ResponseEntity.ok(controlPlaneService.updateIntegrationStatus(principal.getUserId(), id, status, ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping("/integrations/{id}/verify")
+    public ResponseEntity<IntegrationEntity> verifyIntegration(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(controlPlaneService.verifyIntegration(principal.getUserId(), id, ClientIpResolver.resolve(req)));
     }
 
     // ---------- Delivery Projects ----------
