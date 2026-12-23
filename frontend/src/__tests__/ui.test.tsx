@@ -216,20 +216,20 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
 
   it("synchronizes theme automatically with OS preference and supports System/Light/Dark overrides without localStorage", () => {
     expect(RATVIC_LIGHT_COLORS).toMatchObject({
-      bg: "#F5F7FA",
+      bg: "#F6F8FC",
       surface: "#FFFFFF",
-      primary: "#007A74",
-      accent: "#007A74",
-      textPrimary: "#17212B",
-      textSecondary: "#546175",
-      border: "#DCE3E9",
+      primary: "#0B57D0",
+      accent: "#0B57D0",
+      textPrimary: "#202124",
+      textSecondary: "#5F6368",
+      border: "#E5E7EB",
     });
     expect(RATVIC_DARK_COLORS).toMatchObject({
-      bg: "#111820",
-      surface: "#19232D",
-      primary: "#007A74",
-      accent: "#007A74",
-      textPrimary: "#F4F7FA",
+      bg: "#1B1C1F",
+      surface: "#24262B",
+      primary: "#1A73E8",
+      accent: "#8AB4F8",
+      textPrimary: "#F1F3F4",
     });
 
     const origMatchMedia = window.matchMedia;
@@ -278,7 +278,7 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
       expect(readThemePreference()).toBe("light");
       expect(screen.getByTestId("eff")).toHaveTextContent("light");
       expect(document.documentElement.classList.contains("light")).toBe(true);
-      expect(meta.getAttribute("content")).toBe("#F5F7FA");
+      expect(meta.getAttribute("content")).toBe("#F6F8FC");
 
       // Unpinned tab still follows OS light -> dark switch cleanly when no cookie is set
       act(() => {
@@ -287,7 +287,7 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
       });
       expect(screen.getByTestId("eff")).toHaveTextContent("dark");
       expect(document.documentElement.classList.contains("dark")).toBe(true);
-      expect(meta.getAttribute("content")).toBe("#111820");
+      expect(meta.getAttribute("content")).toBe("#1B1C1F");
 
       // Explicit Light selection persists across OS dark mode
       fireEvent.click(screen.getByRole("button", { name: "Set Light" }));
@@ -312,8 +312,8 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
   });
 
   it("renders ThemeSwitcher dark/light toggle and AiSearchModal grounded suggestions", async () => {
-    expect(RATVIC_DARK_COLORS.bg).toBe("#111820");
-    expect(RATVIC_LIGHT_COLORS.bg).toBe("#F5F7FA");
+    expect(RATVIC_DARK_COLORS.bg).toBe("#1B1C1F");
+    expect(RATVIC_LIGHT_COLORS.bg).toBe("#F6F8FC");
 
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")

@@ -10,6 +10,7 @@ export default defineConfig({
       react: nm("react"),
       "react-dom": nm("react-dom"),
       "lucide-react": nm("lucide-react"),
+      "@phosphor-icons/react": nm("@phosphor-icons/react"),
       "framer-motion": nm("framer-motion"),
       zod: nm("zod"),
       "@tanstack/react-query": nm("@tanstack/react-query"),

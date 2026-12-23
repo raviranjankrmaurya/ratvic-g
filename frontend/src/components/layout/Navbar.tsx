@@ -4,27 +4,27 @@ import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
 import {
-  ArrowRight,
-  ChevronDown,
-  Menu,
-  X,
-  ExternalLink,
-  LogOut,
-  User as UserIcon,
-  FileCheck2,
-  Cpu,
-  ShieldCheck,
-  Workflow,
-  Boxes,
-  Code2,
-  Factory,
-  Ship,
-  Landmark,
-  Truck,
-  Briefcase,
-  Layers,
-} from "lucide-react";
-import {
+  ArrowRightIcon,
+  ArrowUpRightIcon,
+  BriefcaseIcon,
+  BuildingsIcon,
+  CaretDownIcon,
+  CodeIcon,
+  CpuIcon,
+  FactoryIcon,
+  FileTextIcon,
+  GitBranchIcon,
+  GlobeIcon,
+  ListIcon,
+  PackageIcon,
+  PlugsConnectedIcon,
+  ScalesIcon,
+  ShieldCheckIcon,
+  SignOutIcon,
+  StackIcon,
+  TruckIcon,
+  UserCircleIcon,
+  XIcon,
   MegaMenu,
   MobileNavigation,
   Navbar as SharedNavbar,
@@ -45,11 +45,11 @@ const MEGA_MENU_CONFIG = {
     introDesc: "Deterministic verification systems combining document normalization with policy gates.",
     overviewTo: "/solutions",
     items: [
-      { to: "/solutions/invoice-po-reconciliation", title: "Invoice & PO Reconciliation", desc: "3-way matching backed by Rust fixed-point arithmetic", icon: FileCheck2 },
-      { to: "/solutions/document-processing", title: "Document Processing", desc: "Schema-bounded extraction with checksum gates", icon: Layers },
-      { to: "/solutions/approval-workflows", title: "Approval Workflows", desc: "Human-in-the-loop queues and SHA-256 digests", icon: ShieldCheck },
-      { to: "/solutions/enterprise-workflow-automation", title: "Enterprise Workflow Automation", desc: "Transactional state machines and SLA queues", icon: Workflow },
-      { to: "/services/artificial-intelligence", title: "Applied Artificial Intelligence", desc: "Structured extraction gated by typed rules", icon: Cpu },
+      { to: "/solutions/invoice-po-reconciliation", title: "Invoice & PO Reconciliation", desc: "3-way matching backed by Rust fixed-point arithmetic", icon: ScalesIcon },
+      { to: "/solutions/document-processing", title: "Document Processing", desc: "Schema-bounded extraction with checksum gates", icon: StackIcon },
+      { to: "/solutions/approval-workflows", title: "Approval Workflows", desc: "Human-in-the-loop queues and SHA-256 digests", icon: ShieldCheckIcon },
+      { to: "/solutions/enterprise-workflow-automation", title: "Enterprise Workflow Automation", desc: "Transactional state machines and SLA queues", icon: GitBranchIcon },
+      { to: "/services/artificial-intelligence", title: "Applied Artificial Intelligence", desc: "Structured extraction gated by typed rules", icon: CpuIcon },
     ],
   },
   industries: {
@@ -57,11 +57,11 @@ const MEGA_MENU_CONFIG = {
     introDesc: "Workflow blueprints aligned to manufacturing, customs trade, finance, logistics, and advisory teams.",
     overviewTo: "/industries",
     items: [
-      { to: "/industries/manufacturing", title: "Manufacturing", desc: "Three-way procurement matching and plant QA", icon: Factory },
-      { to: "/industries/export-supply-chain", title: "Export & Supply Chain", desc: "Pre-customs invoice & packing list parity", icon: Ship },
-      { to: "/industries/financial-operations", title: "Financial Operations", desc: "Accounts payable tolerances and tax checks", icon: Landmark },
-      { to: "/industries/logistics", title: "Logistics", desc: "Carrier freight bill vs lane rate-card audit", icon: Truck },
-      { to: "/industries/professional-services", title: "Professional Services", desc: "Vendor SOW verification and milestone gates", icon: Briefcase },
+      { to: "/industries/manufacturing", title: "Manufacturing", desc: "Three-way procurement matching and plant QA", icon: FactoryIcon },
+      { to: "/industries/export-supply-chain", title: "Export & Supply Chain", desc: "Pre-customs invoice & packing list parity", icon: GlobeIcon },
+      { to: "/industries/financial-operations", title: "Financial Operations", desc: "Accounts payable tolerances and tax checks", icon: BuildingsIcon },
+      { to: "/industries/logistics", title: "Logistics", desc: "Carrier freight bill vs lane rate-card audit", icon: TruckIcon },
+      { to: "/industries/professional-services", title: "Professional Services", desc: "Vendor SOW verification and milestone gates", icon: BriefcaseIcon },
     ],
   },
   platform: {
@@ -69,12 +69,12 @@ const MEGA_MENU_CONFIG = {
     introDesc: "Enterprise microservices built with Java 21, Rust, PostgreSQL RLS, and TypeScript.",
     overviewTo: "/services",
     items: [
-      { to: "/services/ai-agent-development", title: "AI Agent Development", desc: "Task-bounded agents with typed tool schemas", icon: Cpu },
-      { to: "/services/document-intelligence", title: "Document Intelligence", desc: "Commercial invoice & manifest extraction", icon: FileCheck2 },
-      { to: "/services/ai-integration", title: "AI Integration & Adapters", desc: "Resilient SAP, NetSuite & REST connectors", icon: Boxes },
-      { to: "/services/business-process-automation", title: "Process Automation", desc: "Event-driven PostgreSQL outbox workflows", icon: Workflow },
-      { to: "/services/software-engineering", title: "Enterprise Engineering", desc: "Java 21, Rust Axum, PostgreSQL & React", icon: Code2 },
-      { to: "/services/ai-governance-operations", title: "AI Governance & Operations", desc: "Policy enforcement, SHA-256 digests & telemetry", icon: ShieldCheck },
+      { to: "/services/ai-agent-development", title: "AI Agent Development", desc: "Task-bounded agents with typed tool schemas", icon: CpuIcon },
+      { to: "/services/document-intelligence", title: "Document Intelligence", desc: "Commercial invoice & manifest extraction", icon: FileTextIcon },
+      { to: "/services/ai-integration", title: "AI Integration & Adapters", desc: "Resilient SAP, NetSuite & REST connectors", icon: PlugsConnectedIcon },
+      { to: "/services/business-process-automation", title: "Process Automation", desc: "Event-driven PostgreSQL outbox workflows", icon: GitBranchIcon },
+      { to: "/services/software-engineering", title: "Enterprise Engineering", desc: "Java 21, Rust Axum, PostgreSQL & React", icon: CodeIcon },
+      { to: "/services/ai-governance-operations", title: "AI Governance & Operations", desc: "Policy enforcement, SHA-256 digests & telemetry", icon: ShieldCheckIcon },
     ],
   },
   company: {
@@ -82,11 +82,11 @@ const MEGA_MENU_CONFIG = {
     introDesc: "Honest technical artifacts, reference architectures, and direct engineer scoping.",
     overviewTo: "/about",
     items: [
-      { to: "/case-studies", title: "Case Studies & Demos", desc: "Product demonstrations and concept blueprints", icon: Layers },
-      { to: "/insights", title: "Engineering Insights", desc: "Briefs from RATVIC systems engineering teams", icon: FileCheck2 },
-      { to: "/about", title: "About RATVIC", desc: "Engineering-first principles and auditability", icon: ShieldCheck },
-      { to: "/contact", title: "Contact Engineers", desc: "Scope an ERP adapter or workflow audit", icon: Workflow },
-      { to: "/book-consultation", title: "Book a Technical Demo", desc: "Schedule a live architectural walkthrough", icon: ArrowRight },
+      { to: "/case-studies", title: "Case Studies & Demos", desc: "Product demonstrations and concept blueprints", icon: StackIcon },
+      { to: "/insights", title: "Engineering Insights", desc: "Briefs from RATVIC systems engineering teams", icon: FileTextIcon },
+      { to: "/about", title: "About RATVIC", desc: "Engineering-first principles and auditability", icon: ShieldCheckIcon },
+      { to: "/contact", title: "Contact Engineers", desc: "Scope an ERP adapter or workflow audit", icon: PackageIcon },
+      { to: "/book-consultation", title: "Book a Technical Demo", desc: "Schedule a live architectural walkthrough", icon: ArrowRightIcon },
     ],
   },
 } as const;
@@ -219,9 +219,9 @@ export function Navbar() {
                   }`}
                 >
                   <span>{label}</span>
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 transition-transform duration-200 ${active ? "rotate-180 text-[#007A74]" : ""}`}
-                    strokeWidth={1.75}
+                  <CaretDownIcon
+                    size={14}
+                    className={`transition-transform duration-200 ${active ? "rotate-180 text-[#007A74]" : ""}`}
                   />
                 </button>
               );
@@ -238,7 +238,7 @@ export function Navbar() {
                   href={DASHBOARD_URL}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#007A74] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
-                  {copy.nav.dashboard} <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {copy.nav.dashboard} <ArrowUpRightIcon size={14} />
                 </a>
                 <button
                   type="button"
@@ -256,7 +256,7 @@ export function Navbar() {
                   <span className="max-w-[96px] truncate text-xs font-medium text-[#E8EDF2]">
                     {user.fullName}
                   </span>
-                  <ChevronDown className="h-3.5 w-3.5 text-[#94A3B8]" strokeWidth={1.75} />
+                  <CaretDownIcon size={14} className="text-[#94A3B8]" />
                 </button>
 
                 {accountMenuOpen && (
@@ -272,20 +272,20 @@ export function Navbar() {
                       to="/onboarding"
                       className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2 text-xs text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
-                      <UserIcon className="h-3.5 w-3.5" strokeWidth={1.75} /> Workspace Setup
+                      <UserCircleIcon size={15} /> Workspace Setup
                     </Link>
                     <a
                       href={DASHBOARD_URL}
                       className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
                     >
-                      <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} /> Go to Dashboard
+                      <ArrowUpRightIcon size={15} /> Go to Dashboard
                     </a>
                     <button
                       type="button"
                       onClick={handleLogout}
                       className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs text-[#EF4444] hover:bg-[#1B232B]"
                     >
-                      <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} /> Log Out
+                      <SignOutIcon size={15} /> Log Out
                     </button>
                   </div>
                 )}
@@ -308,7 +308,7 @@ export function Navbar() {
                   }
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#007A74] px-5 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
-                  {copy.nav.bookDemo} <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {copy.nav.bookDemo} <ArrowRightIcon size={14} />
                 </Link>
               </>
             )}
@@ -341,7 +341,7 @@ export function Navbar() {
               aria-label="Toggle navigation menu"
               className="flex h-10 w-10 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
             >
-              {mobileOpen ? <X className="h-5 w-5" strokeWidth={1.75} /> : <Menu className="h-5 w-5" strokeWidth={1.75} />}
+              {mobileOpen ? <XIcon size={20} /> : <ListIcon size={20} />}
             </button>
           </div>
         }
@@ -365,7 +365,7 @@ export function Navbar() {
                         className="inline-flex min-h-[38px] items-center gap-2 rounded-full bg-[#1B232B] px-4 py-2 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#007A74] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                       >
                         <span>{copy.nav.seeOverview}</span>
-                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        <ArrowRightIcon size={14} />
                       </Link>
                     </div>
                   </div>
@@ -386,10 +386,11 @@ export function Navbar() {
                           }`}
                         >
                           <Icon
-                            className={`mt-0.5 h-4 w-4 shrink-0 ${
+                            size={17}
+                            weight={isCurrentItem ? "duotone" : "regular"}
+                            className={`mt-0.5 shrink-0 ${
                               isCurrentItem ? "text-[#007A74]" : "text-[#94A3B8] group-hover:text-[#007A74]"
                             }`}
-                            strokeWidth={1.75}
                           />
                           <div className="min-w-0">
                             <p className="text-sm font-medium text-[#E8EDF2] group-hover:text-[#007A74]">
@@ -425,7 +426,7 @@ export function Navbar() {
                     }
                     className="hidden min-h-[38px] items-center justify-center gap-1 rounded-full bg-[#007A74] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#006863] sm:inline-flex"
                   >
-                    {copy.nav.bookDemo} <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {copy.nav.bookDemo} <ArrowRightIcon size={14} />
                   </Link>
                 )}
               </div>
@@ -552,7 +553,7 @@ export function Navbar() {
                     }
                     className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[#007A74] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#006863]"
                   >
-                    {copy.nav.bookDemo} <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {copy.nav.bookDemo} <ArrowRightIcon size={14} />
                   </Link>
                 </div>
               )}

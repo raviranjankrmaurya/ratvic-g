@@ -14,7 +14,6 @@ import {
   ChevronRight,
   Download,
   FileText,
-  Info,
   Loader2,
   Search,
   Upload,
@@ -110,25 +109,27 @@ export function PageHeader({
   description,
   actions,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   description?: string;
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 pb-4 lg:flex-row lg:items-end lg:justify-between">
+    <div className="flex flex-col gap-3 pb-3 lg:flex-row lg:items-end lg:justify-between">
       <div className="max-w-2xl">
-        <p className="text-xs font-medium text-[#007A74]">
-          {eyebrow}
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">
+        {eyebrow && (
+          <p className="text-xs font-medium text-[#007A74]">
+            {eyebrow}
+          </p>
+        )}
+        <h1 className="mt-0.5 text-2xl font-semibold text-[#E8EDF2] sm:text-[28px]">
           {title}
         </h1>
         {description && (
-          <p className="mt-1.5 text-sm leading-relaxed text-[#94A3B8]">{description}</p>
+          <p className="mt-1 text-sm text-[#94A3B8]">{description}</p>
         )}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2.5 shrink-0">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
     </div>
   );
 }
@@ -158,25 +159,20 @@ export function StatCard({
     <motion.div
       whileHover={{ y: -2 }}
       transition={{ duration: 0.18 }}
-      className="ratvic-card-3d ratvic-glass-card group flex h-full flex-col justify-between rounded-2xl p-5 transition-all hover:border-[#007A74]/70 hover:shadow-md"
+      className="ratvic-glass-card group flex h-full flex-col justify-between rounded-2xl p-5 transition-all hover:border-[#007A74]/50 hover:shadow-md"
     >
       <div>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-[#94A3B8]">{title}</span>
-          <div className="flex items-center gap-1.5">
-            <span title={description} className="text-[#94A3B8] opacity-70 group-hover:opacity-100">
-              <Info className="h-3.5 w-3.5" />
-            </span>
-            <div className="ratvic-icon-3d ratvic-kpi-icon rounded-lg border p-2 shadow-sm">
-              <Icon className={`h-4 w-4 ${accentClass}`} />
-            </div>
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#007A74]/10">
+            <Icon className={`h-4 w-4 ${accentClass}`} />
           </div>
         </div>
         <div className="mt-3 flex items-baseline justify-between gap-2">
           <p className="font-mono text-2xl font-semibold tracking-tight text-[#E8EDF2]">{value}</p>
           {deltaLabel && (
             <span
-              className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${TONE_CLASSES[deltaTone]}`}
+              className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${TONE_CLASSES[deltaTone]}`}
             >
               {deltaLabel}
             </span>
@@ -184,7 +180,7 @@ export function StatCard({
         </div>
       </div>
 
-      <div className="mt-3 space-y-2">
+      <div className="mt-2.5 space-y-2">
         {typeof progressPct === "number" && progressPct > 0 && (
           <div className="h-1 w-full overflow-hidden rounded-full bg-[#0B0F14]">
             <div
@@ -193,7 +189,7 @@ export function StatCard({
             />
           </div>
         )}
-        <p className="text-xs leading-relaxed text-[#94A3B8]">{description}</p>
+        <p className="truncate text-xs text-[#94A3B8]" title={description}>{description}</p>
       </div>
     </motion.div>
   );

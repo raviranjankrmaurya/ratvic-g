@@ -1,40 +1,44 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
 export const RATVIC_DARK_COLORS = {
-  bg: "#111820",
-  sidebar: "#141C25",
-  surface: "#19232D",
-  elevated: "#202D39",
-  primary: "#007A74",
-  cta: "#007A74",
-  accent: "#007A74",
-  accentText: "#007A74",
-  textPrimary: "#F4F7FA",
-  textSecondary: "#A5B2BF",
-  border: "#26313B",
-  success: "#22C55E",
-  warning: "#F59E0B",
-  error: "#EF4444",
+  bg: "#1B1C1F",
+  sidebar: "#1B1C1F",
+  surface: "#24262B",
+  elevated: "#30333B",
+  primary: "#1A73E8",
+  cta: "#1A73E8",
+  accent: "#8AB4F8",
+  accentText: "#8AB4F8",
+  navActiveBg: "#2B3548",
+  navActiveText: "#A8C7FA",
+  textPrimary: "#F1F3F4",
+  textSecondary: "#9AA0A6",
+  border: "#32353D",
+  success: "#34A853",
+  warning: "#FBBC04",
+  error: "#F28B82",
 } as const;
 
 export const RATVIC_LIGHT_COLORS = {
-  bg: "#F5F7FA",
-  sidebar: "#FFFFFF",
+  bg: "#F6F8FC",
+  sidebar: "#F6F8FC",
   surface: "#FFFFFF",
-  elevated: "#EDF2F7",
-  primary: "#007A74",
-  cta: "#007A74",
-  accent: "#007A74",
-  accentText: "#007A74",
-  textPrimary: "#17212B",
-  textSecondary: "#546175",
-  border: "#DCE3E9",
-  success: "#168B68",
-  warning: "#B45309",
-  error: "#B91C1C",
+  elevated: "#EAF1FB",
+  primary: "#0B57D0",
+  cta: "#0B57D0",
+  accent: "#0B57D0",
+  accentText: "#0B57D0",
+  navActiveBg: "#D3E3FD",
+  navActiveText: "#0842A0",
+  textPrimary: "#202124",
+  textSecondary: "#5F6368",
+  border: "#E5E7EB",
+  success: "#188038",
+  warning: "#B06000",
+  error: "#D93025",
 } as const;
 
-export const RATVIC_COLORS = RATVIC_DARK_COLORS;
+export const RATVIC_COLORS = RATVIC_LIGHT_COLORS;
 
 const LEXEND_DECA_STACK = '"Lexend Deca Variable", "Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
 const OPEN_SANS_STACK = '"Open Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif';

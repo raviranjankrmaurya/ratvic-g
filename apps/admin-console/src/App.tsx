@@ -2,35 +2,32 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { MotionConfig, motion } from "framer-motion";
 import {
-  Activity,
-  Bot,
-  Building2,
-  Cpu,
-  CreditCard,
-  FileEdit,
-  FolderKanban,
-  Headphones,
-  LayoutDashboard,
-  Link2,
-  LogOut,
-  Menu,
-  Package,
-  Search,
-  ShieldAlert,
-  Sliders,
-  Users,
-} from "lucide-react";
-import {
+  BuildingsIcon,
+  CreditCardIcon,
+  FileTextIcon,
+  GearSixIcon,
+  KanbanIcon,
   LoadingSkeleton,
+  PackageIcon,
+  PlugsConnectedIcon,
   PrimaryButton,
+  PulseIcon,
+  RobotIcon,
   SecondaryButton,
+  ShieldCheckIcon,
+  ShieldWarningIcon,
+  SquaresFourIcon,
   TextInput,
   ThemeSwitcher,
+  TicketIcon,
+  UsersThreeIcon,
+  WorkspaceShell,
   useSystemThemeSync,
 } from "../../../packages/ui/src";
+import type { WorkspaceNavGroup } from "../../../packages/ui/src";
 import { apiClient, ApiError } from "./lib/api";
 import { OverviewPage } from "./pages/OverviewPage";
 import { OrganizationsPage } from "./pages/OrganizationsPage";
@@ -44,36 +41,6 @@ import { SupportPage } from "./pages/SupportPage";
 import { CmsPage } from "./pages/CmsPage";
 import { AuditSecurityPage } from "./pages/AuditSecurityPage";
 import { SystemConfigPage } from "./pages/SystemConfigPage";
-
-const NAV_GROUPS = [
-  {
-    section: "Control Plane",
-    items: [
-      { to: "/", label: "Overview", icon: LayoutDashboard },
-      { to: "/organizations", label: "Organizations", icon: Building2 },
-      { to: "/users", label: "User Management", icon: Users },
-      { to: "/products", label: "Products", icon: Package },
-    ],
-  },
-  {
-    section: "Operations & AI",
-    items: [
-      { to: "/agents", label: "AI Agents", icon: Bot },
-      { to: "/integrations", label: "Integrations", icon: Link2 },
-      { to: "/projects", label: "Delivery Projects", icon: FolderKanban },
-      { to: "/billing", label: "Billing & Revenue", icon: CreditCard },
-      { to: "/tickets", label: "Support Queue", icon: Headphones },
-    ],
-  },
-  {
-    section: "Platform & Security",
-    items: [
-      { to: "/cms", label: "CMS & Catalog", icon: FileEdit },
-      { to: "/audit-security", label: "Audit & Security", icon: ShieldAlert },
-      { to: "/system-config", label: "System & Health", icon: Sliders },
-    ],
-  },
-];
 
 function BrandLogo({ subtitle }: { subtitle: string }) {
   return (
@@ -93,13 +60,9 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: false } },
 });
 
-const FLAT_ROUTES = NAV_GROUPS.flatMap((g) => g.items);
-
 function ConsoleShell() {
   const qc = useQueryClient();
-  const location = useLocation();
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -123,11 +86,6 @@ function ConsoleShell() {
     queryFn: apiClient.admin.getOverview,
     enabled: Boolean(meQuery.data && meQuery.data.role === "ADMIN"),
   });
-
-  const activeNav = useMemo(
-    () => FLAT_ROUTES.find((l) => l.to === location.pathname) || FLAT_ROUTES[0],
-    [location.pathname],
-  );
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -157,9 +115,64 @@ function ConsoleShell() {
     qc.clear();
   }
 
+  const openAlerts = overviewBadgeQuery.data?.openSecurityAlerts ?? 0;
+
+  const navGroups: WorkspaceNavGroup[] = useMemo(
+    () => [
+      {
+        id: "control-plane",
+        items: [
+          { to: "/", end: true, label: "Overview", icon: SquaresFourIcon },
+          { to: "/organizations", label: "Organizations", icon: BuildingsIcon },
+          { to: "/users", label: "User Management", icon: UsersThreeIcon },
+          { to: "/products", label: "Products", icon: PackageIcon },
+        ],
+      },
+      {
+        id: "operations",
+        label: "Operations & AI",
+        items: [
+          { to: "/agents", label: "AI Agents", icon: RobotIcon },
+          { to: "/integrations", label: "Integrations", icon: PlugsConnectedIcon },
+          { to: "/projects", label: "Delivery Projects", icon: KanbanIcon },
+          { to: "/billing", label: "Billing & Revenue", icon: CreditCardIcon },
+          { to: "/tickets", label: "Support Queue", icon: TicketIcon },
+        ],
+      },
+      {
+        id: "platform",
+        label: "Platform & Security",
+        items: [
+          { to: "/cms", label: "CMS & Catalog", icon: FileTextIcon },
+          {
+            to: "/audit-security",
+            label: "Audit & Security",
+            icon: ShieldCheckIcon,
+            badge: openAlerts || null,
+            badgeTone: "red",
+          },
+          { to: "/system-config", label: "System & Health", icon: GearSixIcon },
+        ],
+      },
+    ],
+    [openAlerts]
+  );
+
+  const flatRoutes = useMemo(() => navGroups.flatMap((g) => g.items), [navGroups]);
+
+  useEffect(() => {
+    const q = quickJump.trim().toLowerCase();
+    if (!q) return;
+    const exact = flatRoutes.find((r) => r.label.toLowerCase() === q);
+    if (exact) {
+      navigate(exact.to);
+      setQuickJump("");
+    }
+  }, [quickJump, flatRoutes, navigate]);
+
   if (meQuery.isLoading) {
     return (
-      <div className="min-h-screen bg-[#0B0F14] p-10 text-[#E8EDF2]">
+      <div className="min-h-screen ratvic-portal-bg p-10 text-[#E8EDF2]">
         <LoadingSkeleton rows={4} />
       </div>
     );
@@ -213,10 +226,10 @@ function ConsoleShell() {
 
   if (user.role !== "ADMIN") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] p-6 text-[#E8EDF2]">
+      <div className="flex min-h-screen items-center justify-center ratvic-portal-bg p-6 text-[#E8EDF2]">
         <div className="max-w-md space-y-4 rounded-3xl border border-[#EF4444]/40 bg-[#141A20] p-8 shadow-xl">
           <div className="flex items-center gap-2 text-[#EF4444]">
-            <ShieldAlert className="h-5 w-5" />
+            <ShieldWarningIcon size={20} weight="duotone" />
             <span className="font-mono text-xs uppercase tracking-wider">403 · PERMISSION DENIED</span>
           </div>
           <h1 className="text-lg font-semibold">Administrator Privileges Required</h1>
@@ -240,193 +253,69 @@ function ConsoleShell() {
     );
   }
 
-  const openAlerts = overviewBadgeQuery.data?.openSecurityAlerts ?? 0;
-
   return (
-    <div className="flex h-dvh overflow-hidden ratvic-portal-bg text-[#E8EDF2]">
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-xs lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      )}
+    <WorkspaceShell
+      brandName="RATVIC"
+      brandTag="CONSOLE"
+      navGroups={navGroups}
+      navAriaLabel="Admin Console Navigation"
+      searchValue={quickJump}
+      onSearchChange={(val) => {
+        setQuickJump(val);
+      }}
+      searchPlaceholder="Jump to module (e.g. Organizations, Billing, Audit)..."
+      user={{
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+      }}
+      onLogout={handleLogout}
+      footerCredit="RATVIC Control Plane"
+      collapsedStorageKey="ratvic_admin_sidebar"
+      rightActions={
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => navigate("/system-config")}
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs font-medium text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+          >
+            <PulseIcon size={15} className="text-[#007A74]" />
+            <span>Runtime Health</span>
+          </button>
 
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-full w-64 shrink-0 flex-col overflow-hidden border-r border-[#26313B] bg-[#10161D]/90 backdrop-blur-xl transition-transform lg:static lg:translate-x-0 ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        <div className="border-b border-[#26313B] px-4 py-4">
-          <BrandLogo subtitle="CONSOLE" />
-          <p className="mt-1.5 text-[11px] font-medium text-[#94A3B8]">
-            Internal Control Plane
-          </p>
+          <button
+            type="button"
+            onClick={() => navigate("/audit-security")}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+              openAlerts > 0
+                ? "border-[#EF4444]/40 bg-[#EF4444]/10 text-[#EF4444]"
+                : "border-[#26313B] bg-[#141A20] text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+            }`}
+          >
+            <ShieldWarningIcon size={15} />
+            <span className="hidden sm:inline">{openAlerts} Alerts</span>
+          </button>
         </div>
-
-        <nav className="flex-1 space-y-5 overflow-y-auto p-3">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.section}>
-              <p className="mb-1.5 px-3 text-[11px] font-medium text-[#94A3B8]">
-                {group.section}
-              </p>
-              <div className="space-y-1">
-                {group.items.map((l) => {
-                  const Icon = l.icon;
-                  const active = location.pathname === l.to;
-                  return (
-                    <Link
-                      key={l.to}
-                      to={l.to}
-                      onClick={() => setSidebarOpen(false)}
-                      className={`relative flex items-center justify-between rounded-full px-3.5 py-2.5 text-xs font-medium transition-colors ${
-                        active
-                          ? "bg-[#007A74]/14 text-[#E8EDF2]"
-                          : "text-[#94A3B8] hover:bg-[#1B232B]/70 hover:text-[#E8EDF2]"
-                      }`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="admin-nav-pill"
-                          transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                          aria-hidden="true"
-                          className="absolute inset-0 -z-0 rounded-full border border-[#007A74]/30 bg-[#007A74]/12"
-                        />
-                      )}
-                      <span className="relative z-10 flex items-center gap-2.5">
-                        <Icon className={`h-4 w-4 ${active ? "text-[#007A74]" : "text-[#94A3B8]"}`} />
-                        {l.label}
-                      </span>
-                      {l.to === "/audit-security" && openAlerts > 0 && (
-                        <span className="relative z-10 rounded-full bg-[#EF4444]/20 px-2 py-0.5 font-mono text-[10px] text-[#EF4444]">
-                          {openAlerts}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
-
-        <div className="border-t border-[#26313B] p-3 space-y-2.5">
-          <div className="rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3 text-[11px]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate font-medium text-[#E8EDF2]">{user.fullName}</span>
-              <span className="rounded-full border border-[#007A74]/40 bg-[#007A74]/10 px-2 py-0.5 font-mono text-[10px] text-[#007A74]">
-                {user.role}
-              </span>
-            </div>
-            <p className="mt-1 truncate font-mono text-[10px] text-[#94A3B8]">{user.email}</p>
-          </div>
-          <SecondaryButton onClick={handleLogout} className="w-full justify-center py-2 text-xs">
-            <LogOut className="h-3.5 w-3.5" /> Sign Out
-          </SecondaryButton>
-        </div>
-      </aside>
-
-      <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="ratvic-glass shrink-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-[#26313B] px-5 py-3 lg:px-8">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Open navigation"
-              aria-expanded={sidebarOpen}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#E8EDF2] lg:hidden"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <div>
-              <div className="flex items-center gap-1.5 text-[11px] text-[#94A3B8]">
-                <span>ratvic.console</span>
-                <span>/</span>
-                <span className="font-medium text-[#007A74]">{activeNav.label.toLowerCase().replace(/\s+/g, "-")}</span>
-              </div>
-              <h1 className="text-base font-semibold text-[#E8EDF2]">{activeNav.label}</h1>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative hidden md:block">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#007A74]" />
-              <input
-                type="text"
-                list="console-module-jump"
-                value={quickJump}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setQuickJump(val);
-                  const match = FLAT_ROUTES.find((r) => r.label.toLowerCase() === val.toLowerCase());
-                  if (match) {
-                    navigate(match.to);
-                    setQuickJump("");
-                  }
-                }}
-                placeholder="Jump to module..."
-                className="w-52 rounded-full border border-[#26313B] bg-[#141A20] py-2 pl-9 pr-4 text-xs text-[#E8EDF2] placeholder:text-[#94A3B8]/60 transition-colors focus:border-[#007A74] focus:outline-none"
-              />
-              <datalist id="console-module-jump">
-                {FLAT_ROUTES.map((r) => (
-                  <option key={r.to} value={r.label} />
-                ))}
-              </datalist>
-            </div>
-
-            <ThemeSwitcher compact />
-
-            <button
-              type="button"
-              onClick={() => navigate("/system-config")}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-2 text-xs font-medium text-[#94A3B8] transition-colors hover:border-[#007A74] hover:text-[#E8EDF2]"
-            >
-              <Activity className="h-3.5 w-3.5 text-[#007A74]" />
-              <span>Runtime Health</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate("/audit-security")}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors ${
-                openAlerts > 0
-                  ? "border-[#EF4444]/40 bg-[#EF4444]/10 text-[#EF4444]"
-                  : "border-[#26313B] bg-[#141A20] text-[#94A3B8] hover:border-[#007A74] hover:text-[#E8EDF2]"
-              }`}
-            >
-              <Cpu className="h-3.5 w-3.5" />
-              <span>{openAlerts} Open Alerts</span>
-            </button>
-          </div>
-        </header>
-
-        <motion.main
-          key={location.pathname}
-          initial={{ opacity: 0.4, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          className="flex-1 overflow-y-auto p-5 lg:p-8"
-        >
-          <Routes>
-            <Route path="/" element={<OverviewPage />} />
-            <Route path="/organizations" element={<OrganizationsPage />} />
-            <Route path="/users" element={<UsersPage currentUserEmail={user.email} />} />
-            <Route path="/products" element={<ProductsPage />} />
-            <Route path="/agents" element={<AgentsPage />} />
-            <Route path="/integrations" element={<IntegrationsPage />} />
-            <Route path="/projects" element={<ProjectsPage />} />
-            <Route path="/billing" element={<BillingPage />} />
-            <Route path="/tickets" element={<SupportPage />} />
-            <Route path="/cms" element={<CmsPage />} />
-            <Route path="/audit-security" element={<AuditSecurityPage />} />
-            <Route path="/audit" element={<Navigate to="/audit-security" replace />} />
-            <Route path="/system-config" element={<SystemConfigPage />} />
-            <Route path="/system" element={<Navigate to="/system-config" replace />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </motion.main>
-      </div>
-    </div>
+      }
+    >
+      <Routes>
+        <Route path="/" element={<OverviewPage />} />
+        <Route path="/organizations" element={<OrganizationsPage />} />
+        <Route path="/users" element={<UsersPage currentUserEmail={user.email} />} />
+        <Route path="/products" element={<ProductsPage />} />
+        <Route path="/agents" element={<AgentsPage />} />
+        <Route path="/integrations" element={<IntegrationsPage />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/billing" element={<BillingPage />} />
+        <Route path="/tickets" element={<SupportPage />} />
+        <Route path="/cms" element={<CmsPage />} />
+        <Route path="/audit-security" element={<AuditSecurityPage />} />
+        <Route path="/audit" element={<Navigate to="/audit-security" replace />} />
+        <Route path="/system-config" element={<SystemConfigPage />} />
+        <Route path="/system" element={<Navigate to="/system-config" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </WorkspaceShell>
   );
 }
 

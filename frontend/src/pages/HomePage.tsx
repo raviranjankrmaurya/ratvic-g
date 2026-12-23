@@ -3,23 +3,26 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Cpu,
-  Database,
-  FileCheck2,
-  FileSpreadsheet,
-  GitCompare,
-  Layers,
-  Lock,
-  Scale,
-  ShieldCheck,
-  Terminal,
-  Workflow,
-  CheckCircle2,
-} from "lucide-react";
+  ArrowRightIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  CpuIcon,
+  DatabaseIcon,
+  FileTextIcon,
+  GitBranchIcon,
+  LockKeyIcon,
+  MagnifyingGlassIcon,
+  PlugsConnectedIcon,
+  ReceiptIcon,
+  ScalesIcon,
+  ShieldCheckIcon,
+  StackIcon,
+  TerminalWindowIcon,
+  TrayIcon,
+  WarningCircleIcon,
+} from "../../../packages/ui/src";
 import { AnimatePresence, motion, useScroll, useSpring, useTransform } from "framer-motion";
 import { Accordion } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
@@ -31,19 +34,67 @@ import { ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
+const HERO_QUEUE_ITEMS = [
+  {
+    id: "r1",
+    queue: "exceptions" as const,
+    po: "PO-2026-1042",
+    inv: "INV-99813",
+    detail: "SENSOR-TX9 · +5.14% variance",
+    status: "Needs Review",
+    tone: "warning" as const,
+  },
+  {
+    id: "r2",
+    queue: "approved" as const,
+    po: "PO-2026-1042",
+    inv: "INV-99813",
+    detail: "CABLE-SHLD · qty 300 @ ₹112.00",
+    status: "Matched",
+    tone: "success" as const,
+  },
+  {
+    id: "r3",
+    queue: "approved" as const,
+    po: "PO-2026-1039",
+    inv: "INV-99790",
+    detail: "VALVE-HX4 · 3-way GRN verified",
+    status: "Auto Approve",
+    tone: "success" as const,
+  },
+  {
+    id: "r4",
+    queue: "exceptions" as const,
+    po: "PO-2026-1034",
+    inv: "INV-99741",
+    detail: "FREIGHT-ADJ · surcharge missing PO",
+    status: "Hold Queue",
+    tone: "warning" as const,
+  },
+  {
+    id: "r5",
+    queue: "audit" as const,
+    po: "PO-2026-1031",
+    inv: "INV-99710",
+    detail: "Tax & HSN parity · SHA-256 committed",
+    status: "Audited",
+    tone: "info" as const,
+  },
+];
+
 const CAPABILITY_WAVE_ICONS = [
-  { label: "Invoices", Icon: FileSpreadsheet, offsetY: "translate-y-2", baseY: 8 },
-  { label: "Agents", Icon: Cpu, offsetY: "-translate-y-2", baseY: -8 },
-  { label: "Tolerance", Icon: Scale, offsetY: "-translate-y-5", baseY: -18 },
-  { label: "Security", Icon: ShieldCheck, offsetY: "-translate-y-6", baseY: -22 },
-  { label: "Matching", Icon: GitCompare, offsetY: "-translate-y-4", baseY: -14 },
-  { label: "Isolation", Icon: Lock, offsetY: "translate-y-0", baseY: 0 },
-  { label: "Ledger", Icon: Database, offsetY: "translate-y-3", baseY: 12 },
-  { label: "State Flow", Icon: Workflow, offsetY: "translate-y-1", baseY: 4 },
-  { label: "Rust Core", Icon: Terminal, offsetY: "-translate-y-3", baseY: -12 },
-  { label: "Checksums", Icon: FileCheck2, offsetY: "-translate-y-5", baseY: -18 },
-  { label: "Schemas", Icon: Layers, offsetY: "-translate-y-3", baseY: -10 },
-  { label: "Sign-off", Icon: CheckCircle2, offsetY: "translate-y-1", baseY: 6 },
+  { label: "Invoices", Icon: ReceiptIcon, offsetY: "translate-y-2", baseY: 8 },
+  { label: "Agents", Icon: CpuIcon, offsetY: "-translate-y-2", baseY: -8 },
+  { label: "Tolerance", Icon: ScalesIcon, offsetY: "-translate-y-5", baseY: -18 },
+  { label: "Security", Icon: ShieldCheckIcon, offsetY: "-translate-y-6", baseY: -22 },
+  { label: "Matching", Icon: GitBranchIcon, offsetY: "-translate-y-4", baseY: -14 },
+  { label: "Isolation", Icon: LockKeyIcon, offsetY: "translate-y-0", baseY: 0 },
+  { label: "Ledger", Icon: DatabaseIcon, offsetY: "translate-y-3", baseY: 12 },
+  { label: "Adapters", Icon: PlugsConnectedIcon, offsetY: "translate-y-1", baseY: 4 },
+  { label: "Rust Core", Icon: TerminalWindowIcon, offsetY: "-translate-y-3", baseY: -12 },
+  { label: "Documents", Icon: FileTextIcon, offsetY: "-translate-y-5", baseY: -18 },
+  { label: "Schemas", Icon: StackIcon, offsetY: "-translate-y-3", baseY: -10 },
+  { label: "Sign-off", Icon: CheckCircleIcon, offsetY: "translate-y-1", baseY: 6 },
 ];
 
 const OPERATIONAL_PROBLEMS = [
@@ -396,6 +447,9 @@ export default function HomePage() {
     ],
   });
 
+  const [heroQueueTab, setHeroQueueTab] = useState<"all" | "exceptions" | "approved" | "audit">("all");
+  const visibleHeroQueue = HERO_QUEUE_ITEMS.filter((row) => heroQueueTab === "all" || row.queue === heroQueueTab);
+
   const [activeWorkflowId, setActiveWorkflowId] = useState<string>(RECONCILIATION_STAGES[3].id);
   const activeStage =
     RECONCILIATION_STAGES.find((s) => s.id === activeWorkflowId) || RECONCILIATION_STAGES[0];
@@ -430,31 +484,33 @@ export default function HomePage() {
         className="fixed left-0 right-0 top-0 z-50 h-[2px] origin-left bg-[#007A74]"
       />
 
-      {/* 1. Antigravity-Inspired Airy Hero with Directional Particle Field */}
-      <section className="relative flex min-h-[78vh] items-center overflow-hidden bg-[#0B0F14] py-20 sm:py-28">
-        <AntigravityFieldCanvas variant="burst" />
+      {/* 1. Mailflare-Aligned Workspace Hero */}
+      <section className="relative overflow-hidden bg-[#0B0F14] pb-14 pt-10 sm:pt-14 lg:pb-20 lg:pt-16">
+        <div className="pointer-events-none opacity-45">
+          <AntigravityFieldCanvas variant="burst" />
+        </div>
 
-        <div className="relative z-10 mx-auto w-full min-w-0 max-w-5xl px-4 text-center sm:px-6">
+        <div className="relative z-10 mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-[0.86fr_1.14fr] lg:px-8">
           <motion.div
-            initial={{ opacity: 0.25, y: 20, scale: 0.985 }}
+            initial={{ opacity: 0.25, y: 18, scale: 0.99 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.65, ease: EASE_OUT_EXPO }}
-            className="min-w-0"
+            transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+            className="flex min-w-0 max-w-2xl flex-col justify-center"
           >
-            <div className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-[#94A3B8]">
-              <img src="/ratvic-logo-64.png" alt="" aria-hidden="true" width={20} height={20} className="h-5 w-5 rounded" />
-              <span>RATVIC</span>
+            <div className="mb-5 flex w-fit items-center gap-2 text-sm font-medium text-[#007A74]">
+              <ShieldCheckIcon size={18} weight="duotone" />
+              <span>Governed AI Operations Infrastructure</span>
             </div>
 
-            <h1 className="mx-auto max-w-4xl text-[2.25rem] font-medium leading-[1.08] text-[#E8EDF2] sm:text-[3.5rem] lg:text-[4.5rem]">
+            <h1 className="max-w-[14ch] text-4xl font-semibold leading-[1.04] text-[#E8EDF2] sm:text-5xl lg:text-[3.5rem]">
               {copy.hero.title}
             </h1>
 
-            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-[#94A3B8] sm:text-xl">
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-[#94A3B8] sm:text-lg">
               {copy.hero.subtitle}
             </p>
 
-            <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">
+            <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
                 to="/book-consultation"
                 onClick={() =>
@@ -463,10 +519,10 @@ export default function HomePage() {
                     target: "/book-consultation",
                   })
                 }
-                className="group inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#007A74] px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                className="group inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#007A74] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
               >
                 <span>{copy.hero.primaryCta}</span>
-                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                <ArrowRightIcon size={16} className="transition-transform duration-200 group-hover:translate-x-1" />
               </Link>
               <Link
                 to="/solutions"
@@ -476,24 +532,137 @@ export default function HomePage() {
                     target: "/solutions",
                   })
                 }
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-[#26313B] bg-[#141A20] px-7 py-3 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-[#26313B] bg-[#141A20] px-6 py-2.5 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
               >
                 {copy.hero.secondaryCta}
               </Link>
             </div>
 
-            {/* Capsule Entry Strip (Antigravity announcement bar pattern) */}
-            <div className="mt-9 flex justify-center">
-              <Link
-                to="/solutions/invoice-po-reconciliation"
-                className="group inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl border border-[#26313B] bg-[#141A20] px-4 py-2 text-xs text-[#94A3B8] transition-colors hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:flex-nowrap sm:rounded-full"
-              >
-                <span className="min-w-0 leading-relaxed sm:truncate">{copy.hero.bannerText}</span>
-                <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#007A74]">
-                  {copy.hero.bannerAction}
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                </span>
-              </Link>
+            <Link
+              to="/solutions/invoice-po-reconciliation"
+              className="group mt-7 inline-flex w-fit max-w-full flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#94A3B8] transition-colors hover:text-[#E8EDF2]"
+            >
+              <span>{copy.hero.bannerText}</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-[#007A74]">
+                {copy.hero.bannerAction}
+                <ArrowRightIcon size={13} className="transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          </motion.div>
+
+          {/* Right: Interactive Mailflare-Style Workspace Window */}
+          <motion.div
+            initial={{ opacity: 0.35, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, ease: EASE_OUT_EXPO }}
+            className="relative overflow-hidden rounded-[2rem] border border-[#26313B] bg-[#141A20] shadow-[0_24px_70px_-45px_rgba(11,87,208,0.45)]"
+          >
+            <div className="grid min-h-[440px] grid-cols-[172px_1fr]">
+              <aside className="hidden flex-col gap-1.5 bg-[#0B0F14] pr-2.5 py-5 sm:flex">
+                <div className="mb-3 flex items-center gap-2.5 pl-4 text-sm font-semibold text-[#E8EDF2]">
+                  <ScalesIcon size={18} weight="duotone" className="text-[#007A74]" />
+                  <span>RATVIC Ops</span>
+                </div>
+                <a
+                  href="#interactive-workflow"
+                  className="mx-3 mb-2.5 flex h-10 w-fit items-center gap-2 rounded-2xl bg-[#007A74]/15 px-4 text-xs font-semibold text-[#007A74] transition-opacity hover:opacity-90"
+                >
+                  <ScalesIcon size={15} weight="duotone" />
+                  <span>Run Match</span>
+                </a>
+                {[
+                  { id: "all" as const, label: "All Queues", icon: TrayIcon, count: 5 },
+                  { id: "exceptions" as const, label: "Exceptions", icon: WarningCircleIcon, count: 2 },
+                  { id: "approved" as const, label: "Matched", icon: CheckCircleIcon, count: 2 },
+                  { id: "audit" as const, label: "Audit Logs", icon: ShieldCheckIcon },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  const active = heroQueueTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setHeroQueueTab(item.id)}
+                      className={`flex h-9 items-center justify-between rounded-r-full pl-4 pr-3 text-xs transition-colors ${
+                        active ? "ratvic-nav-active" : "ratvic-nav-item"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon size={16} weight={active ? "duotone" : "regular"} />
+                        <span>{item.label}</span>
+                      </span>
+                      {typeof item.count === "number" && (
+                        <span className="font-mono text-[11px]">{item.count}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </aside>
+
+              <div className="col-span-2 flex min-w-0 flex-col sm:col-span-1">
+                <div className="flex h-14 items-center gap-3 bg-[#0B0F14] px-4">
+                  <div className="ratvic-search-pill flex h-10 flex-1 items-center gap-2.5 rounded-full px-4 text-xs text-[#94A3B8]">
+                    <MagnifyingGlassIcon size={15} />
+                    <span className="truncate">Search PO, invoice, SKU...</span>
+                  </div>
+                  <a
+                    href="#interactive-workflow"
+                    aria-label="Open interactive sandbox"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#007A74] text-white"
+                  >
+                    <ScalesIcon size={16} />
+                  </a>
+                </div>
+
+                <div className="ratvic-workspace-pane flex min-h-0 flex-1 flex-col overflow-hidden border-t border-l sm:rounded-tl-3xl">
+                  <div className="flex h-12 items-center justify-between border-b border-[#26313B] px-5">
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="text-sm font-semibold text-[#E8EDF2]">
+                        Verification Queue
+                      </h2>
+                      <span className="rounded-full bg-[#1B232B] px-2 py-0.5 font-mono text-[11px] text-[#94A3B8]">
+                        {visibleHeroQueue.length}
+                      </span>
+                    </div>
+                    <span className="hidden font-mono text-[11px] text-[#94A3B8] sm:inline">
+                      rust_decimal · illustrative
+                    </span>
+                  </div>
+                  <div className="divide-y divide-[#26313B]">
+                    {visibleHeroQueue.map((row) => (
+                      <div
+                        key={row.id}
+                        className="grid min-h-14 grid-cols-[20px_110px_1fr_auto] items-center gap-2.5 px-4 py-2.5 text-xs hover:bg-[#1B232B]/70"
+                      >
+                        {row.tone === "success" ? (
+                          <CheckCircleIcon size={16} weight="duotone" className="text-[#22C55E]" />
+                        ) : row.tone === "warning" ? (
+                          <WarningCircleIcon size={16} weight="duotone" className="text-[#F59E0B]" />
+                        ) : (
+                          <ShieldCheckIcon size={16} weight="duotone" className="text-[#007A74]" />
+                        )}
+                        <span className="truncate font-mono font-semibold text-[#E8EDF2]">
+                          {row.po}
+                        </span>
+                        <span className="truncate text-[#94A3B8]">
+                          <strong className="font-medium text-[#E8EDF2]">{row.inv}</strong> · {row.detail}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+                            row.tone === "success"
+                              ? "bg-[#22C55E]/10 text-[#22C55E]"
+                              : row.tone === "warning"
+                                ? "bg-[#F59E0B]/10 text-[#F59E0B]"
+                                : "bg-[#3B82F6]/10 text-[#3B82F6]"
+                          }`}
+                        >
+                          {row.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
           </motion.div>
         </div>
@@ -526,7 +695,7 @@ export default function HomePage() {
                   whileHover={{ scale: 1.12, y: -6 }}
                   className="flex h-12 w-12 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#E8EDF2] shadow-sm transition-colors hover:border-[#007A74] sm:h-14 sm:w-14"
                 >
-                  <Icon className="h-5 w-5 text-[#007A74]" strokeWidth={1.75} />
+                  <Icon size={20} weight="duotone" className="text-[#007A74]" />
                 </motion.div>
               </motion.div>
             ))}
@@ -699,7 +868,7 @@ export default function HomePage() {
                 to="/solutions"
                 className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#26313B] bg-[#0B0F14] px-5 py-2 text-xs font-semibold text-[#E8EDF2] transition-colors hover:bg-[#1B232B]"
               >
-                {copy.sections.allSolutions} <ArrowRight className="h-3.5 w-3.5" />
+                {copy.sections.allSolutions} <ArrowRightIcon size={14} />
               </Link>
             </div>
           </div>
@@ -759,7 +928,7 @@ export default function HomePage() {
                     className="group inline-flex min-h-[38px] items-center gap-1.5 text-xs font-semibold text-[#007A74] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                   >
                     <span>{sol.ctaLabel}</span>
-                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                    <ArrowRightIcon size={14} className="transition-transform group-hover:translate-x-1" />
                   </Link>
                 </div>
               </motion.div>
@@ -913,7 +1082,7 @@ export default function HomePage() {
                   </h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-[#94A3B8]">{ind.summary}</p>
                   <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#007A74]">
-                    Explore architecture <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                    Explore architecture <CaretRightIcon size={14} className="transition-transform group-hover:translate-x-1" />
                   </span>
                 </Link>
               </motion.div>
@@ -933,7 +1102,7 @@ export default function HomePage() {
                   aria-label="Scroll proof artifacts left"
                   className="flex h-10 w-10 items-center justify-center rounded-full border border-[#26313B] bg-[#0B0F14] text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
-                  <ChevronLeft className="h-4 w-4" />
+                  <CaretLeftIcon size={16} />
                 </button>
                 <button
                   type="button"
@@ -941,7 +1110,7 @@ export default function HomePage() {
                   aria-label="Scroll proof artifacts right"
                   className="flex h-10 w-10 items-center justify-center rounded-full border border-[#26313B] bg-[#0B0F14] text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                 >
-                  <ChevronRight className="h-4 w-4" />
+                  <CaretRightIcon size={16} />
                 </button>
               </div>
             </div>
@@ -981,7 +1150,7 @@ export default function HomePage() {
                     </h3>
                     <p className="mt-1 text-xs text-[#94A3B8]">{item.meta}</p>
                     <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#007A74]">
-                      Inspect <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                      Inspect <CaretRightIcon size={14} className="transition-transform group-hover:translate-x-1" />
                     </span>
                   </Link>
                 </motion.div>
@@ -1102,7 +1271,7 @@ export default function HomePage() {
                 className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-white px-7 py-3 text-sm font-semibold text-[#111820] transition-colors hover:bg-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#24B6A6]"
               >
                 {copy.sections.closingPrimaryCta}
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRightIcon size={16} />
               </Link>
               <Link
                 to="/contact"
@@ -1113,13 +1282,13 @@ export default function HomePage() {
             </div>
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#A5B2BF]">
               <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-[#24B6A6]" /> Rust decimal verification
+                <CheckIcon size={14} weight="bold" className="text-[#8AB4F8]" /> Rust decimal verification
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-[#24B6A6]" /> Human exception gates
+                <CheckIcon size={14} weight="bold" className="text-[#8AB4F8]" /> Human exception gates
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-[#24B6A6]" /> PostgreSQL tenant RLS
+                <CheckIcon size={14} weight="bold" className="text-[#8AB4F8]" /> PostgreSQL tenant RLS
               </span>
             </div>
           </div>
