@@ -101,6 +101,11 @@ export default function DocumentsPage() {
   const [editNumber, setEditNumber] = useState("");
   const [editVendor, setEditVendor] = useState("");
   const [editCurrency, setEditCurrency] = useState("INR");
+  const [editSupplierGstin, setEditSupplierGstin] = useState("");
+  const [editInvoiceDate, setEditInvoiceDate] = useState("");
+  const [editDueDate, setEditDueDate] = useState("");
+  const [editTaxTotal, setEditTaxTotal] = useState("0");
+  const [editDiscountTotal, setEditDiscountTotal] = useState("0");
   const [editLines, setEditLines] = useState<LineItemInput[]>([]);
 
   const [toast, setToast] = useState<{
@@ -228,6 +233,11 @@ export default function DocumentsPage() {
     setEditNumber(doc.documentNumber);
     setEditVendor(doc.vendorName);
     setEditCurrency(doc.currency);
+    setEditSupplierGstin(doc.supplierGstin || "");
+    setEditInvoiceDate(doc.invoiceDate || "");
+    setEditDueDate(doc.dueDate || "");
+    setEditTaxTotal(doc.taxTotal != null ? String(doc.taxTotal) : "0");
+    setEditDiscountTotal(doc.discountTotal != null ? String(doc.discountTotal) : "0");
     setEditLines((doc.lineItems || []).map((line) => ({ ...line })));
     setInspectDoc(doc);
 
@@ -267,6 +277,11 @@ export default function DocumentsPage() {
         documentNumber: editNumber.trim(),
         vendorName: editVendor.trim(),
         currency: editCurrency.trim().toUpperCase() || "INR",
+        supplierGstin: editSupplierGstin.trim() || undefined,
+        invoiceDate: editInvoiceDate || undefined,
+        dueDate: editDueDate || undefined,
+        taxTotal: Number(editTaxTotal) || 0,
+        discountTotal: Number(editDiscountTotal) || 0,
         lineItems: editLines,
       });
       setInspectDoc(updated);
@@ -401,12 +416,20 @@ export default function DocumentsPage() {
     {
       key: "totalAmount",
       header: "Amount",
-      sortValue: (d) => d.totalAmount,
-      render: (d) => (
-        <span className="font-mono font-medium text-[#3DDC97]">
-          {d.currency} {d.totalAmount.toFixed(2)}
-        </span>
-      ),
+      sortValue: (d) => (d.amountState === "MISSING" ? -1 : d.totalAmount),
+      render: (d) => {
+        if (d.amountState === "MISSING") {
+          return <span className="font-mono text-xs text-[#F59E0B]">Pending Extraction</span>;
+        }
+        if (d.amountState === "UNVERIFIED" && d.totalAmount === 0) {
+          return <span className="font-mono text-xs text-[#94A3B8]">Amount Unverified</span>;
+        }
+        return (
+          <span className="font-mono font-medium text-[#3DDC97]">
+            {d.currency} {d.totalAmount.toFixed(2)}
+          </span>
+        );
+      },
     },
     {
       key: "createdAt",
@@ -744,7 +767,7 @@ export default function DocumentsPage() {
                     >
                       <PencilLine className="h-3.5 w-3.5" /> Review / Edit Details
                     </SecondaryButton>
-                    {inspectDoc.extractionStatus.toUpperCase() !== "VERIFIED" && (
+                    {!["VERIFIED", "HUMAN_VERIFIED"].includes(inspectDoc.extractionStatus.toUpperCase()) && (
                       <PrimaryButton
                         type="button"
                         className="py-1.5 text-xs"
@@ -885,12 +908,65 @@ export default function DocumentsPage() {
                     )}
                     <ExtractionField
                       label="Total Amount"
-                      value={`${editing ? editCurrency : inspectDoc.currency} ${(editing
-                        ? editedTotal
-                        : inspectDoc.totalAmount
-                      ).toFixed(2)}`}
+                      value={
+                        !editing && inspectDoc.amountState === "MISSING"
+                          ? "Pending Extraction"
+                          : `${editing ? editCurrency : inspectDoc.currency} ${(editing
+                              ? editedTotal
+                              : inspectDoc.totalAmount
+                            ).toFixed(2)}`
+                      }
                       mono
                     />
+                    <ExtractionField
+                      label="Supplier GSTIN / Tax ID"
+                      value={editing ? editSupplierGstin : inspectDoc.supplierGstin || "—"}
+                      editable={editing}
+                      onChange={setEditSupplierGstin}
+                      mono
+                    />
+                    <ExtractionField
+                      label="Tax Total"
+                      value={editing ? editTaxTotal : `${inspectDoc.currency} ${(inspectDoc.taxTotal ?? 0).toFixed(2)}`}
+                      editable={editing}
+                      onChange={setEditTaxTotal}
+                      mono
+                    />
+                    <ExtractionField
+                      label="Discount Total"
+                      value={editing ? editDiscountTotal : `${inspectDoc.currency} ${(inspectDoc.discountTotal ?? 0).toFixed(2)}`}
+                      editable={editing}
+                      onChange={setEditDiscountTotal}
+                      mono
+                    />
+                    <ExtractionField
+                      label="Invoice / Doc Date"
+                      value={editing ? editInvoiceDate : inspectDoc.invoiceDate || "—"}
+                      editable={editing}
+                      onChange={setEditInvoiceDate}
+                      mono
+                    />
+                    <ExtractionField
+                      label="Due Date"
+                      value={editing ? editDueDate : inspectDoc.dueDate || "—"}
+                      editable={editing}
+                      onChange={setEditDueDate}
+                      mono
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-[#94A3B8]">
+                    <span>Version v{inspectDoc.version ?? 1}</span>
+                    <span>·</span>
+                    <span>Amount state: {inspectDoc.amountState || "UNVERIFIED"}</span>
+                    {inspectDoc.extractionConfidence &&
+                      Object.keys(inspectDoc.extractionConfidence).length > 0 && (
+                        <>
+                          <span>·</span>
+                          <span className="text-[#3DDC97]">
+                            Confidence signals recorded
+                          </span>
+                        </>
+                      )}
                   </div>
                 </div>
 

@@ -17,6 +17,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingSkeleton,
+  Modal,
   PrimaryButton,
   SecondaryButton,
   SelectField,
@@ -50,7 +51,7 @@ export function ApprovalsPage() {
   const [searchParams] = useSearchParams();
   const initialFilter = searchParams.get("status") || "PENDING_APPROVAL";
   const [filter, setFilter] = useState(
-    ["PENDING_APPROVAL", "APPROVED", "REJECTED", "ALL"].includes(initialFilter)
+    ["PENDING_APPROVAL", "APPROVED", "REJECTED", "CHANGES_REQUESTED", "ALL"].includes(initialFilter)
       ? initialFilter
       : "PENDING_APPROVAL"
   );
@@ -69,17 +70,26 @@ export function ApprovalsPage() {
 
   const filtered = filter === "ALL" ? runs : runs.filter((r) => r.approvalStatus === filter);
 
-  const decide = async (run: ReconciliationRunRecord, decision: "APPROVED" | "REJECTED") => {
+  const decide = async (run: ReconciliationRunRecord, decision: "APPROVED" | "REJECTED" | "REQUEST_CHANGES") => {
+    const note = (notes[run.id] || "").trim();
+    if (decision !== "APPROVED" && !note) {
+      setToast({
+        variant: "error",
+        title: "Reviewer note required",
+        msg: "Enter a specific reason before rejecting or requesting changes.",
+      });
+      return;
+    }
     try {
       await apiClient.app.decideApproval(
         run.id,
         decision,
-        notes[run.id] || `Marked ${decision.toLowerCase()} by authorized reviewer`
+        note || `Marked ${decision.toLowerCase()} by authorized reviewer`
       );
       await qc.invalidateQueries({ queryKey: ["app"] });
       setToast({
         variant: "success",
-        title: `${run.invoiceNumber} ${decision === "APPROVED" ? "approved" : "rejected"}`,
+        title: `${run.invoiceNumber} ${decision.toLowerCase().replace(/_/g, " ")}`,
         msg: "Decision saved and recorded in the workspace audit log.",
       });
     } catch (err) {
@@ -121,6 +131,10 @@ export function ApprovalsPage() {
             id: "REJECTED",
             label: `Rejected (${runs.filter((r) => r.approvalStatus === "REJECTED").length})`,
           },
+          {
+            id: "CHANGES_REQUESTED",
+            label: `Changes Req (${runs.filter((r) => r.approvalStatus === "CHANGES_REQUESTED").length})`,
+          },
           { id: "ALL", label: "All Decisions" },
         ]}
         activeId={filter}
@@ -146,8 +160,9 @@ export function ApprovalsPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="font-mono text-sm font-semibold text-[#E8EDF2]">
-                    {run.purchaseOrderNumber} / {run.invoiceNumber}
+                    {run.purchaseOrderNumber} {run.goodsReceiptNumber ? `→ ${run.goodsReceiptNumber}` : ""} / {run.invoiceNumber}
                   </span>
+                  {run.reconciliationStatus && <StatusBadge status={run.reconciliationStatus} />}
                   <StatusBadge status={run.approvalStatus} />
                 </div>
                 <div className="flex items-center gap-3">
@@ -189,6 +204,13 @@ export function ApprovalsPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => void decide(run, "REQUEST_CHANGES")}
+                    className="inline-flex items-center gap-1.5 rounded border border-[#F59E0B] bg-[#F59E0B]/15 px-3 py-1.5 text-xs font-medium text-[#F59E0B] hover:bg-[#F59E0B]/25"
+                  >
+                    Request Changes
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void decide(run, "REJECTED")}
                     className="inline-flex items-center gap-1.5 rounded border border-[#EF4444] bg-[#EF4444]/15 px-3 py-1.5 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/25"
                   >
@@ -196,12 +218,17 @@ export function ApprovalsPage() {
                   </button>
                 </div>
               ) : (
-                run.reviewedByEmail && (
-                  <p className="text-xs text-[#94A3B8]">
-                    Reviewed by <span className="font-medium text-[#E8EDF2]">{run.reviewedByEmail}</span>
-                    {run.reviewNotes ? ` — ${run.reviewNotes}` : ""}
-                  </p>
-                )
+                <div className="space-y-1 text-xs text-[#94A3B8]">
+                  {run.reviewedByEmail && (
+                    <p>
+                      Reviewed by <span className="font-medium text-[#E8EDF2]">{run.reviewedByEmail}</span>
+                      {run.reviewNotes ? ` — ${run.reviewNotes}` : ""}
+                    </p>
+                  )}
+                  {run.requestedChangesNote && (
+                    <p className="text-[#F59E0B]">Requested changes: {run.requestedChangesNote}</p>
+                  )}
+                </div>
               )}
             </div>
           ))}
@@ -250,9 +277,15 @@ export function ApprovalsPage() {
 }
 
 export function AnalyticsPage() {
+  const [days, setDays] = useState<number>(30);
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const { data: analytics, isLoading, error, refetch } = useQuery({
-    queryKey: ["app", "analytics"],
-    queryFn: apiClient.app.getAnalytics,
+    queryKey: ["app", "analytics", days, fromDate, toDate],
+    queryFn: () =>
+      apiClient.app.getAnalytics(
+        fromDate && toDate ? { from: fromDate, to: toDate } : { days }
+      ),
   });
 
   if (isLoading) return <LoadingSkeleton rows={3} />;
@@ -271,6 +304,50 @@ export function AnalyticsPage() {
         eyebrow="INSIGHTS"
         title="Analytics"
         description="Live reconciliation match rates, financial volume, and operational throughput for your organization."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {[7, 30, 90, 365].map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => {
+                  setFromDate("");
+                  setToDate("");
+                  setDays(d);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                  !fromDate && days === d
+                    ? "border-[#007A74] bg-[#007A74]/15 text-[#3DDC97]"
+                    : "border-[#26313B] bg-[#141A20] text-[#94A3B8]"
+                }`}
+              >
+                {d === 365 ? "12M" : `${d}D`}
+              </button>
+            ))}
+            <input
+              aria-label="Analytics start date"
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="rounded-lg border border-[#26313B] bg-[#141A20] px-2 py-1 text-xs text-[#E8EDF2]"
+            />
+            <input
+              aria-label="Analytics end date"
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="rounded-lg border border-[#26313B] bg-[#141A20] px-2 py-1 text-xs text-[#E8EDF2]"
+            />
+            <a
+              href={apiClient.app.exportAnalyticsCsvUrl(
+                fromDate && toDate ? { from: fromDate, to: toDate } : { days }
+              )}
+              className="rounded-lg border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
+            >
+              Export CSV
+            </a>
+          </div>
+        }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -328,16 +405,20 @@ export function AnalyticsPage() {
           <h2 className="text-sm font-semibold text-[#E8EDF2]">Workspace Utilization</h2>
           <div className="space-y-3">
             <div className="flex justify-between border-b border-[#26313B] pb-2">
-              <span className="text-[#94A3B8]">Documents Stored</span>
-              <span className="font-mono font-medium text-[#E8EDF2]">{analytics.documentsCount}</span>
+              <span className="text-[#94A3B8]">Documents Stored ({analytics.verifiedDocumentsCount ?? 0} verified)</span>
+              <span className="font-mono font-medium text-[#E8EDF2]">
+                {analytics.documentsCount} ({analytics.purchaseOrdersCount ?? 0} PO / {analytics.goodsReceiptsCount ?? 0} GRN)
+              </span>
             </div>
             <div className="flex justify-between border-b border-[#26313B] pb-2">
               <span className="text-[#94A3B8]">Active AI Agents</span>
               <span className="font-mono font-medium text-[#3DDC97]">{analytics.activeAgentsCount}</span>
             </div>
             <div className="flex justify-between border-b border-[#26313B] pb-2">
-              <span className="text-[#94A3B8]">Enabled Automations</span>
-              <span className="font-mono font-medium text-[#E8EDF2]">{analytics.enabledAutomationsCount}</span>
+              <span className="text-[#94A3B8]">Enabled Automations / Connected Integrations</span>
+              <span className="font-mono font-medium text-[#E8EDF2]">
+                {analytics.enabledAutomationsCount} / {analytics.connectedIntegrationsCount ?? 0}
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#94A3B8]">Total Invoice Volume Audited</span>
@@ -510,6 +591,10 @@ export function OrganizationSettingsPage() {
     queryKey: ["auth", "sessions"],
     queryFn: apiClient.getSessions,
   });
+  const { data: sessionSummary } = useQuery({
+    queryKey: ["auth", "sessions-summary"],
+    queryFn: apiClient.getSessionsSummary,
+  });
 
   const [name, setName] = useState("");
   const [industry, setIndustry] = useState("");
@@ -520,10 +605,15 @@ export function OrganizationSettingsPage() {
   const [businessEmail, setBusinessEmail] = useState("");
   const [gstin, setGstin] = useState("");
   const [billingAddress, setBillingAddress] = useState("");
+  const [defaultCurrency, setDefaultCurrency] = useState("INR");
+  const [timezone, setTimezone] = useState("Asia/Kolkata");
+  const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
+  const [archiveModalOpen, setArchiveModalOpen] = useState(false);
+  const [archiveConfirmInput, setArchiveConfirmInput] = useState("");
   const [profileName, setProfileName] = useState("");
   const [jobTitle, setJobTitle] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
-  const [provider, setProvider] = useState<"OPENAI" | "GEMINI" | "ANTHROPIC">("OPENAI");
+  const [provider, setProvider] = useState<"" | "OPENAI" | "GEMINI" | "ANTHROPIC">("");
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [savingKey, setSavingKey] = useState(false);
@@ -542,6 +632,8 @@ export function OrganizationSettingsPage() {
       setBusinessEmail(org.businessEmail || "");
       setGstin(org.gstin || "");
       setBillingAddress(org.billingAddress || "");
+      setDefaultCurrency(org.defaultCurrency || "INR");
+      setTimezone(org.timezone || "Asia/Kolkata");
     }
   }, [org]);
 
@@ -549,8 +641,10 @@ export function OrganizationSettingsPage() {
     if (account) { setProfileName(account.fullName || ""); setJobTitle(account.jobTitle || ""); setAvatarUrl(account.avatarUrl || ""); }
   }, [account]);
   useEffect(() => {
-    if (aiSettings?.provider) setProvider(aiSettings.provider as "OPENAI" | "GEMINI" | "ANTHROPIC");
-    if (aiSettings?.model) setModel(String(aiSettings.model));
+    if (aiSettings?.configured && aiSettings?.provider) {
+      setProvider(aiSettings.provider as "OPENAI" | "GEMINI" | "ANTHROPIC");
+      setModel(String(aiSettings.model || ""));
+    }
   }, [aiSettings]);
 
   if (isLoading) return <LoadingSkeleton rows={3} />;
@@ -572,28 +666,57 @@ export function OrganizationSettingsPage() {
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
       <div className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
-        <div className="flex items-center justify-between border-b border-[#26313B] pb-3">
-          <h2 className="text-sm font-semibold text-[#E8EDF2]">Workspace Profile</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] pb-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[#E8EDF2]">Workspace Profile</h2>
+            {org.profileCompletionPct != null && (
+              <p className="mt-1 text-[11px] text-[#94A3B8]">
+                Profile completeness: <span className="font-mono text-[#3DDC97]">{org.profileCompletionPct}%</span>
+                {org.missingProfileFields && org.missingProfileFields.length > 0
+                  ? ` · Missing: ${org.missingProfileFields.join(", ")}`
+                  : ""}
+              </p>
+            )}
+          </div>
           <span className="font-mono text-[11px] text-[#3DDC97]">Role: {org.memberRole}</span>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextInput id="org-name" label="Workspace Name" value={name} onChange={(e) => setName(e.target.value)} disabled={!canManageOrg} />
+          <TextInput id="org-name" label="Workspace Name *" value={name} onChange={(e) => setName(e.target.value)} disabled={!canManageOrg} />
           <TextInput id="org-ind" label="Industry" value={industry} onChange={(e) => setIndustry(e.target.value)} disabled={!canManageOrg} />
-          <TextInput id="org-size" label="Company Size" value={companySize} onChange={(e) => setCompanySize(e.target.value)} placeholder="51-200" disabled={!canManageOrg} />
-          <TextInput id="org-country" label="Country" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="India" disabled={!canManageOrg} />
-          <TextInput id="org-website" label="Company Website" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://company.com" disabled={!canManageOrg} />
-          <TextInput id="org-contact" label="Primary Contact" value={primaryContact} onChange={(e) => setPrimaryContact(e.target.value)} disabled={!canManageOrg} />
-          <TextInput id="org-business-email" label="Business Email" type="email" value={businessEmail} onChange={(e) => setBusinessEmail(e.target.value)} disabled={!canManageOrg} />
-          <TextInput id="org-gstin" label="GSTIN" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="15-character GSTIN" maxLength={15} disabled={!canManageOrg} />
-          <label className="block text-xs text-[#94A3B8] sm:col-span-2">Billing Address<textarea value={billingAddress} onChange={(e) => setBillingAddress(e.target.value)} maxLength={1000} rows={3} disabled={!canManageOrg} className="mt-1 min-h-24 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] disabled:opacity-60" placeholder="Registered billing address" /></label>
+          <TextInput id="org-size" label="Company Size" value={companySize} onChange={(e) => setCompanySize(e.target.value)} placeholder="e.g. 51-200" disabled={!canManageOrg} />
+          <TextInput id="org-country" label="Country *" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="e.g. India" disabled={!canManageOrg} />
+          <TextInput id="org-website" label="Company Website" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="Optional HTTPS website URL" disabled={!canManageOrg} />
+          <TextInput id="org-contact" label="Primary Contact *" value={primaryContact} onChange={(e) => setPrimaryContact(e.target.value)} disabled={!canManageOrg} />
+          <TextInput id="org-business-email" label="Business Email *" type="email" value={businessEmail} onChange={(e) => setBusinessEmail(e.target.value)} disabled={!canManageOrg} />
+          <TextInput id="org-gstin" label="GSTIN / Tax ID *" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="15-character GSTIN" maxLength={15} disabled={!canManageOrg} />
+          <SelectField id="org-ccy" label="Default Currency" value={defaultCurrency} onChange={(e) => setDefaultCurrency(e.target.value)} disabled={!canManageOrg}>
+            <option value="INR">INR — Indian Rupee</option>
+            <option value="USD">USD — US Dollar</option>
+            <option value="EUR">EUR — Euro</option>
+            <option value="GBP">GBP — British Pound</option>
+            <option value="AED">AED — UAE Dirham</option>
+          </SelectField>
+          <SelectField id="org-tz" label="Workspace Timezone" value={timezone} onChange={(e) => setTimezone(e.target.value)} disabled={!canManageOrg}>
+            <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+            <option value="UTC">UTC</option>
+            <option value="America/New_York">America/New_York</option>
+            <option value="Europe/London">Europe/London</option>
+            <option value="Asia/Singapore">Asia/Singapore</option>
+          </SelectField>
+          <label className="block text-xs text-[#94A3B8] sm:col-span-2">Billing Address *<textarea value={billingAddress} onChange={(e) => setBillingAddress(e.target.value)} maxLength={1000} rows={3} disabled={!canManageOrg} className="mt-1 min-h-24 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] disabled:opacity-60" placeholder="Registered legal billing address" /></label>
         </div>
         {canManageOrg ? (
           <PrimaryButton
             type="button"
             className="py-2 text-xs"
             onClick={async () => {
+              const hasExistingProfile = Boolean(org.businessEmail || org.gstin || org.billingAddress);
+              if (hasExistingProfile) {
+                setConfirmOverwriteOpen(true);
+                return;
+              }
               try {
-                await apiClient.app.updateOrganization({ name, industry, companySize, country, website, primaryContact, businessEmail, gstin, billingAddress });
+                await apiClient.app.updateOrganization({ name, industry, companySize, country, website, primaryContact, businessEmail, gstin, billingAddress, defaultCurrency, timezone });
                 await qc.invalidateQueries({ queryKey: ["app"] });
                 setToast({ variant: "success", title: "Organization settings updated." });
               } catch (err) {
@@ -613,21 +736,79 @@ export function OrganizationSettingsPage() {
         )}
       </div>
 
+      <ConfirmationDialog
+        open={confirmOverwriteOpen}
+        title="Confirm Organization Profile Update"
+        description="Saving changes updates your saved tax, billing, currency, and timezone metadata and records a workspace audit entry."
+        confirmLabel="Confirm Save"
+        onConfirm={async () => {
+          setConfirmOverwriteOpen(false);
+          try {
+            await apiClient.app.updateOrganization({ name, industry, companySize, country, website, primaryContact, businessEmail, gstin, billingAddress, defaultCurrency, timezone });
+            await qc.invalidateQueries({ queryKey: ["app"] });
+            setToast({ variant: "success", title: "Organization settings updated." });
+          } catch (err) {
+            setToast({
+              variant: "error",
+              title: err instanceof ApiError ? err.message : "Permission denied or save failed.",
+            });
+          }
+        }}
+        onCancel={() => setConfirmOverwriteOpen(false)}
+      />
+
       {canManageOrg && (org.memberRole || "").toUpperCase() === "OWNER" && (
         <section className="space-y-3 rounded-md border border-red-900/60 bg-[#141A20] p-5 sm:p-6">
           <h2 className="text-sm font-semibold text-red-300">Archive Workspace</h2>
-          <p className="text-xs text-[#94A3B8]">Archiving disables workspace access but preserves documents, financial records and audit history. You must have another active workspace. Only the owner can do this.</p>
-          <SecondaryButton type="button" className="py-2 text-xs border-red-900 text-red-300" onClick={async () => {
-            const confirmation = window.prompt(`To archive this workspace, type its exact name: ${org.name}`);
-            if (confirmation === null) return;
-            try {
-              await apiClient.app.archiveOrganization(confirmation);
-              await qc.invalidateQueries({ queryKey: ["app"] });
-              setToast({ variant: "success", title: "Workspace archived. Switch to another active workspace." });
-            } catch (err) {
-              setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Workspace archive failed." });
-            }
-          }}>Archive Workspace</SecondaryButton>
+          <p className="text-xs text-[#94A3B8]">Archiving disables workspace access while preserving all documents, reconciliation ledgers, and audit history cleanly.</p>
+          <SecondaryButton
+            type="button"
+            className="py-2 text-xs border-red-900 text-red-300"
+            onClick={() => {
+              setArchiveConfirmInput("");
+              setArchiveModalOpen(true);
+            }}
+          >
+            Archive Workspace
+          </SecondaryButton>
+          <Modal
+            open={archiveModalOpen}
+            title="Confirm Workspace Archival"
+            onClose={() => setArchiveModalOpen(false)}
+          >
+            <div className="space-y-4 text-xs text-[#94A3B8]">
+              <p>
+                Type the exact workspace name <strong className="text-[#E8EDF2]">{org.name}</strong> to archive this organization.
+                You must belong to another active workspace.
+              </p>
+              <TextInput
+                id="archive-confirm-name"
+                label="Workspace Name Confirmation"
+                value={archiveConfirmInput}
+                onChange={(e) => setArchiveConfirmInput(e.target.value)}
+                placeholder={org.name}
+              />
+              <div className="flex justify-end gap-2">
+                <SecondaryButton type="button" onClick={() => setArchiveModalOpen(false)}>Cancel</SecondaryButton>
+                <PrimaryButton
+                  type="button"
+                  disabled={archiveConfirmInput.trim() !== org.name.trim()}
+                  onClick={async () => {
+                    try {
+                      await apiClient.app.archiveOrganization(archiveConfirmInput.trim());
+                      setArchiveModalOpen(false);
+                      await qc.invalidateQueries({ queryKey: ["app"] });
+                      setToast({ variant: "success", title: "Workspace archived. Switch to another active workspace." });
+                    } catch (err) {
+                      setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Workspace archive failed." });
+                    }
+                  }}
+                >
+                  Confirm Archive
+                </PrimaryButton>
+              </div>
+            </div>
+          </Modal>
         </section>
       )}
 
@@ -648,12 +829,32 @@ export function OrganizationSettingsPage() {
           <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">AI Provider Credentials (BYOK)</h2><p className="mt-1 text-xs text-[#94A3B8]">Workspace Owner/Admin only. Plaintext keys are never returned after saving.</p></div>
           {canManageOrg ? <>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs text-[#94A3B8]">Provider<select value={provider} onChange={(e) => setProvider(e.target.value as typeof provider)} className="mt-1 min-h-10 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 text-sm text-[#E8EDF2]"><option value="OPENAI">OpenAI</option><option value="GEMINI">Gemini</option><option value="ANTHROPIC">Anthropic</option></select></label>
-              <TextInput id="byok-model" label="Model ID" value={model} onChange={(e) => setModel(e.target.value)} placeholder="Provider model identifier" />
+              <label className="block text-xs text-[#94A3B8]">Provider
+                <select
+                  value={provider}
+                  onChange={(e) => {
+                    const next = e.target.value as typeof provider;
+                    setProvider(next);
+                    if (!model.trim()) {
+                      if (next === "OPENAI") setModel("gpt-4o-mini");
+                      else if (next === "GEMINI") setModel("gemini-2.5-flash");
+                      else if (next === "ANTHROPIC") setModel("claude-sonnet-4-5");
+                    }
+                  }}
+                  className="mt-1 min-h-10 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 text-sm text-[#E8EDF2]"
+                >
+                  <option value="">Select provider...</option>
+                  <option value="OPENAI">OpenAI</option>
+                  <option value="GEMINI">Gemini</option>
+                  <option value="ANTHROPIC">Anthropic</option>
+                </select>
+              </label>
+              <TextInput id="byok-model" label="Model ID" value={model} onChange={(e) => setModel(e.target.value)} placeholder="Select provider or enter model ID" />
             </div>
             <TextInput id="byok-key" label="API Key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={aiSettings?.configured ? "Enter a new key to rotate" : "Paste provider API key"} />
             <div className="flex flex-wrap gap-2">
-              <PrimaryButton type="button" className="py-2 text-xs" disabled={!apiKey.trim() || savingKey} onClick={async () => {
+              <PrimaryButton type="button" className="py-2 text-xs" disabled={!provider || !apiKey.trim() || savingKey} onClick={async () => {
+                if (!provider) return;
                 setSavingKey(true); try { await apiClient.app.saveByok({ provider, model: model.trim() || undefined, apiKey }); setApiKey(""); await refetchAiSettings(); setToast({ variant: "success", title: "Encrypted provider key saved. Verify it before use." }); }
                 catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not save key." }); } finally { setSavingKey(false); }
               }}>{savingKey ? "Saving..." : "Save / Update Key"}</PrimaryButton>
@@ -662,11 +863,11 @@ export function OrganizationSettingsPage() {
                 catch (err) { await refetchAiSettings(); setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Provider verification failed." }); } finally { setVerifyingKey(false); }
               }}>{verifyingKey ? "Verifying..." : "Verify Provider Key"}</SecondaryButton>
               <SecondaryButton type="button" className="py-2 text-xs" disabled={!aiSettings?.configured || removingKey} onClick={async () => {
-                setRemovingKey(true); try { await apiClient.app.deleteAiSettings(); setApiKey(""); await refetchAiSettings(); setToast({ variant: "success", title: "Provider key disconnected." }); }
+                setRemovingKey(true); try { await apiClient.app.deleteAiSettings(); setApiKey(""); setProvider(""); setModel(""); await refetchAiSettings(); setToast({ variant: "success", title: "Provider key disconnected." }); }
                 catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not remove key." }); } finally { setRemovingKey(false); }
               }}>{removingKey ? "Removing..." : "Remove Key"}</SecondaryButton>
             </div>
-            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs"><div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-[#E8EDF2]">Credential state</span><span className={`font-mono ${aiSettings?.status === "ACTIVE" ? "text-[#3DDC97]" : aiSettings?.status === "INVALID" ? "text-red-400" : "text-[#F59E0B]"}`}>{String(aiSettings?.status || "NOT_CONFIGURED")}</span></div><p className="mt-1 text-[#94A3B8]">{aiSettings?.configured ? `Provider: ${String(aiSettings.provider)} · Model: ${String(aiSettings.model)} · Fingerprint: ${String(aiSettings.keyFingerprint || "not available")}` : "No provider credential configured."}</p><p className="mt-2 text-[#94A3B8]">Verification sends a minimal request to the selected provider. Keys are never returned to the browser.</p></div>
+            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs"><div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-[#E8EDF2]">Credential state</span><span className={`font-mono ${aiSettings?.connectionState === "CONNECTED" || aiSettings?.status === "ACTIVE" ? "text-[#3DDC97]" : aiSettings?.status === "INVALID" ? "text-red-400" : "text-[#F59E0B]"}`}>{String(aiSettings?.connectionState || aiSettings?.status || "NOT_CONFIGURED")}</span></div><p className="mt-1 text-[#94A3B8]">{aiSettings?.configured ? `Provider: ${String(aiSettings.provider)} · Model: ${String(aiSettings.model)} · Fingerprint: ${String(aiSettings.keyFingerprint || "not available")}` : "No provider credential configured yet."}</p><p className="mt-2 text-[#94A3B8]">Verification sends a minimal request to the selected provider. Keys are never returned to the browser.</p></div>
             <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs space-y-2">
               <div className="flex items-center justify-between gap-2"><span className="font-medium text-[#E8EDF2]">AI usage (workspace total)</span><button type="button" className="text-[#3DDC97] underline" onClick={() => void refetchAiUsage()}>Refresh</button></div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -728,20 +929,36 @@ export function OrganizationSettingsPage() {
               Active Sessions ({sessions.length})
             </h3>
             <p className="text-xs text-[#94A3B8]">
-              Review devices signed in to your account and sign out inactive sessions.
+              {sessionSummary
+                ? `${sessionSummary.distinctIpCount} distinct IPs · ${sessionSummary.distinctDeviceCount} devices · ${sessionSummary.advisory}`
+                : "Review devices signed in to your account and sign out inactive sessions."}
             </p>
           </div>
-          <SecondaryButton
-            type="button"
-            className="py-2 text-xs"
-            onClick={async () => {
-              await apiClient.revokeAllSessions();
-              await qc.invalidateQueries({ queryKey: ["auth"] });
-              setToast({ variant: "success", title: "All other active sessions revoked." });
-            }}
-          >
-            Revoke All Sessions
-          </SecondaryButton>
+          <div className="flex flex-wrap gap-2">
+            <SecondaryButton
+              type="button"
+              className="py-2 text-xs"
+              disabled={sessions.length <= 1}
+              onClick={async () => {
+                const res = await apiClient.revokeOtherSessions();
+                await qc.invalidateQueries({ queryKey: ["auth"] });
+                setToast({ variant: "success", title: `Revoked ${res.revokedCount} other session(s). Current session preserved.` });
+              }}
+            >
+              Revoke Other Sessions
+            </SecondaryButton>
+            <SecondaryButton
+              type="button"
+              className="py-2 text-xs"
+              onClick={async () => {
+                await apiClient.revokeAllSessions();
+                await qc.invalidateQueries({ queryKey: ["auth"] });
+                setToast({ variant: "success", title: "All active sessions revoked." });
+              }}
+            >
+              Revoke All Sessions
+            </SecondaryButton>
+          </div>
         </div>
         <div className="divide-y divide-[#26313B] overflow-hidden rounded border border-[#26313B] bg-[#0B0F14]">
           {sessions.map((s) => (
@@ -750,23 +967,32 @@ export function OrganizationSettingsPage() {
               className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-xs"
             >
               <div>
-                <p className="font-medium text-[#E8EDF2]">{s.userAgent || "Browser Session"}</p>
+                <div className="flex items-center gap-2">
+                  <p className="font-medium text-[#E8EDF2]">{s.userAgent || "Browser Session"}</p>
+                  {s.current && (
+                    <span className="rounded-full border border-[#3DDC97]/40 bg-[#3DDC97]/10 px-2 py-0.5 font-mono text-[10px] text-[#3DDC97]">
+                      CURRENT
+                    </span>
+                  )}
+                </div>
                 <p className="mt-0.5 font-mono text-[11px] text-[#94A3B8]">
                   IP: {s.ipAddress || "Unknown"} · Expires:{" "}
                   {new Date(s.expiresAt).toLocaleDateString()}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  await apiClient.revokeSession(s.id);
-                  await qc.invalidateQueries({ queryKey: ["auth", "sessions"] });
-                  setToast({ variant: "success", title: "Session revoked." });
-                }}
-                className="rounded border border-[#EF4444]/60 px-2.5 py-1 text-xs text-[#EF4444] hover:bg-[#EF4444]/10"
-              >
-                Revoke
-              </button>
+              {!s.current && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await apiClient.revokeSession(s.id);
+                    await qc.invalidateQueries({ queryKey: ["auth"] });
+                    setToast({ variant: "success", title: "Session revoked." });
+                  }}
+                  className="rounded border border-[#EF4444]/60 px-2.5 py-1 text-xs text-[#EF4444] hover:bg-[#EF4444]/10"
+                >
+                  Revoke
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -779,12 +1005,18 @@ export function UserManagementPage() {
   const qc = useQueryClient();
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("MEMBER");
+  const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<OrganizationMemberItem | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   const { data: members = [], isLoading, error, refetch } = useQuery({
     queryKey: ["app", "members"],
     queryFn: apiClient.app.getMembers,
+  });
+
+  const { data: invitations = [] } = useQuery({
+    queryKey: ["app", "invitations"],
+    queryFn: apiClient.app.getInvitations,
   });
 
   return (
@@ -816,10 +1048,34 @@ export function UserManagementPage() {
           <option value="MEMBER">Member</option>
           <option value="VIEWER">Viewer</option>
         </SelectField>
-        <div className="flex items-end">
+        <div className="flex flex-wrap items-end gap-2">
           <PrimaryButton
             type="button"
-            className="w-full py-2 text-xs"
+            className="flex-1 py-2 text-xs"
+            onClick={async () => {
+              if (!inviteEmail.trim()) {
+                setToast({ variant: "error", title: "Email address is required." });
+                return;
+              }
+              try {
+                const res = await apiClient.app.createInvitation({ email: inviteEmail.trim(), role: inviteRole });
+                setInviteEmail("");
+                setPendingToken(res.acceptToken);
+                await qc.invalidateQueries({ queryKey: ["app", "invitations"] });
+                setToast({ variant: "success", title: "Workspace invitation created" });
+              } catch (err) {
+                setToast({
+                  variant: "error",
+                  title: err instanceof ApiError ? err.message : "Invitation failed",
+                });
+              }
+            }}
+          >
+            Send Invitation
+          </PrimaryButton>
+          <SecondaryButton
+            type="button"
+            className="py-2 text-xs"
             onClick={async () => {
               if (!inviteEmail.trim()) {
                 setToast({ variant: "error", title: "Email address is required." });
@@ -829,19 +1085,80 @@ export function UserManagementPage() {
                 await apiClient.app.inviteMember({ email: inviteEmail.trim(), role: inviteRole });
                 setInviteEmail("");
                 await qc.invalidateQueries({ queryKey: ["app", "members"] });
-                setToast({ variant: "success", title: "Team member added to workspace" });
+                setToast({ variant: "success", title: "Existing user added to workspace" });
               } catch (err) {
                 setToast({
                   variant: "error",
-                  title: err instanceof ApiError ? err.message : "Invite failed",
+                  title: err instanceof ApiError ? err.message : "Direct add failed (try Send Invitation)",
                 });
               }
             }}
           >
-            Add Team Member
-          </PrimaryButton>
+            Add Existing User
+          </SecondaryButton>
         </div>
       </div>
+
+      {pendingToken && (
+        <div className="rounded-xl border border-[#3DDC97]/40 bg-[#3DDC97]/5 p-4 text-xs">
+          <p className="font-semibold text-[#E8EDF2]">One-time Invitation Token Generated</p>
+          <p className="mt-1 text-[#94A3B8]">
+            Share this invitation token securely with the invited teammate. It expires automatically in 7 days and is not displayed again after leaving this view.
+          </p>
+          <div className="mt-2 flex items-center justify-between gap-2 rounded border border-[#26313B] bg-[#0B0F14] px-3 py-2 font-mono text-[11px] text-[#3DDC97]">
+            <span className="truncate">{pendingToken}</span>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(pendingToken);
+                setToast({ variant: "success", title: "Invitation token copied" });
+              }}
+              className="shrink-0 text-[#E8EDF2] hover:underline"
+            >
+              Copy Token
+            </button>
+          </div>
+        </div>
+      )}
+
+      {invitations.length > 0 && (
+        <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-5 space-y-3">
+          <h3 className="text-sm font-semibold text-[#E8EDF2]">Pending & Historical Invitations</h3>
+          <div className="divide-y divide-[#26313B] overflow-hidden rounded border border-[#26313B] bg-[#0B0F14]">
+            {invitations.map((inv) => (
+              <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-xs">
+                <div>
+                  <span className="font-medium text-[#E8EDF2]">{inv.email}</span>
+                  <span className="ml-2 font-mono text-[11px] text-[#94A3B8]">{inv.memberRole}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={inv.status} />
+                  {inv.status === "PENDING" && (
+                    <SecondaryButton
+                      type="button"
+                      className="py-1 text-[11px]"
+                      onClick={async () => {
+                        try {
+                          await apiClient.app.revokeInvitation(inv.id);
+                          await qc.invalidateQueries({ queryKey: ["app", "invitations"] });
+                          setToast({ variant: "success", title: `Revoked invitation for ${inv.email}` });
+                        } catch (err) {
+                          setToast({
+                            variant: "error",
+                            title: err instanceof ApiError ? err.message : "Revoke failed",
+                          });
+                        }
+                      }}
+                    >
+                      Revoke
+                    </SecondaryButton>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {isLoading ? (
         <LoadingSkeleton />
@@ -860,10 +1177,34 @@ export function UserManagementPage() {
           {members.map((m) => (
             <div key={m.userId} className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div>
-                <p className="text-sm font-medium text-[#E8EDF2]">{m.fullName}</p>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium text-[#E8EDF2]">{m.fullName}</p>
+                  {m.memberStatus && <StatusBadge status={m.memberStatus} />}
+                </div>
                 <p className="text-xs text-[#94A3B8]">{m.email}</p>
               </div>
               <div className="flex items-center gap-2">
+                {m.memberRole !== "OWNER" && (
+                  <SecondaryButton
+                    type="button"
+                    className="py-1.5 text-xs"
+                    onClick={async () => {
+                      const next = m.memberStatus === "DEACTIVATED" ? "ACTIVE" : "DEACTIVATED";
+                      try {
+                        await apiClient.app.updateMemberStatus(m.userId, next);
+                        await qc.invalidateQueries({ queryKey: ["app", "members"] });
+                        setToast({ variant: "success", title: `${m.email} marked ${next}` });
+                      } catch (err) {
+                        setToast({
+                          variant: "error",
+                          title: err instanceof ApiError ? err.message : "Status update failed",
+                        });
+                      }
+                    }}
+                  >
+                    {m.memberStatus === "DEACTIVATED" ? "Reactivate" : "Deactivate"}
+                  </SecondaryButton>
+                )}
                 <select
                   aria-label={`Role for ${m.email}`}
                   value={m.memberRole}

@@ -9,8 +9,12 @@ import in.ratvic.web.dto.ReconcileDtos.*;
 import in.ratvic.web.exception.ApiException;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +52,8 @@ public class CustomerAppService {
     private final AgentOrchestrationService agentOrchestrationService;
     private DoclingClient doclingClient;
     private AgentOrchestratorClient orchestratorClient;
+    private WorkspaceNotificationService notificationService;
+    private AiAgentVersionRepository agentVersionRepo;
 
     public CustomerAppService(
             TenantContextService tenantContext,
@@ -120,6 +126,14 @@ public class CustomerAppService {
     public void setAiStackClients(DoclingClient doclingClient, AgentOrchestratorClient orchestratorClient) {
         this.doclingClient = doclingClient;
         this.orchestratorClient = orchestratorClient;
+    }
+
+    @Autowired(required = false)
+    public void setOperationsHelpers(
+            WorkspaceNotificationService notificationService,
+            AiAgentVersionRepository agentVersionRepo) {
+        this.notificationService = notificationService;
+        this.agentVersionRepo = agentVersionRepo;
     }
 
     @Transactional
@@ -217,6 +231,22 @@ public class CustomerAppService {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BILLING_ADDRESS", "Billing address must be 1000 characters or fewer.");
             }
             org.setBillingAddress(address == null || address.isBlank() ? null : address.trim());
+        }
+        if (body.containsKey("defaultCurrency") && body.get("defaultCurrency") != null && !body.get("defaultCurrency").isBlank()) {
+            String ccy = body.get("defaultCurrency").trim().toUpperCase(Locale.ROOT);
+            if (!ccy.matches("^[A-Z]{3}$")) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURRENCY", "Default currency must be a 3-letter ISO code.");
+            }
+            org.setDefaultCurrency(ccy);
+        }
+        if (body.containsKey("timezone") && body.get("timezone") != null && !body.get("timezone").isBlank()) {
+            String tz = body.get("timezone").trim();
+            try {
+                ZoneId.of(tz);
+            } catch (Exception ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TIMEZONE", "Enter a valid IANA timezone (e.g. Asia/Kolkata, UTC).");
+            }
+            org.setTimezone(tz);
         }
         org = orgRepo.save(org);
 
@@ -333,6 +363,22 @@ public class CustomerAppService {
             agent.setMaxSpendPerRunUsd(defaultMaxSpend);
         }
         agent = agentRepo.save(agent);
+        if (agentVersionRepo != null) {
+            AiAgentVersionEntity v = new AiAgentVersionEntity();
+            v.setOrganizationId(orgId);
+            v.setAgentId(agent.getId());
+            v.setVersion(agent.getVersion());
+            v.setName(agent.getName());
+            v.setPurpose(agent.getPurpose());
+            v.setOperationalRole(agent.getOperationalRole());
+            v.setModelProvider(agent.getModelProvider());
+            v.setAllowedTools(new ArrayList<>(agent.getAllowedTools()));
+            v.setRequireHumanApproval(agent.isRequireHumanApproval());
+            v.setMaxSpendPerRunUsd(agent.getMaxSpendPerRunUsd());
+            v.setTimeoutMs(agent.getTimeoutMs());
+            v.setMaxRetries(agent.getMaxRetries());
+            agentVersionRepo.save(v);
+        }
         auditService.record(orgId, userId, "AGENT_CREATED", "AI_AGENT", agent.getId().toString(), "SUCCESS", ip,
                 Map.of("orgId", orgId.toString(), "name", agent.getName()));
         return agent;
@@ -605,13 +651,49 @@ public class CustomerAppService {
 
     @Transactional
     public Map<String, Object> getAnalytics(UUID userId) {
+        return getAnalytics(userId, null, null, null);
+    }
+
+    @Transactional
+    public Map<String, Object> getAnalytics(UUID userId, Integer days, String fromRaw, String toRaw) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        List<ReconciliationRunEntity> runs = reconciliationRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+        Instant startBound = null;
+        Instant endBound = null;
+        if (fromRaw != null && !fromRaw.isBlank()) {
+            try {
+                startBound = LocalDate.parse(fromRaw.trim().substring(0, 10)).atStartOfDay(ZoneOffset.UTC).toInstant();
+            } catch (Exception ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE_FILTER", "Invalid from date; expected YYYY-MM-DD.");
+            }
+        }
+        if (toRaw != null && !toRaw.isBlank()) {
+            try {
+                endBound = LocalDate.parse(toRaw.trim().substring(0, 10)).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+            } catch (Exception ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE_FILTER", "Invalid to date; expected YYYY-MM-DD.");
+            }
+        }
+        if (startBound == null && days != null && days > 0) {
+            startBound = Instant.now().minus(Duration.ofDays(days));
+        }
+
+        final Instant startFinal = startBound;
+        final Instant endFinal = endBound;
+        List<ReconciliationRunEntity> runs = reconciliationRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId).stream()
+                .filter(r -> startFinal == null || !r.getCreatedAt().isBefore(startFinal))
+                .filter(r -> endFinal == null || r.getCreatedAt().isBefore(endFinal))
+                .toList();
+        List<DocumentEntity> docs = documentRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId).stream()
+                .filter(d -> startFinal == null || !d.getCreatedAt().isBefore(startFinal))
+                .filter(d -> endFinal == null || d.getCreatedAt().isBefore(endFinal))
+                .toList();
+
         long totalRuns = runs.size();
-        long autoCleared = runs.stream().filter(r -> "AUTO_CLEARED".equals(r.getApprovalStatus())).count();
+        long autoCleared = runs.stream().filter(r -> "AUTO_CLEARED".equals(r.getApprovalStatus()) || "MATCHED".equals(r.getReconciliationStatus())).count();
         long pending = runs.stream().filter(r -> "PENDING_APPROVAL".equals(r.getApprovalStatus())).count();
         long approved = runs.stream().filter(r -> "APPROVED".equals(r.getApprovalStatus())).count();
         long rejected = runs.stream().filter(r -> "REJECTED".equals(r.getApprovalStatus())).count();
+        long mismatched = runs.stream().filter(r -> "MISMATCHED".equals(r.getReconciliationStatus())).count();
 
         BigDecimal totalPoValue = runs.stream()
                 .map(ReconciliationRunEntity::getPoGrandTotal)
@@ -627,58 +709,104 @@ public class CustomerAppService {
                 ? 0.0
                 : Math.round((autoCleared * 1000.0) / totalRuns) / 10.0;
 
+        long verifiedDocsCount = docs.stream()
+                .filter(d -> "HUMAN_VERIFIED".equalsIgnoreCase(d.getExtractionStatus()) || "VERIFIED".equalsIgnoreCase(d.getExtractionStatus()))
+                .count();
+        long poCount = docs.stream().filter(d -> "PURCHASE_ORDER".equalsIgnoreCase(d.getDocumentType())).count();
+        long grnCount = docs.stream().filter(d -> "GOODS_RECEIPT".equalsIgnoreCase(d.getDocumentType())).count();
+
         Map<String, Object> analytics = new LinkedHashMap<>();
         analytics.put("totalRuns", totalRuns);
         analytics.put("autoClearedRuns", autoCleared);
         analytics.put("pendingApprovals", pending);
         analytics.put("approvedRuns", approved);
         analytics.put("rejectedRuns", rejected);
+        analytics.put("mismatchedRuns", mismatched);
         analytics.put("totalReconciledPoValue", totalPoValue);
         analytics.put("totalReconciledInvoiceValue", totalInvValue);
         analytics.put("totalAbsoluteVariance", totalAbsVariance);
         analytics.put("autoClearanceRatePct", autoClearanceRatePct);
-        analytics.put("documentsCount", documentRepo.countByOrganizationId(orgId));
+        analytics.put("documentsCount", (long) docs.size());
+        analytics.put("verifiedDocumentsCount", verifiedDocsCount);
+        analytics.put("purchaseOrdersCount", poCount);
+        analytics.put("goodsReceiptsCount", grnCount);
         analytics.put("activeAgentsCount", agentRepo.countByOrganizationIdAndStatus(orgId, "ACTIVE"));
         analytics.put("enabledAutomationsCount", automationRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId).stream()
                 .filter(AutomationEntity::isEnabled).count());
+        analytics.put("connectedIntegrationsCount", integrationRepo.countByOrganizationIdAndStatus(orgId, "CONNECTED"));
+        analytics.put("rangeDays", days);
+        analytics.put("fromDate", fromRaw);
+        analytics.put("toDate", toRaw);
         return analytics;
+    }
+
+    @Transactional
+    public String exportAnalyticsCsv(UUID userId, Integer days, String fromRaw, String toRaw) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        Map<String, Object> metrics = getAnalytics(userId, days, fromRaw, toRaw);
+        StringBuilder sb = new StringBuilder("Metric,Value\n");
+        metrics.forEach((k, v) -> sb.append(CrmSupport.csvCell(k)).append(',').append(CrmSupport.csvCell(v)).append('\n'));
+        auditService.record(orgId, userId, "ANALYTICS_EXPORTED", "ANALYTICS", orgId.toString(),
+                "SUCCESS", null, Map.of("days", days == null ? "ALL" : days));
+        return sb.toString();
+    }
+
+    @Transactional
+    public String exportPurchaseOrdersCsv(UUID userId) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        List<DocumentEntity> pos = documentRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId).stream()
+                .filter(d -> "PURCHASE_ORDER".equalsIgnoreCase(d.getDocumentType()))
+                .toList();
+        StringBuilder sb = new StringBuilder("PO Number,Supplier,GSTIN,Currency,Subtotal,Tax,Total,Amount State,Status,Version,Created At\n");
+        for (DocumentEntity d : pos) {
+            sb.append(CrmSupport.csvCell(d.getDocumentNumber())).append(',')
+              .append(CrmSupport.csvCell(d.getVendorName())).append(',')
+              .append(CrmSupport.csvCell(d.getSupplierGstin())).append(',')
+              .append(CrmSupport.csvCell(d.getCurrency())).append(',')
+              .append(CrmSupport.csvCell(d.getSubtotalAmount())).append(',')
+              .append(CrmSupport.csvCell(d.getTaxTotal())).append(',')
+              .append(CrmSupport.csvCell(d.getTotalAmount())).append(',')
+              .append(CrmSupport.csvCell(d.getAmountState())).append(',')
+              .append(CrmSupport.csvCell(d.getExtractionStatus())).append(',')
+              .append(CrmSupport.csvCell(d.getVersion())).append(',')
+              .append(CrmSupport.csvCell(d.getCreatedAt())).append('\n');
+        }
+        auditService.record(orgId, userId, "PURCHASE_ORDERS_EXPORTED", "DOCUMENT", "po-export",
+                "SUCCESS", null, Map.of("count", pos.size()));
+        return sb.toString();
     }
 
     @Transactional
     public DocumentEntity createDocument(UUID userId, Map<String, Object> body, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "create workspace documents");
         DocumentEntity doc = new DocumentEntity();
         doc.setOrganizationId(orgId);
-        doc.setDocumentType(String.valueOf(body.getOrDefault("documentType", "VENDOR_INVOICE")));
-        doc.setDocumentNumber(String.valueOf(body.getOrDefault("documentNumber", "DOC-" + System.currentTimeMillis())));
-        doc.setVendorName(String.valueOf(body.getOrDefault("vendorName", "Vendor Corp")));
-        doc.setCurrency(String.valueOf(body.getOrDefault("currency", "INR")));
+        doc.setDocumentType(String.valueOf(body.getOrDefault("documentType", "VENDOR_INVOICE")).trim().toUpperCase(Locale.ROOT));
+        doc.setDocumentNumber(String.valueOf(body.getOrDefault("documentNumber", "DOC-" + System.currentTimeMillis())).trim());
+        doc.setVendorName(String.valueOf(body.getOrDefault("vendorName", "Unassigned Supplier")).trim());
+        doc.setCurrency(String.valueOf(body.getOrDefault("currency", "INR")).trim().toUpperCase(Locale.ROOT));
+        applyExtendedDocumentMetadata(doc, body, orgId);
 
-        List<LineItemDto> parsedLines = new ArrayList<>();
-        Object rawLines = body.get("lineItems");
-        if (rawLines instanceof List<?> list) {
-            for (Object itemObj : list) {
-                if (itemObj instanceof Map<?, ?> m) {
-                    String skuVal = m.get("sku") != null ? String.valueOf(m.get("sku")) : "SKU-1";
-                    String descVal = m.get("description") != null ? String.valueOf(m.get("description")) : skuVal;
-                    BigDecimal qtyVal = m.get("quantity") != null ? new BigDecimal(String.valueOf(m.get("quantity"))) : BigDecimal.ONE;
-                    BigDecimal priceVal = m.get("unitPrice") != null ? new BigDecimal(String.valueOf(m.get("unitPrice"))) : BigDecimal.ZERO;
-                    BigDecimal taxVal = m.get("taxRatePct") != null ? new BigDecimal(String.valueOf(m.get("taxRatePct"))) : null;
-                    parsedLines.add(new LineItemDto(skuVal, descVal, qtyVal, priceVal, taxVal));
-                }
-            }
-        }
+        List<LineItemDto> parsedLines = parseDocumentLineItems(body.get("lineItems"));
         doc.setLineItems(parsedLines);
 
         if (body.get("totalAmount") != null) {
-            doc.setTotalAmount(new BigDecimal(String.valueOf(body.get("totalAmount"))));
+            doc.setTotalAmount(new BigDecimal(String.valueOf(body.get("totalAmount"))).setScale(2, RoundingMode.HALF_UP));
+            doc.setAmountState("UNVERIFIED");
         } else if (!parsedLines.isEmpty()) {
             BigDecimal computed = parsedLines.stream()
                     .map(l -> l.quantity().multiply(l.unitPrice()))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            doc.setTotalAmount(computed);
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .setScale(2, RoundingMode.HALF_UP);
+            doc.setSubtotalAmount(computed);
+            BigDecimal tax = doc.getTaxTotal() == null ? BigDecimal.ZERO : doc.getTaxTotal();
+            BigDecimal disc = doc.getDiscountTotal() == null ? BigDecimal.ZERO : doc.getDiscountTotal();
+            doc.setTotalAmount(computed.add(tax).subtract(disc).max(BigDecimal.ZERO));
+            doc.setAmountState("UNVERIFIED");
         } else {
             doc.setTotalAmount(BigDecimal.ZERO);
+            doc.setAmountState("MISSING");
         }
 
         doc.setExtractionStatus("PENDING_EXTRACTION");
@@ -687,26 +815,30 @@ public class CustomerAppService {
         doc = documentRepo.save(doc);
         auditService.record(orgId, userId, "DOCUMENT_INGESTED", "DOCUMENT", doc.getId().toString(),
                 "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(), "lineCount", parsedLines.size()));
+        emitNotification(orgId, userId, "DOCUMENT", "INFO",
+                doc.getDocumentType().replace('_', ' ') + " recorded",
+                doc.getDocumentNumber() + " (" + doc.getVendorName() + ") added.",
+                "DOCUMENT", doc.getId().toString(),
+                "PURCHASE_ORDER".equals(doc.getDocumentType()) ? "/purchase-orders"
+                        : "GOODS_RECEIPT".equals(doc.getDocumentType()) ? "/goods-receipts" : "/documents");
         return doc;
     }
 
     @Transactional
     public DocumentEntity updateDocument(UUID userId, UUID docId, Map<String, Object> body, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
-                .map(OrganizationMemberEntity::getMemberRole)
-                .orElse("MEMBER");
-        if ("VIEWER".equalsIgnoreCase(memberRole)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
-                    "Viewers cannot modify extracted document records.");
-        }
+        requireWriteRole(orgId, userId, "modify extracted document records");
 
         DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
                         "Active document not found in your organization."));
 
+        String prevNumber = doc.getDocumentNumber();
+        String prevVendor = doc.getVendorName();
+        BigDecimal prevTotal = doc.getTotalAmount();
+
         if (body.get("documentType") != null && !String.valueOf(body.get("documentType")).isBlank()) {
-            doc.setDocumentType(String.valueOf(body.get("documentType")).trim());
+            doc.setDocumentType(String.valueOf(body.get("documentType")).trim().toUpperCase(Locale.ROOT));
         }
         if (body.get("documentNumber") != null && !String.valueOf(body.get("documentNumber")).isBlank()) {
             doc.setDocumentNumber(String.valueOf(body.get("documentNumber")).trim());
@@ -721,66 +853,67 @@ public class CustomerAppService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "DOCUMENT_STATUS_MANAGED",
                     "Document status can only change through the explicit verification workflow.");
         }
+        applyExtendedDocumentMetadata(doc, body, orgId);
 
-        if (body.get("lineItems") instanceof List<?> list) {
-            List<LineItemDto> updatedLines = new ArrayList<>();
-            for (Object itemObj : list) {
-                if (itemObj instanceof Map<?, ?> m) {
-                    String skuVal = m.get("sku") != null ? String.valueOf(m.get("sku")) : "SKU-1";
-                    String descVal = m.get("description") != null ? String.valueOf(m.get("description")) : skuVal;
-                    BigDecimal qtyVal = m.get("quantity") != null ? new BigDecimal(String.valueOf(m.get("quantity"))) : BigDecimal.ONE;
-                    BigDecimal priceVal = m.get("unitPrice") != null ? new BigDecimal(String.valueOf(m.get("unitPrice"))) : BigDecimal.ZERO;
-                    BigDecimal taxVal = m.get("taxRatePct") != null ? new BigDecimal(String.valueOf(m.get("taxRatePct"))) : null;
-                    updatedLines.add(new LineItemDto(skuVal, descVal, qtyVal, priceVal, taxVal));
-                }
-            }
+        if (body.get("lineItems") instanceof List<?>) {
+            List<LineItemDto> updatedLines = parseDocumentLineItems(body.get("lineItems"));
             doc.setLineItems(updatedLines);
             if (body.get("totalAmount") == null && !updatedLines.isEmpty()) {
                 BigDecimal computed = updatedLines.stream()
                         .map(l -> l.quantity().multiply(l.unitPrice()))
-                        .reduce(BigDecimal.ZERO, BigDecimal::add);
-                doc.setTotalAmount(computed);
+                        .reduce(BigDecimal.ZERO, BigDecimal::add)
+                        .setScale(2, RoundingMode.HALF_UP);
+                doc.setSubtotalAmount(computed);
+                BigDecimal tax = doc.getTaxTotal() == null ? BigDecimal.ZERO : doc.getTaxTotal();
+                BigDecimal disc = doc.getDiscountTotal() == null ? BigDecimal.ZERO : doc.getDiscountTotal();
+                doc.setTotalAmount(computed.add(tax).subtract(disc).max(BigDecimal.ZERO));
+                doc.setAmountState("UNVERIFIED");
             }
         }
         if (body.get("totalAmount") != null) {
-            doc.setTotalAmount(new BigDecimal(String.valueOf(body.get("totalAmount"))));
+            doc.setTotalAmount(new BigDecimal(String.valueOf(body.get("totalAmount"))).setScale(2, RoundingMode.HALF_UP));
+            doc.setAmountState("UNVERIFIED");
         }
+        doc.setVersion(doc.getVersion() + 1);
 
         doc = documentRepo.save(doc);
         auditService.record(orgId, userId, "DOCUMENT_UPDATED", "DOCUMENT", doc.getId().toString(),
-                "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(), "vendorName", doc.getVendorName()));
+                "SUCCESS", ip, Map.of(
+                        "documentNumber", doc.getDocumentNumber(),
+                        "previousNumber", prevNumber,
+                        "vendorName", doc.getVendorName(),
+                        "previousVendor", prevVendor,
+                        "previousTotal", prevTotal.toPlainString(),
+                        "newTotal", doc.getTotalAmount().toPlainString(),
+                        "version", doc.getVersion()));
         return doc;
     }
 
     @Transactional
     public DocumentEntity verifyDocument(UUID userId, UUID docId, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
-                .map(OrganizationMemberEntity::getMemberRole)
-                .orElse("MEMBER");
-        if ("VIEWER".equalsIgnoreCase(memberRole)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
-                    "Viewers cannot verify workspace documents.");
-        }
+        requireWriteRole(orgId, userId, "verify workspace documents");
 
         DocumentEntity doc = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(docId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND",
                         "Active document not found in your organization."));
         String status = doc.getExtractionStatus() == null ? "" : doc.getExtractionStatus().trim();
-        if (!"PENDING_EXTRACTION".equalsIgnoreCase(status) && !"EXTRACTED".equalsIgnoreCase(status)) {
+        if (!"PENDING_EXTRACTION".equalsIgnoreCase(status)
+                && !"EXTRACTED".equalsIgnoreCase(status)
+                && !"TEXT_EXTRACTED_REVIEW".equalsIgnoreCase(status)) {
             throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_NOT_READY_FOR_VERIFICATION",
                     "Only documents awaiting review or ready for review can be verified.");
         }
-        // A metadata-only record is not a verified source document. Require the original
-        // uploaded bytes (legacy BYTEA or private object storage) before recording attestation.
         if (!doc.isHasFile()) {
             throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_FILE_REQUIRED",
                     "Upload the original PDF or image before verifying this document.");
         }
         if (doc.getDocumentNumber() == null || doc.getDocumentNumber().isBlank()
-                || doc.getVendorName() == null || doc.getVendorName().isBlank()) {
+                || doc.getVendorName() == null || doc.getVendorName().isBlank()
+                || "Pending Supplier Review".equalsIgnoreCase(doc.getVendorName().trim())
+                || "Awaiting Extraction".equalsIgnoreCase(doc.getVendorName().trim())) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "DOCUMENT_DETAILS_INCOMPLETE",
-                    "Document number and supplier name are required before verification.");
+                    "Document number and verified supplier name are required before verification.");
         }
         if (doc.getLineItems() == null || doc.getLineItems().isEmpty()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "DOCUMENT_LINES_REQUIRED",
@@ -802,7 +935,9 @@ public class CustomerAppService {
                     "A quarantined or malware-positive document cannot be verified.");
         }
 
-        doc.setExtractionStatus("VERIFIED");
+        doc.setExtractionStatus("HUMAN_VERIFIED");
+        doc.setAmountState("VERIFIED");
+        doc.setVersion(doc.getVersion() + 1);
         doc = documentRepo.save(doc);
         auditService.record(orgId, userId, "DOCUMENT_HUMAN_VERIFIED", "DOCUMENT", docId.toString(),
                 "SUCCESS", ip, Map.of("documentNumber", doc.getDocumentNumber(),
@@ -920,7 +1055,7 @@ public class CustomerAppService {
 
         String vendorName = (requestedVendorName != null && !requestedVendorName.isBlank())
                 ? requestedVendorName.trim()
-                : "Pending Supplier Review";
+                : "Awaiting Extraction";
         String currency = (requestedCurrency != null && !requestedCurrency.isBlank())
                 ? requestedCurrency.trim().toUpperCase(Locale.ROOT)
                 : "INR";
@@ -956,6 +1091,8 @@ public class CustomerAppService {
         doc.setCurrency(currency);
         if (!replaced) {
             doc.setLineItems(List.of());
+            doc.setTotalAmount(BigDecimal.ZERO);
+            doc.setAmountState("MISSING");
         }
         doc.setExtractionStatus("PENDING_EXTRACTION");
         doc.setStorageKey("org/" + orgId + "/files/" + UUID.randomUUID() + "-"
@@ -993,6 +1130,10 @@ public class CustomerAppService {
                 Map.of("documentNumber", doc.getDocumentNumber(), "fileName", originalName, "sizeBytes", bytes.length,
                         "extractionJobId", extractionJob.getId().toString(),
                         "extractionJobStatus", extractionJob.getStatus()));
+        emitNotification(orgId, userId, "DOCUMENT", "CLEAN".equals(malwareScanStatus) ? "INFO" : "WARNING",
+                "Document uploaded for review",
+                doc.getDocumentNumber() + " (" + originalName + ") scan: " + malwareScanStatus + ", amount pending verification.",
+                "DOCUMENT", doc.getId().toString(), "/documents");
         return doc;
     }
 
@@ -1082,7 +1223,12 @@ public class CustomerAppService {
         run.setInvoiceNumber(res.invoiceNumber());
         run.setCurrency(res.currency());
         run.setDecision(res.decision());
-        run.setApprovalStatus("AUTO_APPROVE".equals(res.decision()) ? "AUTO_CLEARED" : "PENDING_APPROVAL");
+        boolean hasExceptions = (res.exceptions() != null && !res.exceptions().isEmpty())
+                || (res.totalVariance() != null && res.totalVariance().abs().compareTo(BigDecimal.ZERO) > 0);
+        boolean autoCleared = "AUTO_APPROVE".equals(res.decision()) && !hasExceptions;
+        run.setApprovalStatus(autoCleared ? "AUTO_CLEARED" : "PENDING_APPROVAL");
+        run.setReconciliationStatus(autoCleared ? "MATCHED" : hasExceptions ? "MISMATCHED" : "NEEDS_REVIEW");
+        run.setExceptionStatus(hasExceptions ? "OPEN" : "NONE");
         run.setPoGrandTotal(res.poGrandTotal());
         run.setInvoiceGrandTotal(res.invoiceGrandTotal());
         run.setTotalVariance(res.totalVariance());
@@ -1090,6 +1236,12 @@ public class CustomerAppService {
         run.setLineComparisons(res.lineComparisons() == null ? List.of() : res.lineComparisons());
         run.setAuditDigestSha256(res.auditDigestSha256());
         run.setExecutionMode(res.executionMode() != null ? res.executionMode() : "JAVA_FALLBACK");
+        run.setCreatedByUserId(userId);
+        run.setRuleVersion("v2.0-decimal");
+        run.setToleranceSnapshot(Map.of(
+                "unitPriceTolerancePct", req.unitPriceTolerancePct() != null ? req.unitPriceTolerancePct() : new BigDecimal("0.50"),
+                "quantityTolerancePct", req.quantityTolerancePct() != null ? req.quantityTolerancePct() : BigDecimal.ZERO,
+                "taxToleranceAbs", req.taxToleranceAbs() != null ? req.taxToleranceAbs() : new BigDecimal("1.00")));
 
         run = reconciliationRepo.save(run);
         auditService.record(orgId, userId, "RECONCILIATION_RUN_SAVED", "RECONCILIATION", run.getId().toString(),
@@ -1102,6 +1254,13 @@ public class CustomerAppService {
     public ReconciliationRunEntity runDocumentBackedReconciliation(
             UUID userId, DocumentReconciliationRequestDto request, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        if (request.idempotencyKey() != null && !request.idempotencyKey().isBlank()) {
+            Optional<ReconciliationRunEntity> existing = reconciliationRepo
+                    .findByOrganizationIdAndIdempotencyKey(orgId, request.idempotencyKey().trim());
+            if (existing.isPresent()) {
+                return existing.get();
+            }
+        }
         if (request.purchaseOrderDocumentId().equals(request.invoiceDocumentId())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "DOCUMENT_PAIR_INVALID",
                     "Purchase order and invoice must be two different documents.");
@@ -1118,6 +1277,7 @@ public class CustomerAppService {
 
         requireVerifiedSource(po, "PURCHASE_ORDER");
         requireVerifiedSource(invoice, "INVOICE");
+
         if (!po.getCurrency().equalsIgnoreCase(invoice.getCurrency())) {
             throw new ApiException(HttpStatus.CONFLICT, "CURRENCY_MISMATCH",
                     "Purchase order and invoice currencies must match before reconciliation.");
@@ -1133,41 +1293,136 @@ public class CustomerAppService {
         validateDocumentTotal(po, poLines, poTax);
         validateDocumentTotal(invoice, invoiceLines, invoiceTax);
 
+        // Optional / linked Goods Receipt (GRN) lookup for true 3-way quantity verification
+        List<DocumentEntity> linkedGrns = new ArrayList<>();
+        DocumentEntity explicitGrn = null;
+        if (request.goodsReceiptDocumentId() != null) {
+            explicitGrn = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(request.goodsReceiptDocumentId(), orgId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "GOODS_RECEIPT_NOT_FOUND",
+                            "Selected goods receipt was not found in this workspace."));
+            if (!"GOODS_RECEIPT".equalsIgnoreCase(explicitGrn.getDocumentType())) {
+                throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_TYPE_MISMATCH",
+                        "Selected goods receipt document does not have GOODS_RECEIPT type.");
+            }
+            linkedGrns.add(explicitGrn);
+        } else {
+            linkedGrns.addAll(documentRepo.findByOrganizationIdAndLinkedPoDocumentIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId, po.getId())
+                    .stream().filter(d -> "GOODS_RECEIPT".equalsIgnoreCase(d.getDocumentType())).toList());
+        }
+
         ReconcileRequestDto engineRequest = new ReconcileRequestDto(
                 orgId.toString(), po.getDocumentNumber(), invoice.getDocumentNumber(), po.getCurrency(),
                 request.unitPriceTolerancePct(), request.quantityTolerancePct(), request.taxToleranceAbs(),
                 poLines, invoiceLines, poTax, invoiceTax);
         ReconcileResponseDto result = reconciliationService.reconcilePreview(engineRequest);
 
+        List<String> combinedExceptions = new ArrayList<>(result.exceptions() == null ? List.of() : result.exceptions());
+        boolean threeWayMismatch = false;
+        if (linkedGrns.isEmpty()) {
+            combinedExceptions.add("No linked Goods Receipt (GRN) found for 3-way quantity verification.");
+        } else {
+            Map<String, BigDecimal> netReceivedBySku = new LinkedHashMap<>();
+            BigDecimal totalNetReceived = BigDecimal.ZERO;
+            for (DocumentEntity grn : linkedGrns) {
+                if (grn.getLineItems() == null) continue;
+                for (LineItemDto gLine : grn.getLineItems()) {
+                    BigDecimal rec = gLine.quantity() != null ? gLine.quantity() : BigDecimal.ZERO;
+                    BigDecimal rej = gLine.rejectedQuantity() != null ? gLine.rejectedQuantity() : BigDecimal.ZERO;
+                    BigDecimal dmg = gLine.damagedQuantity() != null ? gLine.damagedQuantity() : BigDecimal.ZERO;
+                    BigDecimal net = rec.subtract(rej).subtract(dmg).max(BigDecimal.ZERO);
+                    String skuKey = gLine.sku().trim().toUpperCase(Locale.ROOT);
+                    netReceivedBySku.merge(skuKey, net, BigDecimal::add);
+                    totalNetReceived = totalNetReceived.add(net);
+                }
+            }
+            for (LineItemDto invLine : invoiceLines) {
+                String skuKey = invLine.sku().trim().toUpperCase(Locale.ROOT);
+                BigDecimal received = netReceivedBySku.get(skuKey);
+                if (received != null && invLine.quantity().compareTo(received) > 0) {
+                    threeWayMismatch = true;
+                    combinedExceptions.add("3-Way GRN Shortage on " + invLine.sku()
+                            + ": Invoiced qty " + invLine.quantity().toPlainString()
+                            + " exceeds net accepted GRN qty " + received.toPlainString());
+                }
+            }
+            if (netReceivedBySku.isEmpty() && totalNetReceived.signum() == 0) {
+                threeWayMismatch = true;
+                combinedExceptions.add("Linked Goods Receipt contains zero accepted line quantities.");
+            }
+        }
+
+        if (reconciliationRepo.countByOrganizationIdAndInvoiceNumberIgnoreCase(orgId, invoice.getDocumentNumber()) > 0) {
+            threeWayMismatch = true;
+            combinedExceptions.add("Duplicate invoice number '" + invoice.getDocumentNumber()
+                    + "' already exists in reconciliation history.");
+        }
+
+        boolean varianceOrEngineHold = !"AUTO_APPROVE".equals(result.decision())
+                || (result.totalVariance() != null && result.totalVariance().abs().compareTo(BigDecimal.ZERO) > 0);
+
         ReconciliationRunEntity run = new ReconciliationRunEntity();
         run.setOrganizationId(orgId);
         run.setPurchaseOrderNumber(result.purchaseOrderNumber());
         run.setInvoiceNumber(result.invoiceNumber());
         run.setCurrency(result.currency());
-        run.setDecision(result.decision());
+        run.setDecision(threeWayMismatch ? "HOLD_FOR_HUMAN_APPROVAL" : result.decision());
         // Even an exact deterministic match is only a recommendation. A human must approve the run.
         run.setApprovalStatus("PENDING_APPROVAL");
+        if (threeWayMismatch || varianceOrEngineHold) {
+            run.setReconciliationStatus("MISMATCHED");
+            run.setExceptionStatus("OPEN");
+        } else if (linkedGrns.isEmpty()) {
+            run.setReconciliationStatus("NEEDS_REVIEW");
+            run.setExceptionStatus("OPEN");
+        } else {
+            run.setReconciliationStatus("MATCHED");
+            run.setExceptionStatus("NONE");
+        }
         run.setPoGrandTotal(result.poGrandTotal());
         run.setInvoiceGrandTotal(result.invoiceGrandTotal());
         run.setTotalVariance(result.totalVariance());
-        run.setExceptions(result.exceptions() == null ? List.of() : result.exceptions());
+        run.setExceptions(combinedExceptions);
         run.setLineComparisons(result.lineComparisons() == null ? List.of() : result.lineComparisons());
         run.setExecutionMode(result.executionMode() == null ? "JAVA_FALLBACK" : result.executionMode());
         run.setPurchaseOrderDocumentId(po.getId());
         run.setInvoiceDocumentId(invoice.getId());
         run.setPurchaseOrderStorageKey(po.getStorageKey());
         run.setInvoiceStorageKey(invoice.getStorageKey());
+        DocumentEntity primaryGrn = explicitGrn != null ? explicitGrn : (linkedGrns.isEmpty() ? null : linkedGrns.get(0));
+        if (primaryGrn != null) {
+            run.setGoodsReceiptDocumentId(primaryGrn.getId());
+            run.setGoodsReceiptNumber(primaryGrn.getDocumentNumber());
+        }
+        run.setRuleVersion("v2.0-decimal");
+        run.setToleranceSnapshot(Map.of(
+                "unitPriceTolerancePct", request.unitPriceTolerancePct() != null ? request.unitPriceTolerancePct() : new BigDecimal("0.50"),
+                "quantityTolerancePct", request.quantityTolerancePct() != null ? request.quantityTolerancePct() : BigDecimal.ZERO,
+                "taxToleranceAbs", request.taxToleranceAbs() != null ? request.taxToleranceAbs() : new BigDecimal("1.00")));
+        run.setMakerCheckerRequired(true);
+        run.setCreatedByUserId(userId);
+        if (request.idempotencyKey() != null && !request.idempotencyKey().isBlank()) {
+            run.setIdempotencyKey(request.idempotencyKey().trim());
+        }
         run.setAuditDigestSha256(JwtService.sha256Hex(
                 result.auditDigestSha256() + "|" + po.getId() + "|" + po.getStorageKey()
-                        + "|" + invoice.getId() + "|" + invoice.getStorageKey()));
+                        + "|" + invoice.getId() + "|" + invoice.getStorageKey()
+                        + "|" + (primaryGrn != null ? primaryGrn.getId() : "NO_GRN")));
         run = reconciliationRepo.save(run);
         auditService.record(orgId, userId, "DOCUMENT_BACKED_RECONCILIATION_CREATED", "RECONCILIATION",
                 run.getId().toString(), "PENDING_APPROVAL", ip,
                 Map.of("purchaseOrderDocumentId", po.getId().toString(),
                         "invoiceDocumentId", invoice.getId().toString(),
+                        "goodsReceiptDocumentId", primaryGrn != null ? primaryGrn.getId().toString() : "NONE",
                         "sourceFilesVerified", true,
                         "executionMode", run.getExecutionMode(),
+                        "reconciliationStatus", run.getReconciliationStatus(),
                         "digest", run.getAuditDigestSha256()));
+        if ("OPEN".equals(run.getExceptionStatus())) {
+            emitNotification(orgId, userId, "RECONCILIATION", threeWayMismatch ? "WARNING" : "INFO",
+                    "Reconciliation requires human review",
+                    run.getPurchaseOrderNumber() + " / " + run.getInvoiceNumber() + " (" + run.getReconciliationStatus() + ")",
+                    "RECONCILIATION", run.getId().toString(), "/exceptions");
+        }
         return run;
     }
 
@@ -1258,30 +1513,178 @@ public class CustomerAppService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "RECONCILIATION_NOT_FOUND",
                         "Reconciliation run not found in your organization."));
 
-        if (!"PENDING_APPROVAL".equals(run.getApprovalStatus())) {
+        if (!"PENDING_APPROVAL".equals(run.getApprovalStatus()) && !"CHANGES_REQUESTED".equals(run.getApprovalStatus())) {
             throw new ApiException(HttpStatus.CONFLICT, "APPROVAL_ALREADY_RESOLVED",
-                    "Only reconciliations pending approval can be approved or rejected.");
+                    "Only reconciliations pending approval or awaiting changes can be decided.");
         }
 
-        if (!"APPROVED".equals(decision) && !"REJECTED".equals(decision)) {
+        String normalizedDecision = decision == null ? "" : decision.trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("APPROVED", "REJECTED", "REQUEST_CHANGES").contains(normalizedDecision)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_APPROVAL_DECISION",
-                    "Approval decision must be APPROVED or REJECTED.");
+                    "Approval decision must be APPROVED, REJECTED, or REQUEST_CHANGES.");
+        }
+        String cleanNotes = notes == null ? "" : notes.trim();
+        if (("REJECTED".equals(normalizedDecision) || "REQUEST_CHANGES".equals(normalizedDecision)) && cleanNotes.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "REJECTION_REASON_REQUIRED",
+                    "A mandatory reason/comment is required when rejecting or requesting changes.");
         }
 
-        run.setApprovalStatus(decision);
+        // Maker-checker separation: block self-approval when another eligible approver exists in workspace
+        if ("APPROVED".equals(normalizedDecision) && run.isMakerCheckerRequired()) {
+            long eligibleApprovers = memberRepo.findByOrganizationId(orgId).stream()
+                    .filter(m -> !"DEACTIVATED".equalsIgnoreCase(m.getMemberStatus()))
+                    .filter(m -> TenantContextService.ORG_ADMIN_ROLES.contains(m.getMemberRole()))
+                    .count();
+            if (eligibleApprovers > 1) {
+                boolean isCreator = userId.equals(run.getCreatedByUserId());
+                boolean isInvoiceUploader = run.getInvoiceDocumentId() != null
+                        && documentRepo.findByIdAndOrganizationId(run.getInvoiceDocumentId(), orgId)
+                                .map(d -> userId.equals(d.getCreatedByUserId()))
+                                .orElse(false);
+                if (isCreator || isInvoiceUploader) {
+                    throw new ApiException(HttpStatus.FORBIDDEN, "MAKER_CHECKER_VIOLATION",
+                            "Maker-checker control prevents approving a reconciliation or invoice that you uploaded or initiated.");
+                }
+            }
+        }
+
+        String previousApprovalStatus = run.getApprovalStatus();
+        if ("REQUEST_CHANGES".equals(normalizedDecision)) {
+            run.setApprovalStatus("CHANGES_REQUESTED");
+            run.setReconciliationStatus("NEEDS_REVIEW");
+            run.setRequestedChangesNote(cleanNotes);
+            run.setEscalationLevel(run.getEscalationLevel() + 1);
+            run.setReviewedByUserId(userId);
+            run.setReviewedByEmail(reviewerEmail);
+            run.setReviewNotes(cleanNotes);
+            run.setReviewedAt(Instant.now());
+            run = reconciliationRepo.save(run);
+            auditService.record(orgId, userId, "RECONCILIATION_CHANGES_REQUESTED", "RECONCILIATION",
+                    run.getId().toString(), "SUCCESS", ip, Map.of("notes", cleanNotes, "previous", previousApprovalStatus));
+            emitNotification(orgId, userId, "APPROVAL", "WARNING",
+                    "Changes requested on invoice " + run.getInvoiceNumber(),
+                    cleanNotes, "RECONCILIATION", run.getId().toString(), "/approvals");
+            return run;
+        }
+
+        run.setApprovalStatus(normalizedDecision);
+        run.setReconciliationStatus(normalizedDecision);
+        if (run.getExceptions() != null && !run.getExceptions().isEmpty()) {
+            run.setExceptionStatus("APPROVED".equals(normalizedDecision) ? "OVERRIDDEN" : "RESOLVED");
+        } else {
+            run.setExceptionStatus("RESOLVED");
+        }
         run.setReviewedByUserId(userId);
         run.setReviewedByEmail(reviewerEmail);
-        run.setReviewNotes(notes);
+        run.setReviewNotes(cleanNotes);
         run.setReviewedAt(Instant.now());
         run = reconciliationRepo.save(run);
         if (agentOrchestrationService != null) {
             agentOrchestrationService.resumeWorkflowsForReconciliation(
-                    orgId, run.getId(), userId, decision, notes, ip);
+                    orgId, run.getId(), userId, normalizedDecision, cleanNotes, ip);
         }
 
-        auditService.record(orgId, userId, "RECONCILIATION_" + decision, "RECONCILIATION", run.getId().toString(),
-                "SUCCESS", ip, Map.of("notes", notes == null ? "" : notes));
+        auditService.record(orgId, userId, "RECONCILIATION_" + normalizedDecision, "RECONCILIATION", run.getId().toString(),
+                "SUCCESS", ip, Map.of("notes", cleanNotes, "exceptionStatus", run.getExceptionStatus()));
+        emitNotification(orgId, userId, "APPROVAL", "APPROVED".equals(normalizedDecision) ? "INFO" : "WARNING",
+                "Invoice " + run.getInvoiceNumber() + " " + normalizedDecision.toLowerCase(Locale.ROOT),
+                cleanNotes.isEmpty() ? "Decision recorded." : cleanNotes,
+                "RECONCILIATION", run.getId().toString(), "/approvals");
         return run;
+    }
+
+    private void requireWriteRole(UUID orgId, UUID userId, String actionDesc) {
+        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
+                .map(OrganizationMemberEntity::getMemberRole)
+                .orElse("MEMBER");
+        if ("VIEWER".equalsIgnoreCase(memberRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
+                    "Viewers cannot " + actionDesc + ".");
+        }
+    }
+
+    private void applyExtendedDocumentMetadata(DocumentEntity doc, Map<String, Object> body, UUID orgId) {
+        if (body.containsKey("supplierGstin")) {
+            String gstin = body.get("supplierGstin") == null ? null : String.valueOf(body.get("supplierGstin")).trim();
+            if (gstin != null && !gstin.isBlank()) {
+                gstin = gstin.toUpperCase(Locale.ROOT);
+                if (!gstin.matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_GSTIN", "Enter a valid 15-character supplier GSTIN.");
+                }
+                doc.setSupplierGstin(gstin);
+            } else {
+                doc.setSupplierGstin(null);
+            }
+        }
+        if (body.containsKey("invoiceDate")) doc.setInvoiceDate(parseLocalDate(body.get("invoiceDate")));
+        if (body.containsKey("dueDate")) doc.setDueDate(parseLocalDate(body.get("dueDate")));
+        if (body.containsKey("receiptDate")) doc.setReceiptDate(parseLocalDate(body.get("receiptDate")));
+        if (body.containsKey("warehouseName")) {
+            doc.setWarehouseName(body.get("warehouseName") == null || String.valueOf(body.get("warehouseName")).isBlank()
+                    ? null : String.valueOf(body.get("warehouseName")).trim());
+        }
+        if (body.containsKey("taxTotal") && body.get("taxTotal") != null) {
+            doc.setTaxTotal(new BigDecimal(String.valueOf(body.get("taxTotal"))).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
+        }
+        if (body.containsKey("discountTotal") && body.get("discountTotal") != null) {
+            doc.setDiscountTotal(new BigDecimal(String.valueOf(body.get("discountTotal"))).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
+        }
+        if (body.containsKey("subtotalAmount") && body.get("subtotalAmount") != null) {
+            doc.setSubtotalAmount(new BigDecimal(String.valueOf(body.get("subtotalAmount"))).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
+        }
+        if (body.containsKey("linkedPoDocumentId") && body.get("linkedPoDocumentId") != null
+                && !String.valueOf(body.get("linkedPoDocumentId")).isBlank()) {
+            UUID linkedPoId = UUID.fromString(String.valueOf(body.get("linkedPoDocumentId")).trim());
+            DocumentEntity linkedPo = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(linkedPoId, orgId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "LINKED_PO_NOT_FOUND",
+                            "Linked purchase order was not found in this organization."));
+            doc.setLinkedPoDocumentId(linkedPo.getId());
+        }
+    }
+
+    private List<LineItemDto> parseDocumentLineItems(Object rawLines) {
+        List<LineItemDto> parsedLines = new ArrayList<>();
+        if (rawLines instanceof List<?> list) {
+            for (Object itemObj : list) {
+                if (itemObj instanceof Map<?, ?> m) {
+                    String skuVal = m.get("sku") != null ? String.valueOf(m.get("sku")).trim() : "SKU-1";
+                    String descVal = m.get("description") != null ? String.valueOf(m.get("description")).trim() : skuVal;
+                    BigDecimal qtyVal = m.get("quantity") != null ? new BigDecimal(String.valueOf(m.get("quantity"))) : BigDecimal.ONE;
+                    BigDecimal priceVal = m.get("unitPrice") != null ? new BigDecimal(String.valueOf(m.get("unitPrice"))) : BigDecimal.ZERO;
+                    BigDecimal taxVal = m.get("taxRatePct") != null && !String.valueOf(m.get("taxRatePct")).isBlank()
+                            ? new BigDecimal(String.valueOf(m.get("taxRatePct"))) : null;
+                    String hsnVal = m.get("hsnCode") != null && !String.valueOf(m.get("hsnCode")).isBlank()
+                            ? String.valueOf(m.get("hsnCode")).trim() : null;
+                    BigDecimal discVal = m.get("discountAmount") != null && !String.valueOf(m.get("discountAmount")).isBlank()
+                            ? new BigDecimal(String.valueOf(m.get("discountAmount"))) : null;
+                    BigDecimal rejVal = m.get("rejectedQuantity") != null && !String.valueOf(m.get("rejectedQuantity")).isBlank()
+                            ? new BigDecimal(String.valueOf(m.get("rejectedQuantity"))) : null;
+                    BigDecimal dmgVal = m.get("damagedQuantity") != null && !String.valueOf(m.get("damagedQuantity")).isBlank()
+                            ? new BigDecimal(String.valueOf(m.get("damagedQuantity"))) : null;
+                    parsedLines.add(new LineItemDto(skuVal, descVal, qtyVal, priceVal, taxVal, hsnVal, discVal, rejVal, dmgVal));
+                }
+            }
+        }
+        return parsedLines;
+    }
+
+    private LocalDate parseLocalDate(Object raw) {
+        if (raw == null) return null;
+        String s = String.valueOf(raw).trim();
+        if (s.isBlank()) return null;
+        try {
+            return LocalDate.parse(s.length() > 10 ? s.substring(0, 10) : s);
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE", "Expected date in YYYY-MM-DD format.");
+        }
+    }
+
+    private void emitNotification(
+            UUID orgId, UUID userId, String category, String severity, String title, String message,
+            String resourceType, String resourceId, String actionRoute) {
+        if (notificationService != null) {
+            notificationService.emit(orgId, userId, category, severity, title, message, resourceType, resourceId, actionRoute);
+        }
     }
 
     @Transactional

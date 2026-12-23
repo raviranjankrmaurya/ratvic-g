@@ -442,6 +442,12 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public List<ActiveSessionResponse> listActiveSessions(UUID userId) {
+        return listActiveSessions(userId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ActiveSessionResponse> listActiveSessions(UUID userId, String currentRefreshToken) {
+        UUID currentFamilyId = resolveCurrentFamilyId(userId, currentRefreshToken);
         return refreshTokenRepository
                 .findByUserIdAndRevokedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(userId, Instant.now())
                 .stream()
@@ -451,8 +457,56 @@ public class AuthService {
                         rt.getUserAgent(),
                         rt.getIpAddress(),
                         rt.getCreatedAt(),
-                        rt.getExpiresAt()))
+                        rt.getExpiresAt(),
+                        currentFamilyId != null && currentFamilyId.equals(rt.getFamilyId())))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> summarizeActiveSessions(UUID userId, String currentRefreshToken) {
+        List<ActiveSessionResponse> active = listActiveSessions(userId, currentRefreshToken);
+        long distinctIps = active.stream()
+                .map(ActiveSessionResponse::ipAddress)
+                .filter(ip -> ip != null && !ip.isBlank())
+                .distinct()
+                .count();
+        long distinctAgents = active.stream()
+                .map(ActiveSessionResponse::userAgent)
+                .filter(ua -> ua != null && !ua.isBlank())
+                .distinct()
+                .count();
+        boolean elevatedCount = active.size() > 5 || distinctIps > 3;
+        Map<String, Object> summary = new java.util.LinkedHashMap<>();
+        summary.put("activeSessionCount", active.size());
+        summary.put("distinctIpCount", distinctIps);
+        summary.put("distinctDeviceCount", distinctAgents);
+        summary.put("reviewRecommended", elevatedCount);
+        summary.put("advisory", elevatedCount
+                ? "Multiple unrevoked login families detected (often repeated OAuth or browser sign-ins). Review unfamiliar IPs or revoke other sessions without signing out this browser."
+                : "Session count is within normal operating range.");
+        return summary;
+    }
+
+    @Transactional
+    public int revokeOtherSessions(UUID userId, String currentRefreshToken, String ipAddress) {
+        UUID keepFamilyId = resolveCurrentFamilyId(userId, currentRefreshToken);
+        int revoked = keepFamilyId != null
+                ? refreshTokenRepository.revokeAllExceptFamilyForUser(userId, keepFamilyId, Instant.now())
+                : refreshTokenRepository.revokeAllForUser(userId, Instant.now());
+        auditService.record(userId, "OTHER_SESSIONS_REVOKED", "USER", userId.toString(),
+                "SUCCESS", ipAddress, Map.of("revokedCount", revoked, "preservedCurrentSession", keepFamilyId != null));
+        return revoked;
+    }
+
+    private UUID resolveCurrentFamilyId(UUID userId, String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            return null;
+        }
+        String hash = JwtService.sha256Hex(rawRefreshToken);
+        return refreshTokenRepository.findByTokenHash(hash)
+                .filter(rt -> rt.getUserId().equals(userId) && rt.getRevokedAt() == null)
+                .map(RefreshTokenEntity::getFamilyId)
+                .orElse(null);
     }
 
     @Transactional

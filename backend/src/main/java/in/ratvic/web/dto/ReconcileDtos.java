@@ -20,8 +20,21 @@ public final class ReconcileDtos {
             @NotBlank String description,
             @NotNull BigDecimal quantity,
             @NotNull BigDecimal unitPrice,
-            BigDecimal taxRatePct
-    ) {}
+            BigDecimal taxRatePct,
+            String hsnCode,
+            BigDecimal discountAmount,
+            BigDecimal rejectedQuantity,
+            BigDecimal damagedQuantity
+    ) {
+        public LineItemDto(
+                String sku,
+                String description,
+                BigDecimal quantity,
+                BigDecimal unitPrice,
+                BigDecimal taxRatePct) {
+            this(sku, description, quantity, unitPrice, taxRatePct, null, null, null, null);
+        }
+    }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ReconcileRequestDto(
@@ -41,10 +54,22 @@ public final class ReconcileDtos {
     public record DocumentReconciliationRequestDto(
             @NotNull UUID purchaseOrderDocumentId,
             @NotNull UUID invoiceDocumentId,
+            UUID goodsReceiptDocumentId,
+            String idempotencyKey,
             BigDecimal unitPriceTolerancePct,
             BigDecimal quantityTolerancePct,
             BigDecimal taxToleranceAbs
-    ) {}
+    ) {
+        public DocumentReconciliationRequestDto(
+                UUID purchaseOrderDocumentId,
+                UUID invoiceDocumentId,
+                BigDecimal unitPriceTolerancePct,
+                BigDecimal quantityTolerancePct,
+                BigDecimal taxToleranceAbs) {
+            this(purchaseOrderDocumentId, invoiceDocumentId, null, null,
+                    unitPriceTolerancePct, quantityTolerancePct, taxToleranceAbs);
+        }
+    }
 
     public record LineComparisonDto(
             String sku,

@@ -55,13 +55,16 @@ export function PurchaseOrdersPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingPo, setEditingPo] = useState<DocumentRecordItem | null>(null);
   const [poNum, setPoNum] = useState("PO-2026-5010");
   const [vendorName, setVendorName] = useState("Bharat Precision Components Pvt Ltd");
+  const [supplierGstin, setSupplierGstin] = useState("");
   const [currency, setCurrency] = useState("INR");
   const [sku, setSku] = useState("STEEL-SH304");
   const [description, setDescription] = useState("Cold Rolled Steel Sheet 2mm");
   const [qty, setQty] = useState("1000");
   const [unitPrice, setUnitPrice] = useState("50");
+  const [taxTotal, setTaxTotal] = useState("0");
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   const { data: documents = [], isLoading, error, refetch } = useQuery({
@@ -82,20 +85,23 @@ export function PurchaseOrdersPage() {
       d.vendorName.toLowerCase().includes(search.trim().toLowerCase())
   );
 
-  const handleCreatePo = async () => {
+  const handleSavePo = async () => {
     if (!poNum.trim() || !vendorName.trim()) {
       setToast({ variant: "error", title: "PO number and supplier name are required." });
       return;
     }
     const q = Number(qty) || 1;
     const p = Number(unitPrice) || 0;
+    const tax = Number(taxTotal) || 0;
     try {
-      await apiClient.app.createDocument({
+      const payload = {
         documentType: "PURCHASE_ORDER",
         documentNumber: poNum.trim(),
         vendorName: vendorName.trim(),
+        supplierGstin: supplierGstin.trim() || undefined,
         currency: currency.trim().toUpperCase() || "INR",
-        totalAmount: Number((q * p).toFixed(2)),
+        taxTotal: tax,
+        totalAmount: Number((q * p + tax).toFixed(2)),
         status: "VERIFIED",
         lineItems: [
           {
@@ -105,14 +111,21 @@ export function PurchaseOrdersPage() {
             unitPrice: p,
           },
         ],
-      });
+      };
+      if (editingPo) {
+        await apiClient.app.updateDocument(editingPo.id, payload);
+        setToast({ variant: "success", title: `Purchase Order ${poNum.trim()} updated` });
+      } else {
+        await apiClient.app.createDocument(payload);
+        setToast({ variant: "success", title: `Purchase Order ${poNum.trim()} created` });
+      }
       setCreateOpen(false);
+      setEditingPo(null);
       await qc.invalidateQueries({ queryKey: ["app"] });
-      setToast({ variant: "success", title: `Purchase Order ${poNum.trim()} created` });
     } catch (err) {
       setToast({
         variant: "error",
-        title: err instanceof ApiError ? err.message : "Failed to create PO",
+        title: err instanceof ApiError ? err.message : "Failed to save PO",
       });
     }
   };
@@ -161,20 +174,47 @@ export function PurchaseOrdersPage() {
     {
       key: "status",
       header: "Status",
-      render: (po) => <StatusBadge status={po.extractionStatus} />,
+      render: (po) => (
+        <div className="flex items-center gap-1.5">
+          <StatusBadge status={po.extractionStatus} />
+          <span className="font-mono text-[10px] text-[#94A3B8]">v{po.version ?? 1}</span>
+        </div>
+      ),
     },
     {
       key: "action",
       header: "Action",
       align: "right",
       render: (po) => (
-        <SecondaryButton
-          type="button"
-          className="py-1.5 text-xs"
-          onClick={() => navigate("/reconciliation", { state: { doc: po } })}
-        >
-          <Scale className="h-3.5 w-3.5" /> Match Invoice
-        </SecondaryButton>
+        <div className="flex justify-end gap-2">
+          <SecondaryButton
+            type="button"
+            className="py-1.5 text-xs"
+            onClick={() => {
+              const li = po.lineItems?.[0];
+              setEditingPo(po);
+              setPoNum(po.documentNumber);
+              setVendorName(po.vendorName);
+              setSupplierGstin(po.supplierGstin || "");
+              setCurrency(po.currency);
+              setSku(li?.sku || "ITEM-1");
+              setDescription(li?.description || "Line item");
+              setQty(String(li?.quantity ?? 1));
+              setUnitPrice(String(li?.unitPrice ?? po.totalAmount));
+              setTaxTotal(String(po.taxTotal ?? 0));
+              setCreateOpen(true);
+            }}
+          >
+            Edit
+          </SecondaryButton>
+          <SecondaryButton
+            type="button"
+            className="py-1.5 text-xs"
+            onClick={() => navigate("/reconciliation", { state: { doc: po } })}
+          >
+            <Scale className="h-3.5 w-3.5" /> Match Invoice
+          </SecondaryButton>
+        </div>
       ),
     },
   ];
@@ -187,27 +227,20 @@ export function PurchaseOrdersPage() {
         description="Manage procurement purchase orders and link line items directly to invoice reconciliation."
         actions={
           <>
-            <SecondaryButton
-              type="button"
-              className="py-2 text-xs"
-              onClick={() =>
-                downloadCsv(
-                  "purchase-orders.csv",
-                  ["PO Number", "Supplier", "Currency", "Amount", "Status", "Created At"],
-                  filtered.map((po) => [
-                    po.documentNumber,
-                    po.vendorName,
-                    po.currency,
-                    po.totalAmount.toFixed(2),
-                    po.extractionStatus,
-                    po.createdAt,
-                  ])
-                )
-              }
+            <a
+              href={apiClient.app.exportPurchaseOrdersCsvUrl()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
             >
               <Download className="h-3.5 w-3.5" /> Export CSV
-            </SecondaryButton>
-            <PrimaryButton type="button" className="py-2 text-xs" onClick={() => setCreateOpen(true)}>
+            </a>
+            <PrimaryButton
+              type="button"
+              className="py-2 text-xs"
+              onClick={() => {
+                setEditingPo(null);
+                setCreateOpen(true);
+              }}
+            >
               <Plus className="h-3.5 w-3.5" /> Create PO
             </PrimaryButton>
           </>
@@ -243,24 +276,37 @@ export function PurchaseOrdersPage() {
         <DataTable data={filtered} columns={columns} rowKey={(po) => po.id} pageSize={8} />
       )}
 
-      <Modal open={createOpen} title="Create Purchase Order" onClose={() => setCreateOpen(false)}>
+      <Modal
+        open={createOpen}
+        title={editingPo ? `Edit Purchase Order ${editingPo.documentNumber}` : "Create Purchase Order"}
+        onClose={() => {
+          setCreateOpen(false);
+          setEditingPo(null);
+        }}
+      >
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput id="new-po-num" label="PO Number" value={poNum} onChange={(e) => setPoNum(e.target.value)} />
             <TextInput id="new-po-ccy" label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} />
           </div>
-          <TextInput id="new-po-vendor" label="Supplier Name" value={vendorName} onChange={(e) => setVendorName(e.target.value)} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextInput id="new-po-vendor" label="Supplier Name" value={vendorName} onChange={(e) => setVendorName(e.target.value)} />
+            <TextInput id="new-po-gstin" label="Supplier GSTIN" value={supplierGstin} onChange={(e) => setSupplierGstin(e.target.value)} placeholder="Optional" />
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput id="new-po-sku" label="Primary SKU" value={sku} onChange={(e) => setSku(e.target.value)} />
             <TextInput id="new-po-desc" label="Description" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <TextInput id="new-po-qty" label="Ordered Qty" type="number" value={qty} onChange={(e) => setQty(e.target.value)} />
             <TextInput id="new-po-price" label="Unit Price" type="number" value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} />
+            <TextInput id="new-po-tax" label="Tax Total" type="number" value={taxTotal} onChange={(e) => setTaxTotal(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
-            <PrimaryButton type="button" onClick={() => void handleCreatePo()}>Save Purchase Order</PrimaryButton>
+            <SecondaryButton type="button" onClick={() => { setCreateOpen(false); setEditingPo(null); }}>Cancel</SecondaryButton>
+            <PrimaryButton type="button" onClick={() => void handleSavePo()}>
+              {editingPo ? "Update Purchase Order" : "Save Purchase Order"}
+            </PrimaryButton>
           </div>
         </div>
       </Modal>
@@ -272,10 +318,15 @@ export function GoodsReceiptsPage() {
   const qc = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
   const [grnNumber, setGrnNumber] = useState("GRN-2026-904");
+  const [linkedPoDocumentId, setLinkedPoDocumentId] = useState("");
   const [linkedPo, setLinkedPo] = useState("PO-2026-5010");
   const [supplier, setSupplier] = useState("Bharat Precision Components Pvt Ltd");
+  const [warehouseName, setWarehouseName] = useState("Mumbai Plant B");
+  const [receiptDate, setReceiptDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [receivedQty, setReceivedQty] = useState("980");
   const [orderedQty, setOrderedQty] = useState("1000");
+  const [rejectedQty, setRejectedQty] = useState("0");
+  const [damagedQty, setDamagedQty] = useState("0");
   const [unitValue, setUnitValue] = useState("50");
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
@@ -285,26 +336,33 @@ export function GoodsReceiptsPage() {
   });
 
   const receipts = documents.filter((d) => d.documentType === "GOODS_RECEIPT");
+  const purchaseOrders = documents.filter((d) => d.documentType === "PURCHASE_ORDER");
 
   const handleCreateGrn = async () => {
     const rec = Number(receivedQty) || 0;
     const ord = Number(orderedQty) || rec;
+    const rej = Number(rejectedQty) || 0;
+    const dmg = Number(damagedQty) || 0;
     const val = Number(unitValue) || 0;
+    const acceptedQty = Math.max(0, rec - rej - dmg);
     const receiptStatus =
-      rec < ord ? "PARTIAL_RECEIPT" : rec > ord ? "OVER_RECEIPT" : "FULL_RECEIPT";
+      acceptedQty < ord ? "PARTIAL_RECEIPT" : acceptedQty > ord ? "OVER_RECEIPT" : "FULL_RECEIPT";
     try {
       await apiClient.app.createDocument({
         documentType: "GOODS_RECEIPT",
         documentNumber: grnNumber.trim(),
         vendorName: `${supplier.trim()} (Ref: ${linkedPo.trim()})`,
+        linkedPoDocumentId: linkedPoDocumentId || undefined,
+        warehouseName: warehouseName.trim() || undefined,
+        receiptDate: receiptDate || undefined,
         currency: "INR",
-        totalAmount: Number((rec * val).toFixed(2)),
+        totalAmount: Number((acceptedQty * val).toFixed(2)),
         status: receiptStatus,
         lineItems: [
           {
             sku: linkedPo.trim(),
-            description: `Received ${rec} of ${ord} units (${receiptStatus})`,
-            quantity: rec,
+            description: `Accepted ${acceptedQty}/${ord} (Rejected ${rej}, Damaged ${dmg}) [${receiptStatus}]`,
+            quantity: acceptedQty,
             unitPrice: val,
           },
         ],
@@ -334,6 +392,15 @@ export function GoodsReceiptsPage() {
       render: (g) => <span className="text-[#E8EDF2]">{g.vendorName}</span>,
     },
     {
+      key: "warehouse",
+      header: "Warehouse / Date",
+      render: (g) => (
+        <span className="text-xs text-[#94A3B8]">
+          {g.warehouseName || "Default"} · {g.receiptDate || "—"}
+        </span>
+      ),
+    },
+    {
       key: "scope",
       header: "Delivery Quantities",
       render: (g) => (
@@ -342,7 +409,7 @@ export function GoodsReceiptsPage() {
     },
     {
       key: "amount",
-      header: "Received Value",
+      header: "Accepted Value",
       sortValue: (g) => g.totalAmount,
       render: (g) => (
         <span className="font-mono font-medium text-[#3DDC97]">
@@ -404,13 +471,47 @@ export function GoodsReceiptsPage() {
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput id="grn-num" label="GRN Number" value={grnNumber} onChange={(e) => setGrnNumber(e.target.value)} />
-            <TextInput id="grn-po" label="Linked PO #" value={linkedPo} onChange={(e) => setLinkedPo(e.target.value)} />
+            <div>
+              <label htmlFor="grn-po-select" className="block text-xs font-medium text-[#94A3B8]">
+                Link Purchase Order
+              </label>
+              <select
+                id="grn-po-select"
+                value={linkedPoDocumentId}
+                onChange={(e) => {
+                  const found = purchaseOrders.find((p) => p.id === e.target.value);
+                  setLinkedPoDocumentId(e.target.value);
+                  if (found) {
+                    setLinkedPo(found.documentNumber);
+                    setSupplier(found.vendorName);
+                    if (found.lineItems?.[0]) {
+                      setOrderedQty(String(found.lineItems[0].quantity));
+                      setUnitValue(String(found.lineItems[0].unitPrice));
+                    }
+                  }
+                }}
+                className="mt-1 w-full rounded-xl border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
+              >
+                <option value="">Manual PO Ref ({linkedPo})</option>
+                {purchaseOrders.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.documentNumber} — {p.vendorName}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <TextInput id="grn-sup" label="Supplier Name" value={supplier} onChange={(e) => setSupplier(e.target.value)} />
           <div className="grid gap-3 sm:grid-cols-3">
-            <TextInput id="grn-ord" label="Ordered Qty" type="number" value={orderedQty} onChange={(e) => setOrderedQty(e.target.value)} />
-            <TextInput id="grn-rec" label="Received Qty" type="number" value={receivedQty} onChange={(e) => setReceivedQty(e.target.value)} />
-            <TextInput id="grn-val" label="Unit Value" type="number" value={unitValue} onChange={(e) => setUnitValue(e.target.value)} />
+            <TextInput id="grn-sup" label="Supplier Name" value={supplier} onChange={(e) => setSupplier(e.target.value)} />
+            <TextInput id="grn-wh" label="Warehouse" value={warehouseName} onChange={(e) => setWarehouseName(e.target.value)} />
+            <TextInput id="grn-date" label="Receipt Date" type="date" value={receiptDate} onChange={(e) => setReceiptDate(e.target.value)} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-5">
+            <TextInput id="grn-ord" label="Ordered" type="number" value={orderedQty} onChange={(e) => setOrderedQty(e.target.value)} />
+            <TextInput id="grn-rec" label="Received" type="number" value={receivedQty} onChange={(e) => setReceivedQty(e.target.value)} />
+            <TextInput id="grn-rej" label="Rejected" type="number" value={rejectedQty} onChange={(e) => setRejectedQty(e.target.value)} />
+            <TextInput id="grn-dmg" label="Damaged" type="number" value={damagedQty} onChange={(e) => setDamagedQty(e.target.value)} />
+            <TextInput id="grn-val" label="Unit Price" type="number" value={unitValue} onChange={(e) => setUnitValue(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
@@ -448,7 +549,14 @@ export function ExceptionsPage() {
         ? exceptionRuns.filter((r) => r.approvalStatus !== "PENDING_APPROVAL")
         : exceptionRuns;
 
-  const resolveException = async (run: ReconciliationRunRecord, decision: "APPROVED" | "REJECTED") => {
+  const resolveException = async (run: ReconciliationRunRecord, decision: "APPROVED" | "REJECTED" | "REQUEST_CHANGES") => {
+    if (decision !== "APPROVED" && !resolutionNotes.trim()) {
+      setToast({
+        variant: "error",
+        title: "Enter a reviewer justification before rejecting or requesting changes.",
+      });
+      return;
+    }
     try {
       await apiClient.app.decideApproval(
         run.id,
@@ -540,8 +648,9 @@ export function ExceptionsPage() {
                   <div className="flex flex-wrap items-center gap-2.5">
                     <AlertTriangle className="h-4 w-4 text-[#F59E0B]" />
                     <h3 className="font-mono text-sm font-semibold text-[#E8EDF2]">
-                      {r.purchaseOrderNumber} / {r.invoiceNumber}
+                      {r.purchaseOrderNumber} {r.goodsReceiptNumber ? `/ ${r.goodsReceiptNumber}` : ""} / {r.invoiceNumber}
                     </h3>
+                    {r.reconciliationStatus && <StatusBadge status={r.reconciliationStatus} />}
                     <StatusBadge status={r.approvalStatus} />
                   </div>
                   <ul className="mt-2 space-y-1 text-xs text-[#94A3B8]">
@@ -628,6 +737,13 @@ export function ExceptionsPage() {
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" /> Approve Exception
                   </PrimaryButton>
+                  <SecondaryButton
+                    type="button"
+                    className="py-2 text-xs"
+                    onClick={() => void resolveException(selected, "REQUEST_CHANGES")}
+                  >
+                    Request Changes
+                  </SecondaryButton>
                   <button
                     type="button"
                     onClick={() => void resolveException(selected, "REJECTED")}

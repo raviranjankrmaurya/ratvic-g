@@ -21,5 +21,8 @@ public interface DocumentRepository extends JpaRepository<DocumentEntity, UUID> 
             UUID organizationId, String documentType, String documentNumber);
     boolean existsByStorageKeyAndStorageProvider(String storageKey, String storageProvider);
     long countByOrganizationId(UUID organizationId);
+    long countByOrganizationIdAndDeletedAtIsNull(UUID organizationId);
     long countByOrganizationIdAndCreatedAtAfter(UUID organizationId, Instant createdAt);
+    List<DocumentEntity> findByOrganizationIdAndLinkedPoDocumentIdAndDeletedAtIsNullOrderByCreatedAtDesc(
+            UUID organizationId, UUID linkedPoDocumentId);
 }

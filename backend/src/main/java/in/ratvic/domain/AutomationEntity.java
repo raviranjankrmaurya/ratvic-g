@@ -34,6 +34,21 @@ public class AutomationEntity {
     @Column(name = "run_count", nullable = false)
     private int runCount = 0;
 
+    @Column(name = "condition_expr", length = 500)
+    private String conditionExpr;
+
+    @Column(name = "timeout_ms", nullable = false)
+    private int timeoutMs = 15000;
+
+    @Column(name = "max_retries", nullable = false)
+    private int maxRetries = 3;
+
+    @Column(nullable = false)
+    private int version = 1;
+
+    @Column(name = "last_status", length = 32)
+    private String lastStatus;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -52,5 +67,15 @@ public class AutomationEntity {
     public void setLastRunAt(Instant lastRunAt) { this.lastRunAt = lastRunAt; }
     public int getRunCount() { return runCount; }
     public void setRunCount(int runCount) { this.runCount = runCount; }
+    public String getConditionExpr() { return conditionExpr; }
+    public void setConditionExpr(String conditionExpr) { this.conditionExpr = conditionExpr; }
+    public int getTimeoutMs() { return timeoutMs; }
+    public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+    public int getMaxRetries() { return maxRetries; }
+    public void setMaxRetries(int maxRetries) { this.maxRetries = maxRetries; }
+    public int getVersion() { return version; }
+    public void setVersion(int version) { this.version = version; }
+    public String getLastStatus() { return lastStatus; }
+    public void setLastStatus(String lastStatus) { this.lastStatus = lastStatus; }
     public Instant getCreatedAt() { return createdAt; }
 }

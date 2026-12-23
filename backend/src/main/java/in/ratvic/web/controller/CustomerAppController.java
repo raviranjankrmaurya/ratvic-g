@@ -8,6 +8,8 @@ import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.AgentOrchestrationService;
 import in.ratvic.service.AgentOrchestrationService.StartReconciliationWorkflowRequest;
 import in.ratvic.service.CustomerAppService;
+import in.ratvic.service.CustomerWorkspaceOperationsService;
+import in.ratvic.service.WorkspaceNotificationService;
 import in.ratvic.web.dto.ReconcileDtos.ReconcileRequestDto;
 import in.ratvic.web.dto.ReconcileDtos.DocumentReconciliationRequestDto;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,6 +17,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -31,12 +34,25 @@ public class CustomerAppController {
 
     private final CustomerAppService appService;
     private final AgentOrchestrationService orchestrationService;
+    private final CustomerWorkspaceOperationsService operationsService;
+    private final WorkspaceNotificationService notificationService;
 
     public CustomerAppController(
             CustomerAppService appService,
             AgentOrchestrationService orchestrationService) {
+        this(appService, orchestrationService, null, null);
+    }
+
+    @Autowired
+    public CustomerAppController(
+            CustomerAppService appService,
+            AgentOrchestrationService orchestrationService,
+            CustomerWorkspaceOperationsService operationsService,
+            WorkspaceNotificationService notificationService) {
         this.appService = appService;
         this.orchestrationService = orchestrationService;
+        this.operationsService = operationsService;
+        this.notificationService = notificationService;
     }
 
     @GetMapping("/overview")
@@ -47,8 +63,24 @@ public class CustomerAppController {
     }
 
     @GetMapping("/analytics")
-    public ResponseEntity<Map<String, Object>> analytics(@AuthenticationPrincipal RatvicUserPrincipal principal) {
-        return ResponseEntity.ok(appService.getAnalytics(principal.getUserId()));
+    public ResponseEntity<Map<String, Object>> analytics(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestParam(required = false) Integer days,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to) {
+        return ResponseEntity.ok(appService.getAnalytics(principal.getUserId(), days, from, to));
+    }
+
+    @GetMapping("/analytics/export")
+    public ResponseEntity<String> exportAnalytics(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestParam(required = false) Integer days,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"ratvic-workspace-analytics.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv"))
+                .body(appService.exportAnalyticsCsv(principal.getUserId(), days, from, to));
     }
 
     @GetMapping("/organizations")
@@ -113,6 +145,33 @@ public class CustomerAppController {
                 principal.getUserId(), id, body.getOrDefault("status", "PAUSED"), ClientIpResolver.resolve(req)));
     }
 
+    @PatchMapping("/agents/{id}")
+    public ResponseEntity<AiAgentEntity> updateAgent(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(operationsService.updateAgentConfig(
+                principal.getUserId(), principal.getEmail(), id, body, ClientIpResolver.resolve(req)));
+    }
+
+    @GetMapping("/agents/{id}/versions")
+    public ResponseEntity<List<AiAgentVersionEntity>> agentVersions(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(operationsService.listAgentVersions(principal.getUserId(), id));
+    }
+
+    @PostMapping("/agents/{id}/rollback/{version}")
+    public ResponseEntity<AiAgentEntity> rollbackAgent(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @PathVariable int version,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(operationsService.rollbackAgentVersion(
+                principal.getUserId(), principal.getEmail(), id, version, ClientIpResolver.resolve(req)));
+    }
+
     @PostMapping("/agents/emergency-disable-all")
     public ResponseEntity<Map<String, Object>> emergencyDisableAll(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
@@ -148,6 +207,45 @@ public class CustomerAppController {
         return ResponseEntity.ok(appService.toggleAutomation(principal.getUserId(), id));
     }
 
+    @PatchMapping("/automations/{id}")
+    public ResponseEntity<AutomationEntity> updateAutomation(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(operationsService.updateAutomationConfig(principal.getUserId(), id, body));
+    }
+
+    @PostMapping("/automations/{id}/execute")
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<AutomationExecutionEntity> executeAutomation(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody(required = false) Map<String, Object> body,
+            HttpServletRequest req) {
+        Map<String, Object> reqBody = body == null ? Map.of() : body;
+        String triggerEvent = reqBody.get("triggerEvent") != null ? String.valueOf(reqBody.get("triggerEvent")) : null;
+        String idemKey = reqBody.get("idempotencyKey") != null ? String.valueOf(reqBody.get("idempotencyKey")) : null;
+        Map<String, Object> payload = reqBody.get("payload") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+        return ResponseEntity.ok(operationsService.executeAutomation(
+                principal.getUserId(), id, triggerEvent, idemKey, payload, ClientIpResolver.resolve(req)));
+    }
+
+    @GetMapping("/automations/executions")
+    public ResponseEntity<List<AutomationExecutionEntity>> listAutomationExecutions(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestParam(required = false) UUID automationId) {
+        return ResponseEntity.ok(operationsService.listAutomationExecutions(principal.getUserId(), automationId));
+    }
+
+    @PostMapping("/automations/executions/{executionId}/retry")
+    public ResponseEntity<AutomationExecutionEntity> retryAutomationExecution(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID executionId,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(operationsService.retryAutomationExecution(
+                principal.getUserId(), executionId, ClientIpResolver.resolve(req)));
+    }
+
     @GetMapping("/integrations")
     public ResponseEntity<List<IntegrationEntity>> integrations(@AuthenticationPrincipal RatvicUserPrincipal principal) {
         return ResponseEntity.ok(appService.listIntegrations(principal.getUserId()));
@@ -170,8 +268,46 @@ public class CustomerAppController {
     @PostMapping("/integrations/{id}/verify")
     public ResponseEntity<IntegrationEntity> verifyIntegration(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @PathVariable UUID id) {
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "false") boolean liveProbe,
+            HttpServletRequest req) {
+        if (operationsService != null) {
+            return ResponseEntity.ok(operationsService.verifyWithConnectivityProbe(
+                    principal.getUserId(), id, liveProbe, ClientIpResolver.resolve(req)));
+        }
         return ResponseEntity.ok(appService.verifyIntegration(principal.getUserId(), id));
+    }
+
+    @PutMapping("/integrations/{id}/credentials")
+    public ResponseEntity<IntegrationEntity> updateIntegrationCredentials(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(operationsService.saveIntegrationCredentials(
+                principal.getUserId(),
+                id,
+                body.get("authType"),
+                body.get("secret"),
+                body.get("endpointUrl"),
+                principal.getUserId(),
+                ClientIpResolver.resolve(req)));
+    }
+
+    @GetMapping("/integrations/{id}/logs")
+    public ResponseEntity<List<IntegrationSyncLogEntity>> integrationLogs(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(operationsService.listIntegrationLogs(principal.getUserId(), id));
+    }
+
+    @GetMapping("/purchase-orders/export")
+    public ResponseEntity<String> exportPurchaseOrders(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"ratvic-purchase-orders.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv"))
+                .body(appService.exportPurchaseOrdersCsv(principal.getUserId()));
     }
 
     @GetMapping("/documents")
@@ -367,5 +503,98 @@ public class CustomerAppController {
             HttpServletRequest req) {
         appService.removeMember(principal.getUserId(), userId, ClientIpResolver.resolve(req));
         return ResponseEntity.ok(Map.of("status", "REMOVED", "userId", userId));
+    }
+
+    @PatchMapping("/members/{userId}/status")
+    public ResponseEntity<Map<String, Object>> updateMemberStatus(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID userId,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(operationsService.updateMemberStatus(
+                principal.getUserId(), userId, body.getOrDefault("status", "ACTIVE"), ClientIpResolver.resolve(req)));
+    }
+
+    @GetMapping("/members/invitations")
+    public ResponseEntity<List<OrganizationInvitationEntity>> listInvitations(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(operationsService.listInvitations(principal.getUserId()));
+    }
+
+    @PostMapping("/members/invitations")
+    public ResponseEntity<Map<String, Object>> createInvitation(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(operationsService.createInvitation(
+                principal.getUserId(),
+                body.getOrDefault("email", ""),
+                body.getOrDefault("role", "MEMBER"),
+                ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping("/members/invitations/{id}/revoke")
+    public ResponseEntity<OrganizationInvitationEntity> revokeInvitation(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(operationsService.revokeInvitation(
+                principal.getUserId(), id, ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping("/members/invitations/accept")
+    public ResponseEntity<Map<String, Object>> acceptInvitation(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(operationsService.acceptInvitation(
+                principal.getUserId(), body.getOrDefault("token", ""), ClientIpResolver.resolve(req)));
+    }
+
+    // ---- Billing & Subscription ----
+
+    @GetMapping("/billing")
+    public ResponseEntity<Map<String, Object>> billing(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(operationsService.getBillingSummary(principal.getUserId()));
+    }
+
+    @PostMapping("/billing/upgrade")
+    public ResponseEntity<Map<String, Object>> requestBillingUpgrade(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(operationsService.requestPlanChange(
+                principal.getUserId(),
+                principal.getEmail(),
+                body.getOrDefault("planTier", "GROWTH"),
+                body.getOrDefault("billingInterval", "MONTHLY"),
+                ClientIpResolver.resolve(req)));
+    }
+
+    // ---- Persisted Workspace Notifications & Preferences ----
+
+    @GetMapping("/notifications")
+    public ResponseEntity<Map<String, Object>> notifications(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(notificationService.listNotifications(principal.getUserId()));
+    }
+
+    @PostMapping("/notifications/{id}/read")
+    public ResponseEntity<WorkspaceNotificationEntity> markNotificationRead(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(notificationService.markRead(principal.getUserId(), id));
+    }
+
+    @PostMapping("/notifications/read-all")
+    public ResponseEntity<Map<String, Object>> markAllNotificationsRead(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(notificationService.markAllRead(principal.getUserId()));
+    }
+
+    @PutMapping("/notifications/preferences")
+    public ResponseEntity<WorkspaceNotificationPreferenceEntity> updateNotificationPreferences(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(notificationService.updatePreferences(principal.getUserId(), body));
     }
 }
