@@ -38,12 +38,23 @@ class _DiskPersistedTestSaver(MemorySaver):
         row = conn.execute("SELECT data FROM snap WHERE id = 1").fetchone()
         conn.close()
         if row:
-            loaded_storage, loaded_writes = pickle.loads(row[0])
-            self.storage.update(loaded_storage)
-            self.writes.update(loaded_writes)
+            loaded_storage, loaded_writes, loaded_blobs = pickle.loads(row[0])
+            for thread_id, namespaces in loaded_storage.items():
+                for ns, checkpoints in namespaces.items():
+                    self.storage[thread_id][ns].update(checkpoints)
+            for key, write_map in loaded_writes.items():
+                self.writes[key].update(write_map)
+            if hasattr(self, "blobs") and isinstance(loaded_blobs, dict):
+                self.blobs.update(loaded_blobs)
 
     def _flush(self) -> None:
-        payload = pickle.dumps((dict(self.storage), dict(self.writes)))
+        serializable_storage = {
+            thread_id: {ns: dict(cps) for ns, cps in namespaces.items()}
+            for thread_id, namespaces in self.storage.items()
+        }
+        serializable_writes = {k: dict(v) for k, v in self.writes.items()}
+        serializable_blobs = dict(getattr(self, "blobs", {}))
+        payload = pickle.dumps((serializable_storage, serializable_writes, serializable_blobs))
         conn = sqlite3.connect(self._db_path)
         conn.execute("CREATE TABLE IF NOT EXISTS snap (id INTEGER PRIMARY KEY, data BLOB NOT NULL)")
         conn.execute("INSERT OR REPLACE INTO snap (id, data) VALUES (1, ?)", (payload,))
@@ -251,20 +262,35 @@ def test_postgres_checkpointer_restart_recovery_when_postgres_configured():
 
     os.environ["RATVIC_AGENT_ORCHESTRATOR_SECRET"] = "ci-postgres-secret-value"
     wf_id = f"wf-pg-{uuid.uuid4()}"
+    pg_explain_calls = {"count": 0}
+
+    def pg_counted_explain(ctx):
+        pg_explain_calls["count"] += 1
+        return f"Postgres summary: {ctx['classification']}"
+
     handle1 = create_postgres_checkpointer(pg_uri)
     try:
-        graph1 = ReconciliationAgentGraph(checkpointer=handle1.saver, backend_name=handle1.backend_name)
+        graph1 = ReconciliationAgentGraph(
+            checkpointer=handle1.saver,
+            explanation_fn=pg_counted_explain,
+            backend_name=handle1.backend_name,
+        )
         paused = graph1.run(_sample_input(workflow_run_id=wf_id, organization_id="org-pg-1", exceptions=["Tax delta 12.00"]))
         assert paused["status"] == "AWAITING_HUMAN_APPROVAL"
         assert paused["pausedAtInterrupt"] is True
         assert paused["checkpointerBackend"] == "POSTGRES_SAVER"
+        assert pg_explain_calls["count"] == 1
     finally:
         handle1.close()
 
     # Fresh ConnectionPool + fresh graph simulating process restart
     handle2 = create_postgres_checkpointer(pg_uri)
     try:
-        graph2 = ReconciliationAgentGraph(checkpointer=handle2.saver, backend_name=handle2.backend_name)
+        graph2 = ReconciliationAgentGraph(
+            checkpointer=handle2.saver,
+            explanation_fn=pg_counted_explain,
+            backend_name=handle2.backend_name,
+        )
         with TestClient(create_app(graph=graph2)) as client:
             res_state = client.get(
                 f"/api/v1/workflows/reconciliation/{wf_id}",
@@ -298,6 +324,7 @@ def test_postgres_checkpointer_restart_recovery_when_postgres_configured():
             assert body["status"] == "COMPLETED"
             assert body["approvalDecision"] == "APPROVED"
             assert body["checkpointerBackend"] == "POSTGRES_SAVER"
+            assert pg_explain_calls["count"] == 1
     finally:
         handle2.close()
 
