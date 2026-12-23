@@ -21,4 +21,4 @@ RUN chown -R ratvic:ratvic /app
 USER ratvic
 
 EXPOSE 8091
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8091"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8091", "--limit-concurrency", "16", "--timeout-keep-alive", "15"]

@@ -23,6 +23,10 @@ class ExtractionValidationError(ValueError):
     """Raised when input document bytes, MIME type, or size violate limits."""
 
 
+class PayloadTooLargeError(ExtractionValidationError):
+    """Raised when an uploaded payload exceeds the configured byte cap."""
+
+
 class ExtractionEngineError(RuntimeError):
     """Raised when the Docling runtime is unavailable or fails to parse."""
 
@@ -39,6 +43,35 @@ class NormalizedExtraction:
     metadata: dict[str, Any]
 
 
+def normalize_mime(content_type: str | None) -> str:
+    return (content_type or "").split(";")[0].strip().lower()
+
+
+def validate_mime_and_signature(header: bytes, content_type: str | None) -> str:
+    normalized_mime = normalize_mime(content_type)
+    if normalized_mime not in SUPPORTED_MIME_EXTENSIONS:
+        raise ExtractionValidationError(f"Unsupported document MIME type: {normalized_mime or 'unknown'}")
+    if not header:
+        raise ExtractionValidationError("Document payload is empty.")
+
+    if normalized_mime == "application/pdf":
+        if not header.lstrip().startswith(b"%PDF-"):
+            raise ExtractionValidationError("Uploaded file signature does not match application/pdf.")
+    elif normalized_mime == "image/png":
+        if not header.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ExtractionValidationError("Uploaded file signature does not match image/png.")
+    elif normalized_mime in ("image/jpeg", "image/jpg"):
+        if not header.startswith(b"\xff\xd8\xff"):
+            raise ExtractionValidationError("Uploaded file signature does not match JPEG.")
+    elif normalized_mime == "image/tiff":
+        if not (header.startswith(b"II*\x00") or header.startswith(b"MM\x00*")):
+            raise ExtractionValidationError("Uploaded file signature does not match TIFF.")
+    elif normalized_mime == "image/webp":
+        if not (len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP"):
+            raise ExtractionValidationError("Uploaded file signature does not match WEBP.")
+    return normalized_mime
+
+
 def _default_converter_factory() -> Any:
     try:
         from docling.document_converter import DocumentConverter  # type: ignore
@@ -48,7 +81,7 @@ def _default_converter_factory() -> Any:
 
 
 class DoclingDocumentExtractor:
-    """Runs bounded Docling parsing on clean documents and emits normalized provenance."""
+    """Runs bounded Docling parsing on disk-staged clean documents and emits normalized provenance."""
 
     def __init__(
         self,
@@ -70,24 +103,41 @@ class DoclingDocumentExtractor:
             return False
 
     def extract_bytes(self, content: bytes, content_type: str, file_name: str = "document") -> NormalizedExtraction:
-        normalized_mime = (content_type or "").split(";")[0].strip().lower()
-        if normalized_mime not in SUPPORTED_MIME_EXTENSIONS:
-            raise ExtractionValidationError(f"Unsupported document MIME type: {normalized_mime or 'unknown'}")
+        normalized_mime = normalize_mime(content_type)
         if not content:
             raise ExtractionValidationError("Document payload is empty.")
         if len(content) > self.max_file_bytes:
-            raise ExtractionValidationError(
+            raise PayloadTooLargeError(
                 f"Document size {len(content)} exceeds limit of {self.max_file_bytes} bytes."
             )
+        validate_mime_and_signature(content[:32], normalized_mime)
 
         suffix = SUPPORTED_MIME_EXTENSIONS[normalized_mime]
-        if self._converter is None:
-            self._converter = self._converter_factory()
-
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=True) as tmp:
             tmp.write(content)
             tmp.flush()
-            result = self._converter.convert(tmp.name)
+            return self.extract_file(tmp.name, len(content), normalized_mime, file_name)
+
+    def extract_file(
+        self,
+        file_path: str,
+        file_size: int,
+        content_type: str,
+        file_name: str = "document",
+    ) -> NormalizedExtraction:
+        if file_size <= 0:
+            raise ExtractionValidationError("Document payload is empty.")
+        if file_size > self.max_file_bytes:
+            raise PayloadTooLargeError(
+                f"Document size {file_size} exceeds limit of {self.max_file_bytes} bytes."
+            )
+        with open(file_path, "rb") as fh:
+            header = fh.read(32)
+        normalized_mime = validate_mime_and_signature(header, content_type)
+
+        if self._converter is None:
+            self._converter = self._converter_factory()
+        result = self._converter.convert(file_path)
 
         doc = getattr(result, "document", result)
         markdown_text = ""

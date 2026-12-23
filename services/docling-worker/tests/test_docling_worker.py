@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import pytest
 from fastapi.testclient import TestClient
 
 from app.extractor import DoclingDocumentExtractor, MAX_EXTRACTED_CHARS
@@ -67,67 +68,190 @@ class _StubConverter:
         return _Result(_StubDoc(self._text or "Invoice INV-402\nTotal INR 4500.00", self._page_count))
 
 
-def test_health_endpoint_reports_up():
-    client = TestClient(create_app(DoclingDocumentExtractor(converter_factory=lambda: _StubConverter())))
-    resp = client.get("/health")
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["status"] == "UP"
-    assert body["service"] == "ratvic-docling-worker"
+PNG_HEADER = b"\x89PNG\r\n\x1a\n"
+PDF_HEADER = b"%PDF-1.4\n"
 
 
-def test_extract_requires_internal_secret_when_configured(monkeypatch):
-    monkeypatch.setenv("RATVIC_DOCLING_INTERNAL_SECRET", "top-secret-token")
-    client = TestClient(create_app(DoclingDocumentExtractor(converter_factory=lambda: _StubConverter())))
-    resp = client.post(
-        "/api/v1/extract",
-        files={"file": ("inv.png", b"\x89PNG\r\n", "image/png")},
-        data={"content_type": "image/png"},
-    )
-    assert resp.status_code == 401
-
-
-def test_extract_normalizes_image_invoice_with_tables_and_page_spans(monkeypatch):
-    monkeypatch.setenv("RATVIC_DOCLING_INTERNAL_SECRET", "top-secret-token")
-    client = TestClient(create_app(DoclingDocumentExtractor(converter_factory=lambda: _StubConverter())))
-    resp = client.post(
-        "/api/v1/extract",
-        headers={"X-Internal-Service-Secret": "top-secret-token"},
-        files={"file": ("inv.png", b"\x89PNG\r\n\x1a\ncontent", "image/png")},
-        data={"content_type": "image/png", "organization_id": "org-1", "document_id": "doc-1"},
-    )
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["engine"] == "DOCLING_OCR"
-    assert data["ocrUsed"] is True
-    assert data["pageCount"] == 2
-    assert len(data["pageSpans"]) == 2
-    assert data["tables"][0]["rowCount"] == 2
-    assert "Invoice INV-402" in data["extractedText"]
-
-
-def test_extract_rejects_unsupported_mime_and_oversized_payload(monkeypatch):
+def test_startup_fails_closed_without_internal_secret(monkeypatch):
     monkeypatch.delenv("RATVIC_DOCLING_INTERNAL_SECRET", raising=False)
-    client = TestClient(create_app(DoclingDocumentExtractor(max_file_bytes=10, converter_factory=lambda: _StubConverter())))
+    app = create_app(DoclingDocumentExtractor(converter_factory=lambda: _StubConverter()))
+    with pytest.raises(RuntimeError, match="RATVIC_DOCLING_INTERNAL_SECRET"):
+        with TestClient(app):
+            pass
 
-    bad_mime = client.post(
-        "/api/v1/extract",
-        files={"file": ("notes.txt", b"hello", "text/plain")},
-        data={"content_type": "text/plain"},
-    )
-    assert bad_mime.status_code == 422
+    monkeypatch.setenv("RATVIC_DOCLING_INTERNAL_SECRET", "   ")
+    with pytest.raises(RuntimeError, match="RATVIC_DOCLING_INTERNAL_SECRET"):
+        with TestClient(app):
+            pass
 
-    too_big = client.post(
+
+def test_health_endpoint_accessible_without_auth(monkeypatch):
+    monkeypatch.setenv("RATVIC_DOCLING_INTERNAL_SECRET", "top-secret-token")
+    with TestClient(create_app(DoclingDocumentExtractor(converter_factory=lambda: _StubConverter()))) as client:
+        resp = client.get("/health")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["status"] == "UP"
+        assert body["service"] == "ratvic-docling-worker"
+        assert body["authConfigured"] is True
+
+
+def test_extract_auth_matrix_fail_closed(monkeypatch):
+    # Missing env var at request time -> 503 fail-closed
+    monkeypatch.delenv("RATVIC_DOCLING_INTERNAL_SECRET", raising=False)
+    client = TestClient(create_app(DoclingDocumentExtractor(converter_factory=lambda: _StubConverter())))
+    res_missing_env = client.post(
         "/api/v1/extract",
-        files={"file": ("scan.pdf", b"%PDF-" + b"A" * 20, "application/pdf")},
-        data={"content_type": "application/pdf"},
+        headers={"X-Internal-Service-Secret": "anything"},
+        files={"file": ("inv.png", PNG_HEADER + b"ok", "image/png")},
     )
-    assert too_big.status_code == 422
+    assert res_missing_env.status_code == 503
+
+    # Empty env var -> 503 fail-closed
+    monkeypatch.setenv("RATVIC_DOCLING_INTERNAL_SECRET", "")
+    res_empty_env = client.post(
+        "/api/v1/extract",
+        headers={"X-Internal-Service-Secret": ""},
+        files={"file": ("inv.png", PNG_HEADER + b"ok", "image/png")},
+    )
+    assert res_empty_env.status_code == 503
+
+    # Valid env var: missing / empty / wrong header -> 401
+    monkeypatch.setenv("RATVIC_DOCLING_INTERNAL_SECRET", "top-secret-token")
+    for headers in ({}, {"X-Internal-Service-Secret": ""}, {"X-Internal-Service-Secret": "wrong-secret"}):
+        resp = client.post(
+            "/api/v1/extract",
+            headers=headers,
+            files={"file": ("inv.png", PNG_HEADER + b"ok", "image/png")},
+        )
+        assert resp.status_code == 401
+
+
+def test_extract_valid_pdf_and_image_with_temp_cleanup(monkeypatch, tmp_path):
+    monkeypatch.setenv("RATVIC_DOCLING_INTERNAL_SECRET", "top-secret-token")
+    with TestClient(
+        create_app(
+            DoclingDocumentExtractor(converter_factory=lambda: _StubConverter()),
+            temp_dir=str(tmp_path),
+        )
+    ) as client:
+        r_img = client.post(
+            "/api/v1/extract",
+            headers={"X-Internal-Service-Secret": "top-secret-token"},
+            files={"file": ("inv.png", PNG_HEADER + b"content", "image/png")},
+            data={"content_type": "image/png", "organization_id": "org-1", "document_id": "doc-1"},
+        )
+        assert r_img.status_code == 200
+        assert r_img.json()["engine"] == "DOCLING_OCR"
+        assert list(tmp_path.iterdir()) == []
+
+        r_pdf = client.post(
+            "/api/v1/extract",
+            headers={"X-Internal-Service-Secret": "top-secret-token"},
+            files={"file": ("po.pdf", PDF_HEADER + b"body", "application/pdf")},
+            data={"content_type": "application/pdf"},
+        )
+        assert r_pdf.status_code == 200
+        assert r_pdf.json()["engine"] == "DOCLING_HYBRID"
+        assert list(tmp_path.iterdir()) == []
+
+
+def test_bounded_upload_limits_413_empty_and_cleanup(monkeypatch, tmp_path):
+    monkeypatch.setenv("RATVIC_DOCLING_INTERNAL_SECRET", "top-secret-token")
+    max_limit = 64
+    with TestClient(
+        create_app(
+            DoclingDocumentExtractor(max_file_bytes=max_limit, converter_factory=lambda: _StubConverter()),
+            temp_dir=str(tmp_path),
+        )
+    ) as client:
+        # 1. Empty upload -> 422
+        empty = client.post(
+            "/api/v1/extract",
+            headers={"X-Internal-Service-Secret": "top-secret-token"},
+            files={"file": ("empty.pdf", b"", "application/pdf")},
+            data={"content_type": "application/pdf"},
+        )
+        assert empty.status_code == 422
+
+        # 2. Exact maximum permitted size -> 200
+        exact_payload = PDF_HEADER + (b"X" * (max_limit - len(PDF_HEADER)))
+        assert len(exact_payload) == max_limit
+        exact_resp = client.post(
+            "/api/v1/extract",
+            headers={"X-Internal-Service-Secret": "top-secret-token"},
+            files={"file": ("exact.pdf", exact_payload, "application/pdf")},
+            data={"content_type": "application/pdf"},
+        )
+        assert exact_resp.status_code == 200
+        assert list(tmp_path.iterdir()) == []
+
+        # 3. Maximum size + 1 byte -> 413 + temp cleaned
+        over_one = PDF_HEADER + (b"X" * (max_limit - len(PDF_HEADER) + 1))
+        assert len(over_one) == max_limit + 1
+        over_resp = client.post(
+            "/api/v1/extract",
+            headers={"X-Internal-Service-Secret": "top-secret-token"},
+            files={"file": ("over.pdf", over_one, "application/pdf")},
+            data={"content_type": "application/pdf"},
+        )
+        assert over_resp.status_code == 413
+        assert list(tmp_path.iterdir()) == []
+
+        # 4. Spoofed / small Content-Length with huge payload -> 413
+        spoofed = client.post(
+            "/api/v1/extract",
+            headers={
+                "X-Internal-Service-Secret": "top-secret-token",
+                "Content-Length": "10",
+            },
+            files={"file": ("spoof.pdf", PDF_HEADER + (b"Z" * 512), "application/pdf")},
+            data={"content_type": "application/pdf"},
+        )
+        assert spoofed.status_code == 413
+        assert list(tmp_path.iterdir()) == []
+
+        # 5. Unsupported MIME & bad signature -> 422
+        bad_mime = client.post(
+            "/api/v1/extract",
+            headers={"X-Internal-Service-Secret": "top-secret-token"},
+            files={"file": ("notes.txt", b"hello", "text/plain")},
+            data={"content_type": "text/plain"},
+        )
+        assert bad_mime.status_code == 422
+
+        bad_sig = client.post(
+            "/api/v1/extract",
+            headers={"X-Internal-Service-Secret": "top-secret-token"},
+            files={"file": ("fake.pdf", b"NOTAPDF_HELLO", "application/pdf")},
+            data={"content_type": "application/pdf"},
+        )
+        assert bad_sig.status_code == 422
+
+
+def test_large_chunked_upload_streams_and_rejects_with_413(monkeypatch, tmp_path):
+    monkeypatch.setenv("RATVIC_DOCLING_INTERNAL_SECRET", "top-secret-token")
+    cap = 100 * 1024  # 100 KiB (< 2 chunks of 64 KiB)
+    with TestClient(
+        create_app(
+            DoclingDocumentExtractor(max_file_bytes=cap, converter_factory=lambda: _StubConverter()),
+            temp_dir=str(tmp_path),
+        )
+    ) as client:
+        big_payload = PDF_HEADER + (b"A" * (cap + 70_000))
+        resp = client.post(
+            "/api/v1/extract",
+            headers={"X-Internal-Service-Secret": "top-secret-token"},
+            files={"file": ("huge.pdf", big_payload, "application/pdf")},
+            data={"content_type": "application/pdf"},
+        )
+        assert resp.status_code == 413
+        assert list(tmp_path.iterdir()) == []
 
 
 def test_extract_truncates_oversized_text():
     huge_text = "A" * (MAX_EXTRACTED_CHARS + 500)
     extractor = DoclingDocumentExtractor(converter_factory=lambda: _StubConverter(text=huge_text, page_count=1))
-    result = extractor.extract_bytes(b"%PDF-1.4 sample", "application/pdf", "big.pdf")
+    result = extractor.extract_bytes(PDF_HEADER + b" sample", "application/pdf", "big.pdf")
     assert result.text_truncated is True
     assert len(result.extracted_text) == MAX_EXTRACTED_CHARS

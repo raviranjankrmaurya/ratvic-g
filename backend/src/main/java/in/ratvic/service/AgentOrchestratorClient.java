@@ -54,13 +54,14 @@ public class AgentOrchestratorClient {
     }
 
     public Map<String, Object> runReconciliationWorkflow(Map<String, Object> payload) {
-        var spec = restClient.post()
+        String secret = requireInternalSecret();
+        Map<String, Object> res = restClient.post()
                 .uri(properties.getAgentOrchestrator().getBaseUrl() + "/api/v1/workflows/reconciliation/run")
-                .contentType(MediaType.APPLICATION_JSON);
-        if (StringUtils.hasText(properties.getAgentOrchestrator().getInternalSecret())) {
-            spec = spec.header("X-Internal-Service-Secret", properties.getAgentOrchestrator().getInternalSecret());
-        }
-        Map<String, Object> res = spec.body(payload).retrieve().body(MAP_TYPE);
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Internal-Service-Secret", secret)
+                .body(payload)
+                .retrieve()
+                .body(MAP_TYPE);
         if (res == null) {
             throw new IllegalStateException("Agent orchestrator returned an empty workflow response.");
         }
@@ -68,16 +69,26 @@ public class AgentOrchestratorClient {
     }
 
     public Map<String, Object> resumeReconciliationWorkflow(Map<String, Object> payload) {
-        var spec = restClient.post()
+        String secret = requireInternalSecret();
+        Map<String, Object> res = restClient.post()
                 .uri(properties.getAgentOrchestrator().getBaseUrl() + "/api/v1/workflows/reconciliation/resume")
-                .contentType(MediaType.APPLICATION_JSON);
-        if (StringUtils.hasText(properties.getAgentOrchestrator().getInternalSecret())) {
-            spec = spec.header("X-Internal-Service-Secret", properties.getAgentOrchestrator().getInternalSecret());
-        }
-        Map<String, Object> res = spec.body(payload).retrieve().body(MAP_TYPE);
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Internal-Service-Secret", secret)
+                .body(payload)
+                .retrieve()
+                .body(MAP_TYPE);
         if (res == null) {
             throw new IllegalStateException("Agent orchestrator returned an empty resume response.");
         }
         return res;
+    }
+
+    private String requireInternalSecret() {
+        String secret = properties.getAgentOrchestrator().getInternalSecret();
+        if (!StringUtils.hasText(secret)) {
+            throw new IllegalStateException(
+                    "RATVIC_AGENT_ORCHESTRATOR_SECRET must be configured when agent-orchestrator is enabled.");
+        }
+        return secret.trim();
     }
 }
