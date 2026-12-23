@@ -168,7 +168,7 @@ function ConsoleShell() {
   const user = meQuery.data;
   if (!user) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center bg-[#0B0F14] p-6 text-[#E8EDF2]">
+      <div className="relative flex min-h-screen items-center justify-center ratvic-portal-bg p-6 text-[#E8EDF2]">
         <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
           <ThemeSwitcher compact />
         </div>
@@ -178,7 +178,7 @@ function ConsoleShell() {
           transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
           onSubmit={handleLogin}
           noValidate
-          className="w-full max-w-[440px] space-y-5 rounded-3xl border border-[#26313B] bg-[#141A20] p-7 shadow-xl sm:p-9"
+          className="w-full max-w-[440px] space-y-5 rounded-3xl ratvic-glass-card p-7 sm:p-9"
         >
           <div className="flex items-center justify-between">
             <BrandLogo subtitle="CONSOLE" />
@@ -189,7 +189,7 @@ function ConsoleShell() {
           <div>
             <h1 className="text-xl font-semibold text-[#E8EDF2]">RATVIC Console Authentication</h1>
             <p className="mt-1 text-xs text-[#94A3B8]">
-              Governed AI Operations Infrastructure · Administrator Role Required.
+              Internal Control Plane · Administrator access.
             </p>
           </div>
           {loginError && (
@@ -243,17 +243,17 @@ function ConsoleShell() {
   const openAlerts = overviewBadgeQuery.data?.openSecurityAlerts ?? 0;
 
   return (
-    <div className="flex min-h-screen bg-[#0B0F14] text-[#E8EDF2]">
+    <div className="flex h-dvh overflow-hidden ratvic-portal-bg text-[#E8EDF2]">
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/60 lg:hidden"
+          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-xs lg:hidden"
           onClick={() => setSidebarOpen(false)}
           aria-hidden="true"
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-[#26313B] bg-[#10161D] transition-transform lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-full w-64 shrink-0 flex-col overflow-hidden border-r border-[#26313B] bg-[#10161D]/90 backdrop-blur-xl transition-transform lg:static lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -326,8 +326,8 @@ function ConsoleShell() {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="ratvic-glass sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-[#26313B] px-5 py-3 backdrop-blur-md lg:px-8">
+      <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="ratvic-glass shrink-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-[#26313B] px-5 py-3 lg:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -405,7 +405,7 @@ function ConsoleShell() {
           initial={{ opacity: 0.4, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          className="flex-1 p-5 lg:p-8"
+          className="flex-1 overflow-y-auto p-5 lg:p-8"
         >
           <Routes>
             <Route path="/" element={<OverviewPage />} />

@@ -53,9 +53,9 @@ export default function OverviewDashboard() {
   return (
     <div className="space-y-6">
       <CrmPageHeader
-        eyebrow="REVENUE OPERATIONS CONTROL"
+        eyebrow="Revenue Operations"
         title="CRM Overview"
-        description="Unified pipeline, lead conversion, customer account health, proposals, and consented Resend campaign performance."
+        description="Pipeline velocity, conversions, proposals, and campaign delivery."
         actions={
           <>
             <div className="inline-flex rounded-full border border-[#26313B] bg-[#141A20] p-1">

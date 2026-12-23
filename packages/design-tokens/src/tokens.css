@@ -31,8 +31,11 @@ html.dark {
   --ratvic-warning: #F59E0B;
   --ratvic-error: #EF4444;
   --ratvic-info: #38BDF8;
-  --ratvic-glass-bg: #19232D;
-  --ratvic-glass-border: #26313B;
+  --ratvic-glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  --ratvic-glass-solid: rgba(25, 35, 45, 0.72);
+  --ratvic-glass-border: rgba(255, 255, 255, 0.09);
+  --ratvic-glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --ratvic-glass-shadow: 0 14px 38px -14px rgba(0, 0, 0, 0.58);
 }
 
 @media (prefers-color-scheme: light) {
@@ -53,8 +56,11 @@ html.dark {
     --ratvic-warning: #B45309;
     --ratvic-error: #B91C1C;
     --ratvic-info: #0369A1;
-    --ratvic-glass-bg: #FFFFFF;
-    --ratvic-glass-border: #DCE3E9;
+    --ratvic-glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.68));
+    --ratvic-glass-solid: rgba(255, 255, 255, 0.84);
+    --ratvic-glass-border: rgba(23, 33, 43, 0.08);
+    --ratvic-glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    --ratvic-glass-shadow: 0 12px 34px -16px rgba(15, 23, 42, 0.12);
   }
 }
 
@@ -75,8 +81,31 @@ html.light {
   --ratvic-warning: #B45309;
   --ratvic-error: #B91C1C;
   --ratvic-info: #0369A1;
-  --ratvic-glass-bg: #FFFFFF;
-  --ratvic-glass-border: #DCE3E9;
+  --ratvic-glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.68));
+  --ratvic-glass-solid: rgba(255, 255, 255, 0.84);
+  --ratvic-glass-border: rgba(23, 33, 43, 0.08);
+  --ratvic-glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --ratvic-glass-shadow: 0 12px 34px -16px rgba(15, 23, 42, 0.12);
+}
+
+/* Subtle custom scrollbars for independent panes */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
 }
 
 html {
@@ -189,6 +218,12 @@ html.dark .bg-\[\#10161D\],
 :root:not(.light) .bg-\[\#10161D\] {
   background-color: #141C25 !important;
 }
+html.dark .bg-\[\#10161D\]\/90,
+html.dark .bg-\[\#10161D\]\/95,
+:root:not(.light) .bg-\[\#10161D\]\/90,
+:root:not(.light) .bg-\[\#10161D\]\/95 {
+  background-color: rgba(20, 28, 37, 0.90) !important;
+}
 html.dark .bg-\[\#141A20\],
 :root:not(.light) .bg-\[\#141A20\] {
   background-color: #19232D !important;
@@ -258,8 +293,9 @@ html.light .bg-\[\#0B0F14\]\/85 {
 html.light .bg-\[\#0B0F14\]\/90,
 html.light .bg-\[\#0B0F14\]\/95,
 html.light .bg-\[\#111820\]\/95,
+html.light .bg-\[\#10161D\]\/90,
 html.light .bg-\[\#10161D\]\/95 {
-  background-color: rgba(255, 255, 255, 0.96) !important;
+  background-color: rgba(255, 255, 255, 0.88) !important;
 }
 html.light .bg-\[\#141A20\]\/90,
 html.light .bg-\[\#141A20\]\/95 {
@@ -328,6 +364,10 @@ html.light .text-\[\#3DDC97\],
 html.light .hover\:text-\[\#3DDC97\]:hover,
 html.light .group:hover .group-hover\:text-\[\#3DDC97\] {
   color: #0D7A5E !important;
+}
+html.light .bg-\[\#E8EDF2\] {
+  background-color: #17212B !important;
+  color: #FFFFFF !important;
 }
 html.light .text-\[\#0B0F14\] {
   color: #FFFFFF !important;
@@ -441,10 +481,11 @@ html.light .shadow-2xl {
   box-shadow: 0 14px 36px -10px rgba(23, 33, 43, 0.14), 0 2px 8px -2px rgba(23, 33, 43, 0.06) !important;
 }
 
-/* Clean solid surface elevation helpers (no stacked translucency or 3D tilt) */
+/* Liquid-glass & subtle surface morphism helpers */
 .ratvic-card-3d {
   position: relative;
-  transition: background-color 180ms ease, border-color 180ms ease;
+  box-shadow: var(--ratvic-glass-hi);
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 200ms ease, transform 200ms ease;
 }
 
 .ratvic-kpi-icon {
@@ -452,18 +493,39 @@ html.light .shadow-2xl {
 }
 
 .ratvic-glass {
-  background-color: var(--ratvic-bg);
-  border-color: var(--ratvic-border);
+  background: var(--ratvic-glass-bg), var(--ratvic-glass-solid);
+  border-color: var(--ratvic-glass-border);
+  box-shadow: var(--ratvic-glass-hi);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  backdrop-filter: blur(20px) saturate(165%);
 }
 
 .ratvic-glass-card {
-  background-color: var(--ratvic-surface);
-  border: 1px solid var(--ratvic-border);
+  background: var(--ratvic-glass-bg), var(--ratvic-glass-solid);
+  border: 1px solid var(--ratvic-glass-border);
+  box-shadow: var(--ratvic-glass-hi), var(--ratvic-glass-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
 }
 
 html.light .ratvic-glass-card {
-  background-color: #FFFFFF;
+  background: var(--ratvic-glass-bg), rgba(255, 255, 255, 0.88);
   border: 1px solid #DCE3E9;
+  box-shadow: var(--ratvic-glass-hi), var(--ratvic-glass-shadow);
+}
+
+.ratvic-portal-bg {
+  background-color: var(--ratvic-bg);
+  background-image:
+    radial-gradient(52rem 34rem at 12% -6%, rgba(0, 122, 116, 0.10), transparent 60%),
+    radial-gradient(46rem 32rem at 92% 4%, rgba(36, 182, 166, 0.07), transparent 58%);
+}
+
+html.light .ratvic-portal-bg {
+  background-color: #F5F7FA;
+  background-image:
+    radial-gradient(52rem 34rem at 12% -6%, rgba(0, 122, 116, 0.06), transparent 60%),
+    radial-gradient(46rem 32rem at 92% 4%, rgba(56, 189, 248, 0.06), transparent 58%);
 }
 
 /* Ensure WCAG AA readable teal accents in Dark mode while keeping Light mode #007A74 */

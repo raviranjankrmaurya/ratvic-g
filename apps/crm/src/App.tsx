@@ -158,7 +158,7 @@ function CrmShell() {
 
   if (!user) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center bg-[#0B0F14] p-4 sm:p-6">
+      <div className="relative flex min-h-screen items-center justify-center ratvic-portal-bg p-4 sm:p-6">
         <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
           <ThemeSwitcher compact />
         </div>
@@ -166,7 +166,7 @@ function CrmShell() {
           initial={{ opacity: 0.3, y: 14, scale: 0.985 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-[440px] space-y-5 rounded-3xl border border-[#26313B] bg-[#141A20] p-7 shadow-xl sm:p-9"
+          className="w-full max-w-[440px] space-y-5 rounded-3xl ratvic-glass-card p-7 sm:p-9"
         >
           <div className="flex items-center gap-3">
             <img src="/ratvic-logo.png" alt="RATVIC" width={36} height={36} className="h-9 w-9 rounded-xl object-contain" />
@@ -246,7 +246,7 @@ function CrmShell() {
             </PrimaryButton>
           </form>
           <p className="text-center text-xs text-[#94A3B8]">
-            Internal commercial roles required · Authorized SSO cookies from ratvic.in apply automatically.
+            Commercial roles &amp; shared ratvic.in SSO required.
           </p>
         </motion.div>
       </div>
@@ -323,14 +323,14 @@ function CrmShell() {
   );
 
   return (
-    <div className="flex min-h-screen bg-[#0B0F14] text-[#E8EDF2]">
+    <div className="flex h-dvh overflow-hidden ratvic-portal-bg text-[#E8EDF2]">
       <aside
-        className={`hidden shrink-0 border-r border-[#26313B] bg-[#10161D] transition-[width] duration-200 lg:flex lg:flex-col lg:justify-between ${
+        className={`hidden h-full shrink-0 overflow-hidden border-r border-[#26313B] bg-[#10161D]/90 backdrop-blur-xl transition-[width] duration-200 lg:flex lg:flex-col lg:justify-between ${
           collapsed ? "w-[72px]" : "w-[248px]"
         }`}
       >
-        <div>
-          <div className="flex h-16 items-center justify-between border-b border-[#26313B] px-3.5">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#26313B] px-3.5">
             <div className="flex items-center gap-2.5 overflow-hidden text-sm font-semibold text-[#E8EDF2]">
               <img src="/ratvic-logo.png" alt="RATVIC" className="h-7 w-7 shrink-0 rounded-lg object-contain" />
               {!collapsed && (
@@ -356,10 +356,10 @@ function CrmShell() {
               {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
             </button>
           </div>
-          {renderNav(collapsed)}
+          <div className="flex-1 overflow-y-auto">{renderNav(collapsed)}</div>
         </div>
 
-        <div className="border-t border-[#26313B] p-3 space-y-2.5">
+        <div className="shrink-0 border-t border-[#26313B] p-3 space-y-2.5">
           {!collapsed && (
             <div className="rounded-2xl border border-[#26313B] bg-[#141A20] px-3 py-2.5">
               <p className="truncate text-xs font-medium text-[#E8EDF2]">{user.fullName}</p>
@@ -378,8 +378,8 @@ function CrmShell() {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="ratvic-glass sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#26313B] px-4 backdrop-blur-md lg:px-8">
+      <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="ratvic-glass shrink-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#26313B] px-4 lg:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -495,7 +495,7 @@ function CrmShell() {
           initial={{ opacity: 0.4, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          className="flex-1 p-5 lg:p-8"
+          className="flex-1 overflow-y-auto p-5 lg:p-8"
         >
           <Routes>
             <Route path="/" element={<OverviewDashboard />} />

@@ -182,13 +182,13 @@ export function KpiCard({
       <button
         type="button"
         onClick={onClick}
-        className="w-full rounded-2xl border border-[#26313B] bg-[#141A20] p-5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#007A74]/70 hover:bg-[#1B232B] hover:shadow-md"
+        className="ratvic-glass-card w-full rounded-2xl p-5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#007A74]/70 hover:bg-[#1B232B] hover:shadow-md"
       >
         {inner}
       </button>
     );
   }
-  return <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-5">{inner}</div>;
+  return <div className="ratvic-glass-card rounded-2xl p-5">{inner}</div>;
 }
 
 export function CrmToast({

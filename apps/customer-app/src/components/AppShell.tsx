@@ -359,10 +359,10 @@ export function AppShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-[#0B0F14] text-[#E8EDF2]">
-      {/* Desktop Collapsible Sidebar */}
+    <div className="flex h-dvh overflow-hidden ratvic-portal-bg text-[#E8EDF2]">
+      {/* Desktop Independent Collapsible Sidebar */}
       <aside
-        className={`hidden shrink-0 flex-col justify-between border-r border-[#26313B] bg-[#10161D] transition-[width] duration-200 lg:flex ${
+        className={`hidden h-full shrink-0 flex-col justify-between overflow-hidden border-r border-[#26313B] bg-[#10161D]/90 backdrop-blur-xl transition-[width] duration-200 lg:flex ${
           collapsed ? "w-[72px]" : "w-[248px]"
         }`}
       >
@@ -442,9 +442,9 @@ export function AppShell({
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="ratvic-glass sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#26313B] px-4 backdrop-blur-md lg:px-8">
+      {/* Main Content Area (Independent Scroll Pane) */}
+      <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="ratvic-glass shrink-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#26313B] px-4 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -648,7 +648,7 @@ export function AppShell({
           initial={{ opacity: 0.4, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          className="flex-1 p-4 sm:p-6 lg:p-8"
+          className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8"
         >
           {orgToast && (
             <div className="mb-4">

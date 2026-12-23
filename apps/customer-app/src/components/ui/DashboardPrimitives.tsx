@@ -158,7 +158,7 @@ export function StatCard({
     <motion.div
       whileHover={{ y: -2 }}
       transition={{ duration: 0.18 }}
-      className="ratvic-card-3d group flex h-full flex-col justify-between rounded-2xl border border-[#26313B] bg-[#141A20] p-5 transition-all hover:border-[#007A74]/70 hover:shadow-md"
+      className="ratvic-card-3d ratvic-glass-card group flex h-full flex-col justify-between rounded-2xl p-5 transition-all hover:border-[#007A74]/70 hover:shadow-md"
     >
       <div>
         <div className="flex items-center justify-between gap-2">

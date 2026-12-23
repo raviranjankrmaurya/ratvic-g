@@ -450,7 +450,7 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
                 : "/reconciliation"
             );
           }}
-          className="inline-flex items-center gap-1 rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[11px] text-[#3DDC97] hover:border-[#007A74]"
+          className="inline-flex items-center gap-1 rounded-full border border-[#26313B] bg-[#0B0F14] px-3 py-1 text-[11px] font-medium text-[#007A74] transition-colors hover:border-[#007A74]"
         >
           Review <ArrowRight className="h-3 w-3" />
         </button>
@@ -461,9 +461,9 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="OPERATIONS OVERVIEW"
+        eyebrow="Operations Overview"
         title={`${getGreeting()}, ${firstName}`}
-        description="Here's what's happening across your operations."
+        description="Live reconciliation, documents, and approvals."
         actions={
           <>
             <DateRangePicker value={range} onChange={setRange} />

@@ -1023,8 +1023,7 @@ export default function HomePage() {
               {copy.sections.engagementTitle}
             </h2>
             <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-[#94A3B8]">
-              Select a milestone below to inspect how RATVIC transitions teams from initial workflow
-              discovery into governed production deployments.
+              Select a stage to review the path from workflow discovery to governed production.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center justify-center gap-2">

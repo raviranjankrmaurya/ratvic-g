@@ -95,7 +95,7 @@ export function KpiCard({
           ? "text-[#EF4444]"
           : "text-[#E8EDF2]";
   const baseCls =
-    "rounded-2xl border border-[#26313B] bg-[#141A20] p-5 text-left transition-all duration-150 " +
+    "ratvic-glass-card rounded-2xl p-5 text-left transition-all duration-150 " +
     (onClick ? "cursor-pointer hover:-translate-y-0.5 hover:border-[#007A74]/70 hover:bg-[#1B232B] hover:shadow-md" : "");
   return onClick ? (
     <button type="button" onClick={onClick} className={baseCls}>
