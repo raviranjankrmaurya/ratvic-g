@@ -202,9 +202,25 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
         });
 
         Integer unscopedCount = transactionTemplate.execute(status -> {
+            jdbcTemplate.execute("""
+                    DO $$
+                    BEGIN
+                        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ratvic_rls_probe') THEN
+                            CREATE ROLE ratvic_rls_probe NOLOGIN NOBYPASSRLS;
+                        END IF;
+                    END $$;
+                    """);
+            jdbcTemplate.execute("GRANT USAGE ON SCHEMA public TO ratvic_rls_probe");
+            jdbcTemplate.execute("GRANT SELECT ON ai_agents TO ratvic_rls_probe");
             jdbcTemplate.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
             jdbcTemplate.queryForObject("SELECT set_config('app.current_org_id', '', true)", String.class);
-            return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ai_agents", Integer.class);
+            jdbcTemplate.execute("SET LOCAL ROLE ratvic_rls_probe");
+            Integer withoutTenant = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ai_agents", Integer.class);
+            jdbcTemplate.queryForObject("SELECT set_config('app.current_org_id', ?, true)",
+                    String.class, createdOrgId.toString());
+            Integer withTenant = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ai_agents", Integer.class);
+            assertThat(withTenant).isEqualTo(1);
+            return withoutTenant;
         });
         assertThat(unscopedCount).isZero();
     }

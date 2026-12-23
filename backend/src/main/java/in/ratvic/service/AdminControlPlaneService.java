@@ -1014,7 +1014,7 @@ public class AdminControlPlaneService {
     public AdminProjectEntity createProject(UUID actorUserId, String actorEmail, Map<String, Object> body, String ip) {
         String orgName = String.valueOf(body.getOrDefault("organizationName", "Enterprise Customer")).trim();
         AdminProjectEntity p = new AdminProjectEntity();
-        orgRepo.findByNameIgnoreCase(orgName).ifPresent(o -> p.setOrganizationId(o.getId()));
+        orgRepo.findFirstByNameIgnoreCaseOrderByCreatedAtAsc(orgName).ifPresent(o -> p.setOrganizationId(o.getId()));
         p.setOrganizationName(orgName);
         p.setName(String.valueOf(body.getOrDefault("name", "Enterprise AI Rollout")).trim());
         p.setPhase(normalizeProjectPhase(String.valueOf(body.getOrDefault("phase", "ARCHITECTURE"))));
@@ -1172,7 +1172,7 @@ public class AdminControlPlaneService {
         }
 
         OrganizationSubscriptionEntity sub = new OrganizationSubscriptionEntity();
-        orgRepo.findByNameIgnoreCase(orgName).ifPresent(o -> sub.setOrganizationId(o.getId()));
+        orgRepo.findFirstByNameIgnoreCaseOrderByCreatedAtAsc(orgName).ifPresent(o -> sub.setOrganizationId(o.getId()));
         sub.setOrganizationName(orgName);
         sub.setProductCode(productCode);
         sub.setPlanTier(String.valueOf(body.getOrDefault("planTier", "ENTERPRISE_VPC")));
@@ -1346,7 +1346,7 @@ public class AdminControlPlaneService {
         String orgName = String.valueOf(body.getOrDefault("organizationName", "Enterprise Customer")).trim();
         String priority = String.valueOf(body.getOrDefault("priority", "MEDIUM")).toUpperCase(Locale.ROOT);
         SupportTicketEntity t = new SupportTicketEntity();
-        orgRepo.findByNameIgnoreCase(orgName).ifPresent(o -> t.setOrganizationId(o.getId()));
+        orgRepo.findFirstByNameIgnoreCaseOrderByCreatedAtAsc(orgName).ifPresent(o -> t.setOrganizationId(o.getId()));
         t.setTicketCode("TCK-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT));
         t.setOrganizationName(orgName);
         t.setRequesterEmail(String.valueOf(body.getOrDefault("requesterEmail", "customer@ratvic.in")).trim());
