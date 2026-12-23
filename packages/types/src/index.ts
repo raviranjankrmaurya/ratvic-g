@@ -304,7 +304,7 @@ export interface IntegrationConnectorItem {
   provider: string;
   category: string;
   status: "CONNECTED" | "CONFIGURED" | "NOT_CONNECTED" | "SYNCING" | "ERROR" | "DISCONNECTED";
-  verificationStatus?: "UNVERIFIED" | "VERIFIED" | "FAILED";
+  verificationStatus?: string;
   authType?: string;
   keyFingerprint?: string | null;
   endpointUrl?: string | null;

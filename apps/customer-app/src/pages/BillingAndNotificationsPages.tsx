@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { apiClient, ApiError } from "../../../../packages/api-client/src";
-import { Modal, PrimaryButton, SecondaryButton } from "../../../../packages/ui/src";
+import { Modal, PrimaryButton, SecondaryButton, Toast } from "../../../../packages/ui/src";
 import {
   BellIcon,
   CheckCircleIcon,
@@ -18,7 +17,7 @@ import type {
   WorkspaceNotificationItem,
   WorkspaceNotificationPreferences,
 } from "../../../../packages/types/src";
-import { useToast } from "../components/ToastProvider";
+import { apiClient, ApiError } from "../lib/api";
 import { PageHeader, StatCard, StatusBadge } from "../components/ui/DashboardPrimitives";
 
 function formatDate(iso?: string | null) {
@@ -32,7 +31,7 @@ function formatDate(iso?: string | null) {
 
 export function BillingPage() {
   const queryClient = useQueryClient();
-  const { pushToast } = useToast();
+  const [toast, setToast] = useState<{ variant: "success" | "error"; title: string; desc?: string } | null>(null);
   const [selectedTier, setSelectedTier] = useState<{
     code: string;
     name: string;
@@ -51,18 +50,18 @@ export function BillingPage() {
     onSuccess: (updated) => {
       queryClient.setQueryData(["customer-billing"], updated);
       setSelectedTier(null);
-      pushToast(
-        "Plan request recorded",
-        "Subscription plan updated to pending invoicing. Operations will confirm checkout details.",
-        "success"
-      );
+      setToast({
+        variant: "success",
+        title: "Plan request recorded",
+        desc: "Subscription plan updated to pending invoicing. Operations will confirm checkout details.",
+      });
     },
     onError: (err) => {
-      pushToast(
-        "Plan request failed",
-        err instanceof ApiError ? err.message : "Could not record plan change.",
-        "error"
-      );
+      setToast({
+        variant: "error",
+        title: "Plan request failed",
+        desc: err instanceof ApiError ? err.message : "Could not record plan change.",
+      });
     },
   });
 
@@ -76,6 +75,14 @@ export function BillingPage() {
         title="Billing & Subscription"
         description="Organization plan entitlement, usage metering across documents, seats, and AI tokens, and invoice ledger."
       />
+      {toast && (
+        <Toast
+          variant={toast.variant}
+          title={toast.title}
+          description={toast.desc}
+          onDismiss={() => setToast(null)}
+        />
+      )}
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -325,7 +332,7 @@ export function BillingPage() {
 
 export function NotificationsPage() {
   const queryClient = useQueryClient();
-  const { pushToast } = useToast();
+  const [toast, setToast] = useState<{ variant: "success" | "error"; title: string; desc?: string } | null>(null);
   const [filter, setFilter] = useState<"ALL" | "UNREAD">("ALL");
 
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -344,7 +351,7 @@ export function NotificationsPage() {
     mutationFn: () => apiClient.app.markAllNotificationsRead(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] });
-      pushToast("Notifications updated", "All notifications marked as read.", "success");
+      setToast({ variant: "success", title: "All notifications marked as read" });
     },
   });
 
@@ -353,7 +360,7 @@ export function NotificationsPage() {
       apiClient.app.updateNotificationPreferences(patch),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] });
-      pushToast("Preferences saved", "Notification rules updated.", "success");
+      setToast({ variant: "success", title: "Notification preferences saved" });
     },
   });
 
@@ -423,6 +430,14 @@ export function NotificationsPage() {
           </div>
         }
       />
+      {toast && (
+        <Toast
+          variant={toast.variant}
+          title={toast.title}
+          description={toast.desc}
+          onDismiss={() => setToast(null)}
+        />
+      )}
 
       {isLoading ? (
         <div className="h-48 animate-pulse rounded-2xl border border-[#26313B] bg-[#141A20]" />

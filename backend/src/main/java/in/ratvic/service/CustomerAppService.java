@@ -534,6 +534,18 @@ public class CustomerAppService {
         a.setName(String.valueOf(body.getOrDefault("name", "Automated Workflow")));
         a.setTriggerType(String.valueOf(body.getOrDefault("triggerType", "WEBHOOK")));
         a.setTargetSystem(String.valueOf(body.getOrDefault("targetSystem", "ERP")));
+        if (body.get("conditionExpr") != null) {
+            String expr = String.valueOf(body.get("conditionExpr")).trim();
+            if (!expr.isEmpty()) a.setConditionExpr(expr);
+        }
+        if (body.get("timeoutMs") != null) {
+            int t = Integer.parseInt(String.valueOf(body.get("timeoutMs")));
+            a.setTimeoutMs(Math.max(1000, Math.min(60000, t)));
+        }
+        if (body.get("maxRetries") != null) {
+            int r = Integer.parseInt(String.valueOf(body.get("maxRetries")));
+            a.setMaxRetries(Math.max(1, Math.min(5, r)));
+        }
         a.setEnabled(true);
         return automationRepo.save(a);
     }
@@ -1704,6 +1716,7 @@ public class CustomerAppService {
                     "email", u.getEmail(),
                     "fullName", u.getFullName(),
                     "memberRole", m.getMemberRole(),
+                    "memberStatus", m.getMemberStatus() != null ? m.getMemberStatus() : "ACTIVE",
                     "accountStatus", u.getAccountStatus(),
                     "createdAt", m.getCreatedAt()
             )));
@@ -1742,6 +1755,7 @@ public class CustomerAppService {
                 "email", targetUser.getEmail(),
                 "fullName", targetUser.getFullName(),
                 "memberRole", member.getMemberRole(),
+                "memberStatus", member.getMemberStatus() != null ? member.getMemberStatus() : "ACTIVE",
                 "accountStatus", targetUser.getAccountStatus(),
                 "createdAt", member.getCreatedAt()
         );
