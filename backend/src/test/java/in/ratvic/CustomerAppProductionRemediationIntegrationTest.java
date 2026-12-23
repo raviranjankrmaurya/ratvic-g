@@ -267,7 +267,7 @@ class CustomerAppProductionRemediationIntegrationTest extends AbstractPostgresIn
                                 "decision", "REJECTED",
                                 "notes", ""))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("APPROVAL_REASON_REQUIRED"));
+                .andExpect(jsonPath("$.code").value("REJECTION_REASON_REQUIRED"));
 
         // Checker admin can REQUEST_CHANGES cleanly
         mockMvc.perform(post("/api/v1/app/approvals/" + runId + "/decision")
