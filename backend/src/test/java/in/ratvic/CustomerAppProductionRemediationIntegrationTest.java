@@ -256,7 +256,7 @@ class CustomerAppProductionRemediationIntegrationTest extends AbstractPostgresIn
                                 "decision", "APPROVED",
                                 "notes", "Self approve attempt"))))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MAKER_CHECKER_SELF_APPROVAL_BLOCKED"));
+                .andExpect(jsonPath("$.code").value("MAKER_CHECKER_VIOLATION"));
 
         // Rejection / Request Changes requires non-blank reviewer comment
         mockMvc.perform(post("/api/v1/app/approvals/" + runId + "/decision")
