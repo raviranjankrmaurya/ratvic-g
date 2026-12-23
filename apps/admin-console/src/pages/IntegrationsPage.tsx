@@ -7,6 +7,7 @@ import { Drawer, LoadingSkeleton, SecondaryButton } from "../../../../packages/u
 import { apiClient } from "../lib/api";
 import type { AdminIntegrationItem } from "../../../../packages/types/src";
 import {
+  ConfirmDialog,
   EmptyStateBox,
   FilterToolbar,
   formatTimestamp,
@@ -19,6 +20,7 @@ export function IntegrationsPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [selected, setSelected] = useState<AdminIntegrationItem | null>(null);
+  const [pendingToggle, setPendingToggle] = useState<{ conn: AdminIntegrationItem; nextStatus: string } | null>(null);
 
   const { data = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["admin-integrations"],
@@ -28,6 +30,16 @@ export function IntegrationsPage() {
   const update = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
       apiClient.admin.updateGlobalIntegrationStatus(id, status),
+    onSuccess: (updated) => {
+      setPendingToggle(null);
+      if (selected && selected.id === updated.id) setSelected({ ...selected, ...updated });
+      void qc.invalidateQueries({ queryKey: ["admin-integrations"] });
+      void qc.invalidateQueries({ queryKey: ["admin-overview"] });
+    },
+  });
+
+  const verify = useMutation({
+    mutationFn: (id: string) => apiClient.admin.verifyGlobalIntegration(id),
     onSuccess: (updated) => {
       if (selected && selected.id === updated.id) setSelected({ ...selected, ...updated });
       void qc.invalidateQueries({ queryKey: ["admin-integrations"] });
@@ -61,11 +73,14 @@ export function IntegrationsPage() {
           >
             <option value="ALL">All Connector States</option>
             <option value="CONNECTED">CONNECTED</option>
+            <option value="NOT_CONNECTED">NOT_CONNECTED</option>
             <option value="PAUSED">PAUSED</option>
             <option value="ERROR">ERROR</option>
           </select>
         }
       />
+
+      {(update.isError || verify.isError) && <QueryErrorBanner error={update.error || verify.error} />}
 
       {isLoading ? (
         <LoadingSkeleton rows={5} />
@@ -103,7 +118,10 @@ export function IntegrationsPage() {
                     {conn.syncFrequency || "HOURLY"} (retries: {conn.retryCount ?? 0})
                   </td>
                   <td className="px-4 py-3">
-                    <StatusBadge status={conn.status} />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={conn.status} />
+                      {conn.verificationStatus && <StatusBadge status={conn.verificationStatus} />}
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex gap-2">
@@ -111,11 +129,23 @@ export function IntegrationsPage() {
                         <Link2 className="h-3.5 w-3.5" /> Inspect
                       </SecondaryButton>
                       <SecondaryButton
-                        disabled={update.isPending}
-                        onClick={() => update.mutate({ id: conn.id, status: conn.status === "CONNECTED" ? "PAUSED" : "CONNECTED" })}
+                        disabled={verify.isPending}
+                        onClick={() => verify.mutate(conn.id)}
                         className="px-2.5 py-1 text-xs"
                       >
-                        {conn.status === "CONNECTED" ? "Pause" : "Resume"}
+                        Verify
+                      </SecondaryButton>
+                      <SecondaryButton
+                        disabled={update.isPending}
+                        onClick={() =>
+                          setPendingToggle({
+                            conn,
+                            nextStatus: conn.status === "CONNECTED" ? "PAUSED" : "CONNECTED",
+                          })
+                        }
+                        className="px-2.5 py-1 text-xs"
+                      >
+                        {conn.status === "CONNECTED" ? "Pause" : "Connect"}
                       </SecondaryButton>
                     </div>
                   </td>
@@ -147,6 +177,23 @@ export function IntegrationsPage() {
           </div>
         )}
       </Drawer>
+      <ConfirmDialog
+        open={Boolean(pendingToggle)}
+        danger={pendingToggle?.nextStatus === "PAUSED"}
+        title={`${pendingToggle?.nextStatus === "PAUSED" ? "Pause" : "Enable"} Connector: ${pendingToggle?.conn.provider}`}
+        description={
+          pendingToggle?.nextStatus === "PAUSED"
+            ? "Pausing this connector halts automated ERP sync for this tenant organization."
+            : "Enabling requires verified endpoint URL and encrypted secret configuration."
+        }
+        confirmLabel={pendingToggle?.nextStatus === "PAUSED" ? "Pause Connector" : "Mark Connected"}
+        onCancel={() => setPendingToggle(null)}
+        onConfirm={() => {
+          if (pendingToggle) {
+            update.mutate({ id: pendingToggle.conn.id, status: pendingToggle.nextStatus });
+          }
+        }}
+      />
     </div>
   );
 }

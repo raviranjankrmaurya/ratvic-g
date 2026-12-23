@@ -702,6 +702,29 @@ public class CrmAndEmailService {
     }
 
     @Transactional
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> handleResendWebhookLegacyOrVerified(
+            String rawPayload,
+            String svixId,
+            String svixTimestamp,
+            String svixSignature) {
+        String webhookSecret = properties.getResend().getWebhookSecret();
+        if (webhookSecret != null && !webhookSecret.isBlank()) {
+            Map<String, String> verified = handleResendWebhookRaw(rawPayload, svixId, svixTimestamp, svixSignature);
+            return new LinkedHashMap<>(verified);
+        }
+        try {
+            Map<String, Object> payload = objectMapper.readValue(rawPayload, Map.class);
+            handleResendWebhook(payload);
+            return Map.of("status", "PROCESSED");
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_WEBHOOK_PAYLOAD", "Malformed webhook JSON payload.");
+        }
+    }
+
+    @Transactional
     public void handleResendWebhook(Map<String, Object> payload) {
         if (payload == null) return;
         String eventType = str(payload.get("type")).toLowerCase();

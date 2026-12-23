@@ -7,6 +7,7 @@ import { Drawer, LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, TextInp
 import { apiClient } from "../lib/api";
 import type { AdminProjectItem } from "../../../../packages/types/src";
 import {
+  ConfirmDialog,
   EmptyStateBox,
   FilterToolbar,
   formatTimestamp,
@@ -21,6 +22,12 @@ export function ProjectsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [selected, setSelected] = useState<AdminProjectItem | null>(null);
   const [milestoneTitle, setMilestoneTitle] = useState("");
+  const [pendingProjectUpdate, setPendingProjectUpdate] = useState<{
+    id: string;
+    name: string;
+    body: Record<string, unknown>;
+    label: string;
+  } | null>(null);
   const [form, setForm] = useState({
     organizationName: "",
     name: "",
@@ -49,6 +56,7 @@ export function ProjectsPage() {
   const updateProject = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => apiClient.admin.updateProject(id, body),
     onSuccess: () => {
+      setPendingProjectUpdate(null);
       void qc.invalidateQueries({ queryKey: ["admin-projects"] });
       void qc.invalidateQueries({ queryKey: ["admin-overview"] });
     },
@@ -121,17 +129,31 @@ export function ProjectsPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={p.status} />
+                  {p.computedHealth && p.computedHealth !== p.status && (
+                    <span className="font-mono text-[10px] text-[#F59E0B]">Computed: {p.computedHealth}</span>
+                  )}
                   <p className="font-medium text-[#E8EDF2]">{p.name}</p>
                   <span className="font-mono text-[11px] text-[#3DDC97]">{p.organizationName}</span>
                 </div>
                 <p className="mt-1 font-mono text-[11px] text-[#94A3B8]">
-                  Phase: {p.phase} · Lead: {p.ownerEmail} · Milestones: {p.milestones?.length ?? 0}
+                  Phase: {p.phase} · Lead: {p.ownerEmail} · Milestones: {p.completedMilestones ?? 0}/{p.milestones?.length ?? 0} ({p.completionPct ?? 0}%)
+                  {(p.overdueMilestones ?? 0) > 0 && (
+                    <span className="ml-2 text-[#F59E0B]">· {p.overdueMilestones} overdue</span>
+                  )}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <select
+                  aria-label={`Phase for ${p.name}`}
                   value={p.phase}
-                  onChange={(e) => updateProject.mutate({ id: p.id, body: { phase: e.target.value } })}
+                  onChange={(e) =>
+                    setPendingProjectUpdate({
+                      id: p.id,
+                      name: p.name,
+                      body: { phase: e.target.value },
+                      label: `Phase → ${e.target.value}`,
+                    })
+                  }
                   className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                 >
                   {["DISCOVERY", "ARCHITECTURE", "IMPLEMENTATION", "INTEGRATION", "TESTING", "DEPLOYMENT", "HANDOVER", "COMPLETED"].map((ph) => (
@@ -139,8 +161,16 @@ export function ProjectsPage() {
                   ))}
                 </select>
                 <select
+                  aria-label={`Health status for ${p.name}`}
                   value={p.status}
-                  onChange={(e) => updateProject.mutate({ id: p.id, body: { status: e.target.value } })}
+                  onChange={(e) =>
+                    setPendingProjectUpdate({
+                      id: p.id,
+                      name: p.name,
+                      body: { status: e.target.value },
+                      label: `Health → ${e.target.value}`,
+                    })
+                  }
                   className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
                 >
                   <option value="ON_TRACK">ON_TRACK</option>
@@ -238,6 +268,23 @@ export function ProjectsPage() {
           </div>
         )}
       </Drawer>
+      <ConfirmDialog
+        open={Boolean(pendingProjectUpdate)}
+        requireReason
+        reasonLabel="Transition Note"
+        title={`Update Project ${pendingProjectUpdate?.name}: ${pendingProjectUpdate?.label}`}
+        description="Confirming writes an immutable phase/status transition entry into project history and audit logs."
+        confirmLabel="Confirm Transition"
+        onCancel={() => setPendingProjectUpdate(null)}
+        onConfirm={(note) => {
+          if (pendingProjectUpdate) {
+            updateProject.mutate({
+              id: pendingProjectUpdate.id,
+              body: { ...pendingProjectUpdate.body, ...(note ? { note } : {}) },
+            });
+          }
+        }}
+      />
     </div>
   );
 }

@@ -21,6 +21,8 @@ export function StatusBadge({ status }: { status?: string | null }) {
       "RESOLVED",
       "SUCCESS",
       "ALLOW",
+      "READY",
+      "VERIFIED",
     ].includes(s)
   ) {
     cls = "border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]";
@@ -61,6 +63,8 @@ export function StatusBadge({ status }: { status?: string | null }) {
       "FAILED",
       "FAILURE",
       "OPEN",
+      "NOT_CONNECTED",
+      "DEAD_LETTER",
     ].includes(s)
   ) {
     cls = "border-[#EF4444]/40 bg-[#EF4444]/10 text-[#EF4444]";

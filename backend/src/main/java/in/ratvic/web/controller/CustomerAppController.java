@@ -167,6 +167,13 @@ public class CustomerAppController {
         return ResponseEntity.ok(appService.syncIntegration(principal.getUserId(), id));
     }
 
+    @PostMapping("/integrations/{id}/verify")
+    public ResponseEntity<IntegrationEntity> verifyIntegration(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(appService.verifyIntegration(principal.getUserId(), id));
+    }
+
     @GetMapping("/documents")
     public ResponseEntity<List<DocumentEntity>> documents(@AuthenticationPrincipal RatvicUserPrincipal principal) {
         return ResponseEntity.ok(appService.listDocuments(principal.getUserId()));

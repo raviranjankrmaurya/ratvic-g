@@ -46,6 +46,18 @@ public class IntegrationEntity {
     @Column(nullable = false, length = 32)
     private String environment = "PRODUCTION";
 
+    @Column(name = "verification_status", nullable = false, length = 32)
+    private String verificationStatus = "UNVERIFIED";
+
+    @Column(name = "last_verified_at")
+    private Instant lastVerifiedAt;
+
+    @Column(name = "next_retry_at")
+    private Instant nextRetryAt;
+
+    @Column(name = "dlq_status", length = 32)
+    private String dlqStatus;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -75,6 +87,14 @@ public class IntegrationEntity {
     public void setSecretRef(String secretRef) { this.secretRef = secretRef; }
     public String getEnvironment() { return environment; }
     public void setEnvironment(String environment) { this.environment = environment; }
+    public String getVerificationStatus() { return verificationStatus; }
+    public void setVerificationStatus(String verificationStatus) { this.verificationStatus = verificationStatus; }
+    public Instant getLastVerifiedAt() { return lastVerifiedAt; }
+    public void setLastVerifiedAt(Instant lastVerifiedAt) { this.lastVerifiedAt = lastVerifiedAt; }
+    public Instant getNextRetryAt() { return nextRetryAt; }
+    public void setNextRetryAt(Instant nextRetryAt) { this.nextRetryAt = nextRetryAt; }
+    public String getDlqStatus() { return dlqStatus; }
+    public void setDlqStatus(String dlqStatus) { this.dlqStatus = dlqStatus; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }

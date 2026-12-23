@@ -28,6 +28,7 @@ export function OrganizationsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState("overview");
   const [confirmSuspend, setConfirmSuspend] = useState<AdminOrganizationSummary | null>(null);
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   const [form, setForm] = useState({
     name: "",
     slug: "",
@@ -48,6 +49,12 @@ export function OrganizationsPage() {
     queryKey: ["admin-organization-detail", selectedId],
     queryFn: () => apiClient.admin.getOrganizationDetail(selectedId!),
     enabled: Boolean(selectedId),
+  });
+
+  const duplicatesQuery = useQuery({
+    queryKey: ["admin-organization-duplicates"],
+    queryFn: apiClient.admin.getDuplicateOrganizations,
+    enabled: duplicatesOpen,
   });
 
   const createOrg = useMutation({
@@ -118,9 +125,14 @@ export function OrganizationsPage() {
           </select>
         }
         rightAction={
-          <PrimaryButton onClick={() => setCreateOpen(true)} className="px-3.5 py-2 text-xs">
-            <Plus className="h-3.5 w-3.5" /> Provision Organization
-          </PrimaryButton>
+          <div className="flex flex-wrap gap-2">
+            <SecondaryButton onClick={() => setDuplicatesOpen(true)} className="px-3 py-2 text-xs">
+              Review Duplicates
+            </SecondaryButton>
+            <PrimaryButton onClick={() => setCreateOpen(true)} className="px-3.5 py-2 text-xs">
+              <Plus className="h-3.5 w-3.5" /> Provision Organization
+            </PrimaryButton>
+          </div>
         }
       />
 
@@ -449,6 +461,38 @@ export function OrganizationsPage() {
           }
         }}
       />
+      <Modal open={duplicatesOpen} title="Duplicate Organization Review (Non-Destructive)" onClose={() => setDuplicatesOpen(false)}>
+        {duplicatesQuery.isLoading ? (
+          <LoadingSkeleton rows={4} />
+        ) : duplicatesQuery.isError ? (
+          <QueryErrorBanner error={duplicatesQuery.error} />
+        ) : duplicatesQuery.data ? (
+          <div className="space-y-3 text-xs">
+            <p className="text-[#94A3B8]">
+              Scanned {duplicatesQuery.data.totalOrganizationsScanned} organizations. Detected{" "}
+              <span className="font-mono text-[#E8EDF2]">{duplicatesQuery.data.duplicateClusterCount}</span> duplicate cluster(s).{" "}
+              {duplicatesQuery.data.policyNote}
+            </p>
+            {duplicatesQuery.data.clusters.length === 0 ? (
+              <EmptyStateBox title="No duplicate organization clusters found" description="Normalized names and GSTIN values are unique." />
+            ) : (
+              duplicatesQuery.data.clusters.map((cluster) => (
+                <div key={`${cluster.matchType}-${cluster.matchKey}`} className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3 space-y-1.5">
+                  <p className="font-mono text-[11px] text-[#F59E0B]">
+                    {cluster.matchType} · {cluster.matchKey} ({cluster.count} orgs)
+                  </p>
+                  {cluster.organizations.map((org) => (
+                    <div key={org.id} className="flex items-center justify-between text-[#E8EDF2]">
+                      <span>{org.name} ({org.slug})</span>
+                      <span className="font-mono text-[11px] text-[#94A3B8]">Members: {org.memberCount} · Status: {org.status}</span>
+                    </div>
+                  ))}
+                </div>
+              ))
+            )}
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

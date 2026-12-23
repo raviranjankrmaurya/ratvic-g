@@ -56,6 +56,18 @@ public class SecurityAlertEntity {
     @Column(name = "resolution_note", length = 500)
     private String resolutionNote;
 
+    @Column(name = "dedup_key", length = 160)
+    private String dedupKey;
+
+    @Column(name = "occurrence_count", nullable = false)
+    private int occurrenceCount = 1;
+
+    @Column(name = "first_seen_at", nullable = false)
+    private Instant firstSeenAt = Instant.now();
+
+    @Column(name = "last_seen_at", nullable = false)
+    private Instant lastSeenAt = Instant.now();
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -89,6 +101,14 @@ public class SecurityAlertEntity {
     public void setResolvedAt(Instant resolvedAt) { this.resolvedAt = resolvedAt; }
     public String getResolutionNote() { return resolutionNote; }
     public void setResolutionNote(String resolutionNote) { this.resolutionNote = resolutionNote; }
+    public String getDedupKey() { return dedupKey; }
+    public void setDedupKey(String dedupKey) { this.dedupKey = dedupKey; }
+    public int getOccurrenceCount() { return occurrenceCount; }
+    public void setOccurrenceCount(int occurrenceCount) { this.occurrenceCount = occurrenceCount; }
+    public Instant getFirstSeenAt() { return firstSeenAt; }
+    public void setFirstSeenAt(Instant firstSeenAt) { this.firstSeenAt = firstSeenAt; }
+    public Instant getLastSeenAt() { return lastSeenAt; }
+    public void setLastSeenAt(Instant lastSeenAt) { this.lastSeenAt = lastSeenAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }

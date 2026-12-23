@@ -63,6 +63,12 @@ public class AiAgentEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    @Transient
+    private String operationalReadiness = "DISABLED";
+
+    @Transient
+    private List<String> readinessReasons = List.of();
+
     @PreUpdate
     void onUpdate() { this.updatedAt = Instant.now(); }
 
@@ -95,4 +101,8 @@ public class AiAgentEntity {
     public void setLastRunAt(Instant lastRunAt) { this.lastRunAt = lastRunAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public String getOperationalReadiness() { return operationalReadiness; }
+    public void setOperationalReadiness(String operationalReadiness) { this.operationalReadiness = operationalReadiness; }
+    public List<String> getReadinessReasons() { return readinessReasons; }
+    public void setReadinessReasons(List<String> readinessReasons) { this.readinessReasons = readinessReasons; }
 }

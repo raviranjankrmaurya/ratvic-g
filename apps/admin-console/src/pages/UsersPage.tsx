@@ -25,6 +25,7 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
   const [page, setPage] = useState(0);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [pendingRoleChange, setPendingRoleChange] = useState<{ id: string; email: string; role: string } | null>(null);
+  const [pendingStatusChange, setPendingStatusChange] = useState<{ id: string; email: string; accountStatus: string } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     fullName: "",
@@ -56,10 +57,11 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
   });
 
   const update = useMutation({
-    mutationFn: ({ id, role, accountStatus }: { id: string; role?: string; accountStatus?: string }) =>
-      apiClient.admin.updateUserRoleAndStatus(id, { role, accountStatus }),
+    mutationFn: ({ id, role, accountStatus, reason }: { id: string; role?: string; accountStatus?: string; reason?: string }) =>
+      apiClient.admin.updateUserRoleAndStatus(id, { role, accountStatus, ...(reason ? { reason } : {}) }),
     onSuccess: () => {
       setPendingRoleChange(null);
+      setPendingStatusChange(null);
       void qc.invalidateQueries({ queryKey: ["admin-users"] });
       void qc.invalidateQueries({ queryKey: ["admin-user-detail", selectedUserId] });
       void qc.invalidateQueries({ queryKey: ["admin-overview"] });
@@ -186,7 +188,7 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
                           aria-label={`Account status for ${u.email}`}
                           disabled={isSelf || update.isPending}
                           value={u.accountStatus}
-                          onChange={(e) => update.mutate({ id: u.id, accountStatus: e.target.value })}
+                          onChange={(e) => setPendingStatusChange({ id: u.id, email: u.email, accountStatus: e.target.value })}
                           className="border border-[#26313B] bg-[#0B0F14] px-2 py-1 font-mono text-xs text-[#E8EDF2] disabled:opacity-50"
                         >
                           <option value="ACTIVE">ACTIVE</option>
@@ -274,13 +276,33 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
       <ConfirmDialog
         open={Boolean(pendingRoleChange)}
         danger
+        requireReason
+        reasonLabel="Role Change Reason"
         title={`Change System Role for ${pendingRoleChange?.email}`}
-        description={`Assigning role "${pendingRoleChange?.role}" alters platform RBAC authorization boundaries immediately.`}
+        description={`Assigning role "${pendingRoleChange?.role}" alters platform RBAC authorization boundaries immediately and revokes active refresh sessions.`}
         confirmLabel="Apply Role Change"
         onCancel={() => setPendingRoleChange(null)}
-        onConfirm={() => {
+        onConfirm={(reason) => {
           if (pendingRoleChange) {
-            update.mutate({ id: pendingRoleChange.id, role: pendingRoleChange.role });
+            update.mutate({ id: pendingRoleChange.id, role: pendingRoleChange.role, reason });
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingStatusChange)}
+        danger={pendingStatusChange?.accountStatus === "SUSPENDED" || pendingStatusChange?.accountStatus === "DISABLED"}
+        title={`Update Account Status for ${pendingStatusChange?.email} → ${pendingStatusChange?.accountStatus}`}
+        description={
+          pendingStatusChange?.accountStatus === "SUSPENDED" || pendingStatusChange?.accountStatus === "DISABLED"
+            ? "Suspending or disabling this account immediately revokes all active sessions and prevents login."
+            : "Changing account status alters sign-in access for this user immediately."
+        }
+        confirmLabel="Confirm Status Change"
+        onCancel={() => setPendingStatusChange(null)}
+        onConfirm={() => {
+          if (pendingStatusChange) {
+            update.mutate({ id: pendingStatusChange.id, accountStatus: pendingStatusChange.accountStatus });
           }
         }}
       />

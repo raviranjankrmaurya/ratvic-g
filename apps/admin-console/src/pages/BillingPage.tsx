@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, Tabs, TextInput } from "../../../../packages/ui/src";
 import { apiClient } from "../lib/api";
 import {
+  ConfirmDialog,
   FilterToolbar,
   formatMoney,
   formatTimestamp,
@@ -19,6 +20,8 @@ export function BillingPage() {
   const [tab, setTab] = useState("subscriptions");
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [pendingSubChange, setPendingSubChange] = useState<{ id: string; organizationName: string; billingStatus: string } | null>(null);
+  const [pendingInvoiceAction, setPendingInvoiceAction] = useState<{ id: string; invoiceNumber: string; action: "MARK_PAID" | "CREDIT" } | null>(null);
   const [form, setForm] = useState({
     organizationName: "",
     planTier: "ENTERPRISE_VPC",
@@ -53,15 +56,17 @@ export function BillingPage() {
     mutationFn: ({ id, billingStatus }: { id: string; billingStatus: string }) =>
       apiClient.admin.updateBillingSubscription(id, { billingStatus }),
     onSuccess: () => {
+      setPendingSubChange(null);
       void qc.invalidateQueries({ queryKey: ["admin-billing-workspace"] });
       void qc.invalidateQueries({ queryKey: ["admin-overview"] });
     },
   });
 
   const invoiceAction = useMutation({
-    mutationFn: ({ invoiceId, action }: { invoiceId: string; action: "MARK_PAID" | "CREDIT" }) =>
-      apiClient.admin.invoiceAction(invoiceId, { action, amount: action === "CREDIT" ? 100 : undefined }),
+    mutationFn: ({ invoiceId, action, reason }: { invoiceId: string; action: "MARK_PAID" | "CREDIT"; reason?: string }) =>
+      apiClient.admin.invoiceAction(invoiceId, { action, amount: action === "CREDIT" ? 100 : undefined, ...(reason ? { reason } : {}) }),
     onSuccess: () => {
+      setPendingInvoiceAction(null);
       void qc.invalidateQueries({ queryKey: ["admin-billing-workspace"] });
       void qc.invalidateQueries({ queryKey: ["admin-overview"] });
     },
@@ -138,8 +143,11 @@ export function BillingPage() {
                   <td className="px-4 py-3 font-mono text-[#94A3B8]">{formatMoney(b.contractValue ?? b.monthlyUsd * 12, b.currency || "USD")}</td>
                   <td className="px-4 py-3">
                     <select
+                      aria-label={`Billing status for ${b.organizationName}`}
                       value={b.billingStatus}
-                      onChange={(e) => updateSub.mutate({ id: b.id, billingStatus: e.target.value })}
+                      onChange={(e) =>
+                        setPendingSubChange({ id: b.id, organizationName: b.organizationName, billingStatus: e.target.value })
+                      }
                       className="border border-[#26313B] bg-[#0B0F14] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
                     >
                       {["TRIAL", "ACTIVE", "PENDING_INVOICE", "PAST_DUE", "SUSPENDED", "CANCELLED", "EXPIRED"].map((st) => (
@@ -179,7 +187,7 @@ export function BillingPage() {
                     {inv.status !== "PAID" && (
                       <PrimaryButton
                         disabled={invoiceAction.isPending}
-                        onClick={() => invoiceAction.mutate({ invoiceId: inv.id, action: "MARK_PAID" })}
+                        onClick={() => setPendingInvoiceAction({ id: inv.id, invoiceNumber: inv.invoiceNumber, action: "MARK_PAID" })}
                         className="px-2.5 py-1 text-xs"
                       >
                         Mark Paid
@@ -229,6 +237,38 @@ export function BillingPage() {
           </div>
         </div>
       </Modal>
+      <ConfirmDialog
+        open={Boolean(pendingSubChange)}
+        danger={pendingSubChange?.billingStatus === "SUSPENDED" || pendingSubChange?.billingStatus === "CANCELLED"}
+        title={`Update Subscription Status: ${pendingSubChange?.organizationName} → ${pendingSubChange?.billingStatus}`}
+        description="Changing subscription status alters active MRR calculations and customer billing standing."
+        confirmLabel="Update Subscription"
+        onCancel={() => setPendingSubChange(null)}
+        onConfirm={() => {
+          if (pendingSubChange) {
+            updateSub.mutate({ id: pendingSubChange.id, billingStatus: pendingSubChange.billingStatus });
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingInvoiceAction)}
+        requireReason
+        reasonLabel="Ledger Justification"
+        title={`Record Invoice Payment: ${pendingInvoiceAction?.invoiceNumber}`}
+        description="Marking this invoice PAID updates collected revenue balances in the billing ledger and records an audit event."
+        confirmLabel="Confirm Invoice Paid"
+        onCancel={() => setPendingInvoiceAction(null)}
+        onConfirm={(reason) => {
+          if (pendingInvoiceAction) {
+            invoiceAction.mutate({
+              invoiceId: pendingInvoiceAction.id,
+              action: pendingInvoiceAction.action,
+              reason,
+            });
+          }
+        }}
+      />
     </div>
   );
 }

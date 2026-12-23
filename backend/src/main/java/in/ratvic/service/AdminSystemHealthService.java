@@ -14,6 +14,7 @@ import in.ratvic.web.exception.ApiException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,6 +34,9 @@ public class AdminSystemHealthService {
     private final JdbcTemplate jdbcTemplate;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private DoclingClient doclingClient;
+    private AgentOrchestratorClient orchestratorClient;
+    private LiteLlmGatewayClient liteLlmClient;
 
     public AdminSystemHealthService(
             SystemConfigurationRepository configRepo,
@@ -53,6 +57,16 @@ public class AdminSystemHealthService {
         this.jdbcTemplate = jdbcTemplate;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
+    }
+
+    @Autowired(required = false)
+    public void setAiStackClients(
+            DoclingClient doclingClient,
+            AgentOrchestratorClient orchestratorClient,
+            LiteLlmGatewayClient liteLlmClient) {
+        this.doclingClient = doclingClient;
+        this.orchestratorClient = orchestratorClient;
+        this.liteLlmClient = liteLlmClient;
     }
 
     @Transactional(readOnly = true)
@@ -116,6 +130,17 @@ public class AdminSystemHealthService {
         cfg.setUpdatedByEmail("system@ratvic.in");
         cfg.setUpdatedAt(Instant.now());
         configRepo.save(cfg);
+
+        if (historyRepo.findByConfigKeyOrderByChangedAtDesc(key).isEmpty()) {
+            ConfigurationChangeHistoryEntity baseline = new ConfigurationChangeHistoryEntity();
+            baseline.setConfigKey(key);
+            baseline.setPreviousValue(cfg.isSensitive() ? "[REDACTED]" : cfg.getDefaultValue());
+            baseline.setNewValue(cfg.isSensitive() ? "[REDACTED]" : cfg.getConfigValue());
+            baseline.setChangedByEmail("system@ratvic.in");
+            baseline.setReason("Automated system configuration bootstrap");
+            baseline.setCorrelationId(UUID.randomUUID().toString().substring(0, 12));
+            historyRepo.save(baseline);
+        }
     }
 
     @Transactional
@@ -166,21 +191,25 @@ public class AdminSystemHealthService {
             results.add(recordProbe("POSTGRES_DATABASE", "UNREACHABLE", ms, "jdbc:postgresql", ex.getMessage()));
         }
 
-        // 3. PostgreSQL Row-Level Security verification
+        // 3. PostgreSQL Row-Level Security verification (both ENABLE and FORCE)
         long rlsStart = System.nanoTime();
         try {
             Integer rlsTables = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
                             + "WHERE n.nspname = 'public' AND c.relrowsecurity = TRUE",
                     Integer.class);
+            Integer forcedTables = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                            + "WHERE n.nspname = 'public' AND c.relrowsecurity = TRUE AND c.relforcerowsecurity = TRUE",
+                    Integer.class);
             long ms = (System.nanoTime() - rlsStart) / 1_000_000L;
-            boolean ok = rlsTables != null && rlsTables > 0;
+            boolean ok = rlsTables != null && rlsTables > 0 && forcedTables != null && forcedTables > 0;
             results.add(recordProbe(
                     "POSTGRES_RLS",
                     ok ? "HEALTHY" : "DEGRADED",
                     ms,
-                    ok ? rlsTables + " tenant-isolated tables enforced" : "No RLS-enabled tables detected",
-                    ok ? null : "Row-Level Security policies are not active on tenant tables."));
+                    ok ? forcedTables + "/" + rlsTables + " tenant tables FORCE RLS active" : "Insufficient FORCE RLS enforcement",
+                    ok ? null : "Fail-closed FORCE ROW LEVEL SECURITY policies are incomplete."));
         } catch (Exception ex) {
             long ms = (System.nanoTime() - rlsStart) / 1_000_000L;
             results.add(recordProbe("POSTGRES_RLS", "UNKNOWN", ms, "pg_class", ex.getMessage()));
@@ -220,6 +249,45 @@ public class AdminSystemHealthService {
                 0L,
                 properties.getResend().getBaseUrl(),
                 resendReady ? null : "RESEND_API_KEY not configured; transactional mail falls back to server log mode."));
+
+        // 7. Document Intelligence (Docling)
+        if (doclingClient != null) {
+            Map<String, Object> docling = doclingClient.health();
+            String st = String.valueOf(docling.getOrDefault("status", "DOWN"));
+            boolean healthy = "UP".equalsIgnoreCase(st) || "OK".equalsIgnoreCase(st) || "healthy".equalsIgnoreCase(st);
+            results.add(recordProbe(
+                    "DOCLING_DOCUMENT_WORKER",
+                    "DISABLED".equals(st) ? "DEGRADED" : (healthy ? "HEALTHY" : "UNREACHABLE"),
+                    0L,
+                    properties.getDocling().getBaseUrl(),
+                    healthy ? null : "Docling worker status: " + st));
+        }
+
+        // 8. LangGraph Agent Orchestrator
+        if (orchestratorClient != null) {
+            Map<String, Object> orch = orchestratorClient.health();
+            String st = String.valueOf(orch.getOrDefault("status", "DOWN"));
+            boolean healthy = "UP".equalsIgnoreCase(st) || "OK".equalsIgnoreCase(st) || "healthy".equalsIgnoreCase(st);
+            results.add(recordProbe(
+                    "LANGGRAPH_AGENT_ORCHESTRATOR",
+                    "DISABLED".equals(st) ? "DEGRADED" : (healthy ? "HEALTHY" : "UNREACHABLE"),
+                    0L,
+                    properties.getAgentOrchestrator().getBaseUrl(),
+                    healthy ? null : "Agent orchestrator status: " + st));
+        }
+
+        // 9. LiteLLM AI Gateway
+        if (liteLlmClient != null) {
+            Map<String, Object> llm = liteLlmClient.health();
+            String st = String.valueOf(llm.getOrDefault("status", "DOWN"));
+            boolean healthy = "UP".equalsIgnoreCase(st) || "OK".equalsIgnoreCase(st) || "healthy".equalsIgnoreCase(st);
+            results.add(recordProbe(
+                    "LITELLM_AI_GATEWAY",
+                    "DISABLED".equals(st) ? "DEGRADED" : (healthy ? "HEALTHY" : "UNREACHABLE"),
+                    0L,
+                    properties.getLiteLlm().getBaseUrl(),
+                    healthy ? null : "LiteLLM gateway status: " + st));
+        }
 
         return results;
     }

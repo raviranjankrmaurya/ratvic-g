@@ -413,6 +413,10 @@ export interface SecurityAlertItem {
   resolvedByEmail?: string | null;
   resolvedAt?: string | null;
   resolutionNote?: string | null;
+  dedupKey?: string | null;
+  occurrenceCount?: number;
+  firstSeenAt?: string;
+  lastSeenAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -548,6 +552,8 @@ export interface DisposableEmailAuditReport {
 
 export interface AdminAgentItem extends AgentConfigItem {
   organizationName?: string;
+  operationalReadiness?: "READY" | "DEGRADED" | "DISABLED" | "ERROR";
+  readinessReasons?: string[];
   monthlyBudgetUsd?: number;
   disabledReason?: string | null;
   disabledByEmail?: string | null;
@@ -558,6 +564,10 @@ export interface AdminAgentItem extends AgentConfigItem {
 
 export interface AdminIntegrationItem extends IntegrationConnectorItem {
   organizationName?: string;
+  verificationStatus?: string;
+  lastVerifiedAt?: string | null;
+  nextRetryAt?: string | null;
+  dlqStatus?: string | null;
   syncFrequency?: string;
   retryCount?: number;
   lastErrorMessage?: string | null;
@@ -626,6 +636,11 @@ export interface AdminProjectItem {
   phase: string;
   status: "ON_TRACK" | "AT_RISK" | "BLOCKED" | "COMPLETED";
   health?: "ON_TRACK" | "AT_RISK" | "BLOCKED" | "COMPLETED";
+  computedHealth?: "ON_TRACK" | "AT_RISK" | "BLOCKED" | "COMPLETED";
+  totalMilestones?: number;
+  completedMilestones?: number;
+  overdueMilestones?: number;
+  completionPct?: number;
   ownerEmail: string;
   startDate?: string;
   targetDate?: string | null;

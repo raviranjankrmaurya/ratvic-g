@@ -22,6 +22,7 @@ export function AgentsPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [selected, setSelected] = useState<AdminAgentItem | null>(null);
   const [emergencyTarget, setEmergencyTarget] = useState<AdminAgentItem | null>(null);
+  const [pendingStatusToggle, setPendingStatusToggle] = useState<{ agent: AdminAgentItem; nextStatus: string } | null>(null);
 
   const { data = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["admin-agents"],
@@ -37,6 +38,7 @@ export function AgentsPage() {
     mutationFn: ({ id, status }: { id: string; status: string }) =>
       apiClient.admin.updateGlobalAgentStatus(id, status),
     onSuccess: (updated) => {
+      setPendingStatusToggle(null);
       if (selected && selected.id === updated.id) setSelected({ ...selected, ...updated });
       void qc.invalidateQueries({ queryKey: ["admin-agents"] });
       void qc.invalidateQueries({ queryKey: ["admin-overview"] });
@@ -109,12 +111,18 @@ export function AgentsPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={a.status} />
+                  {a.operationalReadiness && <StatusBadge status={a.operationalReadiness} />}
                   <p className="font-medium text-[#E8EDF2]">{a.name}</p>
                   <span className="font-mono text-[11px] text-[#3DDC97]">
                     {a.organizationName || a.organizationId.slice(0, 8)}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-[#94A3B8]">{a.purpose}</p>
+                {a.readinessReasons && a.readinessReasons.length > 0 && (
+                  <p className="mt-1 font-mono text-[11px] text-[#94A3B8]">
+                    Readiness: {a.readinessReasons.join(" · ")}
+                  </p>
+                )}
                 <p className="mt-1 font-mono text-[11px] text-[#94A3B8]">
                   Model: {a.modelProvider} · Spend cap: {formatMoney(a.maxSpendPerRunUsd)}/run · Approval:{" "}
                   {a.requireHumanApproval ? "REQUIRED" : "AUTO"} · Tools: {a.allowedTools.join(", ") || "none"}
@@ -131,7 +139,12 @@ export function AgentsPage() {
                 </SecondaryButton>
                 <SecondaryButton
                   disabled={updateStatus.isPending}
-                  onClick={() => updateStatus.mutate({ id: a.id, status: a.status === "ACTIVE" ? "PAUSED" : "ACTIVE" })}
+                  onClick={() =>
+                    setPendingStatusToggle({
+                      agent: a,
+                      nextStatus: a.status === "ACTIVE" ? "PAUSED" : "ACTIVE",
+                    })
+                  }
                   className="px-3 py-1.5 text-xs"
                 >
                   {a.status === "ACTIVE" ? "Pause" : "Activate"}
@@ -210,6 +223,20 @@ export function AgentsPage() {
         onConfirm={(reason) => {
           if (emergencyTarget) {
             emergencyDisable.mutate({ id: emergencyTarget.id, reason });
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingStatusToggle)}
+        danger={pendingStatusToggle?.nextStatus === "PAUSED"}
+        title={`${pendingStatusToggle?.nextStatus === "PAUSED" ? "Pause" : "Activate"} Agent: ${pendingStatusToggle?.agent.name}`}
+        description="Changing agent execution status alters automated policy evaluation availability immediately."
+        confirmLabel={pendingStatusToggle?.nextStatus === "PAUSED" ? "Pause Agent" : "Activate Agent"}
+        onCancel={() => setPendingStatusToggle(null)}
+        onConfirm={() => {
+          if (pendingStatusToggle) {
+            updateStatus.mutate({ id: pendingStatusToggle.agent.id, status: pendingStatusToggle.nextStatus });
           }
         }}
       />
