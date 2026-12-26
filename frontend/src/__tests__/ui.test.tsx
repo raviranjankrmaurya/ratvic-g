@@ -636,37 +636,46 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
 
   it("gates GA4 tracking on consent and deduplicates page_view and conversion events", () => {
     document.cookie = "ratvic_consent=; Path=/; Max-Age=0";
+    delete window.gtag;
+    delete window.dataLayer;
+    document.getElementById("ratvic-ga4-script")?.remove();
     resetAnalyticsDeduplicationForTest();
     vi.stubEnv("VITE_GA4_MEASUREMENT_ID", "G-TEST123456");
 
     try {
       expect(isGa4Configured()).toBe(true);
       declineAnalyticsConsent();
-      const blocked = trackPublicEvent("contact_submit", { form_name: "contact" }, "lead-1");
-      expect(blocked).toBe(false);
+      trackPublicEvent("contact_submit", { form_name: "contact" }, "lead-1");
+      expect(document.getElementById("ratvic-ga4-script")).toBeNull();
+      expect(window.dataLayer).toBeUndefined();
 
       acceptAnalyticsConsent();
-      trackPublicPageView("/solutions");
-      trackPublicPageView("/solutions");
-      const firstLead = trackPublicEvent("contact_submit", { form_name: "contact" }, "lead-1");
-      const duplicateLead = trackPublicEvent("contact_submit", { form_name: "contact" }, "lead-1");
-      expect(firstLead).toBe(true);
-      expect(duplicateLead).toBe(false);
+      expect(document.getElementById("ratvic-ga4-script")).not.toBeNull();
+      trackPublicPageView("/solutions", "Solutions | RATVIC");
+      trackPublicPageView("/solutions", "Solutions | RATVIC");
+      trackPublicEvent("contact_submit", { form_name: "contact" }, "lead-1");
+      trackPublicEvent("contact_submit", { form_name: "contact" }, "lead-1");
 
       const events = (window.dataLayer || []).filter(
         (entry): entry is unknown[] => Array.isArray(entry) && entry[0] === "event"
       );
-      expect(events.filter((e) => e[1] === "page_view")).toHaveLength(1);
+      const solutionViews = events.filter(
+        (e) => e[1] === "page_view" && (e[2] as { page_path?: string } | undefined)?.page_path === "/solutions"
+      );
+      expect(solutionViews).toHaveLength(1);
       expect(events.filter((e) => e[1] === "contact_submit")).toHaveLength(1);
     } finally {
       vi.unstubAllEnvs();
+      document.getElementById("ratvic-ga4-script")?.remove();
+      delete window.gtag;
+      delete window.dataLayer;
       document.cookie = "ratvic_consent=; Path=/; Max-Age=0";
       resetAnalyticsDeduplicationForTest();
     }
   });
 
   it("hides plain-text @ratvic.in addresses in initial DOM with ProtectedEmail and reveals on user click", () => {
-    const { container } = render(<ProtectedEmail user="operations" domain="ratvic.in" />);
+    const { container } = render(<ProtectedEmail local="operations" domain="ratvic.in" />);
     expect(container.innerHTML).not.toContain("operations@ratvic.in");
     expect(screen.getByRole("button", { name: /Reveal/i })).toBeInTheDocument();
 
