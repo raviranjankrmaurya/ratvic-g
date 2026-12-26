@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -614,6 +614,11 @@ export function OrganizationSettingsPage() {
   const [profileName, setProfileName] = useState("");
   const [jobTitle, setJobTitle] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [removingAvatar, setRemovingAvatar] = useState(false);
+  const [avatarImgFailed, setAvatarImgFailed] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [provider, setProvider] = useState<"" | "OPENAI" | "GEMINI" | "ANTHROPIC">("");
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -639,8 +644,20 @@ export function OrganizationSettingsPage() {
   }, [org]);
 
   useEffect(() => {
-    if (account) { setProfileName(account.fullName || ""); setJobTitle(account.jobTitle || ""); setAvatarUrl(account.avatarUrl || ""); }
+    if (account) {
+      setProfileName(account.fullName || "");
+      setJobTitle(account.jobTitle || "");
+      setAvatarUrl(account.avatarUrl || "");
+      setAvatarImgFailed(false);
+    }
   }, [account]);
+  useEffect(() => {
+    return () => {
+      if (avatarPreviewUrl) {
+        URL.revokeObjectURL(avatarPreviewUrl);
+      }
+    };
+  }, [avatarPreviewUrl]);
   useEffect(() => {
     if (aiSettings?.configured && aiSettings?.provider) {
       setProvider(aiSettings.provider as "OPENAI" | "GEMINI" | "ANTHROPIC");
@@ -817,11 +834,125 @@ export function OrganizationSettingsPage() {
         <div className="grid gap-5 xl:grid-cols-2">
         <section className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
           <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">Personal Account Profile</h2><p className="mt-1 text-xs text-[#94A3B8]">Edit your profile details. Sign-in email is permanently read-only.</p></div>
+          <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#26313B] bg-[#0B0F14] p-3.5">
+            {(() => {
+              const effectiveAvatar = avatarPreviewUrl || (avatarUrl && (avatarUrl.startsWith("https://") || avatarUrl.startsWith("/api/v1/auth/avatar/")) ? avatarUrl : "");
+              const initials = (profileName || account?.fullName || "U")
+                .trim()
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((p) => p[0]?.toUpperCase() || "")
+                .join("") || "U";
+              if (effectiveAvatar && !avatarImgFailed) {
+                return (
+                  <img
+                    src={effectiveAvatar}
+                    alt={`${profileName || account?.fullName || "User"} avatar preview`}
+                    onError={() => setAvatarImgFailed(true)}
+                    className="h-14 w-14 shrink-0 rounded-full border border-[#26313B] object-cover"
+                  />
+                );
+              }
+              return (
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#007A74] text-sm font-semibold text-white">
+                  {initials}
+                </div>
+              );
+            })()}
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="text-xs font-medium text-[#E8EDF2]">Profile Photo</p>
+              <p className="text-[11px] text-[#94A3B8]">PNG, JPEG, or WEBP up to 2 MB. Stored securely per account.</p>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  aria-label="Upload profile photo"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    if (!["image/png", "image/jpeg", "image/jpg", "image/webp"].includes(file.type)) {
+                      setToast({ variant: "error", title: "Only PNG, JPEG, and WEBP images are allowed." });
+                      return;
+                    }
+                    if (file.size > 2 * 1024 * 1024) {
+                      setToast({ variant: "error", title: "Profile image must be 2 MB or smaller." });
+                      return;
+                    }
+                    const objectUrl = URL.createObjectURL(file);
+                    setAvatarPreviewUrl(objectUrl);
+                    setAvatarImgFailed(false);
+                    setUploadingAvatar(true);
+                    try {
+                      const updated = await apiClient.uploadAvatar(file);
+                      setAvatarUrl(updated.avatarUrl || "");
+                      await qc.invalidateQueries({ queryKey: ["auth", "me"] });
+                      setToast({ variant: "success", title: "Profile photo uploaded." });
+                    } catch (err) {
+                      setToast({
+                        variant: "error",
+                        title: err instanceof ApiError ? err.message : "Could not upload profile photo.",
+                      });
+                    } finally {
+                      setUploadingAvatar(false);
+                      setAvatarPreviewUrl(null);
+                    }
+                  }}
+                />
+                <SecondaryButton
+                  type="button"
+                  className="py-1.5 px-3 text-xs"
+                  disabled={uploadingAvatar || removingAvatar}
+                  onClick={() => avatarInputRef.current?.click()}
+                >
+                  {uploadingAvatar ? "Uploading..." : avatarUrl ? "Replace Photo" : "Upload Photo"}
+                </SecondaryButton>
+                {avatarUrl && (
+                  <SecondaryButton
+                    type="button"
+                    className="py-1.5 px-3 text-xs text-[#EF4444] hover:border-[#EF4444]/60"
+                    disabled={uploadingAvatar || removingAvatar}
+                    onClick={async () => {
+                      setRemovingAvatar(true);
+                      try {
+                        await apiClient.deleteAvatar();
+                        setAvatarUrl("");
+                        setAvatarImgFailed(false);
+                        await qc.invalidateQueries({ queryKey: ["auth", "me"] });
+                        setToast({ variant: "success", title: "Profile photo removed." });
+                      } catch (err) {
+                        setToast({
+                          variant: "error",
+                          title: err instanceof ApiError ? err.message : "Could not remove profile photo.",
+                        });
+                      } finally {
+                        setRemovingAvatar(false);
+                      }
+                    }}
+                  >
+                    {removingAvatar ? "Removing..." : "Remove"}
+                  </SecondaryButton>
+                )}
+              </div>
+            </div>
+          </div>
           <TextInput id="account-email-readonly" label="Sign-in Email (cannot be changed)" value={account?.email || ""} disabled />
           <TextInput id="account-full-name" label="Full Name" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
           <TextInput id="account-job-title" label="Job Title" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
-          <TextInput id="account-avatar" label="Profile Photo URL (HTTPS)" value={avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} placeholder="https://..." />
-          <PrimaryButton type="button" className="py-2 text-xs" disabled={!profileName.trim()} onClick={async () => {
+          <TextInput
+            id="account-avatar"
+            label="Profile Photo URL (Optional HTTPS override)"
+            value={avatarUrl.startsWith("/api/v1/auth/avatar/") ? "" : avatarUrl}
+            onChange={(e) => {
+              setAvatarImgFailed(false);
+              setAvatarUrl(e.target.value);
+            }}
+            placeholder={avatarUrl.startsWith("/api/v1/auth/avatar/") ? "Using uploaded account photo (paste HTTPS URL to override)" : "https://..."}
+          />
+          <PrimaryButton type="button" className="py-2 text-xs" disabled={!profileName.trim() || uploadingAvatar || removingAvatar} onClick={async () => {
             try { await apiClient.updateMe({ fullName: profileName.trim(), jobTitle, avatarUrl }); await qc.invalidateQueries({ queryKey: ["auth", "me"] }); setToast({ variant: "success", title: "Profile updated. Email remains unchanged." }); }
             catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Profile update failed." }); }
           }}>Save Personal Profile</PrimaryButton>

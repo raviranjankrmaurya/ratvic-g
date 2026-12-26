@@ -152,7 +152,9 @@ test.describe("RATVIC Platform E2E", () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Make enterprise operations verifiable");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      "AI invoice matching and workflow automation with human approval"
+    );
     const canvasFrameA = await page.evaluate(() => document.querySelector("canvas")?.toDataURL() || "");
     await page.mouse.move(480, 320);
     await page.waitForTimeout(400);
@@ -695,6 +697,42 @@ test.describe("RATVIC Platform E2E", () => {
     const guideHtml = await guideHtmlRes.text();
     expect(guideHtml).toContain("Frequently Asked Questions");
     expect(guideHtml).toContain("What is the difference between 2-way and 3-way invoice matching?");
+    expect(guideHtml).toContain("datePublished");
+    expect(guideHtml).toContain("dateModified");
+    expect(guideHtml).toContain('<meta property="og:locale" content="en_IN" />');
+    expect(guideHtml).not.toContain('og:locale:alternate');
+
+    const aboutHtmlRes = await request.get("/about.html");
+    expect(aboutHtmlRes.status()).toBe(200);
+    const aboutHtml = await aboutHtmlRes.text();
+    expect(aboutHtml).toContain("<title>About Us | RATVIC</title>");
+    expect(aboutHtml).toContain("Raviranjan Kumar");
+    expect(aboutHtml).toContain("Greater Noida, Uttar Pradesh, India");
+    expect(aboutHtml).toContain("RATVIC Team");
+    expect(aboutHtml).not.toContain("Raviranjan Singh");
+    expect(aboutHtml).not.toContain("82711");
+
+    const reconHtmlRes = await request.get("/solutions/invoice-po-reconciliation.html");
+    expect(reconHtmlRes.status()).toBe(200);
+    const reconHtml = await reconHtmlRes.text();
+    expect(reconHtml).toContain(
+      "Match invoices, purchase orders and goods receipts automatically, with exact calculations and exceptions sent to your finance team for approval."
+    );
+
+    const robotsRes = await request.get("/robots.txt");
+    expect(robotsRes.status()).toBe(200);
+    const robotsTxt = await robotsRes.text();
+    for (const bot of ["Googlebot", "Bingbot", "OAI-SearchBot", "PerplexityBot", "Claude-SearchBot"]) {
+      expect(robotsTxt).toContain(`User-agent: ${bot}`);
+    }
+    expect(robotsTxt).toContain("Sitemap: https://ratvic.in/sitemap.xml");
+
+    await page.goto("/insights/invoice-and-purchase-order-reconciliation-guide");
+    await expect(page.getByText(/Published\s+\d{4}-\d{2}-\d{2}/)).toBeVisible();
+    await expect(page.getByText(/Updated\s+\d{4}-\d{2}-\d{2}/)).toBeVisible();
+    await expect(page.getByText(/RATVIC Applied Systems/i).first()).toBeVisible();
+    await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute("content", "en_IN");
+    await expect(page.locator('meta[property="og:locale:alternate"]')).toHaveCount(0);
 
     const sitemapRes = await request.get("/sitemap.xml");
     expect(sitemapRes.status()).toBe(200);

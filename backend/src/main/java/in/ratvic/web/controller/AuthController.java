@@ -6,15 +6,22 @@ import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.CookieUtil;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.AuthService;
+import in.ratvic.service.AvatarStorageService;
 import in.ratvic.web.dto.AuthDtos.*;
 import in.ratvic.web.exception.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import java.util.UUID;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -22,10 +29,15 @@ public class AuthController {
 
     private final AuthService authService;
     private final CookieUtil cookieUtil;
+    private final AvatarStorageService avatarStorageService;
 
-    public AuthController(AuthService authService, CookieUtil cookieUtil) {
+    public AuthController(
+            AuthService authService,
+            CookieUtil cookieUtil,
+            AvatarStorageService avatarStorageService) {
         this.authService = authService;
         this.cookieUtil = cookieUtil;
+        this.avatarStorageService = avatarStorageService;
     }
 
     @PostMapping("/signup")
@@ -190,6 +202,48 @@ public class AuthController {
         }
         return ResponseEntity.ok(authService.updateProfile(
                 principal.getUserId(), request, resolveIp(httpRequest)));
+    }
+
+    @PostMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<UserProfileResponse> uploadMyAvatar(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestParam("file") MultipartFile file,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(avatarStorageService.uploadAvatar(
+                principal.getUserId(), file, resolveIp(httpRequest)));
+    }
+
+    @DeleteMapping("/me/avatar")
+    public ResponseEntity<UserProfileResponse> deleteMyAvatar(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(avatarStorageService.deleteAvatar(
+                principal.getUserId(), resolveIp(httpRequest)));
+    }
+
+    @GetMapping("/avatar/{userId}/{fileName}")
+    public ResponseEntity<byte[]> getAvatar(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID userId,
+            @PathVariable String fileName) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        AvatarStorageService.AvatarPayload payload = avatarStorageService.getAvatar(
+                principal.getUserId(), principal.getRole(), userId, fileName);
+        return ResponseEntity.ok()
+                .contentType(payload.mediaType())
+                .cacheControl(CacheControl.noCache().cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename(payload.fileName()).build().toString())
+                .body(payload.bytes());
     }
 
     @GetMapping("/sessions")

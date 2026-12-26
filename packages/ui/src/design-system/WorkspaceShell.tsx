@@ -38,6 +38,7 @@ export interface WorkspaceUser {
   fullName: string;
   email: string;
   role?: string;
+  avatarUrl?: string | null;
 }
 
 export function Panel({
@@ -53,6 +54,45 @@ export function Panel({
     >
       {children}
     </div>
+  );
+}
+
+function AvatarCircle({
+  fullName,
+  avatarUrl,
+  sizeClass,
+}: {
+  fullName: string;
+  avatarUrl?: string | null;
+  sizeClass: string;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [avatarUrl]);
+
+  const safeSrc =
+    avatarUrl &&
+    (avatarUrl.startsWith("https://") || avatarUrl.startsWith("/api/v1/auth/avatar/"))
+      ? avatarUrl
+      : null;
+
+  if (safeSrc && !imgFailed) {
+    return (
+      <img
+        src={safeSrc}
+        alt={`${fullName} profile photo`}
+        onError={() => setImgFailed(true)}
+        className={`${sizeClass} shrink-0 rounded-full border border-[#26313B] object-cover`}
+      />
+    );
+  }
+  return (
+    <span
+      className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-full bg-[#007A74] font-semibold text-white`}
+    >
+      {getInitials(fullName)}
+    </span>
   );
 }
 
@@ -438,9 +478,9 @@ export function WorkspaceShell({
                 aria-expanded={accountOpen}
                 aria-label="Account menu"
                 title={`${user.fullName} (${user.email})`}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#007A74] text-xs font-semibold text-white shadow-xs transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                className="flex h-9 w-9 items-center justify-center rounded-full shadow-xs transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
               >
-                {getInitials(user.fullName)}
+                <AvatarCircle fullName={user.fullName} avatarUrl={user.avatarUrl} sizeClass="h-9 w-9 text-xs" />
               </button>
 
               {accountOpen && (
@@ -449,9 +489,7 @@ export function WorkspaceShell({
                   className="absolute right-0 z-50 mt-2 w-72 rounded-2xl border border-[#26313B] bg-[#141A20] p-2 shadow-xl"
                 >
                   <div className="flex items-center gap-3 rounded-xl px-3 py-2.5">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#007A74] text-sm font-semibold text-white">
-                      {getInitials(user.fullName)}
-                    </span>
+                    <AvatarCircle fullName={user.fullName} avatarUrl={user.avatarUrl} sizeClass="h-10 w-10 text-sm" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-[#E8EDF2]">
                         {user.fullName}

@@ -82,19 +82,20 @@ const EN_COPY: PublicCopyStrings = {
     language: "Language",
   },
   hero: {
-    title: "Make enterprise operations verifiable",
-    subtitle: "AI agents and deterministic workflows for procurement, finance, and supply chains.",
+    title: "AI invoice matching and workflow automation with human approval",
+    subtitle:
+      "RATVIC helps finance, procurement, and supply-chain teams match invoices with purchase orders and goods receipts using exact math and clear exception reviews.",
     primaryCta: "Book a Technical Demo",
     secondaryCta: "Explore Solutions",
-    bannerText: "3-way PO & invoice matching in fixed-point Rust",
+    bannerText: "Match invoices, POs, and goods receipts automatically with human approval",
     bannerAction: "Inspect",
     statement:
-      "RATVIC is our governed operations platform—automating critical enterprise workflows with deterministic verification.",
+      "RATVIC builds verifiable enterprise workflows—combining AI document reading with exact calculations, policy controls, and full audit trails.",
   },
   sections: {
     workbenchTitle: "Invoice & PO Workbench",
     workbenchSubtitle:
-      "Structured extraction paired with fixed-point Rust verification and human approval gates.",
+      "AI reads supplier PDFs into structured line items while exact decimal checks catch price, quantity, and tax discrepancies before finance approval.",
     solutionsTitle: "Operational safeguards built around strict controls",
     solutionsSubtitle:
       "Auditable controls across document pipelines, procurement rules, and approvals.",
@@ -125,7 +126,7 @@ const TRANSLATIONS: Record<LocaleCode, PublicCopyStrings> = {
     ...EN_COPY,
     hero: {
       ...EN_COPY.hero,
-      bannerText: "3-way PO, GRN & GST Invoice Reconciliation verified in fixed-point Rust & PostgreSQL RLS",
+      bannerText: "Match purchase orders, GRNs, and GST invoices automatically with exact math and human approval",
     },
   },
   hi: {

@@ -259,6 +259,7 @@ function CrmShell() {
           fullName: user.fullName,
           email: user.email,
           role: user.role,
+          avatarUrl: user.avatarUrl,
         }}
         onLogout={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
         footerCredit="RATVIC CRM"

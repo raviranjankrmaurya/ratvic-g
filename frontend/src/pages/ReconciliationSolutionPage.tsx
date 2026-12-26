@@ -54,7 +54,7 @@ export default function ReconciliationSolutionPage() {
   useSeo({
     title: "Invoice & PO Reconciliation",
     description:
-      "Deterministic 2-way and 3-way matching across purchase orders, goods receipts, and vendor invoices powered by a Rust decimal verification engine.",
+      "Match invoices, purchase orders and goods receipts automatically, with exact calculations and exceptions sent to your finance team for approval.",
     path: "/solutions/invoice-po-reconciliation",
     image: "/assets/images/solution-reconciliation-photo.webp",
     imageAlt: "RATVIC deterministic invoice and purchase order reconciliation engine",
@@ -64,7 +64,7 @@ export default function ReconciliationSolutionPage() {
         "@id": `${SITE_URL}/solutions/invoice-po-reconciliation#webpage`,
         name: "Invoice & PO Reconciliation | RATVIC",
         description:
-          "Deterministic 2-way and 3-way matching across purchase orders, goods receipts, and vendor invoices powered by fixed-point Rust arithmetic and human exception approval.",
+          "Match invoices, purchase orders and goods receipts automatically, with exact calculations and exceptions sent to your finance team for approval.",
         url: `${SITE_URL}/solutions/invoice-po-reconciliation`,
         inLanguage: "en",
         isPartOf: { "@id": WEBSITE_ID },
@@ -78,7 +78,7 @@ export default function ReconciliationSolutionPage() {
         image: `${SITE_URL}/assets/images/solution-reconciliation-photo.webp`,
         provider: PUBLISHER_ORGANIZATION,
         description:
-          "Deterministic 2-way and 3-way matching across purchase orders, goods receipts, and vendor invoices powered by fixed-point Rust arithmetic and human exception approval.",
+          "Match invoices, purchase orders and goods receipts automatically, with exact calculations and exceptions sent to your finance team for approval.",
       },
       buildBreadcrumbList(
         [

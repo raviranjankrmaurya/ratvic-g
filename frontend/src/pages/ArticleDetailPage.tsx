@@ -9,7 +9,7 @@ import { PublicLayout } from "../components/layout/PublicLayout";
 import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
 import { api } from "../lib/api";
-import { ARTICLE_AEO_GUIDES } from "../data/aeoArticles";
+import { ARTICLE_AEO_GUIDES, resolveArticleAuthorMeta } from "../data/aeoArticles";
 import { FALLBACK_ARTICLES } from "../data/catalogFallback";
 import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
@@ -49,6 +49,7 @@ export default function ArticleDetailPage() {
   });
   const article = fetchedArticle ?? fallback;
   const guide = article ? ARTICLE_AEO_GUIDES[article.slug] : undefined;
+  const articleMeta = article ? resolveArticleAuthorMeta(article) : null;
   const notFound = !isLoading && !article;
 
   const { data: apiArticles = [] } = useQuery({
@@ -69,28 +70,43 @@ export default function ArticleDetailPage() {
     type: article ? "article" : "website",
     image: article?.imagePath,
     imageAlt: article ? `${article.title} editorial visual` : undefined,
-    publishedTime: article?.publishedDate,
-    modifiedTime: article?.publishedDate,
+    publishedTime: articleMeta?.publishedDate,
+    modifiedTime: articleMeta?.updatedDate,
     noindex: notFound,
-    jsonLd: article
-      ? [
-          {
-            "@type": "BlogPosting",
-            headline: article.title,
-            description: guide?.directAnswer || article.excerpt,
-            articleSection: article.category,
-            datePublished: article.publishedDate,
-            dateModified: article.publishedDate,
-            author: PUBLISHER_ORGANIZATION,
-            publisher: PUBLISHER_ORGANIZATION,
-            image: `${SITE_URL}${article.imagePath}`,
-            mainEntityOfPage: {
-              "@type": "WebPage",
-              "@id": `${SITE_URL}/insights/${article.slug}#webpage`,
-              url: `${SITE_URL}/insights/${article.slug}`,
-              isPartOf: { "@id": WEBSITE_ID },
+    jsonLd:
+      article && articleMeta
+        ? [
+            {
+              "@type": "BlogPosting",
+              headline: article.title,
+              description: guide?.directAnswer || article.excerpt,
+              articleSection: article.category,
+              datePublished: articleMeta.publishedDate,
+              dateModified: articleMeta.updatedDate,
+              author:
+                articleMeta.authorType === "Person"
+                  ? {
+                      "@type": "Person",
+                      name: articleMeta.authorName,
+                      jobTitle: articleMeta.authorRole,
+                      description: articleMeta.authorBio,
+                      worksFor: PUBLISHER_ORGANIZATION,
+                    }
+                  : {
+                      "@type": "Organization",
+                      name: articleMeta.authorName,
+                      description: articleMeta.authorBio,
+                      url: SITE_URL,
+                    },
+              publisher: PUBLISHER_ORGANIZATION,
+              image: `${SITE_URL}${article.imagePath}`,
+              mainEntityOfPage: {
+                "@type": "WebPage",
+                "@id": `${SITE_URL}/insights/${article.slug}#webpage`,
+                url: `${SITE_URL}/insights/${article.slug}`,
+                isPartOf: { "@id": WEBSITE_ID },
+              },
             },
-          },
           ...(guide && guide.faqs.length > 0
             ? [
                 {
@@ -167,18 +183,40 @@ export default function ArticleDetailPage() {
             )}
           />
 
-          <div className="mt-6 flex items-center gap-4 text-xs text-[#94A3B8]">
+          <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#94A3B8]">
             <span className="font-medium text-[#007A74]">{article.category}</span>
-            <span>{article.publishedDate}</span>
+            <span>
+              Published{" "}
+              <time dateTime={articleMeta?.publishedDate || article.publishedDate}>
+                {articleMeta?.publishedDate || article.publishedDate}
+              </time>
+            </span>
+            <span>
+              Updated{" "}
+              <time dateTime={articleMeta?.updatedDate || article.publishedDate}>
+                {articleMeta?.updatedDate || article.publishedDate}
+              </time>
+            </span>
             <span>{article.readTimeMinutes} min read</span>
           </div>
 
           <h1 className="mt-3 text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
             {article.title}
           </h1>
-          <p className="mt-3 text-sm text-[#94A3B8]">
-            By {article.authorName} — {article.authorRole}
-          </p>
+
+          <div className="mt-5 rounded-md border border-[#26313B] bg-[#141A20] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-[#E8EDF2]">
+                {articleMeta?.authorName || article.authorName}
+              </p>
+              <span className="font-mono text-xs text-[#007A74]">
+                {articleMeta?.authorRole || article.authorRole}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">
+              {articleMeta?.authorBio}
+            </p>
+          </div>
 
           <div className="mt-8">
             <ImageReveal
@@ -312,7 +350,25 @@ export default function ArticleDetailPage() {
             </div>
           )}
 
-          <div className="mt-14 grid gap-4 pt-6 sm:grid-cols-2">
+          <div className="mt-10 rounded-md border border-[#26313B] bg-[#141A20] p-5">
+            <p className="text-xs font-medium text-[#007A74]">Related Resources</p>
+            <div className="mt-3 flex flex-wrap gap-3 text-xs font-medium">
+              <Link to="/solutions/invoice-po-reconciliation" className="text-[#E8EDF2] hover:text-[#3DDC97]">
+                Invoice &amp; PO Reconciliation →
+              </Link>
+              <Link to="/services/business-process-automation" className="text-[#94A3B8] hover:text-[#E8EDF2]">
+                Business Process Automation →
+              </Link>
+              <Link to="/about" className="text-[#94A3B8] hover:text-[#E8EDF2]">
+                About Us →
+              </Link>
+              <Link to="/contact" className="text-[#3DDC97] hover:underline">
+                Contact RATVIC →
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-10 grid gap-4 pt-6 sm:grid-cols-2">
             {prevArticle ? (
               <Link
                 to={`/insights/${prevArticle.slug}`}
