@@ -686,12 +686,12 @@ export function OrganizationSettingsPage() {
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
       <div className="grid gap-6 lg:grid-cols-[240px_1fr] lg:items-start">
-        <nav aria-label="Settings sections" className="rounded-2xl border border-[#26313B] bg-[#141A20] p-3 space-y-5">
+        <nav aria-label="Settings sections" className="rounded-2xl border border-[#26313B] bg-[#141A20] p-2.5 space-y-3.5">
           {navGroups.map((grp) => {
             const visibleItems = grp.items.filter((i) => i.visible);
             if (visibleItems.length === 0) return null;
             return (
-              <div key={grp.groupLabel} className="space-y-1">
+              <div key={grp.groupLabel} className="space-y-0.5">
                 <p
                   className={`px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider ${
                     grp.tone === "danger" ? "text-[#EF4444]" : "text-[#94A3B8]"
@@ -707,7 +707,7 @@ export function OrganizationSettingsPage() {
                       type="button"
                       onClick={() => selectSection(item.id)}
                       aria-current={active ? "page" : undefined}
-                      className={`flex min-h-[38px] w-full items-center rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors ${
+                      className={`flex min-h-[34px] w-full items-center rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-colors ${
                         active
                           ? grp.tone === "danger"
                             ? "bg-[#EF4444]/15 text-[#EF4444]"

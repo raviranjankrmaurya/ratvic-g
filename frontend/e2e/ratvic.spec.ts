@@ -738,7 +738,7 @@ test.describe("RATVIC Platform E2E", () => {
     const screenshotDir = "/tmp/ratvic-e2e-screenshots";
     fs.mkdirSync(screenshotDir, { recursive: true });
 
-    let currentAvatarUrl = "preset:avatar-03";
+    let currentAvatarUrl = "preset:pro-male-3";
     const mockOrganizations = [
       {
         id: "org-1",
@@ -942,15 +942,23 @@ test.describe("RATVIC Platform E2E", () => {
     await desktopPage.keyboard.press("Escape");
 
     // Verify Settings sections & 18-avatar gallery
+    const settingsNav = desktopPage.getByRole("navigation", { name: "Settings sections" });
     await expect(desktopPage.getByRole("heading", { name: /^Settings$/i })).toBeVisible();
-    await desktopPage.getByRole("button", { name: /Avatar & Photo/i }).click();
+    await settingsNav.getByRole("button", { name: "Avatar & Photo", exact: true }).click();
+    await expect(settingsNav.getByRole("button", { name: "Avatar & Photo", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(desktopPage.locator("button[aria-pressed]")).toHaveCount(18);
     if (testInfo.project.name === "desktop-chromium") {
+      await desktopPage.waitForTimeout(200);
       await desktopPage.screenshot({ path: `${screenshotDir}/settings-desktop.png`, fullPage: false });
     }
-    await desktopPage.getByRole("button", { name: /^Delete Organization$/i }).click();
-    await expect(desktopPage.getByRole("heading", { name: /Delete Organization/i })).toBeVisible();
-    await desktopPage.getByRole("button", { name: /^Delete Account$/i }).click();
+    const delOrgBtn = settingsNav.getByRole("button", { name: "Delete Organization", exact: true });
+    await delOrgBtn.scrollIntoViewIfNeeded();
+    await delOrgBtn.click();
+    await expect(desktopPage.getByRole("heading", { name: /^Delete Organization$/i })).toBeVisible();
+    const delAcctBtn = settingsNav.getByRole("button", { name: "Delete Account", exact: true });
+    await delAcctBtn.scrollIntoViewIfNeeded();
+    await delAcctBtn.click();
+    await expect(desktopPage).toHaveURL(/section=delete-account/);
     await expect(desktopPage.getByRole("heading", { name: /Delete Personal Account/i })).toBeVisible();
     await desktopCtx.close();
 
@@ -966,9 +974,10 @@ test.describe("RATVIC Platform E2E", () => {
       );
       expect(overflow).toBe(false);
       if (width === 390) {
-        await mPage.getByRole("button", { name: /Avatar & Photo/i }).click();
+        await mPage.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Avatar & Photo", exact: true }).click();
         await expect(mPage.locator("button[aria-pressed]")).toHaveCount(18);
         if (testInfo.project.name === "desktop-chromium") {
+          await mPage.waitForTimeout(200);
           await mPage.screenshot({ path: `${screenshotDir}/settings-mobile.png`, fullPage: false });
         }
       }
