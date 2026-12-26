@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRightIcon,
@@ -23,7 +23,6 @@ import {
   TrayIcon,
   WarningCircleIcon,
 } from "../../../packages/ui/src";
-import { AnimatePresence, motion, useScroll, useSpring, useTransform } from "framer-motion";
 import { Accordion } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { AntigravityFieldCanvas } from "../components/interactive/AntigravityFieldCanvas";
@@ -31,8 +30,6 @@ import { ReconciliationPreview } from "../components/interactive/ReconciliationP
 import { trackPublicEvent } from "../lib/analytics";
 import { usePublicLocale } from "../lib/i18n";
 import { ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
-
-const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 const HERO_QUEUE_ITEMS = [
   {
@@ -519,14 +516,28 @@ export default function HomePage() {
     ENGAGEMENT_STEPS.find((s) => s.id === activeEngagementId) || ENGAGEMENT_STEPS[0];
 
   const proofScrollRef = useRef<HTMLDivElement>(null);
-  const showcaseRef = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll();
-  const smoothProgress = useSpring(scrollYProgress, { stiffness: 220, damping: 32, restDelta: 0.001 });
-  const { scrollYProgress: showcaseProgress } = useScroll({
-    target: showcaseRef,
-    offset: ["start end", "end start"],
-  });
-  const showcaseY = useTransform(showcaseProgress, [0, 1], [24, -24]);
+  const scrollBarRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let rafId = 0;
+    const updateScrollBar = () => {
+      rafId = 0;
+      if (!scrollBarRef.current) return;
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      const progress = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      scrollBarRef.current.style.transform = `scaleX(${progress.toFixed(4)})`;
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateScrollBar);
+    };
+    updateScrollBar();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   const scrollProofStrip = (dir: -1 | 1) => {
     proofScrollRef.current?.scrollBy({ left: dir * 360, behavior: "smooth" });
@@ -535,10 +546,11 @@ export default function HomePage() {
   return (
     <PublicLayout>
       {/* Top Scroll Progress */}
-      <motion.div
+      <div
+        ref={scrollBarRef}
         aria-hidden="true"
-        style={{ scaleX: smoothProgress }}
-        className="fixed left-0 right-0 top-0 z-50 h-[2px] origin-left bg-[#007A74]"
+        style={{ transform: "scaleX(0)" }}
+        className="fixed left-0 right-0 top-0 z-50 h-[2px] origin-left bg-[#007A74] transition-transform duration-150 ease-out"
       />
 
       {/* 1. Enterprise AI AgentOS Workspace Hero */}
@@ -729,28 +741,18 @@ export default function HomePage() {
             className="mx-auto grid max-w-5xl grid-cols-6 gap-3 pb-10 sm:grid-cols-12 sm:gap-4"
           >
             {CAPABILITY_WAVE_ICONS.map(({ label, Icon, baseY }, idx) => (
-              <motion.div
+              <div
                 key={label}
-                initial={{ opacity: 1, y: baseY }}
-                whileInView={{ opacity: 1, y: baseY }}
-                viewport={{ once: true, amount: 0.1 }}
-                transition={{ duration: 0.45, delay: idx * 0.03, ease: EASE_OUT_EXPO }}
+                style={{ transform: `translate3d(0, ${baseY}px, 0)` }}
                 className="flex flex-col items-center"
               >
-                <motion.div
-                  animate={{ y: [0, -7, 0] }}
-                  transition={{
-                    duration: 3.2,
-                    delay: idx * 0.22,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                  }}
-                  whileHover={{ scale: 1.12, y: -6 }}
-                  className="flex h-12 w-12 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#E8EDF2] shadow-sm transition-colors hover:border-[#007A74] sm:h-14 sm:w-14"
+                <div
+                  style={{ animationDelay: `${idx * 0.22}s` }}
+                  className="ratvic-wave-float flex h-12 w-12 items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] text-[#E8EDF2] shadow-sm transition-transform duration-300 hover:-translate-y-1.5 hover:scale-110 hover:border-[#007A74] sm:h-14 sm:w-14"
                 >
                   <Icon size={20} weight="duotone" className="text-[#007A74]" />
-                </motion.div>
-              </motion.div>
+                </div>
+              </div>
             ))}
           </div>
 
@@ -807,11 +809,9 @@ export default function HomePage() {
                       }`}
                     >
                       {active && (
-                        <motion.span
-                          layoutId="workbench-stage-pill"
-                          transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                        <span
                           aria-hidden="true"
-                          className="absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-[#007A74]"
+                          className="absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-[#007A74] transition-all duration-200"
                         />
                       )}
                       <span
@@ -829,11 +829,8 @@ export default function HomePage() {
             </div>
 
             {/* Right Framed Product Visual + Illustrative Inspection Card */}
-            <div ref={showcaseRef} className="min-w-0 lg:col-span-7">
-              <motion.div
-                style={{ y: showcaseY }}
-                className="overflow-hidden rounded-3xl border border-[#26313B] bg-[#141A20] p-4 shadow-xl sm:p-6"
-              >
+            <div className="min-w-0 lg:col-span-7">
+              <div className="overflow-hidden rounded-3xl border border-[#26313B] bg-[#141A20] p-4 shadow-xl sm:p-6">
                 <div className="overflow-hidden rounded-2xl bg-[#0B0F14]">
                   <img
                     src="/assets/images/hero-operations-facility.webp"
@@ -848,15 +845,10 @@ export default function HomePage() {
                   />
                 </div>
 
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={activeStage.id}
-                    initial={{ opacity: 1, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0.7, y: -4 }}
-                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-                    className="mt-5 rounded-2xl bg-[#0B0F14] p-5"
-                  >
+                <div
+                  key={activeStage.id}
+                  className="ratvic-hero-enter mt-5 rounded-2xl bg-[#0B0F14] p-5"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-xs font-medium text-[#007A74]">
                       {activeStage.runtime}
@@ -886,9 +878,8 @@ export default function HomePage() {
                       </div>
                     ))}
                   </dl>
-                  </motion.div>
-                </AnimatePresence>
-              </motion.div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -934,36 +925,26 @@ export default function HomePage() {
 
           {/* 6 Operational Failure Points */}
           <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {OPERATIONAL_PROBLEMS.map((item, idx) => (
-              <motion.div
+            {OPERATIONAL_PROBLEMS.map((item) => (
+              <div
                 key={item.problem}
-                initial={{ opacity: 1, y: 10 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.08 }}
-                transition={{ duration: 0.35, delay: idx * 0.03, ease: EASE_OUT_EXPO }}
-                whileHover={{ y: -3 }}
-                className="rounded-2xl bg-[#0B0F14] p-5 transition-shadow hover:shadow-md"
+                className="rounded-2xl bg-[#0B0F14] p-5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
               >
                 <h3 className="text-base font-semibold text-[#E8EDF2]">{item.problem}</h3>
                 <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">{item.impact}</p>
                 <p className="mt-3 font-mono text-xs leading-relaxed text-[#007A74]">
                   {item.resolution}
                 </p>
-              </motion.div>
+              </div>
             ))}
           </div>
 
           {/* 6 Core Solutions */}
           <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {CORE_SOLUTIONS.map((sol, idx) => (
-              <motion.div
+            {CORE_SOLUTIONS.map((sol) => (
+              <div
                 key={sol.title}
-                initial={{ opacity: 1, y: 10 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.08 }}
-                transition={{ duration: 0.35, delay: idx * 0.03, ease: EASE_OUT_EXPO }}
-                whileHover={{ y: -4 }}
-                className="flex flex-col justify-between rounded-2xl border border-[#26313B] bg-[#0B0F14] p-6 transition-colors hover:border-[#007A74]/60 hover:shadow-lg"
+                className="flex flex-col justify-between rounded-2xl border border-[#26313B] bg-[#0B0F14] p-6 transition-all duration-300 hover:-translate-y-1 hover:border-[#007A74]/60 hover:shadow-lg"
               >
                 <div>
                   <h3 className="text-lg font-semibold text-[#E8EDF2]">{sol.title}</h3>
@@ -990,7 +971,7 @@ export default function HomePage() {
                     <ArrowRightIcon size={14} className="transition-transform group-hover:translate-x-1" />
                   </Link>
                 </div>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -1002,13 +983,7 @@ export default function HomePage() {
 
         <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
           <div className="grid gap-14 text-center md:grid-cols-2 md:gap-12">
-            <motion.div
-              initial={{ opacity: 1, y: 10 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.1 }}
-              transition={{ duration: 0.38, ease: EASE_OUT_EXPO }}
-              className="flex flex-col items-center"
-            >
+            <div className="flex flex-col items-center">
               <span className="rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-1 font-mono text-xs text-[#94A3B8]">
                 {copy.sections.dualLeftTag}
               </span>
@@ -1023,15 +998,9 @@ export default function HomePage() {
                   {copy.sections.dualLeftCta}
                 </Link>
               </div>
-            </motion.div>
+            </div>
 
-            <motion.div
-              initial={{ opacity: 1, y: 10 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.1 }}
-              transition={{ duration: 0.38, delay: 0.06, ease: EASE_OUT_EXPO }}
-              className="flex flex-col items-center"
-            >
+            <div className="flex flex-col items-center">
               <span className="rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-1 font-mono text-xs text-[#94A3B8]">
                 {copy.sections.dualRightTag}
               </span>
@@ -1046,7 +1015,7 @@ export default function HomePage() {
                   {copy.sections.dualRightCta}
                 </Link>
               </div>
-            </motion.div>
+            </div>
           </div>
 
           {/* Interactive Delivery Strip: Discover -> Design -> Pilot -> Integrate -> Govern */}
@@ -1069,27 +1038,23 @@ export default function HomePage() {
                       active ? "bg-[#007A74] text-white" : "bg-[#0B0F14] text-[#94A3B8] hover:text-[#E8EDF2]"
                     }`}
                   >
-                    <span className="block font-mono text-[11px] opacity-80">0{idx + 1}</span>
+                    <span className={`block font-mono text-[11px] ${active ? "text-white" : "text-[#E8EDF2]"}`}>
+                      0{idx + 1}
+                    </span>
                     <span className="block text-sm font-semibold">{phase.name}</span>
                   </button>
                 );
               })}
             </div>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activePhase.id}
-                initial={{ opacity: 1, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0.7, y: -3 }}
-                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-                className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-xs"
-              >
-                <span className="text-[#94A3B8]">
-                  Active Phase: <strong className="text-[#E8EDF2]">{activePhase.name}</strong>
-                </span>
-                <span className="font-mono text-[#007A74]">{activePhase.artifact}</span>
-              </motion.div>
-            </AnimatePresence>
+            <div
+              key={activePhase.id}
+              className="ratvic-hero-enter mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-xs"
+            >
+              <span className="text-[#94A3B8]">
+                Active Phase: <strong className="text-[#E8EDF2]">{activePhase.name}</strong>
+              </span>
+              <span className="font-mono text-[#007A74]">{activePhase.artifact}</span>
+            </div>
           </div>
         </div>
       </section>
@@ -1110,14 +1075,10 @@ export default function HomePage() {
           </div>
 
           <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {INDUSTRY_SOLUTIONS.map((ind, idx) => (
-              <motion.div
+            {INDUSTRY_SOLUTIONS.map((ind) => (
+              <div
                 key={ind.slug}
-                initial={{ opacity: 1, y: 12 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.06 }}
-                transition={{ duration: 0.36, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
-                whileHover={{ y: -4 }}
+                className="transition-transform duration-300 hover:-translate-y-1"
               >
                 <Link
                   to={`/industries/${ind.slug}`}
@@ -1144,7 +1105,7 @@ export default function HomePage() {
                     Explore architecture <CaretRightIcon size={14} className="transition-transform group-hover:translate-x-1" />
                   </span>
                 </Link>
-              </motion.div>
+              </div>
             ))}
           </div>
 
@@ -1178,15 +1139,10 @@ export default function HomePage() {
               ref={proofScrollRef}
               className="mt-8 grid snap-x gap-6 overflow-x-auto pb-2 sm:grid-cols-2 lg:grid-cols-4"
             >
-              {PROOF_ARTIFACTS.map((item, idx) => (
-                <motion.div
+              {PROOF_ARTIFACTS.map((item) => (
+                <div
                   key={item.title}
-                  initial={{ opacity: 1, y: 10 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.06 }}
-                  transition={{ duration: 0.36, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
-                  whileHover={{ y: -4 }}
-                  className="snap-start"
+                  className="snap-start transition-transform duration-300 hover:-translate-y-1"
                 >
                   <Link
                     to={item.to}
@@ -1212,7 +1168,7 @@ export default function HomePage() {
                       Inspect <CaretRightIcon size={14} className="transition-transform group-hover:translate-x-1" />
                     </span>
                   </Link>
-                </motion.div>
+                </div>
               ))}
             </div>
           </div>
@@ -1264,20 +1220,15 @@ export default function HomePage() {
               {copy.sections.architectureTitle}
             </h2>
             <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {ENGINEERING_STACK.map((item, idx) => (
-                <motion.div
+              {ENGINEERING_STACK.map((item) => (
+                <div
                   key={item.component}
-                  initial={{ opacity: 1, y: 10 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.06 }}
-                  transition={{ duration: 0.34, delay: idx * 0.03, ease: EASE_OUT_EXPO }}
-                  whileHover={{ y: -3 }}
-                  className="rounded-2xl bg-[#141A20] p-5 transition-shadow hover:shadow-md"
+                  className="rounded-2xl bg-[#141A20] p-5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
                 >
                   <p className="font-mono text-xs font-medium text-[#007A74]">{item.role}</p>
                   <h3 className="mt-1 text-base font-semibold text-[#E8EDF2]">{item.component}</h3>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">{item.detail}</p>
-                </motion.div>
+                </div>
               ))}
             </div>
           </div>
@@ -1311,21 +1262,15 @@ export default function HomePage() {
               })}
             </div>
 
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeEngagement.id}
-                initial={{ opacity: 1, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0.7, y: -3 }}
-                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-                className="mx-auto mt-6 max-w-2xl rounded-2xl bg-[#0B0F14] p-5"
-              >
-                <p className="font-mono text-xs text-[#007A74]">{activeEngagement.label}</p>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#E8EDF2]">
-                  {activeEngagement.detail}
-                </p>
-              </motion.div>
-            </AnimatePresence>
+            <div
+              key={activeEngagement.id}
+              className="ratvic-hero-enter mx-auto mt-6 max-w-2xl rounded-2xl bg-[#0B0F14] p-5"
+            >
+              <p className="font-mono text-xs text-[#007A74]">{activeEngagement.label}</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#E8EDF2]">
+                {activeEngagement.detail}
+              </p>
+            </div>
           </div>
 
           {/* 7-Item Verification FAQ Accordion */}
@@ -1340,13 +1285,7 @@ export default function HomePage() {
 
       {/* 8. High-Impact Dark Closing Card (Screenshot 9 pattern) */}
       <section className="bg-[#0B0F14] px-4 pb-10 sm:px-6">
-        <motion.div
-          initial={{ opacity: 1, y: 12 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.08 }}
-          transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
-          className="relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-[#111820] px-6 py-16 text-[#F4F7FA] sm:px-14 sm:py-24"
-        >
+        <div className="relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-[#111820] px-6 py-16 text-[#F4F7FA] sm:px-14 sm:py-24">
           <AntigravityFieldCanvas variant="burst" forceDark />
           <div className="relative z-10 max-w-2xl">
             <h2 className="text-3xl font-medium leading-[1.14] text-[#F4F7FA] sm:text-5xl">
@@ -1388,7 +1327,7 @@ export default function HomePage() {
               </span>
             </div>
           </div>
-        </motion.div>
+        </div>
       </section>
     </PublicLayout>
   );
