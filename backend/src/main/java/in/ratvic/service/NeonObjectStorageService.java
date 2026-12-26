@@ -55,31 +55,87 @@ public class NeonObjectStorageService {
     }
 
     public void put(String key, byte[] bytes, String contentType) {
-        requireConfigured();
         validateDocumentKey(key);
+        putObjectInternal(key, bytes, contentType, "DOCUMENT_STORAGE_WRITE_FAILED",
+                "Document storage is temporarily unavailable. The upload was not completed.");
+    }
+
+    public byte[] get(String key) {
+        validateDocumentKey(key);
+        return getObjectInternal(key, "DOCUMENT_STORAGE_READ_FAILED",
+                "The stored document could not be retrieved. Please retry later.");
+    }
+
+    public void putAvatar(String key, byte[] bytes, String contentType) {
+        validateAvatarKey(key);
+        putObjectInternal(key, bytes, contentType, "AVATAR_STORAGE_WRITE_FAILED",
+                "Avatar storage is temporarily unavailable. The upload was not completed.");
+    }
+
+    public byte[] getAvatar(String key) {
+        validateAvatarKey(key);
+        return getObjectInternal(key, "AVATAR_STORAGE_READ_FAILED",
+                "The stored avatar could not be retrieved. Please retry later.");
+    }
+
+    public void deleteAvatar(String key) {
+        validateAvatarKey(key);
+        deleteObjectInternal(key, "AVATAR_STORAGE_DELETE_FAILED",
+                "The stored avatar could not be permanently removed.");
+    }
+
+    public void putOrgLogo(String key, byte[] bytes, String contentType) {
+        validateOrgLogoKey(key);
+        putObjectInternal(key, bytes, contentType, "ORG_LOGO_STORAGE_WRITE_FAILED",
+                "Organization logo storage is temporarily unavailable.");
+    }
+
+    public byte[] getOrgLogo(String key) {
+        validateOrgLogoKey(key);
+        return getObjectInternal(key, "ORG_LOGO_STORAGE_READ_FAILED",
+                "The stored organization logo could not be retrieved.");
+    }
+
+    public void deleteOrgLogo(String key) {
+        validateOrgLogoKey(key);
+        deleteObjectInternal(key, "ORG_LOGO_STORAGE_DELETE_FAILED",
+                "The stored organization logo could not be permanently removed.");
+    }
+
+    private void putObjectInternal(String key, byte[] bytes, String contentType, String errorCode, String errorMessage) {
+        requireConfigured();
         S3Client client = client();
         try {
             client.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType)
-                    .contentLength((long)bytes.length).build(), RequestBody.fromBytes(bytes));
+                    .contentLength((long) bytes.length).build(), RequestBody.fromBytes(bytes));
         } catch (Exception ex) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY,"DOCUMENT_STORAGE_WRITE_FAILED",
-                    "Document storage is temporarily unavailable. The upload was not completed.");
+            throw new ApiException(HttpStatus.BAD_GATEWAY, errorCode, errorMessage);
         } finally {
             closeOwnedClient(client);
         }
     }
 
-    public byte[] get(String key) {
+    private byte[] getObjectInternal(String key, String errorCode, String errorMessage) {
         requireConfigured();
-        validateDocumentKey(key);
         S3Client client = client();
         try {
-            ResponseBytes<GetObjectResponse> response=client.getObjectAsBytes(
+            ResponseBytes<GetObjectResponse> response = client.getObjectAsBytes(
                     GetObjectRequest.builder().bucket(bucket).key(key).build());
             return response.asByteArray();
         } catch (Exception ex) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY,"DOCUMENT_STORAGE_READ_FAILED",
-                    "The stored document could not be retrieved. Please retry later.");
+            throw new ApiException(HttpStatus.BAD_GATEWAY, errorCode, errorMessage);
+        } finally {
+            closeOwnedClient(client);
+        }
+    }
+
+    private void deleteObjectInternal(String key, String errorCode, String errorMessage) {
+        requireConfigured();
+        S3Client client = client();
+        try {
+            client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, errorCode, errorMessage);
         } finally {
             closeOwnedClient(client);
         }
@@ -143,8 +199,32 @@ public class NeonObjectStorageService {
         }
     }
 
+    private void validateAvatarKey(String key) {
+        if (!isValidAvatarKey(key)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AVATAR_STORAGE_KEY",
+                    "The avatar storage key is invalid.");
+        }
+    }
+
+    private void validateOrgLogoKey(String key) {
+        if (!isValidOrgLogoKey(key)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ORG_LOGO_STORAGE_KEY",
+                    "The organization logo storage key is invalid.");
+        }
+    }
+
     private boolean isValidDocumentKey(String key) {
         return key != null && key.matches("org/[0-9a-fA-F-]{36}/files/[A-Za-z0-9._-]+")
+                && !key.contains("..");
+    }
+
+    private boolean isValidAvatarKey(String key) {
+        return key != null && key.matches("users/[0-9a-fA-F-]{36}/avatars/[0-9a-fA-F-]+\\.(png|jpg|webp)")
+                && !key.contains("..");
+    }
+
+    private boolean isValidOrgLogoKey(String key) {
+        return key != null && key.matches("org/[0-9a-fA-F-]{36}/branding/[0-9a-fA-F-]+\\.(png|jpg|webp)")
                 && !key.contains("..");
     }
 

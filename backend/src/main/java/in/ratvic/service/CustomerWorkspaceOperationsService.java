@@ -274,6 +274,35 @@ public class CustomerWorkspaceOperationsService {
     }
 
     @Transactional
+    public Map<String, Object> resendInvitation(UUID actorUserId, UUID invitationId, String ip) {
+        UUID orgId = tenantContext.resolveAndBindOrganization(actorUserId);
+        tenantContext.requireOrgAdminOrOwner(orgId, actorUserId);
+        OrganizationInvitationEntity inv = invitationRepo.findByIdAndOrganizationId(invitationId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVITATION_NOT_FOUND", "Invitation not found."));
+        if (!"PENDING".equals(inv.getStatus()) && !"EXPIRED".equals(inv.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "INVITATION_NOT_RESENDABLE",
+                    "Only pending or expired invitations can be resent.");
+        }
+
+        byte[] rnd = new byte[24];
+        new SecureRandom().nextBytes(rnd);
+        String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(rnd);
+
+        inv.setTokenHash(JwtService.sha256Hex(rawToken));
+        inv.setStatus("PENDING");
+        inv.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS));
+        inv = invitationRepo.save(inv);
+
+        auditService.record(orgId, actorUserId, "MEMBER_INVITATION_RESENT", "ORGANIZATION_INVITATION",
+                inv.getId().toString(), "SUCCESS", ip, Map.of("email", inv.getEmail(), "role", inv.getMemberRole()));
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("invitation", inv);
+        out.put("acceptToken", rawToken);
+        return out;
+    }
+
+    @Transactional
     public Map<String, Object> acceptInvitation(UUID userId, String rawToken, String ip) {
         if (rawToken == null || rawToken.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVITATION_TOKEN_REQUIRED", "Invitation token is required.");

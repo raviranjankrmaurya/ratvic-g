@@ -23,8 +23,20 @@ public class UserEntity {
     @Column(name = "full_name", nullable = false, length = 160)
     private String fullName;
 
+    @Column(name = "display_name", length = 120)
+    private String displayName;
+
     @Column(name = "job_title", length = 160)
     private String jobTitle;
+
+    @Column(name = "phone_number", length = 40)
+    private String phoneNumber;
+
+    @Column(nullable = false, length = 80)
+    private String timezone = "Asia/Kolkata";
+
+    @Column(name = "preferred_language", nullable = false, length = 16)
+    private String preferredLanguage = "en";
 
     @Column(name = "avatar_url", length = 512)
     private String avatarUrl;
@@ -47,6 +59,12 @@ public class UserEntity {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    @Column(name = "deletion_requested_at")
+    private Instant deletionRequestedAt;
+
+    @Column(name = "deletion_scheduled_for")
+    private Instant deletionScheduledFor;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -66,8 +84,16 @@ public class UserEntity {
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public String getFullName() { return fullName; }
     public void setFullName(String fullName) { this.fullName = fullName; }
+    public String getDisplayName() { return displayName; }
+    public void setDisplayName(String displayName) { this.displayName = displayName; }
     public String getJobTitle() { return jobTitle; }
     public void setJobTitle(String jobTitle) { this.jobTitle = jobTitle; }
+    public String getPhoneNumber() { return phoneNumber; }
+    public void setPhoneNumber(String phoneNumber) { this.phoneNumber = phoneNumber; }
+    public String getTimezone() { return timezone; }
+    public void setTimezone(String timezone) { this.timezone = timezone; }
+    public String getPreferredLanguage() { return preferredLanguage; }
+    public void setPreferredLanguage(String preferredLanguage) { this.preferredLanguage = preferredLanguage; }
     public String getAvatarUrl() { return avatarUrl; }
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public String getRole() { return role; }
@@ -82,6 +108,10 @@ public class UserEntity {
     public void setOnboardingCompleted(boolean onboardingCompleted) { this.onboardingCompleted = onboardingCompleted; }
     public Instant getLastLoginAt() { return lastLoginAt; }
     public void setLastLoginAt(Instant lastLoginAt) { this.lastLoginAt = lastLoginAt; }
+    public Instant getDeletionRequestedAt() { return deletionRequestedAt; }
+    public void setDeletionRequestedAt(Instant deletionRequestedAt) { this.deletionRequestedAt = deletionRequestedAt; }
+    public Instant getDeletionScheduledFor() { return deletionScheduledFor; }
+    public void setDeletionScheduledFor(Instant deletionScheduledFor) { this.deletionScheduledFor = deletionScheduledFor; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

@@ -1711,15 +1711,20 @@ public class CustomerAppService {
         List<OrganizationMemberEntity> members = memberRepo.findByOrganizationId(orgId);
         List<Map<String, Object>> out = new ArrayList<>();
         for (OrganizationMemberEntity m : members) {
-            userRepo.findById(m.getUserId()).ifPresent(u -> out.add(Map.of(
-                    "userId", u.getId(),
-                    "email", u.getEmail(),
-                    "fullName", u.getFullName(),
-                    "memberRole", m.getMemberRole(),
-                    "memberStatus", m.getMemberStatus() != null ? m.getMemberStatus() : "ACTIVE",
-                    "accountStatus", u.getAccountStatus(),
-                    "createdAt", m.getCreatedAt()
-            )));
+            userRepo.findById(m.getUserId()).ifPresent(u -> {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("userId", u.getId());
+                row.put("email", u.getEmail());
+                row.put("fullName", u.getFullName());
+                row.put("displayName", u.getDisplayName());
+                row.put("jobTitle", u.getJobTitle());
+                row.put("avatarUrl", u.getAvatarUrl());
+                row.put("memberRole", m.getMemberRole());
+                row.put("memberStatus", m.getMemberStatus() != null ? m.getMemberStatus() : "ACTIVE");
+                row.put("accountStatus", u.getAccountStatus());
+                row.put("createdAt", m.getCreatedAt());
+                out.add(row);
+            });
         }
         return out;
     }

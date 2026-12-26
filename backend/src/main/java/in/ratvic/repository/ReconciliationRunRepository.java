@@ -13,6 +13,7 @@ public interface ReconciliationRunRepository extends JpaRepository<Reconciliatio
     List<ReconciliationRunEntity> findByOrganizationIdOrderByCreatedAtDesc(UUID organizationId);
     Optional<ReconciliationRunEntity> findByIdAndOrganizationId(UUID id, UUID organizationId);
     Optional<ReconciliationRunEntity> findByOrganizationIdAndIdempotencyKey(UUID organizationId, String idempotencyKey);
+    long countByOrganizationId(UUID organizationId);
     long countByOrganizationIdAndInvoiceNumberIgnoreCase(UUID organizationId, String invoiceNumber);
     long countByOrganizationIdAndApprovalStatus(UUID organizationId, String approvalStatus);
     long countByOrganizationIdAndApprovalStatusAndCreatedAtAfter(

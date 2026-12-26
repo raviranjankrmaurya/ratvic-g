@@ -206,9 +206,54 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       activeOrganizationId = organizationId;
     },
     getOAuthUrl: (provider: "google" | "linkedin") => `${activeBase}/oauth2/authorization/${provider}`,
+    getOAuthLinkUrl: (provider: "google" | "linkedin") => `${activeBase}/api/v1/auth/oauth/link/${provider}`,
     getMe: () => request<UserProfile>("/api/v1/auth/me"),
-    updateMe: (body: { fullName: string; jobTitle?: string; avatarUrl?: string }) =>
-      request<UserProfile>("/api/v1/auth/me", { method: "PATCH", body: JSON.stringify(body) }),
+    updateMe: (body: {
+      fullName: string;
+      displayName?: string;
+      jobTitle?: string;
+      phoneNumber?: string;
+      timezone?: string;
+      preferredLanguage?: string;
+      avatarUrl?: string;
+    }) => request<UserProfile>("/api/v1/auth/me", { method: "PATCH", body: JSON.stringify(body) }),
+    uploadAvatar: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return request<UserProfile>("/api/v1/auth/me/avatar", { method: "POST", body: form });
+    },
+    deleteAvatar: () => request<UserProfile>("/api/v1/auth/me/avatar", { method: "DELETE" }),
+    changePassword: (body: { currentPassword?: string; newPassword: string }) =>
+      request<AuthMessageResponse>("/api/v1/auth/me/change-password", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    getConnectedAccounts: () =>
+      request<Array<{ provider: string; email?: string | null; profileName?: string | null; emailVerified: boolean; verifiedAt?: string | null; linkedAt: string }>>(
+        "/api/v1/auth/oauth/accounts"
+      ),
+    disconnectOAuthAccount: (provider: "google" | "linkedin") =>
+      request<Array<{ provider: string; email?: string | null; profileName?: string | null; emailVerified: boolean; verifiedAt?: string | null; linkedAt: string }>>(
+        `/api/v1/auth/oauth/accounts/${provider}`,
+        { method: "DELETE" }
+      ),
+    getAccountDeletionPreview: () =>
+      request<{
+        email: string;
+        hasPassword: boolean;
+        recentAuthValid: boolean;
+        canProceedNow: boolean;
+        blockingOwnedOrganizations: Array<{ id: string; name: string; status: string; memberCount: number }>;
+        activeMembershipsCount: number;
+        gracePeriodDays: number;
+        willBeRemoved: string[];
+        retainedForCompliance: string[];
+      }>("/api/v1/auth/me/deletion-preview"),
+    deleteAccount: (body: { currentPassword?: string; confirmationEmail: string; acknowledgeRetention: boolean }) =>
+      request<{ status: string; deletionRequestedAt: string; deletionScheduledFor: string; message: string }>(
+        "/api/v1/auth/me/delete",
+        { method: "POST", body: JSON.stringify(body) }
+      ),
 
     getSessions: () => request<AuthSessionItem[]>("/api/v1/auth/sessions"),
     getSessionsSummary: () =>
@@ -506,13 +551,61 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "PUT",
           body: JSON.stringify(body),
         }),
-      getOrganizations: () => request<OrganizationSummary[]>("/api/v1/app/organizations"),
+      getOrganizations: (includeArchived = false) =>
+        request<OrganizationSummary[]>(`/api/v1/app/organizations${includeArchived ? "?includeArchived=true" : ""}`),
       createOrganization: (body: { name: string; industry?: string; companySize?: string; country?: string }) =>
         request<OrganizationSummary>("/api/v1/app/organizations", { method: "POST", body: JSON.stringify(body) }),
       getOrganization: () => request<OrganizationSummary>("/api/v1/app/organization"),
-      archiveOrganization: (confirmationName: string) => request<{ id: string; status: string; message: string }>("/api/v1/app/organization/archive", { method: "POST", body: JSON.stringify({ confirmationName }) }),
-      updateOrganization: (body: { name?: string; industry?: string; companySize?: string; country?: string; website?: string; primaryContact?: string; businessEmail?: string; gstin?: string; billingAddress?: string; defaultCurrency?: string; timezone?: string }) =>
+      archiveOrganization: (confirmationName: string) =>
+        request<{ id: string; status: string; message: string }>("/api/v1/app/organization/archive", {
+          method: "POST",
+          body: JSON.stringify({ confirmationName }),
+        }),
+      archiveOrganizationById: (orgId: string, confirmationName: string) =>
+        request<{ id: string; status: string; message: string }>(`/api/v1/app/organizations/${orgId}/archive`, {
+          method: "POST",
+          body: JSON.stringify({ confirmationName }),
+        }),
+      restoreOrganizationById: (orgId: string) =>
+        request<OrganizationSummary>(`/api/v1/app/organizations/${orgId}/restore`, { method: "POST" }),
+      updateOrganization: (body: Record<string, string | undefined>) =>
         request<OrganizationSummary>("/api/v1/app/organization", { method: "PATCH", body: JSON.stringify(body) }),
+      updateOrganizationById: (orgId: string, body: Record<string, string | undefined>) =>
+        request<OrganizationSummary>(`/api/v1/app/organizations/${orgId}`, { method: "PATCH", body: JSON.stringify(body) }),
+      uploadOrganizationLogo: (file: File) => {
+        const form = new FormData();
+        form.append("file", file);
+        return request<OrganizationSummary>("/api/v1/app/organization/logo", { method: "POST", body: form });
+      },
+      deleteOrganizationLogo: () =>
+        request<OrganizationSummary>("/api/v1/app/organization/logo", { method: "DELETE" }),
+      getOrganizationDeletionPreview: (orgId?: string) =>
+        request<{
+          id: string;
+          name: string;
+          status: string;
+          isDefaultPersonal: boolean;
+          memberCount: number;
+          documentCount: number;
+          reconciliationCount: number;
+          invoiceCount: number;
+          integrationCount: number;
+          connectedIntegrationCount: number;
+          agentCount: number;
+          auditLogCount: number;
+          hasPassword: boolean;
+          recentAuthValid: boolean;
+          legalRetentionApplies: boolean;
+          consequences: string[];
+        }>(orgId ? `/api/v1/app/organizations/${orgId}/deletion-preview` : "/api/v1/app/organization/deletion-preview"),
+      deleteOrganization: (
+        body: { confirmationName: string; secondConfirmation: boolean; currentPassword?: string },
+        orgId?: string
+      ) =>
+        request<{ id: string; status: string; message: string }>(
+          orgId ? `/api/v1/app/organizations/${orgId}/delete` : "/api/v1/app/organization/delete",
+          { method: "POST", body: JSON.stringify(body) }
+        ),
       getMembers: () => request<OrganizationMemberItem[]>("/api/v1/app/members"),
       inviteMember: (body: { email: string; role: string }) =>
         request<OrganizationMemberItem>("/api/v1/app/members/invite", { method: "POST", body: JSON.stringify(body) }),
@@ -520,6 +613,17 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         request<OrganizationMemberItem>(`/api/v1/app/members/${userId}/role`, {
           method: "PATCH",
           body: JSON.stringify({ role }),
+        }),
+      transferOwnership: (userId: string, demoteSelfToRole: "ADMIN" | "OPERATOR" | "MEMBER" = "ADMIN") =>
+        request<{
+          status: string;
+          organizationId: string;
+          newOwnerUserId: string;
+          newOwnerEmail: string;
+          previousOwnerRole: string;
+        }>(`/api/v1/app/members/${userId}/transfer-ownership`, {
+          method: "POST",
+          body: JSON.stringify({ demoteSelfToRole }),
         }),
       updateMemberStatus: (userId: string, status: "ACTIVE" | "DEACTIVATED") =>
         request<{ userId: string; memberStatus: string }>(`/api/v1/app/members/${userId}/status`, {
@@ -536,6 +640,11 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         }),
       revokeInvitation: (id: string) =>
         request<OrganizationInvitationItem>(`/api/v1/app/members/invitations/${id}/revoke`, { method: "POST" }),
+      resendInvitation: (id: string) =>
+        request<{ invitation: OrganizationInvitationItem; acceptToken: string }>(
+          `/api/v1/app/members/invitations/${id}/resend`,
+          { method: "POST" }
+        ),
       acceptInvitation: (token: string) =>
         request<{ status: string; organizationId: string; role: string }>("/api/v1/app/members/invitations/accept", {
           method: "POST",
@@ -570,9 +679,36 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         request<{
           totalOrganizationsScanned: number;
           duplicateClusterCount: number;
-          clusters: Array<{ matchType: string; matchKey: string; count: number; organizations: AdminOrganizationSummary[] }>;
+          clusters: Array<{
+            matchType: string;
+            matchKey: string;
+            canonicalOrganizationId?: string;
+            count: number;
+            organizations: Array<
+              AdminOrganizationSummary & {
+                documentCount?: number;
+                reconciliationCount?: number;
+                invoiceCount?: number;
+                connectedIntegrationCount?: number;
+                auditLogCount?: number;
+                safeToArchiveEmptyDuplicate?: boolean;
+                canonical?: boolean;
+              }
+            >;
+          }>;
           policyNote: string;
         }>("/api/v1/admin/organizations/duplicates"),
+      cleanupDuplicateOrganizations: (body: {
+        organizationIds: string[];
+        dryRun: boolean;
+        confirmationPhrase?: string;
+      }) =>
+        request<{
+          dryRun: boolean;
+          processedCount: number;
+          archivedCount: number;
+          items: Array<Record<string, unknown>>;
+        }>("/api/v1/admin/organizations/duplicates/cleanup", { method: "POST", body: JSON.stringify(body) }),
       getOrganizationDetail: (id: string) => request<AdminOrganizationDetail>(`/api/v1/admin/organizations/${id}`),
       createOrganization: (body: Record<string, unknown>) =>
         request<AdminOrganizationSummary>("/api/v1/admin/organizations", { method: "POST", body: JSON.stringify(body) }),

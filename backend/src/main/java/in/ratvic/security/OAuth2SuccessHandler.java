@@ -11,6 +11,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Map;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -23,11 +25,17 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
     private final AuthService authService;
     private final CookieUtil cookieUtil;
     private final RatvicProperties properties;
+    private HttpCookieOAuth2LinkIntentHelper linkIntentHelper;
 
     public OAuth2SuccessHandler(AuthService authService, CookieUtil cookieUtil, RatvicProperties properties) {
         this.authService = authService;
         this.cookieUtil = cookieUtil;
         this.properties = properties;
+    }
+
+    @Autowired(required = false)
+    public void setLinkIntentHelper(HttpCookieOAuth2LinkIntentHelper linkIntentHelper) {
+        this.linkIntentHelper = linkIntentHelper;
     }
 
     @Override
@@ -56,9 +64,36 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
             return;
         }
 
-        if (Boolean.FALSE.equals(emailVerifiedClaim)
-                || (emailVerifiedClaim instanceof String s && "false".equalsIgnoreCase(s.trim()))) {
+        boolean providerEmailVerified = isExplicitlyVerified(emailVerifiedClaim);
+        if (!providerEmailVerified) {
             response.sendRedirect(frontendBase + "/auth-error?reason=email_not_verified");
+            return;
+        }
+
+        Optional<HttpCookieOAuth2LinkIntentHelper.LinkIntent> linkIntent =
+                linkIntentHelper != null
+                        ? linkIntentHelper.readAndConsumeLinkIntent(request, response, provider)
+                        : Optional.empty();
+        if (linkIntent.isPresent()) {
+            try {
+                authService.completeVerifiedOAuthLink(
+                        linkIntent.get().userId(),
+                        provider,
+                        providerUserId,
+                        email,
+                        true,
+                        name,
+                        picture,
+                        ClientIpResolver.resolve(request));
+                response.sendRedirect(properties.getDashboardUrl() + "/settings?section=connected-accounts&linked=" + provider);
+            } catch (ApiException ex) {
+                String reason = switch (ex.getCode()) {
+                    case "OAUTH_ACCOUNT_ALREADY_LINKED" -> "oauth_already_linked";
+                    case "DISPOSABLE_EMAIL_NOT_ALLOWED" -> "disposable_email_not_allowed";
+                    default -> "oauth_link_failed";
+                };
+                response.sendRedirect(properties.getDashboardUrl() + "/settings?section=connected-accounts&link_error=" + reason);
+            }
             return;
         }
 
@@ -68,6 +103,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
                     provider,
                     providerUserId,
                     email,
+                    true,
                     name,
                     picture,
                     request.getHeader("User-Agent"),
@@ -75,6 +111,8 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         } catch (ApiException ex) {
             String reason = switch (ex.getCode()) {
                 case "ACCOUNT_SUSPENDED" -> "account_suspended";
+                case "ACCOUNT_PENDING_DELETION" -> "account_pending_deletion";
+                case "OAUTH_EMAIL_NOT_VERIFIED", "OAUTH_UNVERIFIED_ACCOUNT_CONFLICT" -> "email_not_verified";
                 case "DISPOSABLE_EMAIL_NOT_ALLOWED" -> "disposable_email_not_allowed";
                 case "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED" -> "disposable_email_remediation_required";
                 default -> "oauth_failed";
@@ -94,6 +132,13 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         } else {
             response.sendRedirect(frontendBase + "/onboarding");
         }
+    }
+
+    private boolean isExplicitlyVerified(Object claim) {
+        if (Boolean.TRUE.equals(claim)) {
+            return true;
+        }
+        return claim instanceof String s && "true".equalsIgnoreCase(s.trim());
     }
 
     private String stringAttr(Map<String, Object> attrs, String key) {

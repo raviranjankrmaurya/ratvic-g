@@ -8,10 +8,15 @@ import in.ratvic.repository.*;
 import in.ratvic.security.JwtService;
 import in.ratvic.web.dto.AuthDtos.*;
 import in.ratvic.web.exception.ApiException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,6 +31,14 @@ public class AuthService {
     private static final Duration OTP_EXPIRY = Duration.ofMinutes(15);
     private static final Duration RESEND_COOLDOWN = Duration.ofSeconds(30);
     private static final Duration RESET_EXPIRY = Duration.ofMinutes(30);
+    private static final Set<String> SUPPORTED_LANGUAGES = Set.of("en", "en-IN", "hi", "de", "es", "fr", "ja");
+    private static final Set<String> LINKABLE_PROVIDERS = Set.of("google", "linkedin");
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    private TenantContextService tenantContextService;
+    private NeonObjectStorageService neonObjectStorageService;
 
     private final UserRepository userRepository;
     private final OrganizationRepository organizationRepository;
@@ -74,6 +87,14 @@ public class AuthService {
         this.properties = properties;
         this.systemConfigService = systemConfigService;
         this.emailDomainSecurityService = emailDomainSecurityService;
+    }
+
+    @Autowired(required = false)
+    public void setLifecycleHelpers(
+            TenantContextService tenantContextService,
+            NeonObjectStorageService neonObjectStorageService) {
+        this.tenantContextService = tenantContextService;
+        this.neonObjectStorageService = neonObjectStorageService;
     }
 
     public record TokenPair(String accessToken, String refreshToken, UserProfileResponse user) {}
@@ -125,6 +146,10 @@ public class AuthService {
                     "Invalid email or password.");
         }
 
+        if ("PENDING_DELETION".equalsIgnoreCase(user.getAccountStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_PENDING_DELETION",
+                    "This account is scheduled for deletion. Contact operations@ratvic.in to restore within the grace period.");
+        }
         if (isAccountBlockedStatus(user.getAccountStatus())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
                     "This account has been suspended. Contact operations@ratvic.in.");
@@ -427,17 +452,336 @@ public class AuthService {
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
         user.setFullName(request.fullName().trim());
+        user.setDisplayName(StringUtils.hasText(request.displayName()) ? request.displayName().trim() : null);
         user.setJobTitle(StringUtils.hasText(request.jobTitle()) ? request.jobTitle().trim() : null);
-        String avatarUrl = request.avatarUrl() == null ? "" : request.avatarUrl().trim();
-        if (!avatarUrl.isEmpty() && !avatarUrl.matches("^https://[^\\s]{1,500}$")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AVATAR_URL",
-                    "Profile photo URL must be a valid HTTPS URL.");
+
+        if (request.phoneNumber() != null) {
+            String cleanPhone = request.phoneNumber().trim();
+            if (!cleanPhone.isEmpty() && !cleanPhone.matches("^[+0-9()\\-\\s]{7,25}$")) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PHONE_NUMBER",
+                        "Enter a valid phone number (7 to 25 characters).");
+            }
+            user.setPhoneNumber(cleanPhone.isEmpty() ? null : cleanPhone);
         }
-        user.setAvatarUrl(avatarUrl.isEmpty() ? null : avatarUrl);
+
+        if (StringUtils.hasText(request.timezone())) {
+            String tz = request.timezone().trim();
+            try {
+                ZoneId.of(tz);
+            } catch (Exception ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TIMEZONE",
+                        "Select a valid IANA timezone.");
+            }
+            user.setTimezone(tz);
+        }
+
+        if (StringUtils.hasText(request.preferredLanguage())) {
+            String lang = request.preferredLanguage().trim();
+            if (!SUPPORTED_LANGUAGES.contains(lang)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LANGUAGE",
+                        "Unsupported language preference.");
+            }
+            user.setPreferredLanguage(lang);
+        }
+
+        String previousAvatar = user.getAvatarUrl();
+        if (request.avatarUrl() != null) {
+            String avatarUrl = request.avatarUrl().trim();
+            if (!avatarUrl.isEmpty()
+                    && !avatarUrl.matches("^https://[^\\s]{1,500}$")
+                    && !AvatarStorageService.isSelfManagedAvatarUrl(userId, avatarUrl)
+                    && !AvatarStorageService.isAllowedPresetAvatarUrl(avatarUrl)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AVATAR_URL",
+                        "Profile photo must be a valid HTTPS URL, uploaded RATVIC avatar, or built-in preset.");
+            }
+            String nextAvatar = avatarUrl.isEmpty() ? null : avatarUrl;
+            user.setAvatarUrl(nextAvatar);
+            if (!Objects.equals(previousAvatar, nextAvatar)) {
+                AvatarStorageService.extractManagedObjectKey(previousAvatar).ifPresent(oldKey -> {
+                    if (neonObjectStorageService != null && neonObjectStorageService.isEnabled()) {
+                        try {
+                            neonObjectStorageService.deleteAvatar(oldKey);
+                        } catch (ApiException ignored) {
+                        }
+                    }
+                });
+            }
+        }
+
         user = userRepository.save(user);
         auditService.record(userId, "USER_PROFILE_UPDATED", "USER", userId.toString(),
-                "SUCCESS", ipAddress, Map.of("fields", "fullName,jobTitle,avatarUrl"));
+                "SUCCESS", ipAddress, Map.of("fields", "fullName,displayName,jobTitle,phoneNumber,timezone,preferredLanguage,avatarUrl"));
         return toProfile(user);
+    }
+
+    @Transactional
+    public AuthMessageResponse changePassword(UUID userId, ChangePasswordRequest req, String ipAddress) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        boolean hasExistingPassword = StringUtils.hasText(user.getPasswordHash());
+        if (hasExistingPassword) {
+            if (!StringUtils.hasText(req.currentPassword())
+                    || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+                auditService.record(userId, "USER_PASSWORD_CHANGE_FAILED", "USER", userId.toString(),
+                        "DENIED", ipAddress, Map.of("reason", "invalid_current_password"));
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CURRENT_PASSWORD",
+                        "Current password is incorrect.");
+            }
+            if (passwordEncoder.matches(req.newPassword(), user.getPasswordHash())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_UNCHANGED",
+                        "New password must differ from your current password.");
+            }
+        } else {
+            // OAuth-only account setting a first password requires recent login (< 15 minutes).
+            if (user.getLastLoginAt() == null
+                    || user.getLastLoginAt().isBefore(Instant.now().minus(Duration.ofMinutes(15)))) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "REAUTHENTICATION_REQUIRED",
+                        "Please sign in again before setting a password on an OAuth account.");
+            }
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        userRepository.save(user);
+        auditService.record(userId, "USER_PASSWORD_CHANGED", "USER", userId.toString(),
+                "SUCCESS", ipAddress, Map.of("mode", hasExistingPassword ? "UPDATE" : "INITIAL_SET"));
+        return new AuthMessageResponse("PASSWORD_UPDATED", "Password updated successfully.", toProfile(user));
+    }
+
+    @Transactional(readOnly = true)
+    public List<OAuthAccountSummary> listConnectedAccounts(UUID userId) {
+        return oauthAccountRepository.findByUserIdOrderByCreatedAtAsc(userId).stream()
+                .map(a -> new OAuthAccountSummary(
+                        a.getProvider(),
+                        a.getEmail(),
+                        a.getProfileName(),
+                        a.isEmailVerified(),
+                        a.getVerifiedAt(),
+                        a.getCreatedAt()))
+                .toList();
+    }
+
+    @Transactional
+    public List<OAuthAccountSummary> completeVerifiedOAuthLink(
+            UUID authenticatedUserId,
+            String providerRaw,
+            String providerUserId,
+            String email,
+            boolean providerEmailVerified,
+            String fullName,
+            String avatarUrl,
+            String ipAddress) {
+        String provider = normalizeProvider(providerRaw);
+        if (!providerEmailVerified) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "OAUTH_EMAIL_NOT_VERIFIED",
+                    "The external provider did not confirm a verified email address.");
+        }
+        String normalizedEmail = emailDomainSecurityService.normalizeForLookup(email);
+        if (emailDomainSecurityService.isAccountEmailDisposable(normalizedEmail)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "DISPOSABLE_EMAIL_NOT_ALLOWED",
+                    EmailDomainSecurityService.DISPOSABLE_EMAIL_MESSAGE);
+        }
+
+        acquireLock("oauth_link:" + provider + ":" + providerUserId);
+        UserEntity user = userRepository.findById(authenticatedUserId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        Optional<OAuthAccountEntity> byProviderUid =
+                oauthAccountRepository.findByProviderAndProviderUserId(provider, providerUserId);
+        if (byProviderUid.isPresent()) {
+            OAuthAccountEntity existing = byProviderUid.get();
+            if (!existing.getUserId().equals(authenticatedUserId)) {
+                throw new ApiException(HttpStatus.CONFLICT, "OAUTH_ACCOUNT_ALREADY_LINKED",
+                        "This " + provider + " account is already connected to another RATVIC user.");
+            }
+            existing.setEmail(normalizedEmail);
+            existing.setProfileName(fullName);
+            if (StringUtils.hasText(avatarUrl)) existing.setAvatarUrl(avatarUrl);
+            existing.setEmailVerified(true);
+            existing.setVerifiedAt(Instant.now());
+            oauthAccountRepository.save(existing);
+        } else {
+            Optional<OAuthAccountEntity> existingForProvider =
+                    oauthAccountRepository.findByUserIdAndProvider(authenticatedUserId, provider);
+            OAuthAccountEntity link = existingForProvider.orElseGet(OAuthAccountEntity::new);
+            link.setUserId(authenticatedUserId);
+            link.setProvider(provider);
+            link.setProviderUserId(providerUserId);
+            link.setEmail(normalizedEmail);
+            link.setProfileName(fullName);
+            link.setAvatarUrl(avatarUrl);
+            link.setEmailVerified(true);
+            link.setVerifiedAt(Instant.now());
+            oauthAccountRepository.save(link);
+        }
+
+        auditService.record(user.getId(), "OAUTH_ACCOUNT_LINKED", "USER", user.getId().toString(),
+                "SUCCESS", ipAddress, Map.of("provider", provider));
+        return listConnectedAccounts(authenticatedUserId);
+    }
+
+    @Transactional
+    public List<OAuthAccountSummary> disconnectOAuthAccount(UUID userId, String providerRaw, String ipAddress) {
+        String provider = normalizeProvider(providerRaw);
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+        OAuthAccountEntity existing = oauthAccountRepository.findByUserIdAndProvider(userId, provider)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "OAUTH_ACCOUNT_NOT_LINKED",
+                        "No connected " + provider + " account found."));
+
+        boolean hasPassword = StringUtils.hasText(user.getPasswordHash());
+        long remainingOAuthCount = oauthAccountRepository.findByUserIdOrderByCreatedAtAsc(userId).stream()
+                .filter(a -> !a.getProvider().equalsIgnoreCase(provider))
+                .count();
+        if (!hasPassword && remainingOAuthCount == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "LAST_AUTH_METHOD_PROTECTED",
+                    "Set a password or connect another provider before disconnecting your only sign-in method.");
+        }
+
+        oauthAccountRepository.delete(existing);
+        auditService.record(userId, "OAUTH_ACCOUNT_DISCONNECTED", "USER", userId.toString(),
+                "SUCCESS", ipAddress, Map.of("provider", provider));
+        return listConnectedAccounts(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getAccountDeletionPreview(UUID userId) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        List<OrganizationMemberEntity> memberships = organizationMemberRepository.findByUserIdOrderByCreatedAtAsc(userId);
+        List<Map<String, Object>> blockingOrgs = new ArrayList<>();
+        int sharedOrgsCount = 0;
+
+        for (OrganizationMemberEntity m : memberships) {
+            OrganizationEntity org = organizationRepository.findById(m.getOrganizationId()).orElse(null);
+            if (org == null || TenantContextService.STATUS_DELETED.equalsIgnoreCase(org.getStatus())) {
+                continue;
+            }
+            sharedOrgsCount++;
+            if ("OWNER".equalsIgnoreCase(m.getMemberRole())) {
+                long ownerCount = organizationMemberRepository.findByOrganizationId(org.getId()).stream()
+                        .filter(om -> "OWNER".equalsIgnoreCase(om.getMemberRole())
+                                && !"DEACTIVATED".equalsIgnoreCase(om.getMemberStatus()))
+                        .count();
+                if (ownerCount <= 1) {
+                    blockingOrgs.add(Map.of(
+                            "id", org.getId(),
+                            "name", org.getName(),
+                            "status", org.getStatus(),
+                            "memberCount", organizationMemberRepository.countByOrganizationId(org.getId())));
+                }
+            }
+        }
+
+        boolean hasPassword = StringUtils.hasText(user.getPasswordHash());
+        boolean recentAuthValid = user.getLastLoginAt() != null
+                && user.getLastLoginAt().isAfter(Instant.now().minus(Duration.ofMinutes(15)));
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("email", user.getEmail());
+        out.put("hasPassword", hasPassword);
+        out.put("recentAuthValid", recentAuthValid);
+        out.put("canProceedNow", blockingOrgs.isEmpty());
+        out.put("blockingOwnedOrganizations", blockingOrgs);
+        out.put("activeMembershipsCount", sharedOrgsCount);
+        out.put("gracePeriodDays", 30);
+        out.put("willBeRemoved", List.of(
+                "Personal profile fields (name, job title, phone number, uploaded photo)",
+                "Connected Google and LinkedIn OAuth credentials",
+                "All active browser refresh sessions and personal API access"));
+        out.put("retainedForCompliance", List.of(
+                "Shared organization workspaces, uploaded vendor documents, invoices, and reconciliation runs remain intact for surviving team members",
+                "Immutable financial and security audit trail entries (attributed safely for regulatory compliance)"));
+        return out;
+    }
+
+    @Transactional
+    public Map<String, Object> requestAccountDeletion(
+            UUID userId, DeleteAccountRequest req, String ipAddress) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        if (!user.getEmail().equalsIgnoreCase(req.confirmationEmail().trim())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "CONFIRMATION_EMAIL_MISMATCH",
+                    "Enter your exact login email address to confirm account deletion.");
+        }
+        if (!req.acknowledgeRetention()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "RETENTION_ACKNOWLEDGEMENT_REQUIRED",
+                    "Acknowledge the data deletion and compliance retention terms before proceeding.");
+        }
+
+        if (StringUtils.hasText(user.getPasswordHash())) {
+            if (!StringUtils.hasText(req.currentPassword())
+                    || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CURRENT_PASSWORD",
+                        "Current password verification failed.");
+            }
+        } else if (user.getLastLoginAt() == null
+                || user.getLastLoginAt().isBefore(Instant.now().minus(Duration.ofMinutes(15)))) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "REAUTHENTICATION_REQUIRED",
+                    "Please sign in again before deleting your account.");
+        }
+
+        Map<String, Object> preview = getAccountDeletionPreview(userId);
+        if (!Boolean.TRUE.equals(preview.get("canProceedNow"))) {
+            throw new ApiException(HttpStatus.CONFLICT, "OWNERSHIP_TRANSFER_OR_CLOSURE_REQUIRED",
+                    "Transfer ownership or close/delete organizations where you are the sole remaining OWNER before deleting your account.");
+        }
+
+        Instant now = Instant.now();
+        Instant scheduledFor = now.plus(30, ChronoUnit.DAYS);
+
+        // Detach memberships ONLY from remaining multi-owner/member orgs (shared org data stays intact!).
+        for (OrganizationMemberEntity m : organizationMemberRepository.findByUserIdOrderByCreatedAtAsc(userId)) {
+            organizationMemberRepository.delete(m);
+        }
+
+        // Remove OAuth links and revoke all sessions cleanly.
+        for (OAuthAccountEntity link : oauthAccountRepository.findByUserIdOrderByCreatedAtAsc(userId)) {
+            oauthAccountRepository.delete(link);
+        }
+        refreshTokenRepository.revokeAllForUser(userId, now);
+
+        AvatarStorageService.extractManagedObjectKey(user.getAvatarUrl()).ifPresent(oldKey -> {
+            if (neonObjectStorageService != null && neonObjectStorageService.isEnabled()) {
+                try {
+                    neonObjectStorageService.deleteAvatar(oldKey);
+                } catch (ApiException ignored) {
+                }
+            }
+        });
+
+        user.setAvatarUrl(null);
+        user.setAccountStatus("PENDING_DELETION");
+        user.setDeletionRequestedAt(now);
+        user.setDeletionScheduledFor(scheduledFor);
+        userRepository.save(user);
+
+        auditService.record(userId, "ACCOUNT_DELETION_REQUESTED", "USER", userId.toString(),
+                "SUCCESS", ipAddress, Map.of("scheduledFor", scheduledFor.toString(), "gracePeriodDays", 30));
+        return Map.of(
+                "status", "PENDING_DELETION",
+                "deletionRequestedAt", now,
+                "deletionScheduledFor", scheduledFor,
+                "message", "Account deletion scheduled with a 30-day grace period. Shared organization records remain intact.");
+    }
+
+    private String normalizeProvider(String raw) {
+        String p = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        if (!LINKABLE_PROVIDERS.contains(p)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_OAUTH_PROVIDER",
+                    "Supported providers are google and linkedin.");
+        }
+        return p;
+    }
+
+    private void acquireLock(String key) {
+        if (entityManager != null) {
+            entityManager.createNativeQuery("SELECT pg_advisory_xact_lock(hashtext(:lockKey))")
+                    .setParameter("lockKey", key)
+                    .getSingleResult();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -536,6 +880,27 @@ public class AuthService {
             String avatarUrl,
             String userAgent,
             String ipAddress) {
+        return upsertOAuthLogin(provider, providerUserId, email, true, fullName, avatarUrl, userAgent, ipAddress);
+    }
+
+    @Transactional
+    public TokenPair upsertOAuthLogin(
+            String providerRaw,
+            String providerUserId,
+            String email,
+            boolean providerEmailVerified,
+            String fullName,
+            String avatarUrl,
+            String userAgent,
+            String ipAddress) {
+        String provider = providerRaw == null ? "" : providerRaw.trim().toLowerCase(Locale.ROOT);
+        if (!providerEmailVerified) {
+            auditService.record(null, "OAUTH_UNVERIFIED_EMAIL_BLOCKED", "oauth_login",
+                    provider, "DENIED", ipAddress, Map.of("provider", provider));
+            throw new ApiException(HttpStatus.FORBIDDEN, "OAUTH_EMAIL_NOT_VERIFIED",
+                    "Your OAuth provider did not assert a verified email address.");
+        }
+
         String normalizedEmail = emailDomainSecurityService.normalizeForLookup(email);
         if (emailDomainSecurityService.isAccountEmailDisposable(normalizedEmail)) {
             auditService.record(null, "OAUTH_DISPOSABLE_EMAIL_BLOCKED", "oauth_login",
@@ -544,15 +909,38 @@ public class AuthService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "DISPOSABLE_EMAIL_NOT_ALLOWED",
                     EmailDomainSecurityService.DISPOSABLE_EMAIL_MESSAGE);
         }
+
+        // Serialize concurrent OAuth callbacks for the same provider subject or email so duplicates never occur.
+        acquireLock("oauth_login:" + provider + ":" + providerUserId);
+        acquireLock("oauth_email:" + normalizedEmail);
+
         Optional<OAuthAccountEntity> existingLink = oauthAccountRepository
                 .findByProviderAndProviderUserId(provider, providerUserId);
 
         UserEntity user;
+        boolean newlyCreatedUser = false;
         if (existingLink.isPresent()) {
             user = userRepository.findById(existingLink.get().getUserId())
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Linked user not found."));
+            OAuthAccountEntity existingOAuth = existingLink.get();
+            existingOAuth.setEmail(normalizedEmail);
+            if (StringUtils.hasText(fullName)) existingOAuth.setProfileName(fullName.trim());
+            existingOAuth.setEmailVerified(true);
+            if (existingOAuth.getVerifiedAt() == null) existingOAuth.setVerifiedAt(Instant.now());
+            oauthAccountRepository.save(existingOAuth);
         } else {
-            user = userRepository.findByEmailIgnoreCase(normalizedEmail).orElseGet(() -> {
+            Optional<UserEntity> matchedByEmail = userRepository.findByEmailIgnoreCase(normalizedEmail);
+            if (matchedByEmail.isPresent()) {
+                user = matchedByEmail.get();
+                // Security rule: NEVER merge into an unverified email account without explicit verification!
+                if (!user.isEmailVerified()) {
+                    auditService.record(user.getId(), "OAUTH_UNVERIFIED_MERGE_BLOCKED", "USER",
+                            user.getId().toString(), "DENIED", ipAddress,
+                            Map.of("provider", provider));
+                    throw new ApiException(HttpStatus.FORBIDDEN, "OAUTH_UNVERIFIED_ACCOUNT_CONFLICT",
+                            "An unverified account already exists for this email. Verify your email first before linking external sign-in.");
+                }
+            } else {
                 UserEntity created = new UserEntity();
                 created.setEmail(normalizedEmail);
                 created.setFullName(StringUtils.hasText(fullName) ? fullName.trim() : normalizedEmail);
@@ -561,8 +949,9 @@ public class AuthService {
                 created.setAccountStatus("ACTIVE");
                 created.setEmailVerified(true);
                 created.setEmailVerifiedAt(Instant.now());
-                return userRepository.save(created);
-            });
+                user = userRepository.saveAndFlush(created);
+                newlyCreatedUser = true;
+            }
 
             OAuthAccountEntity link = new OAuthAccountEntity();
             link.setUserId(user.getId());
@@ -571,9 +960,17 @@ public class AuthService {
             link.setEmail(normalizedEmail);
             link.setProfileName(fullName);
             link.setAvatarUrl(avatarUrl);
+            link.setEmailVerified(true);
+            link.setVerifiedAt(Instant.now());
             oauthAccountRepository.save(link);
         }
 
+        if ("PENDING_DELETION".equalsIgnoreCase(user.getAccountStatus())) {
+            auditService.record(user.getId(), "OAUTH_LOGIN", "USER", user.getId().toString(), "BLOCKED", ipAddress,
+                    Map.of("provider", provider, "reason", "account_pending_deletion"));
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_PENDING_DELETION",
+                    "This account is scheduled for deletion. Contact operations@ratvic.in to restore within the grace period.");
+        }
         if (isAccountBlockedStatus(user.getAccountStatus())) {
             auditService.record(user.getId(), "OAUTH_LOGIN", "USER", user.getId().toString(), "BLOCKED", ipAddress,
                     Map.of("provider", provider, "reason", "account_suspended"));
@@ -588,19 +985,19 @@ public class AuthService {
                     "Your account email uses a temporary or disposable domain. Replace it with a permanent email address and verify to sign in.");
         }
 
-        if (!user.isEmailVerified()) {
-            user.setEmailVerified(true);
-            user.setEmailVerifiedAt(Instant.now());
-            user.setAccountStatus("ACTIVE");
-        }
         if (StringUtils.hasText(avatarUrl) && !StringUtils.hasText(user.getAvatarUrl())) {
             user.setAvatarUrl(avatarUrl);
         }
         user.setLastLoginAt(Instant.now());
         userRepository.save(user);
 
+        // First-time OAuth signup creates AT MOST ONE default workspace idempotently; returning users keep existing memberships.
+        if (newlyCreatedUser && tenantContextService != null) {
+            tenantContextService.ensureSingleDefaultOrganizationLocked(user.getId(), null);
+        }
+
         auditService.record(user.getId(), "OAUTH_LOGIN", "USER", user.getId().toString(), "SUCCESS", ipAddress,
-                Map.of("provider", provider));
+                Map.of("provider", provider, "newAccount", newlyCreatedUser));
         return issueTokenPair(user, UUID.randomUUID(), userAgent, ipAddress);
     }
 
@@ -672,6 +1069,10 @@ public class AuthService {
     }
 
     private void createOrganizationForUser(UserEntity user, String companyName) {
+        if (tenantContextService != null) {
+            tenantContextService.ensureSingleDefaultOrganizationLocked(user.getId(), companyName);
+            return;
+        }
         String baseSlug = companyName.toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", "-")
                 .replaceAll("^-|-$", "");
@@ -683,6 +1084,9 @@ public class AuthService {
         OrganizationEntity org = new OrganizationEntity();
         org.setName(companyName);
         org.setSlug(uniqueSlug);
+        org.setDefaultPersonal(true);
+        org.setOwnerUserId(user.getId());
+        org.setOwnerEmail(user.getEmail());
         org = organizationRepository.save(org);
 
         OrganizationMemberEntity member = new OrganizationMemberEntity();
@@ -694,23 +1098,46 @@ public class AuthService {
 
     private UserProfileResponse toProfile(UserEntity user) {
         OrganizationEntity org = organizationMemberRepository.findByUserIdOrderByCreatedAtAsc(user.getId()).stream()
+                .filter(m -> !"DEACTIVATED".equalsIgnoreCase(m.getMemberStatus()))
+                .map(m -> organizationRepository.findById(m.getOrganizationId()).orElse(null))
+                .filter(Objects::nonNull)
+                .filter(o -> !TenantContextService.STATUS_DELETED.equalsIgnoreCase(o.getStatus())
+                        && !TenantContextService.STATUS_ARCHIVED.equalsIgnoreCase(o.getStatus()))
                 .findFirst()
-                .flatMap(m -> organizationRepository.findById(m.getOrganizationId()))
                 .orElse(null);
+
+        List<OAuthAccountSummary> connected = oauthAccountRepository.findByUserIdOrderByCreatedAtAsc(user.getId())
+                .stream()
+                .map(a -> new OAuthAccountSummary(
+                        a.getProvider(),
+                        a.getEmail(),
+                        a.getProfileName(),
+                        a.isEmailVerified(),
+                        a.getVerifiedAt(),
+                        a.getCreatedAt()))
+                .toList();
 
         return new UserProfileResponse(
                 user.getId(),
                 user.getEmail(),
                 user.getFullName(),
+                user.getDisplayName(),
                 user.getJobTitle(),
+                user.getPhoneNumber(),
+                user.getTimezone() != null ? user.getTimezone() : "Asia/Kolkata",
+                user.getPreferredLanguage() != null ? user.getPreferredLanguage() : "en",
                 user.getAvatarUrl(),
                 user.getRole(),
                 user.getAccountStatus(),
                 user.isEmailVerified(),
                 user.isOnboardingCompleted(),
+                StringUtils.hasText(user.getPasswordHash()),
                 org != null ? org.getId() : null,
                 org != null ? org.getName() : null,
-                user.getLastLoginAt());
+                user.getLastLoginAt(),
+                user.getDeletionRequestedAt(),
+                user.getDeletionScheduledFor(),
+                connected);
     }
 
     @Transactional
@@ -931,7 +1358,9 @@ public class AuthService {
     }
 
     private static boolean isAccountBlockedStatus(String status) {
-        return "SUSPENDED".equalsIgnoreCase(status) || "DISABLED".equalsIgnoreCase(status);
+        return "SUSPENDED".equalsIgnoreCase(status)
+                || "DISABLED".equalsIgnoreCase(status)
+                || "PENDING_DELETION".equalsIgnoreCase(status);
     }
 
     private String safeDomain(String email) {

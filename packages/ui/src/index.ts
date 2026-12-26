@@ -8,6 +8,7 @@ export * from "./components/FormFields";
 export * from "./components/MarketingBlocks";
 export * from "./components/NavigationBlocks";
 export * from "./components/ThemeSwitcher";
+export * from "./design-system/avatars";
 export * from "./design-system/icons";
 export * from "./design-system/WorkspaceShell";
 export * from "./theme";

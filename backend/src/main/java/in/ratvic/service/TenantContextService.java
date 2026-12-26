@@ -11,6 +11,7 @@ import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,9 @@ public class TenantContextService {
 
     public static final Set<String> ORG_ADMIN_ROLES = Set.of("OWNER", "ADMIN");
     public static final Set<String> ALLOWED_MEMBER_ROLES = Set.of("OWNER", "ADMIN", "OPERATOR", "MEMBER", "VIEWER");
+    public static final String STATUS_ACTIVE = "ACTIVE";
+    public static final String STATUS_ARCHIVED = "ARCHIVED";
+    public static final String STATUS_DELETED = "DELETED";
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -65,13 +69,27 @@ public class TenantContextService {
             ensureWorkspaceActive(orgId);
             bindPostgresOrgContext(orgId);
         } else {
-            orgId = memberRepository.findByUserIdOrderByCreatedAtAsc(userId).stream()
+            List<OrganizationMemberEntity> memberships = memberRepository.findByUserIdOrderByCreatedAtAsc(userId);
+            Optional<UUID> firstActiveOrgId = memberships.stream()
+                    .filter(m -> !"DEACTIVATED".equalsIgnoreCase(m.getMemberStatus()))
                     .map(OrganizationMemberEntity::getOrganizationId)
                     .filter(id -> organizationRepository.findById(id)
-                            .map(org -> !"ARCHIVED".equalsIgnoreCase(org.getStatus()))
+                            .map(org -> !STATUS_ARCHIVED.equalsIgnoreCase(org.getStatus())
+                                    && !STATUS_DELETED.equalsIgnoreCase(org.getStatus()))
                             .orElse(false))
-                    .findFirst()
-                    .orElseGet(() -> provisionDefaultOrganization(userId));
+                    .findFirst();
+
+            if (firstActiveOrgId.isPresent()) {
+                orgId = firstActiveOrgId.get();
+            } else if (!memberships.isEmpty()) {
+                // Returning users who archived or closed their workspaces must restore or explicitly create one — never silently spawn duplicates.
+                throw new ApiException(
+                        HttpStatus.CONFLICT,
+                        "NO_ACTIVE_WORKSPACE",
+                        "No active workspace is currently selected or available. Restore an archived workspace or create a new organization.");
+            } else {
+                orgId = ensureSingleDefaultOrganizationLocked(userId, null);
+            }
             bindPostgresOrgContext(orgId);
         }
         return orgId;
@@ -80,7 +98,10 @@ public class TenantContextService {
     private void ensureWorkspaceActive(UUID orgId) {
         OrganizationEntity org = organizationRepository.findById(orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORGANIZATION_NOT_FOUND", "Organization not found."));
-        if ("ARCHIVED".equalsIgnoreCase(org.getStatus())) {
+        if (STATUS_DELETED.equalsIgnoreCase(org.getStatus())) {
+            throw new ApiException(HttpStatus.GONE, "WORKSPACE_DELETED", "This workspace has been closed.");
+        }
+        if (STATUS_ARCHIVED.equalsIgnoreCase(org.getStatus())) {
             throw new ApiException(HttpStatus.GONE, "WORKSPACE_ARCHIVED", "This workspace has been archived.");
         }
     }
@@ -107,12 +128,29 @@ public class TenantContextService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listOrganizationsForUser(UUID userId) {
+        return listOrganizationsForUser(userId, false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listOrganizationsForUser(UUID userId, boolean includeArchived) {
         List<OrganizationMemberEntity> memberships = memberRepository.findByUserIdOrderByCreatedAtAsc(userId);
-        List<Map<String, Object>> result = new ArrayList<>();
+        Map<UUID, Map<String, Object>> deduplicated = new LinkedHashMap<>();
         for (OrganizationMemberEntity m : memberships) {
-            organizationRepository.findById(m.getOrganizationId()).ifPresent(org -> result.add(toOrgMap(org, m.getMemberRole())));
+            if ("DEACTIVATED".equalsIgnoreCase(m.getMemberStatus())) {
+                continue;
+            }
+            organizationRepository.findById(m.getOrganizationId()).ifPresent(org -> {
+                String st = org.getStatus() == null ? STATUS_ACTIVE : org.getStatus().toUpperCase(Locale.ROOT);
+                if (STATUS_DELETED.equals(st)) {
+                    return;
+                }
+                if (STATUS_ARCHIVED.equals(st) && !includeArchived) {
+                    return;
+                }
+                deduplicated.putIfAbsent(org.getId(), toOrgMap(org, m.getMemberRole()));
+            });
         }
-        return result;
+        return new ArrayList<>(deduplicated.values());
     }
 
     @Transactional
@@ -134,25 +172,71 @@ public class TenantContextService {
             String companySize,
             String country) {
         String cleanName = (name == null || name.isBlank()) ? "Enterprise Workspace" : name.trim();
-        OrganizationEntity org = saveOrganizationAndOwner(cleanName, userId, industry, companySize, country);
+        OrganizationEntity org = saveOrganizationAndOwner(cleanName, userId, industry, companySize, country, false);
         bindPostgresOrgContext(org.getId());
         seedWorkspaceDefaults(org.getId());
         return toOrgMap(org, "OWNER");
     }
 
-    private UUID provisionDefaultOrganization(UUID userId) {
+    /**
+     * Serializes first-time personal workspace provisioning per user using PostgreSQL transaction-scoped advisory locks
+     * plus partial unique index {@code uk_organizations_single_default_per_owner}. Never creates duplicates on
+     * concurrent OAuth callbacks, parallel dashboard loads, or returning logins.
+     */
+    @Transactional
+    public UUID ensureSingleDefaultOrganizationLocked(UUID userId, String preferredWorkspaceName) {
+        entityManager.createNativeQuery("SELECT pg_advisory_xact_lock(hashtext(:lockKey))")
+                .setParameter("lockKey", "org_provision:" + userId)
+                .getSingleResult();
+
+        List<OrganizationMemberEntity> existingMemberships = memberRepository.findByUserIdOrderByCreatedAtAsc(userId);
+        Optional<UUID> existingActive = existingMemberships.stream()
+                .filter(m -> !"DEACTIVATED".equalsIgnoreCase(m.getMemberStatus()))
+                .map(OrganizationMemberEntity::getOrganizationId)
+                .filter(id -> organizationRepository.findById(id)
+                        .map(o -> !STATUS_ARCHIVED.equalsIgnoreCase(o.getStatus())
+                                && !STATUS_DELETED.equalsIgnoreCase(o.getStatus()))
+                        .orElse(false))
+                .findFirst();
+        if (existingActive.isPresent()) {
+            return existingActive.get();
+        }
+        if (!existingMemberships.isEmpty()) {
+            return existingMemberships.get(0).getOrganizationId();
+        }
+
+        Optional<OrganizationEntity> existingDefault =
+                organizationRepository.findFirstByOwnerUserIdAndDefaultPersonalTrue(userId);
+        if (existingDefault.isPresent()) {
+            OrganizationEntity canonical = existingDefault.get();
+            if (memberRepository.findByOrganizationIdAndUserId(canonical.getId(), userId).isEmpty()) {
+                OrganizationMemberEntity member = new OrganizationMemberEntity();
+                member.setOrganizationId(canonical.getId());
+                member.setUserId(userId);
+                member.setMemberRole("OWNER");
+                memberRepository.save(member);
+            }
+            return canonical.getId();
+        }
+
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+        String cleanBaseName = (preferredWorkspaceName != null && !preferredWorkspaceName.isBlank())
+                ? preferredWorkspaceName.trim()
+                : ((user.getFullName() != null && !user.getFullName().isBlank())
+                        ? user.getFullName().trim() + " Workspace"
+                        : "Personal Workspace");
 
-        OrganizationEntity org = saveOrganizationAndOwner(
-                user.getFullName() + " Workspace",
-                userId,
-                null,
-                null,
-                null);
-        bindPostgresOrgContext(org.getId());
-        seedWorkspaceDefaults(org.getId());
-        return org.getId();
+        try {
+            OrganizationEntity org = saveOrganizationAndOwner(cleanBaseName, userId, null, null, null, true);
+            bindPostgresOrgContext(org.getId());
+            seedWorkspaceDefaults(org.getId());
+            return org.getId();
+        } catch (DataIntegrityViolationException ex) {
+            return organizationRepository.findFirstByOwnerUserIdAndDefaultPersonalTrue(userId)
+                    .map(OrganizationEntity::getId)
+                    .orElseThrow(() -> ex);
+        }
     }
 
     private OrganizationEntity saveOrganizationAndOwner(
@@ -160,26 +244,33 @@ public class TenantContextService {
             UUID ownerUserId,
             String industry,
             String companySize,
-            String country) {
+            String country,
+            boolean defaultPersonal) {
         String baseSlug = name.toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", "-")
                 .replaceAll("^-|-$", "");
         if (baseSlug.isEmpty()) {
             baseSlug = "ws";
         }
+        UserEntity owner = userRepository.findById(ownerUserId).orElse(null);
         OrganizationEntity org = new OrganizationEntity();
         org.setName(name);
         org.setSlug(baseSlug + "-" + UUID.randomUUID().toString().substring(0, 8));
         org.setIndustry(industry);
         org.setCompanySize(companySize);
         org.setCountry(country);
-        org = organizationRepository.save(org);
+        org.setDefaultPersonal(defaultPersonal);
+        org.setOwnerUserId(ownerUserId);
+        if (owner != null) {
+            org.setOwnerEmail(owner.getEmail());
+        }
+        org = organizationRepository.saveAndFlush(org);
 
         OrganizationMemberEntity member = new OrganizationMemberEntity();
         member.setOrganizationId(org.getId());
         member.setUserId(ownerUserId);
         member.setMemberRole("OWNER");
-        memberRepository.save(member);
+        memberRepository.saveAndFlush(member);
         return org;
     }
 
@@ -227,13 +318,21 @@ public class TenantContextService {
         map.put("id", org.getId());
         map.put("name", org.getName());
         map.put("slug", org.getSlug());
+        map.put("description", org.getDescription());
         map.put("industry", org.getIndustry());
         map.put("companySize", org.getCompanySize());
         map.put("country", org.getCountry());
         map.put("website", org.getWebsite());
         map.put("primaryContact", org.getPrimaryContact());
         map.put("businessEmail", org.getBusinessEmail());
+        map.put("businessPhone", org.getBusinessPhone());
+        map.put("ownerEmail", org.getOwnerEmail());
+        map.put("ownerUserId", org.getOwnerUserId());
+        map.put("logoUrl", org.getLogoUrl());
+        map.put("logoIcon", org.getLogoIcon());
+        map.put("isDefaultPersonal", org.isDefaultPersonal());
         map.put("status", org.getStatus());
+        map.put("archivedAt", org.getArchivedAt());
         map.put("gstin", org.getGstin());
         map.put("billingAddress", org.getBillingAddress());
         map.put("defaultCurrency", org.getDefaultCurrency());

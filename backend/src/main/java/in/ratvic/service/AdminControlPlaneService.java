@@ -59,6 +59,7 @@ public class AdminControlPlaneService {
     private RustEngineClient rustEngineClient;
     private DoclingClient doclingClient;
     private AgentOrchestratorClient orchestratorClient;
+    private ReconciliationRunRepository reconciliationRunRepo;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public AdminControlPlaneService(
@@ -236,6 +237,10 @@ public class AdminControlPlaneService {
                 .toList();
     }
 
+    @Autowired(required = false)
+    public void setReconciliationRunRepo(ReconciliationRunRepository reconciliationRunRepo) {
+        this.reconciliationRunRepo = reconciliationRunRepo;
+    }
     @Transactional(readOnly = true)
     public Map<String, Object> findDuplicateOrganizations() {
         bypassRls();
@@ -243,49 +248,161 @@ public class AdminControlPlaneService {
         Map<UUID, Long> memberCounts = toCountMap(memberRepo.countGroupedByOrganizationId());
         Map<UUID, Long> agentCounts = toCountMap(agentRepo.countGroupedByOrganizationId());
         Map<UUID, Long> integrationCounts = toCountMap(integrationRepo.countGroupedByOrganizationId());
+        Map<String, List<OrganizationEntity>> byOwnerAndName = new LinkedHashMap<>();
         Map<String, List<OrganizationEntity>> byNormalizedName = new LinkedHashMap<>();
         Map<String, List<OrganizationEntity>> byGstin = new LinkedHashMap<>();
+
         for (OrganizationEntity org : orgs) {
+            if ("DELETED".equalsIgnoreCase(org.getStatus())) {
+                continue;
+            }
             String normName = org.getName() == null ? "" : org.getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "");
             if (!normName.isBlank()) {
                 byNormalizedName.computeIfAbsent(normName, k -> new ArrayList<>()).add(org);
+                if (org.getOwnerUserId() != null) {
+                    byOwnerAndName.computeIfAbsent(org.getOwnerUserId() + ":" + normName, k -> new ArrayList<>()).add(org);
+                }
             }
             if (StringUtils.hasText(org.getGstin())) {
                 byGstin.computeIfAbsent(org.getGstin().trim().toUpperCase(Locale.ROOT), k -> new ArrayList<>()).add(org);
             }
         }
+
         List<Map<String, Object>> duplicateClusters = new ArrayList<>();
-        byNormalizedName.forEach((key, group) -> {
-            if (group.size() > 1) {
-                duplicateClusters.add(Map.of(
-                        "matchType", "NORMALIZED_NAME",
-                        "matchKey", key,
-                        "count", group.size(),
-                        "organizations", group.stream().map(o -> toOrgSummary(
-                                o,
-                                memberCounts.getOrDefault(o.getId(), 0L),
-                                agentCounts.getOrDefault(o.getId(), 0L),
-                                integrationCounts.getOrDefault(o.getId(), 0L))).toList()));
-            }
-        });
-        byGstin.forEach((key, group) -> {
-            if (group.size() > 1) {
-                duplicateClusters.add(Map.of(
-                        "matchType", "GSTIN",
-                        "matchKey", key,
-                        "count", group.size(),
-                        "organizations", group.stream().map(o -> toOrgSummary(
-                                o,
-                                memberCounts.getOrDefault(o.getId(), 0L),
-                                agentCounts.getOrDefault(o.getId(), 0L),
-                                integrationCounts.getOrDefault(o.getId(), 0L))).toList()));
-            }
-        });
+        appendDuplicateClusters(duplicateClusters, "OWNER_AND_NORMALIZED_NAME", byOwnerAndName, memberCounts, agentCounts, integrationCounts);
+        appendDuplicateClusters(duplicateClusters, "NORMALIZED_NAME", byNormalizedName, memberCounts, agentCounts, integrationCounts);
+        appendDuplicateClusters(duplicateClusters, "GSTIN", byGstin, memberCounts, agentCounts, integrationCounts);
+
         return Map.of(
                 "totalOrganizationsScanned", orgs.size(),
                 "duplicateClusterCount", duplicateClusters.size(),
                 "clusters", duplicateClusters,
-                "policyNote", "Detected duplicate candidates for non-destructive administrative review; zero records modified automatically.");
+                "policyNote", "Dry-run duplicate inventory only. Non-empty organizations with documents, reconciliations, invoices, or active integrations are protected from cleanup.");
+    }
+
+    @Transactional
+    public Map<String, Object> cleanupEmptyDuplicateOrganizations(UUID actorUserId, Map<String, Object> body, String ip) {
+        bypassRls();
+        boolean dryRun = body.get("dryRun") == null
+                || Boolean.TRUE.equals(body.get("dryRun"))
+                || "true".equalsIgnoreCase(String.valueOf(body.get("dryRun")));
+        String phrase = body.get("confirmationPhrase") == null ? "" : String.valueOf(body.get("confirmationPhrase")).trim();
+
+        Object rawIds = body.get("organizationIds");
+        if (!(rawIds instanceof List<?> idList) || idList.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "ORGANIZATION_IDS_REQUIRED",
+                    "Specify duplicate organizationIds to inspect or clean up.");
+        }
+
+        List<UUID> targetIds = new ArrayList<>();
+        for (Object item : idList) {
+            try {
+                targetIds.add(UUID.fromString(String.valueOf(item).trim()));
+            } catch (Exception ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ORGANIZATION_ID", "Invalid organization UUID: " + item);
+            }
+        }
+
+        if (!dryRun && !"ARCHIVE_EMPTY_DUPLICATES".equals(phrase)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "CONFIRMATION_PHRASE_REQUIRED",
+                    "Execute with dryRun=false requires confirmationPhrase='ARCHIVE_EMPTY_DUPLICATES'.");
+        }
+
+        List<Map<String, Object>> plan = new ArrayList<>();
+        int archivedCount = 0;
+
+        for (UUID orgId : targetIds) {
+            OrganizationEntity org = orgRepo.findById(orgId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORGANIZATION_NOT_FOUND", "Organization not found: " + orgId));
+            Map<String, Object> counts = buildInventoryCounts(org);
+            boolean safeEmpty = Boolean.TRUE.equals(counts.get("safeToArchiveEmptyDuplicate"));
+            if (!safeEmpty) {
+                throw new ApiException(HttpStatus.CONFLICT, "NON_EMPTY_ORGANIZATION_PROTECTED",
+                        "Organization '" + org.getName() + "' contains user documents, reconciliations, invoices, active integrations, or multiple members and cannot be cleaned up automatically.");
+            }
+            if (!dryRun && !"ARCHIVED".equalsIgnoreCase(org.getStatus()) && !"DELETED".equalsIgnoreCase(org.getStatus())) {
+                org.setStatus("ARCHIVED");
+                org.setArchivedAt(Instant.now());
+                orgRepo.save(org);
+                archivedCount++;
+                auditService.record(orgId, actorUserId, "DUPLICATE_ORG_ARCHIVED", "ORGANIZATION", orgId.toString(),
+                        "SUCCESS", ip, Map.of("name", org.getName(), "cleanupMode", "EMPTY_DUPLICATE"));
+            }
+            Map<String, Object> entry = new LinkedHashMap<>(counts);
+            entry.put("action", dryRun ? "WOULD_ARCHIVE_EMPTY_DUPLICATE" : "ARCHIVED");
+            plan.add(entry);
+        }
+
+        return Map.of(
+                "dryRun", dryRun,
+                "processedCount", plan.size(),
+                "archivedCount", archivedCount,
+                "items", plan);
+    }
+
+    private void appendDuplicateClusters(
+            List<Map<String, Object>> out,
+            String matchType,
+            Map<String, List<OrganizationEntity>> groups,
+            Map<UUID, Long> memberCounts,
+            Map<UUID, Long> agentCounts,
+            Map<UUID, Long> integrationCounts) {
+        groups.forEach((key, group) -> {
+            if (group.size() <= 1) {
+                return;
+            }
+            List<OrganizationEntity> sorted = group.stream()
+                    .sorted(Comparator.comparing(OrganizationEntity::getCreatedAt))
+                    .toList();
+            UUID canonicalId = sorted.get(0).getId();
+            List<Map<String, Object>> enriched = new ArrayList<>();
+            for (OrganizationEntity o : sorted) {
+                Map<String, Object> row = new LinkedHashMap<>(toOrgSummary(
+                        o,
+                        memberCounts.getOrDefault(o.getId(), 0L),
+                        agentCounts.getOrDefault(o.getId(), 0L),
+                        integrationCounts.getOrDefault(o.getId(), 0L)));
+                row.putAll(buildInventoryCounts(o));
+                row.put("canonical", o.getId().equals(canonicalId));
+                enriched.add(row);
+            }
+            out.add(Map.of(
+                    "matchType", matchType,
+                    "matchKey", key,
+                    "canonicalOrganizationId", canonicalId,
+                    "count", enriched.size(),
+                    "organizations", enriched));
+        });
+    }
+
+    private Map<String, Object> buildInventoryCounts(OrganizationEntity o) {
+        long members = memberRepo.countByOrganizationId(o.getId());
+        long documents = documentRepo.countByOrganizationId(o.getId());
+        long reconciliations = reconciliationRunRepo != null ? reconciliationRunRepo.countByOrganizationId(o.getId()) : 0L;
+        long connectedIntegrations = integrationRepo.countByOrganizationIdAndStatus(o.getId(), "CONNECTED");
+        List<OrganizationSubscriptionEntity> subs =
+                subscriptionRepo.findByOrganizationIdOrOrganizationNameIgnoreCaseOrderByUpdatedAtDesc(o.getId(), o.getName());
+        long invoices = 0;
+        for (OrganizationSubscriptionEntity s : subs) {
+            invoices += invoiceRepo.findBySubscriptionIdOrderByCreatedAtDesc(s.getId()).size();
+        }
+        long audits = auditRepo.countByOrganizationId(o.getId());
+        boolean safeEmpty = documents == 0 && reconciliations == 0 && invoices == 0
+                && connectedIntegrations == 0 && members <= 1;
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", o.getId());
+        m.put("name", o.getName());
+        m.put("status", o.getStatus());
+        m.put("createdAt", o.getCreatedAt());
+        m.put("memberCount", members);
+        m.put("documentCount", documents);
+        m.put("reconciliationCount", reconciliations);
+        m.put("invoiceCount", invoices);
+        m.put("connectedIntegrationCount", connectedIntegrations);
+        m.put("auditLogCount", audits);
+        m.put("safeToArchiveEmptyDuplicate", safeEmpty);
+        return m;
     }
 
     @Transactional

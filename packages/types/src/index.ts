@@ -1,19 +1,48 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
+export interface OAuthAccountSummary {
+  provider: string;
+  email?: string | null;
+  profileName?: string | null;
+  emailVerified: boolean;
+  verifiedAt?: string | null;
+  linkedAt: string;
+}
+
 export interface UserProfile {
   id: string;
   email: string;
   fullName: string;
+  displayName?: string | null;
   jobTitle?: string | null;
+  phoneNumber?: string | null;
+  timezone?: string | null;
+  preferredLanguage?: string | null;
   avatarUrl?: string | null;
   role: string;
   accountStatus: string;
   emailVerified: boolean;
   onboardingCompleted: boolean;
+  hasPassword?: boolean;
   disposableDomainFlagged?: boolean;
   organizationId?: string | null;
   organizationName?: string | null;
   lastLoginAt?: string | null;
+  deletionRequestedAt?: string | null;
+  deletionScheduledFor?: string | null;
+  connectedAccounts?: OAuthAccountSummary[];
+}
+
+export interface AccountDeletionPreview {
+  email: string;
+  hasPassword: boolean;
+  recentAuthValid: boolean;
+  canProceedNow: boolean;
+  blockingOwnedOrganizations: Array<{ id: string; name: string; status: string; memberCount: number }>;
+  activeMembershipsCount: number;
+  gracePeriodDays: number;
+  willBeRemoved: string[];
+  retainedForCompliance: string[];
 }
 
 export interface AuthMessageResponse {
@@ -429,6 +458,9 @@ export interface OrganizationMemberItem {
   userId: string;
   email: string;
   fullName: string;
+  displayName?: string | null;
+  jobTitle?: string | null;
+  avatarUrl?: string | null;
   memberRole: string;
   memberStatus?: "ACTIVE" | "DEACTIVATED";
   accountStatus: string;
@@ -512,12 +544,21 @@ export interface OrganizationSummary {
   id: string;
   name: string;
   slug: string;
+  description?: string | null;
   industry?: string | null;
   companySize?: string | null;
   country?: string | null;
   website?: string | null;
   primaryContact?: string | null;
   businessEmail?: string | null;
+  businessPhone?: string | null;
+  ownerEmail?: string | null;
+  ownerUserId?: string | null;
+  logoUrl?: string | null;
+  logoIcon?: string | null;
+  isDefaultPersonal?: boolean;
+  status?: string;
+  archivedAt?: string | null;
   gstin?: string | null;
   billingAddress?: string | null;
   defaultCurrency?: string;
@@ -526,6 +567,25 @@ export interface OrganizationSummary {
   missingProfileFields?: string[];
   memberRole: string;
   createdAt: string;
+}
+
+export interface OrgDeletionPreview {
+  id: string;
+  name: string;
+  status: string;
+  isDefaultPersonal: boolean;
+  memberCount: number;
+  documentCount: number;
+  reconciliationCount: number;
+  invoiceCount: number;
+  integrationCount: number;
+  connectedIntegrationCount: number;
+  agentCount: number;
+  auditLogCount: number;
+  hasPassword: boolean;
+  recentAuthValid: boolean;
+  legalRetentionApplies: boolean;
+  consequences: string[];
 }
 
 export interface AuthSessionItem {

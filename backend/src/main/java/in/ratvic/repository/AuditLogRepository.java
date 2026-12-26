@@ -12,4 +12,5 @@ public interface AuditLogRepository extends JpaRepository<AuditLogEntity, UUID> 
     List<AuditLogEntity> findTop500ByOrderByCreatedAtDesc();
     List<AuditLogEntity> findTop100ByActorUserIdOrderByCreatedAtDesc(UUID actorUserId);
     List<AuditLogEntity> findTop100ByOrganizationIdOrderByCreatedAtDesc(UUID organizationId);
+    long countByOrganizationId(UUID organizationId);
 }

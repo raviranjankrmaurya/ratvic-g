@@ -66,14 +66,20 @@ export function AppShell({
 
   const notifRef = useRef<HTMLDivElement>(null);
 
-  const { data: organizations = [] } = useQuery({
+  const {
+    data: organizations = [],
+    isLoading: orgsLoading,
+    isError: orgsError,
+    refetch: refetchOrgs,
+  } = useQuery({
     queryKey: ["app", "organizations"],
-    queryFn: apiClient.app.getOrganizations,
+    queryFn: () => apiClient.app.getOrganizations(false),
   });
 
   const { data: overview } = useQuery({
-    queryKey: ["app", "overview"],
+    queryKey: ["app", "overview", selectedOrgId],
     queryFn: () => apiClient.app.getOverview(),
+    enabled: Boolean(selectedOrgId) || (!orgsLoading && organizations.length > 0),
   });
 
   const { data: persistedNotifications } = useQuery({
@@ -275,8 +281,12 @@ export function AppShell({
             organizations={organizations}
             selectedOrgId={selectedOrgId || activeOrg?.id || ""}
             fallbackName={user.organizationName}
+            isLoading={orgsLoading}
+            hasError={orgsError}
+            onRetry={() => void refetchOrgs()}
             onSelect={(id) => void switchOrganization(id)}
             onCreateNew={() => setCreateOpen(true)}
+            onManageOrganizations={() => navigate("/settings?section=workspaces")}
           />
         }
         searchPlaceholder="Search workspace..."
@@ -286,6 +296,7 @@ export function AppShell({
           fullName: user.fullName,
           email: user.email,
           role: effectiveOrgRole,
+          avatarUrl: user.avatarUrl,
         }}
         onLogout={() => void handleLogout()}
         accountSettingsPath="/settings"

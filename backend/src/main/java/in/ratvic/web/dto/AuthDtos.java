@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public final class AuthDtos {
@@ -92,23 +93,98 @@ public final class AuthDtos {
 
     public record UpdateProfileRequest(
             @NotBlank(message = "Full name is required") @Size(min = 2, max = 120) String fullName,
+            @Size(max = 120) String displayName,
             @Size(max = 160) String jobTitle,
+            @Size(max = 40) String phoneNumber,
+            @Size(max = 80) String timezone,
+            @Size(max = 16) String preferredLanguage,
             @Size(max = 512) String avatarUrl
-    ) {}
+    ) {
+        public UpdateProfileRequest(String fullName, String jobTitle, String avatarUrl) {
+            this(fullName, null, jobTitle, null, null, null, avatarUrl);
+        }
+    }
 
     public record UserProfileResponse(
             UUID id,
             String email,
             String fullName,
+            String displayName,
             String jobTitle,
+            String phoneNumber,
+            String timezone,
+            String preferredLanguage,
             String avatarUrl,
             String role,
             String accountStatus,
             boolean emailVerified,
             boolean onboardingCompleted,
+            boolean hasPassword,
             UUID organizationId,
             String organizationName,
-            Instant lastLoginAt
+            Instant lastLoginAt,
+            Instant deletionRequestedAt,
+            Instant deletionScheduledFor,
+            List<OAuthAccountSummary> connectedAccounts
+    ) {
+        public UserProfileResponse(
+                UUID id,
+                String email,
+                String fullName,
+                String jobTitle,
+                String avatarUrl,
+                String role,
+                String accountStatus,
+                boolean emailVerified,
+                boolean onboardingCompleted,
+                UUID organizationId,
+                String organizationName,
+                Instant lastLoginAt) {
+            this(
+                    id,
+                    email,
+                    fullName,
+                    null,
+                    jobTitle,
+                    null,
+                    "Asia/Kolkata",
+                    "en",
+                    avatarUrl,
+                    role,
+                    accountStatus,
+                    emailVerified,
+                    onboardingCompleted,
+                    false,
+                    organizationId,
+                    organizationName,
+                    lastLoginAt,
+                    null,
+                    null,
+                    List.of());
+        }
+    }
+
+    public record OAuthAccountSummary(
+            String provider,
+            String email,
+            String profileName,
+            boolean emailVerified,
+            Instant verifiedAt,
+            Instant linkedAt
+    ) {}
+
+    public record ChangePasswordRequest(
+            String currentPassword,
+            @NotBlank(message = "New password is required")
+            @Size(min = 10, max = 128, message = "Password must be at least 10 characters")
+            String newPassword
+    ) {}
+
+    public record DeleteAccountRequest(
+            String currentPassword,
+            @NotBlank(message = "Confirmation email is required")
+            String confirmationEmail,
+            boolean acknowledgeRetention
     ) {}
 
     public record ActiveSessionResponse(
