@@ -14,6 +14,7 @@ public interface OrganizationMemberRepository extends JpaRepository<Organization
     List<OrganizationMemberEntity> findByUserIdOrderByCreatedAtAsc(UUID userId);
     List<OrganizationMemberEntity> findByOrganizationId(UUID organizationId);
     Optional<OrganizationMemberEntity> findByOrganizationIdAndUserId(UUID organizationId, UUID userId);
+    long countByUserId(UUID userId);
     long countByOrganizationId(UUID organizationId);
 
     @Query("SELECT m.organizationId, COUNT(m) FROM OrganizationMemberEntity m GROUP BY m.organizationId")

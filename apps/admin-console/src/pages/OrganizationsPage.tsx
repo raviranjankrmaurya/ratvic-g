@@ -30,6 +30,12 @@ export function OrganizationsPage() {
   const [detailTab, setDetailTab] = useState("overview");
   const [confirmSuspend, setConfirmSuspend] = useState<AdminOrganizationSummary | null>(null);
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const [cleanupPhrase, setCleanupPhrase] = useState("");
+  const [cleanupPreviewResult, setCleanupPreviewResult] = useState<{
+    dryRun: boolean;
+    processedCount: number;
+    archivedCount: number;
+  } | null>(null);
   const [form, setForm] = useState({
     name: "",
     slug: "",
@@ -464,7 +470,7 @@ export function OrganizationsPage() {
           }
         }}
       />
-      <Modal open={duplicatesOpen} title="Duplicate Organization Review (Non-Destructive)" onClose={() => setDuplicatesOpen(false)}>
+      <Modal open={duplicatesOpen} title="Duplicate Organization Review & Safe Cleanup" onClose={() => { setDuplicatesOpen(false); setCleanupPreviewResult(null); setCleanupPhrase(""); }}>
         {duplicatesQuery.isLoading ? (
           <LoadingSkeleton rows={4} />
         ) : duplicatesQuery.isError ? (
@@ -476,22 +482,81 @@ export function OrganizationsPage() {
               <span className="font-mono text-[#E8EDF2]">{duplicatesQuery.data.duplicateClusterCount}</span> duplicate cluster(s).{" "}
               {duplicatesQuery.data.policyNote}
             </p>
+            {cleanupPreviewResult && (
+              <div className="rounded-xl border border-[#3DDC97]/40 bg-[#3DDC97]/10 p-3 text-[#E8EDF2]">
+                {cleanupPreviewResult.dryRun
+                  ? `Dry-run validated ${cleanupPreviewResult.processedCount} empty duplicate organization(s) safe to archive.`
+                  : `Archived ${cleanupPreviewResult.archivedCount} verified empty duplicate organization(s). Non-empty organizations remain untouched.`}
+              </div>
+            )}
             {duplicatesQuery.data.clusters.length === 0 ? (
               <EmptyStateBox title="No duplicate organization clusters found" description="Normalized names and GSTIN values are unique." />
             ) : (
-              duplicatesQuery.data.clusters.map((cluster) => (
-                <div key={`${cluster.matchType}-${cluster.matchKey}`} className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3 space-y-1.5">
-                  <p className="font-mono text-[11px] text-[#F59E0B]">
-                    {cluster.matchType} · {cluster.matchKey} ({cluster.count} orgs)
-                  </p>
-                  {cluster.organizations.map((org) => (
-                    <div key={org.id} className="flex items-center justify-between text-[#E8EDF2]">
-                      <span>{org.name} ({org.slug})</span>
-                      <span className="font-mono text-[11px] text-[#94A3B8]">Members: {org.memberCount} · Status: {org.status}</span>
-                    </div>
-                  ))}
-                </div>
-              ))
+              duplicatesQuery.data.clusters.map((cluster) => {
+                const emptyDuplicateIds = cluster.organizations
+                  .filter((o) => !o.canonical && o.safeToArchiveEmptyDuplicate && o.status !== "ARCHIVED")
+                  .map((o) => o.id);
+                return (
+                  <div key={`${cluster.matchType}-${cluster.matchKey}`} className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3 space-y-2">
+                    <p className="font-mono text-[11px] text-[#F59E0B]">
+                      {cluster.matchType} · {cluster.matchKey} ({cluster.count} orgs)
+                    </p>
+                    {cluster.organizations.map((org) => (
+                      <div key={org.id} className="flex flex-wrap items-center justify-between gap-2 text-[#E8EDF2]">
+                        <span>
+                          {org.name} ({org.slug}){org.canonical ? " · CANONICAL" : ""}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#94A3B8]">
+                          Members: {org.memberCount} · Docs: {org.documentCount ?? 0} · Recon: {org.reconciliationCount ?? 0} · {org.status}
+                        </span>
+                      </div>
+                    ))}
+                    {emptyDuplicateIds.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 border-t border-[#26313B] pt-2">
+                        <SecondaryButton
+                          type="button"
+                          className="py-1 text-[11px]"
+                          onClick={async () => {
+                            const res = await apiClient.admin.cleanupDuplicateOrganizations({
+                              organizationIds: emptyDuplicateIds,
+                              dryRun: true,
+                            });
+                            setCleanupPreviewResult(res);
+                          }}
+                        >
+                          Dry-Run Empty Cleanup ({emptyDuplicateIds.length})
+                        </SecondaryButton>
+                        <TextInput
+                          id={`cleanup-phrase-${cluster.matchKey}`}
+                          label=""
+                          placeholder="Type ARCHIVE_EMPTY_DUPLICATES"
+                          value={cleanupPhrase}
+                          onChange={(e) => setCleanupPhrase(e.target.value)}
+                          className="max-w-[210px] text-[11px]"
+                        />
+                        <PrimaryButton
+                          type="button"
+                          className="py-1 text-[11px]"
+                          disabled={cleanupPhrase.trim() !== "ARCHIVE_EMPTY_DUPLICATES"}
+                          onClick={async () => {
+                            const res = await apiClient.admin.cleanupDuplicateOrganizations({
+                              organizationIds: emptyDuplicateIds,
+                              dryRun: false,
+                              confirmationPhrase: cleanupPhrase.trim(),
+                            });
+                            setCleanupPreviewResult(res);
+                            setCleanupPhrase("");
+                            await qc.invalidateQueries({ queryKey: ["admin-organization-duplicates"] });
+                            await qc.invalidateQueries({ queryKey: ["admin-organizations"] });
+                          }}
+                        >
+                          Archive Empty Duplicates
+                        </PrimaryButton>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
             )}
           </div>
         ) : null}

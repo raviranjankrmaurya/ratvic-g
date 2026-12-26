@@ -41,8 +41,35 @@ public class OrganizationEntity {
     @Column(name = "business_email", length = 255)
     private String businessEmail;
 
+    @Column(name = "business_phone", length = 40)
+    private String businessPhone;
+
     @Column(name = "owner_email", length = 255)
     private String ownerEmail;
+
+    @Column(length = 1000)
+    private String description;
+
+    @Column(name = "logo_url", length = 512)
+    private String logoUrl;
+
+    @Column(name = "logo_icon", length = 64)
+    private String logoIcon;
+
+    @Column(name = "is_default_personal", nullable = false)
+    private boolean defaultPersonal = false;
+
+    @Column(name = "owner_user_id")
+    private UUID ownerUserId;
+
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "deleted_by_user_id")
+    private UUID deletedByUserId;
 
     @Column(name = "gstin", length = 15)
     private String gstin;
@@ -84,12 +111,30 @@ public class OrganizationEntity {
     public void setPrimaryContact(String primaryContact) { this.primaryContact = primaryContact; }
     public String getBusinessEmail() { return businessEmail; }
     public void setBusinessEmail(String businessEmail) { this.businessEmail = businessEmail; }
+    public String getBusinessPhone() { return businessPhone; }
+    public void setBusinessPhone(String businessPhone) { this.businessPhone = businessPhone; }
     public String getGstin() { return gstin; }
     public void setGstin(String gstin) { this.gstin = gstin; }
     public String getBillingAddress() { return billingAddress; }
     public void setBillingAddress(String billingAddress) { this.billingAddress = billingAddress; }
     public String getOwnerEmail() { return ownerEmail; }
     public void setOwnerEmail(String ownerEmail) { this.ownerEmail = ownerEmail; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+    public String getLogoUrl() { return logoUrl; }
+    public void setLogoUrl(String logoUrl) { this.logoUrl = logoUrl; }
+    public String getLogoIcon() { return logoIcon; }
+    public void setLogoIcon(String logoIcon) { this.logoIcon = logoIcon; }
+    public boolean isDefaultPersonal() { return defaultPersonal; }
+    public void setDefaultPersonal(boolean defaultPersonal) { this.defaultPersonal = defaultPersonal; }
+    public UUID getOwnerUserId() { return ownerUserId; }
+    public void setOwnerUserId(UUID ownerUserId) { this.ownerUserId = ownerUserId; }
+    public Instant getArchivedAt() { return archivedAt; }
+    public void setArchivedAt(Instant archivedAt) { this.archivedAt = archivedAt; }
+    public Instant getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
+    public UUID getDeletedByUserId() { return deletedByUserId; }
+    public void setDeletedByUserId(UUID deletedByUserId) { this.deletedByUserId = deletedByUserId; }
     public String getDefaultCurrency() { return defaultCurrency; }
     public void setDefaultCurrency(String defaultCurrency) { this.defaultCurrency = defaultCurrency; }
     public String getTimezone() { return timezone; }

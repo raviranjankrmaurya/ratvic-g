@@ -2,19 +2,34 @@
 
 package in.ratvic.web.controller;
 
+import in.ratvic.config.RatvicProperties;
 import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.CookieUtil;
+import in.ratvic.security.HttpCookieOAuth2LinkIntentHelper;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.AuthService;
+import in.ratvic.service.AvatarStorageService;
 import in.ratvic.web.dto.AuthDtos.*;
 import in.ratvic.web.exception.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import java.io.IOException;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -22,10 +37,25 @@ public class AuthController {
 
     private final AuthService authService;
     private final CookieUtil cookieUtil;
+    private final AvatarStorageService avatarStorageService;
+    private HttpCookieOAuth2LinkIntentHelper linkIntentHelper;
+    private RatvicProperties properties;
 
-    public AuthController(AuthService authService, CookieUtil cookieUtil) {
+    public AuthController(
+            AuthService authService,
+            CookieUtil cookieUtil,
+            AvatarStorageService avatarStorageService) {
         this.authService = authService;
         this.cookieUtil = cookieUtil;
+        this.avatarStorageService = avatarStorageService;
+    }
+
+    @Autowired(required = false)
+    public void setOAuthLinkDependencies(
+            HttpCookieOAuth2LinkIntentHelper linkIntentHelper,
+            RatvicProperties properties) {
+        this.linkIntentHelper = linkIntentHelper;
+        this.properties = properties;
     }
 
     @PostMapping("/signup")
@@ -190,6 +220,126 @@ public class AuthController {
         }
         return ResponseEntity.ok(authService.updateProfile(
                 principal.getUserId(), request, resolveIp(httpRequest)));
+    }
+
+    @PostMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<UserProfileResponse> uploadMyAvatar(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestParam("file") MultipartFile file,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(avatarStorageService.uploadAvatar(
+                principal.getUserId(), file, resolveIp(httpRequest)));
+    }
+
+    @DeleteMapping("/me/avatar")
+    public ResponseEntity<UserProfileResponse> deleteMyAvatar(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(avatarStorageService.deleteAvatar(
+                principal.getUserId(), resolveIp(httpRequest)));
+    }
+
+    @GetMapping("/avatar/{userId}/{fileName}")
+    public ResponseEntity<byte[]> getAvatar(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID userId,
+            @PathVariable String fileName) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        AvatarStorageService.AvatarPayload payload = avatarStorageService.getAvatar(
+                principal.getUserId(), principal.getRole(), userId, fileName);
+        return ResponseEntity.ok()
+                .contentType(payload.mediaType())
+                .cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename(payload.fileName()).build().toString())
+                .body(payload.bytes());
+    }
+
+    @PostMapping("/me/change-password")
+    public ResponseEntity<AuthMessageResponse> changePassword(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody ChangePasswordRequest request,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(authService.changePassword(
+                principal.getUserId(), request, resolveIp(httpRequest)));
+    }
+
+    @GetMapping("/oauth/accounts")
+    public ResponseEntity<List<OAuthAccountSummary>> connectedOAuthAccounts(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(authService.listConnectedAccounts(principal.getUserId()));
+    }
+
+    @GetMapping("/oauth/link/{provider}")
+    public void startVerifiedOAuthLink(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable String provider,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) throws IOException {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        String normalized = provider == null ? "" : provider.trim().toLowerCase(Locale.ROOT);
+        if (!"google".equals(normalized) && !"linkedin".equals(normalized)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_OAUTH_PROVIDER",
+                    "Supported providers are google and linkedin.");
+        }
+        if (linkIntentHelper != null) {
+            linkIntentHelper.setLinkIntentCookie(httpRequest, httpResponse, principal.getUserId(), normalized);
+        }
+        String publicBase = properties != null ? properties.getFrontendUrl() : "";
+        httpResponse.sendRedirect(publicBase + "/oauth2/authorization/" + normalized);
+    }
+
+    @DeleteMapping("/oauth/accounts/{provider}")
+    public ResponseEntity<List<OAuthAccountSummary>> disconnectOAuthAccount(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable String provider,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(authService.disconnectOAuthAccount(
+                principal.getUserId(), provider, resolveIp(httpRequest)));
+    }
+
+    @GetMapping("/me/deletion-preview")
+    public ResponseEntity<Map<String, Object>> accountDeletionPreview(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(authService.getAccountDeletionPreview(principal.getUserId()));
+    }
+
+    @PostMapping("/me/delete")
+    public ResponseEntity<Map<String, Object>> deleteMyAccount(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody DeleteAccountRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        Map<String, Object> result = authService.requestAccountDeletion(
+                principal.getUserId(), request, resolveIp(httpRequest));
+        cookieUtil.clearAuthCookies(httpRequest, httpResponse);
+        return ResponseEntity.ok(result);
     }
 
     @GetMapping("/sessions")

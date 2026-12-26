@@ -11,4 +11,5 @@ public interface OrganizationRepository extends JpaRepository<OrganizationEntity
     Optional<OrganizationEntity> findBySlug(String slug);
     Optional<OrganizationEntity> findByNameIgnoreCase(String name);
     Optional<OrganizationEntity> findFirstByNameIgnoreCaseOrderByCreatedAtAsc(String name);
+    Optional<OrganizationEntity> findFirstByOwnerUserIdAndDefaultPersonalTrue(UUID ownerUserId);
 }

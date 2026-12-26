@@ -58,6 +58,15 @@ public class AdminConsoleController {
         return ResponseEntity.ok(controlPlaneService.findDuplicateOrganizations());
     }
 
+    @PostMapping("/organizations/duplicates/cleanup")
+    public ResponseEntity<Map<String, Object>> cleanupDuplicateOrganizations(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(controlPlaneService.cleanupEmptyDuplicateOrganizations(
+                principal.getUserId(), body, ClientIpResolver.resolve(req)));
+    }
+
     @PostMapping("/organizations")
     public ResponseEntity<Map<String, Object>> createOrganization(
             @AuthenticationPrincipal RatvicUserPrincipal principal,

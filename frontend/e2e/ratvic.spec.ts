@@ -725,4 +725,270 @@ test.describe("RATVIC Platform E2E", () => {
       expect(portalHtml).not.toContain('rel="canonical"');
     }
   });
+
+  test("Identity, workspace switcher, 18-avatar picker, and Settings navigation work across desktop and mobile", async ({
+    browser,
+    baseURL,
+  }, testInfo) => {
+    const resolvedBase = baseURL || "http://localhost:5173";
+    const appOrigin = resolvedBase
+      .replace("://localhost", "://app.localhost")
+      .replace("://127.0.0.1", "://app.localhost");
+
+    const screenshotDir = "/tmp/ratvic-e2e-screenshots";
+    fs.mkdirSync(screenshotDir, { recursive: true });
+
+    let currentAvatarUrl = "preset:pro-male-3";
+    const mockOrganizations = [
+      {
+        id: "org-1",
+        name: "Acme Manufacturing Corp",
+        slug: "acme-mfg",
+        industry: "Manufacturing",
+        country: "India",
+        timezone: "Asia/Kolkata",
+        description: "Primary plant operations",
+        logoIcon: "factory",
+        status: "ACTIVE",
+        defaultPersonal: true,
+        memberRole: "OWNER",
+        ownerUserId: "u-owner",
+      },
+      {
+        id: "org-1",
+        name: "Acme Manufacturing Corp",
+        slug: "acme-mfg",
+        industry: "Manufacturing",
+        country: "India",
+        timezone: "Asia/Kolkata",
+        status: "ACTIVE",
+        defaultPersonal: true,
+        memberRole: "OWNER",
+        ownerUserId: "u-owner",
+      },
+      {
+        id: "org-2",
+        name: "Acme Logistics Subsidiary",
+        slug: "acme-log",
+        industry: "Logistics",
+        country: "India",
+        timezone: "Asia/Kolkata",
+        logoIcon: "globe",
+        status: "ACTIVE",
+        defaultPersonal: false,
+        memberRole: "OWNER",
+        ownerUserId: "u-owner",
+      },
+      {
+        id: "org-archived",
+        name: "Legacy Archived Plant",
+        slug: "legacy-archived",
+        status: "ARCHIVED",
+        memberRole: "OWNER",
+        ownerUserId: "u-owner",
+      },
+    ];
+
+    const installMocks = async (page: import("@playwright/test").Page) => {
+      await page.route("**/api/v1/**", async (route) => {
+        const url = route.request().url();
+        const method = route.request().method();
+        if (url.includes("/api/v1/auth/me/avatar") && method === "PUT") {
+          const payload = route.request().postDataJSON() as { avatarUrl?: string };
+          if (payload.avatarUrl) currentAvatarUrl = payload.avatarUrl;
+          return route.fulfill({ json: { avatarUrl: currentAvatarUrl } });
+        }
+        if (url.includes("/api/v1/auth/me/deletion-preview")) {
+          return route.fulfill({
+            json: {
+              email: "ravi@acme-mfg.in",
+              hasPassword: true,
+              recentAuthValid: true,
+              canProceedNow: false,
+              blockingOwnedOrganizations: [
+                { id: "org-1", name: "Acme Manufacturing Corp", status: "ACTIVE", memberCount: 3 },
+              ],
+              activeMembershipsCount: 2,
+              gracePeriodDays: 30,
+              willBeRemoved: ["Personal profile and sessions", "Connected external sign-ins"],
+              retainedForCompliance: [
+                "Shared organization documents and invoices",
+                "Immutable statutory financial audit logs",
+              ],
+            },
+          });
+        }
+        if (url.includes("/api/v1/auth/me") && !url.includes("/api/v1/auth/me/") && method === "GET") {
+          return route.fulfill({
+            json: {
+              id: "u-owner",
+              fullName: "Raviranjan Kumar",
+              displayName: "Ravi",
+              jobTitle: "Operations Director",
+              email: "ravi@acme-mfg.in",
+              phoneNumber: "+91 98100 00001",
+              timezone: "Asia/Kolkata",
+              preferredLanguage: "en-IN",
+              avatarUrl: currentAvatarUrl,
+              role: "MEMBER",
+              organizationId: "org-1",
+              organizationName: "Acme Manufacturing Corp",
+              emailVerified: true,
+              onboardingCompleted: true,
+              hasPassword: true,
+              connectedProviders: ["google"],
+            },
+          });
+        }
+        if (url.includes("/api/v1/auth/oauth/accounts")) {
+          return route.fulfill({
+            json: [
+              {
+                provider: "google",
+                providerEmail: "ravi@acme-mfg.in",
+                connected: true,
+                emailVerified: true,
+              },
+            ],
+          });
+        }
+        if (url.includes("/api/v1/auth/sessions/summary")) {
+          return route.fulfill({
+            json: {
+              activeSessionCount: 1,
+              distinctIpCount: 1,
+              distinctDeviceCount: 1,
+              advisory: "Sessions look normal.",
+            },
+          });
+        }
+        if (url.includes("/api/v1/auth/sessions")) {
+          return route.fulfill({ json: [] });
+        }
+        if (url.includes("/api/v1/app/organizations") && !url.includes("/deletion-preview")) {
+          return route.fulfill({ json: mockOrganizations });
+        }
+        if (url.includes("/deletion-preview")) {
+          return route.fulfill({
+            json: {
+              id: "org-1",
+              name: "Acme Manufacturing Corp",
+              status: "ACTIVE",
+              isDefaultPersonal: true,
+              memberCount: 3,
+              documentCount: 4,
+              reconciliationCount: 2,
+              invoiceCount: 1,
+              integrationCount: 1,
+              auditLogCount: 18,
+              hasPassword: true,
+              consequences: [
+                "ERP and AI integration credentials will be scrubbed.",
+                "Pending invitations will be revoked.",
+              ],
+            },
+          });
+        }
+        if (url.includes("/api/v1/app/organization")) {
+          return route.fulfill({ json: mockOrganizations[0] });
+        }
+        if (url.includes("/api/v1/app/members")) {
+          return route.fulfill({
+            json: [
+              {
+                userId: "u-owner",
+                fullName: "Raviranjan Kumar",
+                email: "ravi@acme-mfg.in",
+                jobTitle: "Operations Director",
+                avatarUrl: currentAvatarUrl,
+                memberRole: "OWNER",
+              },
+            ],
+          });
+        }
+        if (url.includes("/api/v1/app/invitations") || url.includes("/api/v1/app/integrations")) {
+          return route.fulfill({ json: [] });
+        }
+        if (url.includes("/api/v1/app/ai-providers")) {
+          return route.fulfill({ json: { configuredProviders: [] } });
+        }
+        if (url.includes("/api/v1/app/overview")) {
+          return route.fulfill({
+            json: {
+              documentsProcessed: 4,
+              totalDocumentsCount: 4,
+              pendingApprovals: 1,
+              autoClearedReconciliations: 3,
+              activeAgents: 1,
+              connectedIntegrations: 1,
+            },
+          });
+        }
+        return route.fulfill({ json: [] });
+      });
+    };
+
+    // Desktop verification & screenshot
+    const desktopCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const desktopPage = await desktopCtx.newPage();
+    await installMocks(desktopPage);
+    await desktopPage.goto(`${appOrigin}/settings`);
+
+    const switcherBtn = desktopPage.getByRole("button", { name: /Switch organization workspace/i });
+    await expect(switcherBtn).toBeVisible();
+    await switcherBtn.click();
+    // Duplicate org-1 collapsed into 1 row; archived org hidden from active switcher
+    const firstOpt = desktopPage.getByRole("option", { name: /Acme Manufacturing Corp/i });
+    const secondOpt = desktopPage.getByRole("option", { name: /Acme Logistics Subsidiary/i });
+    await expect(firstOpt).toHaveCount(1);
+    await expect(secondOpt).toHaveCount(1);
+    await expect(desktopPage.getByRole("option", { name: /Legacy Archived Plant/i })).toHaveCount(0);
+    await expect(firstOpt).toBeFocused();
+    await desktopPage.keyboard.press("ArrowDown");
+    await expect(secondOpt).toBeFocused();
+    await desktopPage.keyboard.press("Escape");
+
+    // Verify Settings sections & 18-avatar gallery
+    const settingsNav = desktopPage.getByRole("navigation", { name: "Settings sections" });
+    await expect(desktopPage.getByRole("heading", { name: /^Settings$/i })).toBeVisible();
+    await settingsNav.getByRole("button", { name: "Avatar & Photo", exact: true }).click();
+    await expect(settingsNav.getByRole("button", { name: "Avatar & Photo", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(desktopPage.locator("button[aria-pressed]")).toHaveCount(18);
+    if (testInfo.project.name === "desktop-chromium") {
+      await desktopPage.waitForTimeout(200);
+      await desktopPage.screenshot({ path: `${screenshotDir}/settings-desktop.png`, fullPage: false });
+    }
+    const delOrgBtn = settingsNav.getByRole("button", { name: "Delete Organization", exact: true });
+    await delOrgBtn.scrollIntoViewIfNeeded();
+    await delOrgBtn.click();
+    await expect(desktopPage.getByRole("heading", { name: /^Delete Organization$/i })).toBeVisible();
+    const delAcctBtn = settingsNav.getByRole("button", { name: "Delete Account", exact: true });
+    await delAcctBtn.scrollIntoViewIfNeeded();
+    await delAcctBtn.click();
+    await expect(desktopPage).toHaveURL(/section=delete-account/);
+    await expect(desktopPage.getByRole("heading", { name: /Delete Personal Account/i })).toBeVisible();
+    await desktopCtx.close();
+
+    // Responsive check across 360px, 390px, 430px, 768px + mobile screenshot
+    for (const width of [360, 390, 430, 768]) {
+      const mCtx = await browser.newContext({ viewport: { width, height: 844 } });
+      const mPage = await mCtx.newPage();
+      await installMocks(mPage);
+      await mPage.goto(`${appOrigin}/settings`);
+      await expect(mPage.getByRole("heading", { name: /^Settings$/i })).toBeVisible();
+      const overflow = await mPage.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1,
+      );
+      expect(overflow).toBe(false);
+      if (width === 390) {
+        await mPage.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Avatar & Photo", exact: true }).click();
+        await expect(mPage.locator("button[aria-pressed]")).toHaveCount(18);
+        if (testInfo.project.name === "desktop-chromium") {
+          await mPage.waitForTimeout(200);
+          await mPage.screenshot({ path: `${screenshotDir}/settings-mobile.png`, fullPage: false });
+        }
+      }
+      await mCtx.close();
+    }
+  });
 });

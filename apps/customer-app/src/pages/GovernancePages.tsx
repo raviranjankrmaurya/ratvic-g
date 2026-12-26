@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -17,16 +17,25 @@ import {
   EmptyState,
   ErrorState,
   LoadingSkeleton,
-  Modal,
   PrimaryButton,
   SecondaryButton,
   SelectField,
   Tabs,
   TextInput,
   Toast,
-  useSystemThemeSync,
-  type ThemePreference,
 } from "../../../../packages/ui/src";
+import {
+  PersonalSettingsSections,
+  type PersonalSectionId,
+} from "../components/settings/PersonalSettingsSections";
+import {
+  OrganizationSettingsSections,
+  type OrganizationSectionId,
+} from "../components/settings/OrganizationSettingsSections";
+import {
+  DangerZoneSections,
+  type DangerSectionId,
+} from "../components/settings/DangerZoneSections";
 import type {
   AuditLogRecord,
   OrganizationMemberItem,
@@ -578,16 +587,19 @@ export function AuditLogsPage() {
   );
 }
 
+type SettingsSectionId = PersonalSectionId | OrganizationSectionId | DangerSectionId;
+
 export function OrganizationSettingsPage() {
-  const qc = useQueryClient();
-  const { preference, effectiveTheme, setPreference } = useSystemThemeSync();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedSection = (searchParams.get("section") || "profile") as SettingsSectionId;
+  const linkedNotice = searchParams.get("linked");
+  const linkError = searchParams.get("link_error");
+
   const { data: org, isLoading, error, refetch } = useQuery({
     queryKey: ["app", "organization"],
     queryFn: apiClient.app.getOrganization,
   });
   const { data: account } = useQuery({ queryKey: ["auth", "me"], queryFn: apiClient.getMe });
-  const { data: aiSettings, refetch: refetchAiSettings } = useQuery({ queryKey: ["app", "ai-settings"], queryFn: apiClient.app.getAiSettings });
-  const { data: aiUsage, refetch: refetchAiUsage } = useQuery({ queryKey: ["app", "ai-usage"], queryFn: apiClient.app.getAiUsage, enabled: ["OWNER", "ADMIN"].includes((org?.memberRole || "").toUpperCase()) });
   const { data: sessions = [] } = useQuery({
     queryKey: ["auth", "sessions"],
     queryFn: apiClient.getSessions,
@@ -597,56 +609,11 @@ export function OrganizationSettingsPage() {
     queryFn: apiClient.getSessionsSummary,
   });
 
-  const [name, setName] = useState("");
-  const [industry, setIndustry] = useState("");
-  const [companySize, setCompanySize] = useState("");
-  const [country, setCountry] = useState("");
-  const [website, setWebsite] = useState("");
-  const [primaryContact, setPrimaryContact] = useState("");
-  const [businessEmail, setBusinessEmail] = useState("");
-  const [gstin, setGstin] = useState("");
-  const [billingAddress, setBillingAddress] = useState("");
-  const [defaultCurrency, setDefaultCurrency] = useState("INR");
-  const [timezone, setTimezone] = useState("Asia/Kolkata");
-  const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
-  const [archiveModalOpen, setArchiveModalOpen] = useState(false);
-  const [archiveConfirmInput, setArchiveConfirmInput] = useState("");
-  const [profileName, setProfileName] = useState("");
-  const [jobTitle, setJobTitle] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState("");
-  const [provider, setProvider] = useState<"" | "OPENAI" | "GEMINI" | "ANTHROPIC">("");
-  const [model, setModel] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [savingKey, setSavingKey] = useState(false);
-  const [removingKey, setRemovingKey] = useState(false);
-  const [verifyingKey, setVerifyingKey] = useState(false);
-  const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
-
-  useEffect(() => {
-    if (org) {
-      setName(org.name || "");
-      setIndustry(org.industry || "");
-      setCompanySize(org.companySize || "");
-      setCountry(org.country || "");
-      setWebsite(org.website || "");
-      setPrimaryContact(org.primaryContact || "");
-      setBusinessEmail(org.businessEmail || "");
-      setGstin(org.gstin || "");
-      setBillingAddress(org.billingAddress || "");
-      setDefaultCurrency(org.defaultCurrency || "INR");
-      setTimezone(org.timezone || "Asia/Kolkata");
-    }
-  }, [org]);
-
-  useEffect(() => {
-    if (account) { setProfileName(account.fullName || ""); setJobTitle(account.jobTitle || ""); setAvatarUrl(account.avatarUrl || ""); }
-  }, [account]);
-  useEffect(() => {
-    if (aiSettings?.configured && aiSettings?.provider) {
-      setProvider(aiSettings.provider as "OPENAI" | "GEMINI" | "ANTHROPIC");
-      setModel(String(aiSettings.model || ""));
-    }
-  }, [aiSettings]);
+  const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(() => {
+    if (linkedNotice) return { variant: "success", title: `Verified ${linkedNotice} account connected.` };
+    if (linkError) return { variant: "error", title: `Could not connect external account (${linkError}).` };
+    return null;
+  });
 
   if (isLoading) return <LoadingSkeleton rows={3} />;
   if (error || !org) {
@@ -655,347 +622,145 @@ export function OrganizationSettingsPage() {
     );
   }
 
-  const canManageOrg = ["OWNER", "ADMIN"].includes((org.memberRole || "").toUpperCase());
+  const roleUpper = (org.memberRole || "MEMBER").toUpperCase();
+  const canManageOrg = roleUpper === "OWNER" || roleUpper === "ADMIN";
+  const isOwner = roleUpper === "OWNER";
+
+  const navGroups: Array<{
+    groupLabel: string;
+    tone?: "danger";
+    items: Array<{ id: SettingsSectionId; label: string; visible: boolean }>;
+  }> = [
+    {
+      groupLabel: "Personal",
+      items: [
+        { id: "profile", label: "Profile", visible: true },
+        { id: "avatar", label: "Avatar & Photo", visible: true },
+        { id: "security", label: "Login & Security", visible: true },
+        { id: "connected-accounts", label: "Connected Accounts", visible: true },
+        { id: "sessions", label: "Sessions", visible: true },
+      ],
+    },
+    {
+      groupLabel: "Organization",
+      items: [
+        { id: "org-profile", label: "Organization Profile", visible: true },
+        { id: "org-branding", label: "Branding", visible: canManageOrg },
+        { id: "workspaces", label: "Workspaces", visible: true },
+        { id: "members", label: "Members & Invitations", visible: roleUpper !== "VIEWER" },
+        { id: "roles", label: "Roles & Permissions", visible: true },
+        { id: "integrations", label: "Integrations & AI", visible: canManageOrg },
+      ],
+    },
+    {
+      groupLabel: "Danger Zone",
+      tone: "danger",
+      items: [
+        { id: "archive-workspace", label: "Archive Workspace", visible: isOwner },
+        { id: "delete-organization", label: "Delete Organization", visible: isOwner },
+        { id: "delete-account", label: "Delete Account", visible: true },
+      ],
+    },
+  ];
+
+  const allowedIds = new Set<SettingsSectionId>(
+    navGroups.flatMap((g) => g.items.filter((i) => i.visible).map((i) => i.id))
+  );
+  const activeSection: SettingsSectionId = allowedIds.has(requestedSection) ? requestedSection : "profile";
+
+  const selectSection = (nextId: SettingsSectionId) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("section", nextId);
+    next.delete("linked");
+    next.delete("link_error");
+    setSearchParams(next, { replace: true });
+  };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
-        eyebrow="ADMINISTRATION"
-        title="Organization Settings"
-        description="Manage workspace and personal profiles, AI credentials, appearance and active sessions."
+        eyebrow="ACCOUNT & ORGANIZATION"
+        title="Settings"
+        description="Manage your personal identity, built-in avatars, connected OAuth accounts, workspaces, team roles, and lifecycle controls."
       />
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
-      <div className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] pb-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[#E8EDF2]">Workspace Profile</h2>
-            {org.profileCompletionPct != null && (
-              <p className="mt-1 text-[11px] text-[#94A3B8]">
-                Profile completeness: <span className="font-mono text-[#3DDC97]">{org.profileCompletionPct}%</span>
-                {org.missingProfileFields && org.missingProfileFields.length > 0
-                  ? ` · Missing: ${org.missingProfileFields.join(", ")}`
-                  : ""}
-              </p>
-            )}
-          </div>
-          <span className="font-mono text-[11px] text-[#3DDC97]">Role: {org.memberRole}</span>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextInput id="org-name" label="Workspace Name *" value={name} onChange={(e) => setName(e.target.value)} disabled={!canManageOrg} />
-          <TextInput id="org-ind" label="Industry" value={industry} onChange={(e) => setIndustry(e.target.value)} disabled={!canManageOrg} />
-          <TextInput id="org-size" label="Company Size" value={companySize} onChange={(e) => setCompanySize(e.target.value)} placeholder="e.g. 51-200" disabled={!canManageOrg} />
-          <TextInput id="org-country" label="Country *" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="e.g. India" disabled={!canManageOrg} />
-          <TextInput id="org-website" label="Company Website" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="Optional HTTPS website URL" disabled={!canManageOrg} />
-          <TextInput id="org-contact" label="Primary Contact *" value={primaryContact} onChange={(e) => setPrimaryContact(e.target.value)} disabled={!canManageOrg} />
-          <TextInput id="org-business-email" label="Business Email *" type="email" value={businessEmail} onChange={(e) => setBusinessEmail(e.target.value)} disabled={!canManageOrg} />
-          <TextInput id="org-gstin" label="GSTIN / Tax ID *" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="15-character GSTIN" maxLength={15} disabled={!canManageOrg} />
-          <SelectField id="org-ccy" label="Default Currency" value={defaultCurrency} onChange={(e) => setDefaultCurrency(e.target.value)} disabled={!canManageOrg}>
-            <option value="INR">INR — Indian Rupee</option>
-            <option value="USD">USD — US Dollar</option>
-            <option value="EUR">EUR — Euro</option>
-            <option value="GBP">GBP — British Pound</option>
-            <option value="AED">AED — UAE Dirham</option>
-          </SelectField>
-          <SelectField id="org-tz" label="Workspace Timezone" value={timezone} onChange={(e) => setTimezone(e.target.value)} disabled={!canManageOrg}>
-            <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
-            <option value="UTC">UTC</option>
-            <option value="America/New_York">America/New_York</option>
-            <option value="Europe/London">Europe/London</option>
-            <option value="Asia/Singapore">Asia/Singapore</option>
-          </SelectField>
-          <label className="block text-xs text-[#94A3B8] sm:col-span-2">Billing Address *<textarea value={billingAddress} onChange={(e) => setBillingAddress(e.target.value)} maxLength={1000} rows={3} disabled={!canManageOrg} className="mt-1 min-h-24 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-sm text-[#E8EDF2] disabled:opacity-60" placeholder="Registered legal billing address" /></label>
-        </div>
-        {canManageOrg ? (
-          <PrimaryButton
-            type="button"
-            className="py-2 text-xs"
-            onClick={async () => {
-              const hasExistingProfile = Boolean(org.businessEmail || org.gstin || org.billingAddress);
-              if (hasExistingProfile) {
-                setConfirmOverwriteOpen(true);
-                return;
-              }
-              try {
-                await apiClient.app.updateOrganization({ name, industry, companySize, country, website, primaryContact, businessEmail, gstin, billingAddress, defaultCurrency, timezone });
-                await qc.invalidateQueries({ queryKey: ["app"] });
-                setToast({ variant: "success", title: "Organization settings updated." });
-              } catch (err) {
-                setToast({
-                  variant: "error",
-                  title: err instanceof ApiError ? err.message : "Permission denied or save failed.",
-                });
-              }
-            }}
-          >
-            Save Workspace Settings
-          </PrimaryButton>
-        ) : (
-          <p className="text-xs text-[#94A3B8]">
-            Only workspace owners or admins can modify organization profile settings.
-          </p>
-        )}
-      </div>
-
-      <ConfirmationDialog
-        open={confirmOverwriteOpen}
-        title="Confirm Organization Profile Update"
-        description="Saving changes updates your saved tax, billing, currency, and timezone metadata and records a workspace audit entry."
-        confirmLabel="Confirm Save"
-        onConfirm={async () => {
-          setConfirmOverwriteOpen(false);
-          try {
-            await apiClient.app.updateOrganization({ name, industry, companySize, country, website, primaryContact, businessEmail, gstin, billingAddress, defaultCurrency, timezone });
-            await qc.invalidateQueries({ queryKey: ["app"] });
-            setToast({ variant: "success", title: "Organization settings updated." });
-          } catch (err) {
-            setToast({
-              variant: "error",
-              title: err instanceof ApiError ? err.message : "Permission denied or save failed.",
-            });
-          }
-        }}
-        onCancel={() => setConfirmOverwriteOpen(false)}
-      />
-
-      {canManageOrg && (org.memberRole || "").toUpperCase() === "OWNER" && (
-        <section className="space-y-3 rounded-md border border-red-900/60 bg-[#141A20] p-5 sm:p-6">
-          <h2 className="text-sm font-semibold text-red-300">Archive Workspace</h2>
-          <p className="text-xs text-[#94A3B8]">Archiving disables workspace access while preserving all documents, reconciliation ledgers, and audit history cleanly.</p>
-          <SecondaryButton
-            type="button"
-            className="py-2 text-xs border-red-900 text-red-300"
-            onClick={() => {
-              setArchiveConfirmInput("");
-              setArchiveModalOpen(true);
-            }}
-          >
-            Archive Workspace
-          </SecondaryButton>
-          <Modal
-            open={archiveModalOpen}
-            title="Confirm Workspace Archival"
-            onClose={() => setArchiveModalOpen(false)}
-          >
-            <div className="space-y-4 text-xs text-[#94A3B8]">
-              <p>
-                Type the exact workspace name <strong className="text-[#E8EDF2]">{org.name}</strong> to archive this organization.
-                You must belong to another active workspace.
-              </p>
-              <TextInput
-                id="archive-confirm-name"
-                label="Workspace Name Confirmation"
-                value={archiveConfirmInput}
-                onChange={(e) => setArchiveConfirmInput(e.target.value)}
-                placeholder={org.name}
-              />
-              <div className="flex justify-end gap-2">
-                <SecondaryButton type="button" onClick={() => setArchiveModalOpen(false)}>Cancel</SecondaryButton>
-                <PrimaryButton
-                  type="button"
-                  disabled={archiveConfirmInput.trim() !== org.name.trim()}
-                  onClick={async () => {
-                    try {
-                      await apiClient.app.archiveOrganization(archiveConfirmInput.trim());
-                      setArchiveModalOpen(false);
-                      await qc.invalidateQueries({ queryKey: ["app"] });
-                      setToast({ variant: "success", title: "Workspace archived. Switch to another active workspace." });
-                    } catch (err) {
-                      setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Workspace archive failed." });
-                    }
-                  }}
-                >
-                  Confirm Archive
-                </PrimaryButton>
-              </div>
-            </div>
-          </Modal>
-        </section>
-      )}
-
-      <div className="max-w-2xl space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-6">
-        <div className="grid gap-5 xl:grid-cols-2">
-        <section className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
-          <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">Personal Account Profile</h2><p className="mt-1 text-xs text-[#94A3B8]">Edit your profile details. Sign-in email is permanently read-only.</p></div>
-          <TextInput id="account-email-readonly" label="Sign-in Email (cannot be changed)" value={account?.email || ""} disabled />
-          <TextInput id="account-full-name" label="Full Name" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
-          <TextInput id="account-job-title" label="Job Title" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
-          <TextInput id="account-avatar" label="Profile Photo URL (HTTPS)" value={avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} placeholder="https://..." />
-          <PrimaryButton type="button" className="py-2 text-xs" disabled={!profileName.trim()} onClick={async () => {
-            try { await apiClient.updateMe({ fullName: profileName.trim(), jobTitle, avatarUrl }); await qc.invalidateQueries({ queryKey: ["auth", "me"] }); setToast({ variant: "success", title: "Profile updated. Email remains unchanged." }); }
-            catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Profile update failed." }); }
-          }}>Save Personal Profile</PrimaryButton>
-        </section>
-        <section className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
-          <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">AI Provider Credentials (BYOK)</h2><p className="mt-1 text-xs text-[#94A3B8]">Workspace Owner/Admin only. Plaintext keys are never returned after saving.</p></div>
-          {canManageOrg ? <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs text-[#94A3B8]">Provider
-                <select
-                  value={provider}
-                  onChange={(e) => {
-                    const next = e.target.value as typeof provider;
-                    setProvider(next);
-                    if (!model.trim()) {
-                      if (next === "OPENAI") setModel("gpt-4o-mini");
-                      else if (next === "GEMINI") setModel("gemini-2.5-flash");
-                      else if (next === "ANTHROPIC") setModel("claude-sonnet-4-5");
-                    }
-                  }}
-                  className="mt-1 min-h-10 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 text-sm text-[#E8EDF2]"
-                >
-                  <option value="">Select provider...</option>
-                  <option value="OPENAI">OpenAI</option>
-                  <option value="GEMINI">Gemini</option>
-                  <option value="ANTHROPIC">Anthropic</option>
-                </select>
-              </label>
-              <TextInput id="byok-model" label="Model ID" value={model} onChange={(e) => setModel(e.target.value)} placeholder="Select provider or enter model ID" />
-            </div>
-            <TextInput id="byok-key" label="API Key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={aiSettings?.configured ? "Enter a new key to rotate" : "Paste provider API key"} />
-            <div className="flex flex-wrap gap-2">
-              <PrimaryButton type="button" className="py-2 text-xs" disabled={!provider || !apiKey.trim() || savingKey} onClick={async () => {
-                if (!provider) return;
-                setSavingKey(true); try { await apiClient.app.saveByok({ provider, model: model.trim() || undefined, apiKey }); setApiKey(""); await refetchAiSettings(); setToast({ variant: "success", title: "Encrypted provider key saved. Verify it before use." }); }
-                catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not save key." }); } finally { setSavingKey(false); }
-              }}>{savingKey ? "Saving..." : "Save / Update Key"}</PrimaryButton>
-              <SecondaryButton type="button" className="py-2 text-xs" disabled={!aiSettings?.configured || verifyingKey || aiSettings?.status === "ACTIVE"} onClick={async () => {
-                setVerifyingKey(true); try { await apiClient.app.verifyAiSettings(); await refetchAiSettings(); setToast({ variant: "success", title: "Provider key verified and active." }); }
-                catch (err) { await refetchAiSettings(); setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Provider verification failed." }); } finally { setVerifyingKey(false); }
-              }}>{verifyingKey ? "Verifying..." : "Verify Provider Key"}</SecondaryButton>
-              <SecondaryButton type="button" className="py-2 text-xs" disabled={!aiSettings?.configured || removingKey} onClick={async () => {
-                setRemovingKey(true); try { await apiClient.app.deleteAiSettings(); setApiKey(""); setProvider(""); setModel(""); await refetchAiSettings(); setToast({ variant: "success", title: "Provider key disconnected." }); }
-                catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not remove key." }); } finally { setRemovingKey(false); }
-              }}>{removingKey ? "Removing..." : "Remove Key"}</SecondaryButton>
-            </div>
-            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs"><div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-[#E8EDF2]">Credential state</span><span className={`font-mono ${aiSettings?.connectionState === "CONNECTED" || aiSettings?.status === "ACTIVE" ? "text-[#3DDC97]" : aiSettings?.status === "INVALID" ? "text-red-400" : "text-[#F59E0B]"}`}>{String(aiSettings?.connectionState || aiSettings?.status || "NOT_CONFIGURED")}</span></div><p className="mt-1 text-[#94A3B8]">{aiSettings?.configured ? `Provider: ${String(aiSettings.provider)} · Model: ${String(aiSettings.model)} · Fingerprint: ${String(aiSettings.keyFingerprint || "not available")}` : "No provider credential configured yet."}</p><p className="mt-2 text-[#94A3B8]">Verification sends a minimal request to the selected provider. Keys are never returned to the browser.</p></div>
-            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs space-y-2">
-              <div className="flex items-center justify-between gap-2"><span className="font-medium text-[#E8EDF2]">AI usage (workspace total)</span><button type="button" className="text-[#3DDC97] underline" onClick={() => void refetchAiUsage()}>Refresh</button></div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div><p className="text-[#94A3B8]">Requests</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.requests ?? 0}</p></div>
-                <div><p className="text-[#94A3B8]">Input tokens</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.input_tokens ?? 0}</p></div>
-                <div><p className="text-[#94A3B8]">Output tokens</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.output_tokens ?? 0}</p></div>
-                <div><p className="text-[#94A3B8]">Total tokens</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.total_tokens ?? 0}</p></div>
-              </div>
-              <p className="text-[#94A3B8]">Only provider-reported token counts are summed. Requests without usage metadata are recorded but not estimated.</p>
-            </div>
-          </> : <p className="text-xs text-[#94A3B8]">Only workspace owners or admins can manage AI provider credentials.</p>}
-        </section>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] pb-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[#E8EDF2]">Appearance</h2>
-            <p className="mt-0.5 text-xs text-[#94A3B8]">
-              Choose Light or Dark theme surfaces (currently {effectiveTheme}).
-            </p>
-          </div>
-          <span className="font-mono text-[11px] uppercase text-[#3DDC97]">
-            {preference}
-          </span>
-        </div>
-        <div role="radiogroup" aria-label="Theme Preference" className="grid gap-2.5 sm:grid-cols-2">
-          {(
-            [
-              { id: "light", label: "Light", desc: "Always light surfaces" },
-              { id: "dark", label: "Dark", desc: "Always dark obsidian" },
-            ] as { id: ThemePreference; label: string; desc: string }[]
-          ).map((opt) => {
-            const active = preference === opt.id;
+      <div className="grid gap-6 lg:grid-cols-[240px_1fr] lg:items-start">
+        <nav aria-label="Settings sections" className="rounded-2xl border border-[#26313B] bg-[#141A20] p-2.5 space-y-3.5">
+          {navGroups.map((grp) => {
+            const visibleItems = grp.items.filter((i) => i.visible);
+            if (visibleItems.length === 0) return null;
             return (
-              <button
-                key={opt.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setPreference(opt.id)}
-                className={`min-h-[44px] rounded border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] ${
-                  active
-                    ? "border-[#007A74] bg-[#007A74]/15"
-                    : "border-[#26313B] bg-[#0B0F14] hover:border-[#007A74]"
-                }`}
-              >
-                <p className="text-xs font-medium text-[#E8EDF2]">{opt.label}</p>
-                <p className="mt-0.5 text-[11px] text-[#94A3B8]">{opt.desc}</p>
-              </button>
+              <div key={grp.groupLabel} className="space-y-0.5">
+                <p
+                  className={`px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider ${
+                    grp.tone === "danger" ? "text-[#EF4444]" : "text-[#94A3B8]"
+                  }`}
+                >
+                  {grp.groupLabel}
+                </p>
+                {visibleItems.map((item) => {
+                  const active = activeSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectSection(item.id)}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex min-h-[34px] w-full items-center rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-colors ${
+                        active
+                          ? grp.tone === "danger"
+                            ? "bg-[#EF4444]/15 text-[#EF4444]"
+                            : "bg-[#007A74]/15 text-[#3DDC97]"
+                          : "text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
             );
           })}
-        </div>
-      </div>
+        </nav>
 
-      <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-semibold text-[#E8EDF2]">
-              Active Sessions ({sessions.length})
-            </h3>
-            <p className="text-xs text-[#94A3B8]">
-              {sessionSummary
-                ? `${sessionSummary.distinctIpCount} distinct IPs · ${sessionSummary.distinctDeviceCount} devices · ${sessionSummary.advisory}`
-                : "Review devices signed in to your account and sign out inactive sessions."}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <SecondaryButton
-              type="button"
-              className="py-2 text-xs"
-              disabled={sessions.length <= 1}
-              onClick={async () => {
-                const res = await apiClient.revokeOtherSessions();
-                await qc.invalidateQueries({ queryKey: ["auth"] });
-                setToast({ variant: "success", title: `Revoked ${res.revokedCount} other session(s). Current session preserved.` });
-              }}
-            >
-              Revoke Other Sessions
-            </SecondaryButton>
-            <SecondaryButton
-              type="button"
-              className="py-2 text-xs"
-              onClick={async () => {
-                await apiClient.revokeAllSessions();
-                await qc.invalidateQueries({ queryKey: ["auth"] });
-                setToast({ variant: "success", title: "All active sessions revoked." });
-              }}
-            >
-              Revoke All Sessions
-            </SecondaryButton>
-          </div>
-        </div>
-        <div className="divide-y divide-[#26313B] overflow-hidden rounded border border-[#26313B] bg-[#0B0F14]">
-          {sessions.map((s) => (
-            <div
-              key={s.id}
-              className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-xs"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-medium text-[#E8EDF2]">{s.userAgent || "Browser Session"}</p>
-                  {s.current && (
-                    <span className="rounded-full border border-[#3DDC97]/40 bg-[#3DDC97]/10 px-2 py-0.5 font-mono text-[10px] text-[#3DDC97]">
-                      CURRENT
-                    </span>
-                  )}
-                </div>
-                <p className="mt-0.5 font-mono text-[11px] text-[#94A3B8]">
-                  IP: {s.ipAddress || "Unknown"} · Expires:{" "}
-                  {new Date(s.expiresAt).toLocaleDateString()}
-                </p>
-              </div>
-              {!s.current && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await apiClient.revokeSession(s.id);
-                    await qc.invalidateQueries({ queryKey: ["auth"] });
-                    setToast({ variant: "success", title: "Session revoked." });
-                  }}
-                  className="rounded border border-[#EF4444]/60 px-2.5 py-1 text-xs text-[#EF4444] hover:bg-[#EF4444]/10"
-                >
-                  Revoke
-                </button>
-              )}
-            </div>
-          ))}
+        <div className="min-w-0">
+          {(activeSection === "profile" ||
+            activeSection === "avatar" ||
+            activeSection === "security" ||
+            activeSection === "connected-accounts" ||
+            activeSection === "sessions") && (
+            <PersonalSettingsSections
+              section={activeSection}
+              account={account}
+              sessions={sessions}
+              sessionSummary={sessionSummary}
+              onToast={setToast}
+            />
+          )}
+          {(activeSection === "org-profile" ||
+            activeSection === "org-branding" ||
+            activeSection === "workspaces" ||
+            activeSection === "members" ||
+            activeSection === "roles" ||
+            activeSection === "integrations") && (
+            <OrganizationSettingsSections
+              section={activeSection}
+              org={org}
+              account={account}
+              onToast={setToast}
+            />
+          )}
+          {(activeSection === "archive-workspace" ||
+            activeSection === "delete-organization" ||
+            activeSection === "delete-account") && (
+            <DangerZoneSections
+              section={activeSection}
+              org={org}
+              account={account}
+              onToast={setToast}
+            />
+          )}
         </div>
       </div>
     </div>

@@ -7,8 +7,10 @@ import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.AgentOrchestrationService;
 import in.ratvic.service.AgentOrchestrationService.StartReconciliationWorkflowRequest;
+import in.ratvic.service.AvatarStorageService;
 import in.ratvic.service.CustomerAppService;
 import in.ratvic.service.CustomerWorkspaceOperationsService;
+import in.ratvic.service.WorkspaceLifecycleService;
 import in.ratvic.service.WorkspaceNotificationService;
 import in.ratvic.web.dto.ReconcileDtos.ReconcileRequestDto;
 import in.ratvic.web.dto.ReconcileDtos.DocumentReconciliationRequestDto;
@@ -17,6 +19,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -36,6 +39,8 @@ public class CustomerAppController {
     private final AgentOrchestrationService orchestrationService;
     private final CustomerWorkspaceOperationsService operationsService;
     private final WorkspaceNotificationService notificationService;
+    private WorkspaceLifecycleService workspaceLifecycleService;
+    private AvatarStorageService avatarStorageService;
 
     public CustomerAppController(
             CustomerAppService appService,
@@ -53,6 +58,14 @@ public class CustomerAppController {
         this.orchestrationService = orchestrationService;
         this.operationsService = operationsService;
         this.notificationService = notificationService;
+    }
+
+    @Autowired(required = false)
+    public void setLifecycleAndBrandingServices(
+            WorkspaceLifecycleService workspaceLifecycleService,
+            AvatarStorageService avatarStorageService) {
+        this.workspaceLifecycleService = workspaceLifecycleService;
+        this.avatarStorageService = avatarStorageService;
     }
 
     @GetMapping("/overview")
@@ -85,7 +98,11 @@ public class CustomerAppController {
 
     @GetMapping("/organizations")
     public ResponseEntity<List<Map<String, Object>>> organizations(
-            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestParam(defaultValue = "false") boolean includeArchived) {
+        if (workspaceLifecycleService != null) {
+            return ResponseEntity.ok(workspaceLifecycleService.listWorkspaces(principal.getUserId(), includeArchived));
+        }
         return ResponseEntity.ok(appService.listOrganizations(principal.getUserId()));
     }
 
@@ -109,7 +126,54 @@ public class CustomerAppController {
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @RequestBody Map<String, String> body,
             HttpServletRequest req) {
+        if (workspaceLifecycleService != null) {
+            return ResponseEntity.ok(workspaceLifecycleService.updateWorkspace(
+                    principal.getUserId(), null, body, ClientIpResolver.resolve(req)));
+        }
         return ResponseEntity.ok(appService.updateOrganization(principal.getUserId(), body, ClientIpResolver.resolve(req)));
+    }
+
+    @PatchMapping("/organizations/{orgId}")
+    public ResponseEntity<Map<String, Object>> updateWorkspaceById(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID orgId,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(workspaceLifecycleService.updateWorkspace(
+                principal.getUserId(), orgId, body, ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping(value = "/organization/logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Map<String, Object>> uploadOrganizationLogo(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestParam("file") MultipartFile file,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(avatarStorageService.uploadOrganizationLogo(
+                principal.getUserId(), file, ClientIpResolver.resolve(req)));
+    }
+
+    @DeleteMapping("/organization/logo")
+    public ResponseEntity<Map<String, Object>> deleteOrganizationLogo(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(avatarStorageService.deleteOrganizationLogo(
+                principal.getUserId(), ClientIpResolver.resolve(req)));
+    }
+
+    @GetMapping("/organization/{orgId}/logo/{fileName}")
+    public ResponseEntity<byte[]> getOrganizationLogo(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID orgId,
+            @PathVariable String fileName) {
+        AvatarStorageService.AvatarPayload payload = avatarStorageService.getOrganizationLogo(
+                principal.getUserId(), principal.getRole(), orgId, fileName);
+        return ResponseEntity.ok()
+                .contentType(payload.mediaType())
+                .cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename(payload.fileName()).build().toString())
+                .body(payload.bytes());
     }
 
     @PostMapping("/organization/archive")
@@ -117,8 +181,63 @@ public class CustomerAppController {
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @RequestBody Map<String, String> body,
             HttpServletRequest req) {
+        if (workspaceLifecycleService != null) {
+            return ResponseEntity.ok(workspaceLifecycleService.archiveWorkspace(
+                    principal.getUserId(), null, body.get("confirmationName"), ClientIpResolver.resolve(req)));
+        }
         return ResponseEntity.ok(appService.archiveWorkspace(
                 principal.getUserId(), body.get("confirmationName"), ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping("/organizations/{orgId}/archive")
+    public ResponseEntity<Map<String, Object>> archiveWorkspaceById(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID orgId,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(workspaceLifecycleService.archiveWorkspace(
+                principal.getUserId(), orgId, body.get("confirmationName"), ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping("/organizations/{orgId}/restore")
+    public ResponseEntity<Map<String, Object>> restoreWorkspaceById(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID orgId,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(workspaceLifecycleService.restoreWorkspace(
+                principal.getUserId(), orgId, ClientIpResolver.resolve(req)));
+    }
+
+    @GetMapping("/organization/deletion-preview")
+    public ResponseEntity<Map<String, Object>> currentOrgDeletionPreview(
+            @AuthenticationPrincipal RatvicUserPrincipal principal) {
+        return ResponseEntity.ok(workspaceLifecycleService.getDeletionPreview(principal.getUserId(), null));
+    }
+
+    @GetMapping("/organizations/{orgId}/deletion-preview")
+    public ResponseEntity<Map<String, Object>> orgDeletionPreviewById(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID orgId) {
+        return ResponseEntity.ok(workspaceLifecycleService.getDeletionPreview(principal.getUserId(), orgId));
+    }
+
+    @PostMapping("/organization/delete")
+    public ResponseEntity<Map<String, Object>> deleteCurrentOrganization(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(workspaceLifecycleService.deleteOrganization(
+                principal.getUserId(), null, body, ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping("/organizations/{orgId}/delete")
+    public ResponseEntity<Map<String, Object>> deleteOrganizationById(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID orgId,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(workspaceLifecycleService.deleteOrganization(
+                principal.getUserId(), orgId, body, ClientIpResolver.resolve(req)));
     }
 
     @GetMapping("/agents")
@@ -505,6 +624,17 @@ public class CustomerAppController {
         return ResponseEntity.ok(Map.of("status", "REMOVED", "userId", userId));
     }
 
+    @PostMapping("/members/{userId}/transfer-ownership")
+    public ResponseEntity<Map<String, Object>> transferOwnership(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID userId,
+            @RequestBody(required = false) Map<String, String> body,
+            HttpServletRequest req) {
+        String demoteTo = body != null ? body.get("demoteSelfToRole") : "ADMIN";
+        return ResponseEntity.ok(workspaceLifecycleService.transferOwnership(
+                principal.getUserId(), userId, demoteTo, ClientIpResolver.resolve(req)));
+    }
+
     @PatchMapping("/members/{userId}/status")
     public ResponseEntity<Map<String, Object>> updateMemberStatus(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
@@ -539,6 +669,15 @@ public class CustomerAppController {
             @PathVariable UUID id,
             HttpServletRequest req) {
         return ResponseEntity.ok(operationsService.revokeInvitation(
+                principal.getUserId(), id, ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping("/members/invitations/{id}/resend")
+    public ResponseEntity<Map<String, Object>> resendInvitation(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(operationsService.resendInvitation(
                 principal.getUserId(), id, ClientIpResolver.resolve(req)));
     }
 
