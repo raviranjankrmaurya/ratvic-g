@@ -87,6 +87,9 @@ class AdminControlPlaneIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andExpect(jsonPath("$.totalOrganizations").isNumber())
                 .andExpect(jsonPath("$.runtimeHealth").isArray());
 
+        // Ensure at least one organization exists regardless of Surefire test execution order
+        mockMvc.perform(get("/api/v1/app/overview").cookie(member)).andExpect(status().isOk());
+
         // Aggregate organization summary endpoint must return aggregated counts cleanly
         mockMvc.perform(get("/api/v1/admin/organizations").cookie(admin))
                 .andExpect(status().isOk())
