@@ -77,4 +77,4 @@ Before routing traffic from `ratvic-g`:
 ## 12. ARM64 Deployment Considerations
 
 - `backend/Dockerfile` (`eclipse-temurin:21-jre-alpine`, `rust:1-alpine`, `cloudflared`) and `backend/rust-engine/Dockerfile` (`rust:1-alpine`, `alpine:3.21`) use multi-arch base images compatible with native `linux/arm64` compilation.
-- `services/docling-worker` installs `docling==2.16.0` (which pulls PyTorch / ONNX / layout ML wheels) and `services/litellm-gateway` uses `ghcr.io/berriai/litellm:main-v1.63.11-stable`: **ARM64 runtime compatibility MUST be explicitly built and tested on an ARM64 runner (`docker buildx build --platform linux/arm64 ...`) before Oracle Ampere cutover**; do not assume ARM64 parity until verified on the target host.
+- `services/docling-worker` installs `docling==2.159.2` (with CPU-only `torch`/`torchvision` wheels) and `services/litellm-gateway` uses `ghcr.io/berriai/litellm:main-v1.63.11-stable`: **ARM64 runtime compatibility MUST be explicitly built and tested on an ARM64 runner (`docker buildx build --platform linux/arm64 ...`) before Oracle Ampere cutover**; do not assume ARM64 parity until verified on the target host.
