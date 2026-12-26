@@ -316,13 +316,12 @@ class IdentityAndWorkspaceLifecycleIntegrationTest extends AbstractPostgresInteg
         jdbcTemplate.queryForObject("SELECT set_config('app.current_org_id', ?, false)", String.class, orgAId);
         DocumentEntity doc = new DocumentEntity();
         doc.setOrganizationId(UUID.fromString(orgAId));
-        doc.setUploadedByUserId(owner.getId());
+        doc.setCreatedByUserId(owner.getId());
         doc.setFileName("vendor-inv-001.pdf");
         doc.setContentType("application/pdf");
-        doc.setSizeBytes(2048);
+        doc.setFileSizeBytes(2048L);
         doc.setStorageProvider("NEON_S3");
         doc.setStorageKey("org/" + orgAId + "/files/vendor-inv-001.pdf");
-        doc.setChecksumSha256("abc123def456");
         doc.setDocumentType("INVOICE");
         doc.setDocumentNumber("INV-001");
         doc.setVendorName("Precision Steels");
@@ -425,10 +424,9 @@ class IdentityAndWorkspaceLifecycleIntegrationTest extends AbstractPostgresInteg
         doc.setOrganizationId(nonEmpty.getId());
         doc.setFileName("po-keep.pdf");
         doc.setContentType("application/pdf");
-        doc.setSizeBytes(512);
+        doc.setFileSizeBytes(512L);
         doc.setStorageProvider("NEON_S3");
         doc.setStorageKey("org/" + nonEmpty.getId() + "/files/po-keep.pdf");
-        doc.setChecksumSha256("def456");
         doc.setDocumentType("PO");
         doc.setDocumentNumber("PO-900");
         doc.setVendorName("Steels");

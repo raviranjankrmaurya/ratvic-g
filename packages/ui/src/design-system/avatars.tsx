@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Briefcase,
   Building2,
