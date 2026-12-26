@@ -167,7 +167,8 @@ def verify_internal_secret(
 ) -> None:
     rpm = int(os.getenv("RATVIC_RATE_LIMIT_RPM", "240"))
     client_host = request.client.host if request.client else "unknown"
-    if not _rate_limiter.allow(f"orch:{client_host}", rpm):
+    limiter = getattr(request.app.state, "rate_limiter", _rate_limiter)
+    if not limiter.allow(f"orch:{client_host}", rpm):
         raise HTTPException(
             status_code=429,
             detail={"code": "RATE_LIMIT_EXCEEDED", "message": "Orchestrator rate limit exceeded."},
@@ -244,6 +245,7 @@ def create_app(
         redoc_url="/redoc" if docs_enabled else None,
         openapi_url="/openapi.json" if docs_enabled else None,
     )
+    app.state.rate_limiter = _SlidingWindowLimiter()
 
     @app.middleware("http")
     async def correlation_middleware(request: Request, call_next):
