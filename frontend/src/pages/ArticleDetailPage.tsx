@@ -9,6 +9,7 @@ import { PublicLayout } from "../components/layout/PublicLayout";
 import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
 import { api } from "../lib/api";
+import { SocialShareBar } from "../components/interactive/SocialShareBar";
 import { ARTICLE_AEO_GUIDES, resolveArticleAuthorMeta } from "../data/aeoArticles";
 import { FALLBACK_ARTICLES } from "../data/catalogFallback";
 import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
@@ -77,7 +78,7 @@ export default function ArticleDetailPage() {
       article && articleMeta
         ? [
             {
-              "@type": "BlogPosting",
+              "@type": "Article",
               headline: article.title,
               description: guide?.directAnswer || article.excerpt,
               articleSection: article.category,
@@ -216,6 +217,10 @@ export default function ArticleDetailPage() {
             <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">
               {articleMeta?.authorBio}
             </p>
+          </div>
+
+          <div className="mt-4">
+            <SocialShareBar path={`/insights/${article.slug}`} title={article.title} />
           </div>
 
           <div className="mt-8">

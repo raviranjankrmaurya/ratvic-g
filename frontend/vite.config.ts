@@ -149,7 +149,7 @@ function applyRouteMetadata(baseHtml: string, snap: StaticRouteSnapshot, rawSite
         )
         .join("")}</section>`
     : "";
-  const semanticShell = `<main data-ratvic-static="true" style="max-width:860px;margin:48px auto;padding:0 24px;color:#E8EDF2;font-family:sans-serif;line-height:1.65"><header><p><strong>RATVIC</strong> — Governed AI Operations Infrastructure</p><nav aria-label="RATVIC Navigation"><ul>${navHtml}</ul></nav></header><article><h1>${escapeText(snap.heading)}</h1><p>${escapeText(snap.summary)}</p>${sectionsHtml}${faqsHtml}</article><footer><p>Contact: operations@ratvic.in</p></footer></main>`;
+  const semanticShell = `<main data-ratvic-static="true" style="max-width:960px;margin:48px auto;padding:0 24px;color:#E8EDF2;font-family:sans-serif;line-height:1.65"><header><p><strong>RATVIC AgentOS</strong> — Governed AI Agents for Enterprise Operations</p><nav aria-label="RATVIC Navigation"><ul>${navHtml}</ul></nav></header><article><h1>${escapeText(snap.heading)}</h1><p>${escapeText(snap.summary)}</p>${sectionsHtml}${faqsHtml}</article><footer><p>RATVIC — Greater Noida, Uttar Pradesh, India · <a href="/contact">Contact Engineering</a> · <a href="/book-consultation">Book a Demo</a> · <a href="/legal/privacy-policy">Privacy Policy</a></p></footer></main>`;
   html = html.replace('<div id="root"></div>', `<div id="root">${semanticShell}</div>`);
 
   return html;
@@ -199,8 +199,8 @@ function ratvicSeoStaticPlugin(): Plugin {
         if (sameAsList.length > 0) {
           const sameAsJson = JSON.stringify(sameAsList).replace(/</g, "\\u003c");
           updatedHtml = updatedHtml.replace(
-            '"description": "Governed AI operations infrastructure, deterministic workflow engines, and enterprise software engineering."',
-            `"sameAs": ${sameAsJson},\n            "description": "Governed AI operations infrastructure, deterministic workflow engines, and enterprise software engineering."`
+            '"description": "Enterprise AI agent platform automating finance, procurement, manufacturing, logistics, and supply-chain operations with deterministic validation and human oversight."',
+            `"sameAs": ${sameAsJson},\n            "description": "Enterprise AI agent platform automating finance, procurement, manufacturing, logistics, and supply-chain operations with deterministic validation and human oversight."`
           );
         }
       }

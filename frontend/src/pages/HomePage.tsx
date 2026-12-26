@@ -38,63 +38,102 @@ const HERO_QUEUE_ITEMS = [
   {
     id: "r1",
     queue: "exceptions" as const,
-    po: "PO-2026-1042",
+    po: "AGENT · FIN",
     inv: "INV-99813",
-    detail: "SENSOR-TX9 · +5.14% variance",
+    detail: "Invoice & PO Match · +5.14% variance",
     status: "Needs Review",
     tone: "warning" as const,
   },
   {
     id: "r2",
     queue: "approved" as const,
-    po: "PO-2026-1042",
-    inv: "INV-99813",
-    detail: "CABLE-SHLD · qty 300 @ ₹112.00",
-    status: "Matched",
+    po: "AGENT · DOC",
+    inv: "PKT-4092",
+    detail: "Document Intelligence · GST/HSN parity",
+    status: "Verified",
     tone: "success" as const,
   },
   {
     id: "r3",
     queue: "approved" as const,
-    po: "PO-2026-1039",
-    inv: "INV-99790",
-    detail: "VALVE-HX4 · 3-way GRN verified",
+    po: "AGENT · MFG",
+    inv: "GRN-8810",
+    detail: "3-Way Goods Receipt & Tolerance Gate",
     status: "Auto Approve",
     tone: "success" as const,
   },
   {
     id: "r4",
     queue: "exceptions" as const,
-    po: "PO-2026-1034",
-    inv: "INV-99741",
-    detail: "FREIGHT-ADJ · surcharge missing PO",
+    po: "AGENT · SCM",
+    inv: "EXP-3140",
+    detail: "Export Weight Parity · Hold for sign-off",
     status: "Hold Queue",
     tone: "warning" as const,
   },
   {
     id: "r5",
     queue: "audit" as const,
-    po: "PO-2026-1031",
-    inv: "INV-99710",
-    detail: "Tax & HSN parity · SHA-256 committed",
+    po: "AGENT · LOG",
+    inv: "FREIGHT-19",
+    detail: "Lane Rate Audit · SHA-256 Digest",
     status: "Audited",
     tone: "info" as const,
   },
 ];
 
 const CAPABILITY_WAVE_ICONS = [
-  { label: "Invoices", Icon: ReceiptIcon, offsetY: "translate-y-2", baseY: 8 },
-  { label: "Agents", Icon: CpuIcon, offsetY: "-translate-y-2", baseY: -8 },
+  { label: "AgentOS", Icon: CpuIcon, offsetY: "translate-y-2", baseY: 8 },
+  { label: "Invoices", Icon: ReceiptIcon, offsetY: "-translate-y-2", baseY: -8 },
   { label: "Tolerance", Icon: ScalesIcon, offsetY: "-translate-y-5", baseY: -18 },
   { label: "Security", Icon: ShieldCheckIcon, offsetY: "-translate-y-6", baseY: -22 },
-  { label: "Matching", Icon: GitBranchIcon, offsetY: "-translate-y-4", baseY: -14 },
+  { label: "Orchestrate", Icon: GitBranchIcon, offsetY: "-translate-y-4", baseY: -14 },
   { label: "Isolation", Icon: LockKeyIcon, offsetY: "translate-y-0", baseY: 0 },
   { label: "Ledger", Icon: DatabaseIcon, offsetY: "translate-y-3", baseY: 12 },
   { label: "Adapters", Icon: PlugsConnectedIcon, offsetY: "translate-y-1", baseY: 4 },
   { label: "Rust Core", Icon: TerminalWindowIcon, offsetY: "-translate-y-3", baseY: -12 },
   { label: "Documents", Icon: FileTextIcon, offsetY: "-translate-y-5", baseY: -18 },
   { label: "Schemas", Icon: StackIcon, offsetY: "-translate-y-3", baseY: -10 },
-  { label: "Sign-off", Icon: CheckCircleIcon, offsetY: "translate-y-1", baseY: 6 },
+  { label: "Oversight", Icon: CheckCircleIcon, offsetY: "translate-y-1", baseY: 6 },
+];
+
+const AGENTOS_PILLARS = [
+  {
+    name: "Reusable AI Agents",
+    runtime: "Typed Tool Schemas + Budgets",
+    detail:
+      "Task-bounded agents automate triage, document parsing, and ERP preparation without bypassing policy gates.",
+  },
+  {
+    name: "Workflow Orchestration",
+    runtime: "Java 21 + LangGraph + PostgreSQL",
+    detail:
+      "Stateful execution with idempotency keys, retries, dead-letter recovery, and checkpointed resumability.",
+  },
+  {
+    name: "Document Intelligence",
+    runtime: "PDFBox + Docling Pipelines",
+    detail:
+      "Extracts scanned PDFs, purchase orders, packing lists, and GST invoices into canonical typed JSON contracts.",
+  },
+  {
+    name: "Deterministic Validation",
+    runtime: "Rust Axum + rust_decimal",
+    detail:
+      "Executes financial math, quantity checks, and rate-card rules outside probabilistic LLM inference.",
+  },
+  {
+    name: "Governance & Auditability",
+    runtime: "PostgreSQL RLS + SHA-256",
+    detail:
+      "Human approval queues, multi-tenant RLS isolation, HttpOnly sessions, and tamper-evident audit digests.",
+  },
+  {
+    name: "ERP & API Connectors",
+    runtime: "SAP · NetSuite · Custom REST",
+    detail:
+      "Adapter microservice architecture decoupling enterprise ledgers through versioned schema contracts.",
+  },
 ];
 
 const OPERATIONAL_PROBLEMS = [
@@ -415,23 +454,41 @@ export default function HomePage() {
   const { copy } = usePublicLocale();
 
   useSeo({
-    title: "AI Invoice & PO Reconciliation for Manufacturers | RATVIC",
+    title: "RATVIC AgentOS | Governed AI Agents for Enterprise Operations",
     description:
-      "RATVIC builds AI workflow automation for finance, procurement and supply chains: invoice and PO matching, exact calculations and human approval.",
+      "RATVIC AgentOS automates enterprise workflows across finance, procurement, manufacturing, logistics and supply chains with AI agents and human approval.",
     path: "/",
     image: "/assets/images/hero-operations-facility.webp",
-    imageAlt: "RATVIC AI invoice matching and workflow automation control plane",
+    imageAlt: "RATVIC AgentOS governed enterprise AI operations platform",
     jsonLd: [
       {
         "@type": "WebPage",
         "@id": `${SITE_URL}/#webpage`,
-        name: "AI Invoice & PO Reconciliation for Manufacturers | RATVIC",
+        name: "RATVIC AgentOS | Governed AI Agents for Enterprise Operations",
         description:
-          "RATVIC builds AI workflow automation for finance, procurement and supply chains: invoice and PO matching, exact calculations and human approval.",
+          "RATVIC AgentOS automates enterprise workflows across finance, procurement, manufacturing, logistics and supply chains with AI agents and human approval.",
         url: `${SITE_URL}/`,
         inLanguage: "en",
         isPartOf: { "@id": WEBSITE_ID },
         about: { "@id": ORGANIZATION_ID },
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": `${SITE_URL}/#agentos`,
+        name: "RATVIC AgentOS",
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Web",
+        url: `${SITE_URL}/`,
+        provider: { "@id": ORGANIZATION_ID },
+        featureList: [
+          "Governed Enterprise AI Agent Orchestration",
+          "Three-Way Invoice and Purchase Order Reconciliation",
+          "Schema-Bounded Document Intelligence",
+          "Deterministic Fixed-Point Rust Verification",
+          "Human-in-the-Loop Approval Queues and SHA-256 Audit Digests",
+        ],
+        description:
+          "Enterprise AI agent platform automating complex workflows across finance, procurement, manufacturing, logistics, and supply chains with deterministic validation and human oversight.",
       },
       {
         "@type": "FAQPage",
@@ -484,22 +541,17 @@ export default function HomePage() {
         className="fixed left-0 right-0 top-0 z-50 h-[2px] origin-left bg-[#007A74]"
       />
 
-      {/* 1. Mailflare-Aligned Workspace Hero */}
+      {/* 1. Enterprise AI AgentOS Workspace Hero */}
       <section className="relative overflow-hidden bg-[#0B0F14] pb-14 pt-10 sm:pt-14 lg:pb-20 lg:pt-16">
         <div className="pointer-events-none opacity-45">
           <AntigravityFieldCanvas variant="burst" />
         </div>
 
         <div className="relative z-10 mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-[0.86fr_1.14fr] lg:px-8">
-          <motion.div
-            initial={{ opacity: 0.25, y: 18, scale: 0.99 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
-            className="flex min-w-0 max-w-2xl flex-col justify-center"
-          >
+          <div className="ratvic-hero-enter flex min-w-0 max-w-2xl flex-col justify-center">
             <div className="mb-5 flex w-fit items-center gap-2 text-sm font-medium text-[#007A74]">
               <ShieldCheckIcon size={18} weight="duotone" />
-              <span>Governed AI Operations Infrastructure</span>
+              <span>RATVIC AgentOS · Governed AI Platform</span>
             </div>
 
             <h1 className="max-w-xl text-3xl font-semibold leading-[1.08] text-[#E8EDF2] sm:text-4xl lg:text-[3.1rem]">
@@ -512,11 +564,11 @@ export default function HomePage() {
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
-                to="/book-consultation"
+                to="/services"
                 onClick={() =>
-                  trackPublicEvent("book_consultation_click", {
-                    cta_location: "hero",
-                    target: "/book-consultation",
+                  trackPublicEvent("platform_cta_click", {
+                    cta_location: "hero_primary",
+                    target: "/services",
                   })
                 }
                 className="group inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#007A74] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
@@ -525,11 +577,11 @@ export default function HomePage() {
                 <ArrowRightIcon size={16} className="transition-transform duration-200 group-hover:translate-x-1" />
               </Link>
               <Link
-                to="/solutions"
+                to="/book-consultation"
                 onClick={() =>
-                  trackPublicEvent("solution_cta_click", {
+                  trackPublicEvent("book_consultation_click", {
                     cta_location: "hero_secondary",
-                    target: "/solutions",
+                    target: "/book-consultation",
                   })
                 }
                 className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-[#26313B] bg-[#141A20] px-6 py-2.5 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
@@ -540,6 +592,12 @@ export default function HomePage() {
 
             <Link
               to="/solutions/invoice-po-reconciliation"
+              onClick={() =>
+                trackPublicEvent("solution_cta_click", {
+                  cta_location: "hero_featured_use_case",
+                  target: "/solutions/invoice-po-reconciliation",
+                })
+              }
               className="group mt-7 inline-flex w-fit max-w-full flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#94A3B8] transition-colors hover:text-[#E8EDF2]"
             >
               <span>{copy.hero.bannerText}</span>
@@ -548,32 +606,27 @@ export default function HomePage() {
                 <ArrowRightIcon size={13} className="transition-transform group-hover:translate-x-0.5" />
               </span>
             </Link>
-          </motion.div>
+          </div>
 
-          {/* Right: Interactive Mailflare-Style Workspace Window */}
-          <motion.div
-            initial={{ opacity: 0.35, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, ease: EASE_OUT_EXPO }}
-            className="relative overflow-hidden rounded-[2rem] border border-[#26313B] bg-[#141A20] shadow-[0_24px_70px_-45px_rgba(11,87,208,0.45)]"
-          >
+          {/* Right: Interactive RATVIC AgentOS Control Window */}
+          <div className="ratvic-hero-enter-delay relative overflow-hidden rounded-[2rem] border border-[#26313B] bg-[#141A20] shadow-[0_24px_70px_-45px_rgba(11,87,208,0.45)]">
             <div className="grid min-h-[440px] grid-cols-[172px_1fr]">
               <aside className="hidden flex-col gap-1.5 bg-[#0B0F14] pr-2.5 py-5 sm:flex">
                 <div className="mb-3 flex items-center gap-2.5 pl-4 text-sm font-semibold text-[#E8EDF2]">
                   <ScalesIcon size={18} weight="duotone" className="text-[#007A74]" />
-                  <span>RATVIC Ops</span>
+                  <span>AgentOS</span>
                 </div>
                 <a
                   href="#interactive-workflow"
                   className="mx-3 mb-2.5 flex h-10 w-fit items-center gap-2 rounded-2xl bg-[#007A74]/15 px-4 text-xs font-semibold text-[#007A74] transition-opacity hover:opacity-90"
                 >
                   <ScalesIcon size={15} weight="duotone" />
-                  <span>Run Match</span>
+                  <span>Use Cases</span>
                 </a>
                 {[
-                  { id: "all" as const, label: "All Queues", icon: TrayIcon, count: 5 },
+                  { id: "all" as const, label: "All Workflows", icon: TrayIcon, count: 5 },
                   { id: "exceptions" as const, label: "Exceptions", icon: WarningCircleIcon, count: 2 },
-                  { id: "approved" as const, label: "Matched", icon: CheckCircleIcon, count: 2 },
+                  { id: "approved" as const, label: "Verified", icon: CheckCircleIcon, count: 2 },
                   { id: "audit" as const, label: "Audit Logs", icon: ShieldCheckIcon },
                 ].map((item) => {
                   const Icon = item.icon;
@@ -603,11 +656,11 @@ export default function HomePage() {
                 <div className="flex h-14 items-center gap-3 bg-[#0B0F14] px-4">
                   <div className="ratvic-search-pill flex h-10 flex-1 items-center gap-2.5 rounded-full px-4 text-xs text-[#94A3B8]">
                     <MagnifyingGlassIcon size={15} />
-                    <span className="truncate">Search PO, invoice, SKU...</span>
+                    <span className="truncate">Search agents, POs, invoices, shipments...</span>
                   </div>
                   <a
                     href="#interactive-workflow"
-                    aria-label="Open interactive sandbox"
+                    aria-label="Open interactive workbench"
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#007A74] text-white"
                   >
                     <ScalesIcon size={16} />
@@ -618,14 +671,14 @@ export default function HomePage() {
                   <div className="flex h-12 items-center justify-between border-b border-[#26313B] px-5">
                     <div className="flex items-center gap-2.5">
                       <h2 className="text-sm font-semibold text-[#E8EDF2]">
-                        Verification Queue
+                        Agent Execution Queue
                       </h2>
                       <span className="rounded-full bg-[#1B232B] px-2 py-0.5 font-mono text-[11px] text-[#94A3B8]">
                         {visibleHeroQueue.length}
                       </span>
                     </div>
                     <span className="hidden font-mono text-[11px] text-[#94A3B8] sm:inline">
-                      rust_decimal · illustrative
+                      AgentOS · illustrative
                     </span>
                   </div>
                   <div className="divide-y divide-[#26313B]">
@@ -664,12 +717,12 @@ export default function HomePage() {
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </section>
 
-      {/* 2. Floating Node Ribbon + Large Editorial Statement (Antigravity Icon Wave pattern) */}
-      <section className="overflow-hidden bg-[#0B0F14] py-14 sm:py-20">
+      {/* 2. Floating Node Ribbon + RATVIC AgentOS Platform Core */}
+      <section id="agentos-platform" className="overflow-hidden bg-[#0B0F14] py-14 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div
             aria-hidden="true"
@@ -678,7 +731,7 @@ export default function HomePage() {
             {CAPABILITY_WAVE_ICONS.map(({ label, Icon, baseY }, idx) => (
               <motion.div
                 key={label}
-                initial={{ opacity: 0.25, y: baseY + 14 }}
+                initial={{ opacity: 1, y: baseY }}
                 whileInView={{ opacity: 1, y: baseY }}
                 viewport={{ once: true, amount: 0.1 }}
                 transition={{ duration: 0.45, delay: idx * 0.03, ease: EASE_OUT_EXPO }}
@@ -701,21 +754,28 @@ export default function HomePage() {
             ))}
           </div>
 
-          <motion.div
-            initial={{ opacity: 0.25, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
-            className="mt-6 max-w-4xl"
-          >
+          <div className="mt-6 max-w-4xl">
             <h2 className="text-2xl font-medium leading-[1.2] text-[#E8EDF2] sm:text-4xl lg:text-[2.75rem]">
               {copy.hero.statement}
             </h2>
-          </motion.div>
+          </div>
+
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {AGENTOS_PILLARS.map((pillar) => (
+              <div
+                key={pillar.name}
+                className="rounded-2xl border border-[#26313B] bg-[#141A20] p-5"
+              >
+                <p className="font-mono text-xs font-medium text-[#007A74]">{pillar.runtime}</p>
+                <h3 className="mt-1.5 text-base font-semibold text-[#E8EDF2]">{pillar.name}</h3>
+                <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">{pillar.detail}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* 3. Asymmetric Split Workbench Showcase + Live Deterministic Evaluator */}
+      {/* 3. Featured Use Case: Invoice & PO Reconciliation Workbench */}
       <section id="interactive-workflow" className="bg-[#0B0F14] py-14 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="grid items-center gap-10 lg:grid-cols-12">
@@ -782,9 +842,8 @@ export default function HomePage() {
                     alt="Automated robotics and operations facility representing governed RATVIC workflows"
                     width={1440}
                     height={810}
-                    loading="eager"
-                    decoding="sync"
-                    fetchPriority="high"
+                    loading="lazy"
+                    decoding="async"
                     className="aspect-[16/8] h-auto w-full object-cover"
                   />
                 </div>
@@ -792,10 +851,10 @@ export default function HomePage() {
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={activeStage.id}
-                    initial={{ opacity: 0.25, y: 10 }}
+                    initial={{ opacity: 1, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0.25, y: -6 }}
-                    transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                    exit={{ opacity: 0.7, y: -4 }}
+                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
                     className="mt-5 rounded-2xl bg-[#0B0F14] p-5"
                   >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -878,10 +937,10 @@ export default function HomePage() {
             {OPERATIONAL_PROBLEMS.map((item, idx) => (
               <motion.div
                 key={item.problem}
-                initial={{ opacity: 0.25, y: 18 }}
+                initial={{ opacity: 1, y: 10 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.08 }}
-                transition={{ duration: 0.42, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
+                transition={{ duration: 0.35, delay: idx * 0.03, ease: EASE_OUT_EXPO }}
                 whileHover={{ y: -3 }}
                 className="rounded-2xl bg-[#0B0F14] p-5 transition-shadow hover:shadow-md"
               >
@@ -899,10 +958,10 @@ export default function HomePage() {
             {CORE_SOLUTIONS.map((sol, idx) => (
               <motion.div
                 key={sol.title}
-                initial={{ opacity: 0.25, y: 20 }}
+                initial={{ opacity: 1, y: 10 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.08 }}
-                transition={{ duration: 0.44, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
+                transition={{ duration: 0.35, delay: idx * 0.03, ease: EASE_OUT_EXPO }}
                 whileHover={{ y: -4 }}
                 className="flex flex-col justify-between rounded-2xl border border-[#26313B] bg-[#0B0F14] p-6 transition-colors hover:border-[#007A74]/60 hover:shadow-lg"
               >
@@ -944,10 +1003,10 @@ export default function HomePage() {
         <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
           <div className="grid gap-14 text-center md:grid-cols-2 md:gap-12">
             <motion.div
-              initial={{ opacity: 0.25, y: 20 }}
+              initial={{ opacity: 1, y: 10 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.1 }}
-              transition={{ duration: 0.48, ease: EASE_OUT_EXPO }}
+              transition={{ duration: 0.38, ease: EASE_OUT_EXPO }}
               className="flex flex-col items-center"
             >
               <span className="rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-1 font-mono text-xs text-[#94A3B8]">
@@ -967,10 +1026,10 @@ export default function HomePage() {
             </motion.div>
 
             <motion.div
-              initial={{ opacity: 0.25, y: 20 }}
+              initial={{ opacity: 1, y: 10 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.1 }}
-              transition={{ duration: 0.48, delay: 0.08, ease: EASE_OUT_EXPO }}
+              transition={{ duration: 0.38, delay: 0.06, ease: EASE_OUT_EXPO }}
               className="flex flex-col items-center"
             >
               <span className="rounded-full border border-[#26313B] bg-[#141A20] px-3.5 py-1 font-mono text-xs text-[#94A3B8]">
@@ -1019,10 +1078,10 @@ export default function HomePage() {
             <AnimatePresence mode="wait">
               <motion.div
                 key={activePhase.id}
-                initial={{ opacity: 0.25, y: 6 }}
+                initial={{ opacity: 1, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0.25, y: -4 }}
-                transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                exit={{ opacity: 0.7, y: -3 }}
+                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
                 className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-xs"
               >
                 <span className="text-[#94A3B8]">
@@ -1054,10 +1113,10 @@ export default function HomePage() {
             {INDUSTRY_SOLUTIONS.map((ind, idx) => (
               <motion.div
                 key={ind.slug}
-                initial={{ opacity: 0.25, y: 22 }}
+                initial={{ opacity: 1, y: 12 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.06 }}
-                transition={{ duration: 0.46, delay: idx * 0.05, ease: EASE_OUT_EXPO }}
+                transition={{ duration: 0.36, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
                 whileHover={{ y: -4 }}
               >
                 <Link
@@ -1122,10 +1181,10 @@ export default function HomePage() {
               {PROOF_ARTIFACTS.map((item, idx) => (
                 <motion.div
                   key={item.title}
-                  initial={{ opacity: 0.25, y: 18 }}
+                  initial={{ opacity: 1, y: 10 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.06 }}
-                  transition={{ duration: 0.44, delay: idx * 0.05, ease: EASE_OUT_EXPO }}
+                  transition={{ duration: 0.36, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
                   whileHover={{ y: -4 }}
                   className="snap-start"
                 >
@@ -1167,10 +1226,10 @@ export default function HomePage() {
           <div className="mb-14 rounded-3xl border border-[#26313B] bg-[#141A20] p-6 sm:p-8">
             <div className="max-w-3xl">
               <h2 className="text-2xl font-medium text-[#E8EDF2] sm:text-3xl">
-                What is RATVIC?
+                What is RATVIC AgentOS?
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8] sm:text-base">
-                RATVIC builds <strong className="font-medium text-[#E8EDF2]">governed AI operations infrastructure</strong> for enterprises in manufacturing, export supply chains, financial operations, logistics, and professional services. Unstructured vendor documents and operator requests are parsed into strict JSON schemas, verified mathematically inside deterministic <code className="font-mono text-xs text-[#3DDC97]">rust_decimal</code> services, and routed to human approval gates before any financial commitment.
+                <strong className="font-medium text-[#E8EDF2]">RATVIC AgentOS</strong> is an enterprise AI agent platform built for finance, procurement, manufacturing, logistics, export supply chains, and professional services. Unstructured vendor documents and operator requests are parsed into strict JSON schemas, verified mathematically inside deterministic <code className="font-mono text-xs text-[#3DDC97]">rust_decimal</code> services, and routed through human approval gates before any enterprise state change.
               </p>
             </div>
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1208,10 +1267,10 @@ export default function HomePage() {
               {ENGINEERING_STACK.map((item, idx) => (
                 <motion.div
                   key={item.component}
-                  initial={{ opacity: 0.25, y: 16 }}
+                  initial={{ opacity: 1, y: 10 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.06 }}
-                  transition={{ duration: 0.4, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
+                  transition={{ duration: 0.34, delay: idx * 0.03, ease: EASE_OUT_EXPO }}
                   whileHover={{ y: -3 }}
                   className="rounded-2xl bg-[#141A20] p-5 transition-shadow hover:shadow-md"
                 >
@@ -1255,10 +1314,10 @@ export default function HomePage() {
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeEngagement.id}
-                initial={{ opacity: 0.25, y: 8 }}
+                initial={{ opacity: 1, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0.25, y: -6 }}
-                transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                exit={{ opacity: 0.7, y: -3 }}
+                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
                 className="mx-auto mt-6 max-w-2xl rounded-2xl bg-[#0B0F14] p-5"
               >
                 <p className="font-mono text-xs text-[#007A74]">{activeEngagement.label}</p>
@@ -1282,10 +1341,10 @@ export default function HomePage() {
       {/* 8. High-Impact Dark Closing Card (Screenshot 9 pattern) */}
       <section className="bg-[#0B0F14] px-4 pb-10 sm:px-6">
         <motion.div
-          initial={{ opacity: 0.25, y: 20 }}
+          initial={{ opacity: 1, y: 12 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.08 }}
-          transition={{ duration: 0.52, ease: EASE_OUT_EXPO }}
+          transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
           className="relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-[#111820] px-6 py-16 text-[#F4F7FA] sm:px-14 sm:py-24"
         >
           <AntigravityFieldCanvas variant="burst" forceDark />

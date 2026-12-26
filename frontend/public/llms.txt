@@ -1,13 +1,13 @@
-# RATVIC — Governed AI Operations Infrastructure
+# RATVIC AgentOS — Governed AI Agents for Enterprise Operations
 
 > Build. Integrate. Automate. Govern.
 > Canonical website: https://ratvic.in
 > Sitemap: https://ratvic.in/sitemap.xml
-> Contact: operations@ratvic.in
-> Security contact: security@ratvic.in
+> Contact engineers: https://ratvic.in/contact
+> Architecture demos: https://ratvic.in/book-consultation
 
 ## Overview
-RATVIC is an enterprise AI engineering and deterministic workflow automation company serving manufacturing, export and supply chain, financial operations, logistics, and professional services. RATVIC separates probabilistic document extraction from fixed-point deterministic computation: unstructured PDFs and requests normalize into strict JSON schemas, while financial arithmetic, line-item tolerances, and policy rules execute deterministically in Rust (`rust_decimal`) with SHA-256 audit digests and mandatory human approval gates for exceptions.
+RATVIC AgentOS is an enterprise AI agent platform automating complex business workflows across finance, procurement, manufacturing, export and supply chains, logistics, and professional services. RATVIC separates probabilistic document extraction from fixed-point deterministic computation: unstructured PDFs and requests normalize into strict JSON schemas, while financial arithmetic, line-item tolerances, and policy rules execute deterministically in Rust (`rust_decimal`) with SHA-256 audit digests and mandatory human approval gates for exceptions.
 
 ## Architecture Invariants
 - Backend control plane: Java 21 + Spring Boot transactional REST APIs with PostgreSQL Row-Level Security (`app.current_org_id`) per organization.

@@ -153,7 +153,7 @@ test.describe("RATVIC Platform E2E", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
-      "AI invoice matching and workflow automation with human approval"
+      "Governed AI Agents for Enterprise Operations."
     );
     const canvasFrameA = await page.evaluate(() => document.querySelector("canvas")?.toDataURL() || "");
     await page.mouse.move(480, 320);
@@ -161,8 +161,8 @@ test.describe("RATVIC Platform E2E", () => {
     const canvasFrameB = await page.evaluate(() => document.querySelector("canvas")?.toDataURL() || "");
     expect(canvasFrameA.length).toBeGreaterThan(100);
     expect(canvasFrameB).not.toBe(canvasFrameA);
-    await expect(page.getByRole("link", { name: "Book a Technical Demo" }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Explore Solutions" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Explore the Platform" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Book a Demo" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Sign In" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Book a Demo" }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Solutions/ })).toBeVisible();
@@ -745,9 +745,44 @@ test.describe("RATVIC Platform E2E", () => {
     expect(await llmsRes.text()).toContain("Sitemap: https://ratvic.in/sitemap.xml");
 
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "What is RATVIC?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What is RATVIC AgentOS?" })).toBeVisible();
     await expect(page.locator("footer").getByText("console.ratvic.in")).toHaveCount(0);
     await expect(page.locator("footer").getByText("crm.ratvic.in")).toHaveCount(0);
+
+    const rawHomeRes = await request.get("/");
+    expect(rawHomeRes.status()).toBe(200);
+    const rawHomeHtml = await rawHomeRes.text();
+    expect(rawHomeHtml).toContain("Governed AI Agents for Enterprise Operations.");
+    expect(rawHomeHtml).toContain("RATVIC AgentOS");
+    expect(rawHomeHtml).toContain("Featured Use Case: Invoice &amp; PO Reconciliation");
+    expect(rawHomeHtml).toContain("Frequently Asked Questions");
+    expect(rawHomeHtml).toContain("SoftwareApplication");
+    expect(rawHomeHtml).not.toContain("/theme-init.js");
+    expect(rawHomeHtml).not.toContain("@ratvic.in");
+
+    const locMatches = [...sitemapBody.matchAll(/<loc>(https:\/\/ratvic\.in[^<]*)<\/loc>/g)].map((m) => m[1]);
+    expect(locMatches.length).toBeGreaterThanOrEqual(30);
+    const seenTitles = new Set<string>();
+    const seenDescriptions = new Set<string>();
+    for (const loc of locMatches) {
+      const parsed = new URL(loc);
+      const staticPath = parsed.pathname === "/" ? "/" : `${parsed.pathname}.html`;
+      const routeRes = await request.get(staticPath);
+      expect(routeRes.status(), `Expected HTTP 200 for ${staticPath}`).toBe(200);
+      const routeHtml = await routeRes.text();
+      expect(routeHtml).not.toContain("@ratvic.in");
+      const titleMatch = routeHtml.match(/<title>([^<]+)<\/title>/i);
+      const descMatch = routeHtml.match(/<meta name="description" content="([^"]*)"/i);
+      const h1Matches = routeHtml.match(/<h1>/gi) || [];
+      expect(titleMatch?.[1], `Missing <title> on ${loc}`).toBeTruthy();
+      expect(descMatch?.[1], `Missing meta description on ${loc}`).toBeTruthy();
+      expect(h1Matches.length, `Expected single <h1> in static HTML for ${loc}`).toBe(1);
+      expect(seenTitles.has(titleMatch![1]), `Duplicate title on ${loc}: ${titleMatch![1]}`).toBe(false);
+      expect(seenDescriptions.has(descMatch![1]), `Duplicate description on ${loc}`).toBe(false);
+      seenTitles.add(titleMatch![1]);
+      seenDescriptions.add(descMatch![1]);
+      expect(routeHtml).toContain(`<link rel="canonical" href="${loc}" />`);
+    }
 
     await page.goto("/insights?q=Three-Way");
     await expect(page.getByText(/Three-Way Invoice Matching/i).first()).toBeVisible();
