@@ -138,7 +138,7 @@ export function DangerZoneSections({
               <div><p className="text-[#94A3B8]">Audit Logs</p><p className="font-mono text-sm text-[#E8EDF2]">{orgPreview.auditLogCount}</p></div>
             </div>
             <ul className="list-disc space-y-1.5 pl-5 text-xs text-[#94A3B8]">
-              {orgPreview.consequences.map((c) => (
+              {(orgPreview.consequences || []).map((c) => (
                 <li key={c}>{c}</li>
               ))}
             </ul>
@@ -244,12 +244,12 @@ export function DangerZoneSections({
 
       {acctPreview && (
         <div className="space-y-4">
-          {acctPreview.blockingOwnedOrganizations.length > 0 && (
+          {(acctPreview.blockingOwnedOrganizations || []).length > 0 && (
             <div className="rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-4 text-xs space-y-1.5">
               <p className="font-semibold text-[#F59E0B]">Action Required Before Account Deletion</p>
               <p className="text-[#E8EDF2]">
                 You are the sole OWNER of:{" "}
-                {acctPreview.blockingOwnedOrganizations.map((o) => `${o.name} (${o.status})`).join(", ")}.
+                {(acctPreview.blockingOwnedOrganizations || []).map((o) => `${o.name} (${o.status})`).join(", ")}.
                 Transfer ownership to another active member or close those organizations first.
               </p>
             </div>
@@ -259,13 +259,13 @@ export function DangerZoneSections({
             <div className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-4 space-y-1.5">
               <p className="font-semibold text-[#E8EDF2]">What will be deleted / revoked</p>
               <ul className="list-disc space-y-1 pl-4 text-[#94A3B8]">
-                {acctPreview.willBeRemoved.map((item) => <li key={item}>{item}</li>)}
+                {(acctPreview.willBeRemoved || []).map((item) => <li key={item}>{item}</li>)}
               </ul>
             </div>
             <div className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-4 space-y-1.5">
               <p className="font-semibold text-[#E8EDF2]">What remains retained for legal &amp; team integrity</p>
               <ul className="list-disc space-y-1 pl-4 text-[#94A3B8]">
-                {acctPreview.retainedForCompliance.map((item) => <li key={item}>{item}</li>)}
+                {(acctPreview.retainedForCompliance || []).map((item) => <li key={item}>{item}</li>)}
               </ul>
             </div>
           </div>

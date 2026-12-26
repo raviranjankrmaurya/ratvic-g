@@ -793,7 +793,32 @@ test.describe("RATVIC Platform E2E", () => {
       await page.route("**/api/v1/**", async (route) => {
         const url = route.request().url();
         const method = route.request().method();
-        if (url.includes("/api/v1/auth/me") && method === "GET") {
+        if (url.includes("/api/v1/auth/me/avatar") && method === "PUT") {
+          const payload = route.request().postDataJSON() as { avatarUrl?: string };
+          if (payload.avatarUrl) currentAvatarUrl = payload.avatarUrl;
+          return route.fulfill({ json: { avatarUrl: currentAvatarUrl } });
+        }
+        if (url.includes("/api/v1/auth/me/deletion-preview")) {
+          return route.fulfill({
+            json: {
+              email: "ravi@acme-mfg.in",
+              hasPassword: true,
+              recentAuthValid: true,
+              canProceedNow: false,
+              blockingOwnedOrganizations: [
+                { id: "org-1", name: "Acme Manufacturing Corp", status: "ACTIVE", memberCount: 3 },
+              ],
+              activeMembershipsCount: 2,
+              gracePeriodDays: 30,
+              willBeRemoved: ["Personal profile and sessions", "Connected external sign-ins"],
+              retainedForCompliance: [
+                "Shared organization documents and invoices",
+                "Immutable statutory financial audit logs",
+              ],
+            },
+          });
+        }
+        if (url.includes("/api/v1/auth/me") && !url.includes("/api/v1/auth/me/") && method === "GET") {
           return route.fulfill({
             json: {
               id: "u-owner",
@@ -815,11 +840,6 @@ test.describe("RATVIC Platform E2E", () => {
             },
           });
         }
-        if (url.includes("/api/v1/auth/me/avatar") && method === "PUT") {
-          const payload = route.request().postDataJSON() as { avatarUrl?: string };
-          if (payload.avatarUrl) currentAvatarUrl = payload.avatarUrl;
-          return route.fulfill({ json: { avatarUrl: currentAvatarUrl } });
-        }
         if (url.includes("/api/v1/auth/oauth/accounts")) {
           return route.fulfill({
             json: [
@@ -830,22 +850,6 @@ test.describe("RATVIC Platform E2E", () => {
                 emailVerified: true,
               },
             ],
-          });
-        }
-        if (url.includes("/api/v1/auth/me/deletion-preview")) {
-          return route.fulfill({
-            json: {
-              canProceedNow: false,
-              blockingOwnedOrganizations: [
-                { id: "org-1", name: "Acme Manufacturing Corp", status: "ACTIVE" },
-              ],
-              willBeRemoved: ["Personal profile and sessions", "Connected external sign-ins"],
-              retainedForCompliance: [
-                "Shared organization documents and invoices",
-                "Immutable statutory financial audit logs",
-              ],
-              hasPassword: true,
-            },
           });
         }
         if (url.includes("/api/v1/auth/sessions/summary")) {
