@@ -934,11 +934,14 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(switcherBtn).toBeVisible();
     await switcherBtn.click();
     // Duplicate org-1 collapsed into 1 row; archived org hidden from active switcher
-    await expect(desktopPage.getByRole("option", { name: /Acme Manufacturing Corp/i })).toHaveCount(1);
-    await expect(desktopPage.getByRole("option", { name: /Acme Logistics Subsidiary/i })).toHaveCount(1);
+    const firstOpt = desktopPage.getByRole("option", { name: /Acme Manufacturing Corp/i });
+    const secondOpt = desktopPage.getByRole("option", { name: /Acme Logistics Subsidiary/i });
+    await expect(firstOpt).toHaveCount(1);
+    await expect(secondOpt).toHaveCount(1);
     await expect(desktopPage.getByRole("option", { name: /Legacy Archived Plant/i })).toHaveCount(0);
+    await expect(firstOpt).toBeFocused();
     await desktopPage.keyboard.press("ArrowDown");
-    await expect(desktopPage.getByRole("option", { name: /Acme Logistics Subsidiary/i })).toBeFocused();
+    await expect(secondOpt).toBeFocused();
     await desktopPage.keyboard.press("Escape");
 
     // Verify Settings sections & 18-avatar gallery

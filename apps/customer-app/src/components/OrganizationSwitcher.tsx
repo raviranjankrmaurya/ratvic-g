@@ -69,6 +69,7 @@ export function OrganizationSwitcher({
     const selectedIdx = activeOrganizations.findIndex((o) => o.id === activeOrg?.id);
     const startIdx = selectedIdx >= 0 ? selectedIdx : 0;
     setFocusedIndex(startIdx);
+    optionRefs.current[startIdx]?.focus();
     const id = window.requestAnimationFrame(() => {
       optionRefs.current[startIdx]?.focus();
     });
@@ -76,7 +77,7 @@ export function OrganizationSwitcher({
   }, [open, activeOrganizations, activeOrg?.id]);
 
   const handleListKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (activeOrganizations.length === 0) return;
+    if (!open || activeOrganizations.length === 0) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       const next = (focusedIndex + 1) % activeOrganizations.length;
@@ -100,7 +101,7 @@ export function OrganizationSwitcher({
   };
 
   return (
-    <div ref={containerRef} className="relative min-w-0">
+    <div ref={containerRef} onKeyDown={handleListKeyDown} className="relative min-w-0">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -130,7 +131,6 @@ export function OrganizationSwitcher({
         <div
           role="listbox"
           aria-label="Active workspaces"
-          onKeyDown={handleListKeyDown}
           className="fixed left-3 right-3 top-14 z-50 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-1.5 shadow-2xl sm:absolute sm:left-0 sm:right-auto sm:top-12 sm:w-80"
         >
           <div className="flex items-center justify-between px-3 py-2">
