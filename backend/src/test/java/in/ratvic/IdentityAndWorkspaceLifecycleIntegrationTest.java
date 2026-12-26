@@ -320,7 +320,7 @@ class IdentityAndWorkspaceLifecycleIntegrationTest extends AbstractPostgresInteg
         doc.setFileName("vendor-inv-001.pdf");
         doc.setContentType("application/pdf");
         doc.setFileSizeBytes(2048L);
-        doc.setStorageProvider("NEON_S3");
+        doc.setStorageProvider("NEON_OBJECT_STORAGE");
         doc.setStorageKey("org/" + orgAId + "/files/vendor-inv-001.pdf");
         doc.setDocumentType("INVOICE");
         doc.setDocumentNumber("INV-001");
@@ -425,7 +425,7 @@ class IdentityAndWorkspaceLifecycleIntegrationTest extends AbstractPostgresInteg
         doc.setFileName("po-keep.pdf");
         doc.setContentType("application/pdf");
         doc.setFileSizeBytes(512L);
-        doc.setStorageProvider("NEON_S3");
+        doc.setStorageProvider("NEON_OBJECT_STORAGE");
         doc.setStorageKey("org/" + nonEmpty.getId() + "/files/po-keep.pdf");
         doc.setDocumentType("PO");
         doc.setDocumentNumber("PO-900");

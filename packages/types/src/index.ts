@@ -691,7 +691,7 @@ export interface AdminOrganizationSummary {
   industry?: string | null;
   companySize?: string | null;
   country?: string | null;
-  status?: "ACTIVE" | "SUSPENDED";
+  status?: "ACTIVE" | "SUSPENDED" | "ARCHIVED" | "DELETED";
   website?: string | null;
   primaryContact?: string | null;
   businessEmail?: string | null;

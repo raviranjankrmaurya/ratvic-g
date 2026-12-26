@@ -949,7 +949,8 @@ public class AuthService {
                 created.setAccountStatus("ACTIVE");
                 created.setEmailVerified(true);
                 created.setEmailVerifiedAt(Instant.now());
-                user = userRepository.saveAndFlush(created);
+                user = userRepository.save(created);
+                userRepository.flush();
                 newlyCreatedUser = true;
             }
 
