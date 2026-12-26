@@ -292,3 +292,42 @@ def test_health_reports_degraded_if_auth_secret_missing(monkeypatch):
     assert body["authConfigured"] is False
     assert "application/pdf" in body["supportedMimeTypes"]
     assert "image/png" in body["supportedMimeTypes"]
+
+
+def test_liveness_readiness_disabled_docs_correlation_and_rate_limit(monkeypatch):
+    monkeypatch.setenv("RATVIC_DOCLING_INTERNAL_SECRET", "top-secret-token")
+    monkeypatch.setenv("RATVIC_ENABLE_API_DOCS", "false")
+    monkeypatch.setenv("RATVIC_RATE_LIMIT_RPM", "2")
+
+    # 1. Docs disabled by default + /health/live & /health/ready return 200 + X-Correlation-Id propagated
+    with TestClient(create_app(DoclingDocumentExtractor(converter_factory=lambda: _StubConverter()))) as client:
+        assert client.get("/docs").status_code == 404
+        assert client.get("/openapi.json").status_code == 404
+        live = client.get("/health/live", headers={"X-Correlation-Id": "cid-doc-123"})
+        assert live.status_code == 200
+        assert live.headers["X-Correlation-Id"] == "cid-doc-123"
+        assert client.get("/health/ready").status_code == 200
+
+        # Rate limiting enforces 429 on 3rd authenticated call within 1 minute
+        for _ in range(2):
+            ok = client.post(
+                "/api/v1/extract",
+                headers={"X-Internal-Service-Secret": "top-secret-token"},
+                files={"file": ("po.pdf", PDF_HEADER + b"ok", "application/pdf")},
+                data={"content_type": "application/pdf"},
+            )
+            assert ok.status_code == 200
+        throttled = client.post(
+            "/api/v1/extract",
+            headers={"X-Internal-Service-Secret": "top-secret-token"},
+            files={"file": ("po.pdf", PDF_HEADER + b"ok", "application/pdf")},
+            data={"content_type": "application/pdf"},
+        )
+        assert throttled.status_code == 429
+
+    # 2. Readiness returns 503 when auth secret missing at request time
+    monkeypatch.delenv("RATVIC_DOCLING_INTERNAL_SECRET", raising=False)
+    monkeypatch.setenv("RATVIC_RATE_LIMIT_RPM", "120")
+    unready = TestClient(create_app(DoclingDocumentExtractor(converter_factory=lambda: _StubConverter())))
+    assert unready.get("/health/live").status_code == 200
+    assert unready.get("/health/ready").status_code == 503

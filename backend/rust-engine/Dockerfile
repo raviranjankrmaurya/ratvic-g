@@ -15,4 +15,8 @@ USER ratvic
 EXPOSE 8081
 ENV PORT=8081
 ENV RUST_BIND_HOST=0.0.0.0
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD ["sh", "-c", "wget -qO- http://127.0.0.1:${PORT:-8081}/health >/dev/null 2>&1 || exit 1"]
+
 CMD ["/app/ratvic-rust-engine"]

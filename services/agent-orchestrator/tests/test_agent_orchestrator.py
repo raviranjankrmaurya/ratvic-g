@@ -396,3 +396,52 @@ def test_health_reports_degraded_when_database_ping_fails(monkeypatch):
         assert body["status"] == "DEGRADED"
         assert body["databaseHealthy"] is False
         assert body["langgraphCompiled"] is True
+
+
+def test_liveness_readiness_disabled_docs_correlation_and_rate_limit(monkeypatch, tmp_path):
+    class _BrokenHandle:
+        saver = MemorySaver()
+        backend_name = "POSTGRES_SAVER"
+
+        def ping(self) -> bool:
+            return False
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setenv("RATVIC_AGENT_ORCHESTRATOR_SECRET", "orchestrator-secret-123")
+    monkeypatch.setenv("RATVIC_ENABLE_API_DOCS", "false")
+    monkeypatch.setenv("RATVIC_RATE_LIMIT_RPM", "2")
+
+    graph = ReconciliationAgentGraph(
+        checkpointer=_DiskPersistedTestSaver(str(tmp_path / "rl.db")),
+        backend_name="SQLITE_TEST",
+    )
+    with TestClient(create_app(graph=graph)) as client:
+        assert client.get("/docs").status_code == 404
+        assert client.get("/openapi.json").status_code == 404
+        live = client.get("/health/live", headers={"X-Correlation-Id": "cid-orch-456"})
+        assert live.status_code == 200
+        assert live.headers["X-Correlation-Id"] == "cid-orch-456"
+        assert client.get("/health/ready").status_code == 200
+
+        for _ in range(2):
+            res = client.get(
+                "/api/v1/workflows/reconciliation/missing-wf",
+                params={"organization_id": "org-1"},
+                headers={"X-Internal-Service-Secret": "orchestrator-secret-123"},
+            )
+            assert res.status_code == 404
+        throttled = client.get(
+            "/api/v1/workflows/reconciliation/missing-wf",
+            params={"organization_id": "org-1"},
+            headers={"X-Internal-Service-Secret": "orchestrator-secret-123"},
+        )
+        assert throttled.status_code == 429
+
+    # /health/ready returns 503 when PostgreSQL ping fails
+    monkeypatch.setenv("RATVIC_RATE_LIMIT_RPM", "240")
+    monkeypatch.setattr("app.main.create_postgres_checkpointer", lambda: _BrokenHandle())
+    with TestClient(create_app()) as degraded_client:
+        assert degraded_client.get("/health/live").status_code == 200
+        assert degraded_client.get("/health/ready").status_code == 503

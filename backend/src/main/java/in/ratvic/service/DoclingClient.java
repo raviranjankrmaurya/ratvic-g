@@ -4,6 +4,7 @@ package in.ratvic.service;
 
 import in.ratvic.config.RatvicProperties;
 import in.ratvic.service.AiStackProbeSupport.ProbeSnapshot;
+import in.ratvic.service.AiStackProbeSupport.ServiceCircuitBreaker;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,6 +35,8 @@ public class DoclingClient {
     private final RatvicProperties properties;
     private final RestClient restClient;
     private final RestClient healthRestClient;
+    private final ServiceCircuitBreaker circuitBreaker =
+            new ServiceCircuitBreaker("DOCLING_DOCUMENT_WORKER", 5, 30_000L);
 
     public DoclingClient(RatvicProperties properties) {
         this.properties = properties;
@@ -75,11 +78,20 @@ public class DoclingClient {
 
         String baseUrl = cfg.getBaseUrl();
         String deploymentMode = AiStackProbeSupport.classifyDeploymentMode(true, baseUrl);
+        if (!circuitBreaker.allowExecution()) {
+            return new ProbeSnapshot(
+                    AiStackProbeSupport.STATUS_UNAVAILABLE, true, false, baseUrl + "/health", 0L,
+                    "CONFIGURED", deploymentMode,
+                    "Docling circuit breaker OPEN after consecutive failures; cooldown "
+                            + circuitBreaker.remainingCooldownSeconds() + "s.",
+                    Map.of("circuitBreaker", circuitBreaker.stateName()));
+        }
         long start = System.nanoTime();
         try {
             Map<String, Object> response = AiStackProbeSupport.executeWithBoundedRetry(
                     cfg.getMaxRetries(), 100L, () -> healthRestClient.get()
                             .uri(baseUrl + "/health")
+                            .headers(AiStackProbeSupport::applyCorrelationHeader)
                             .retrieve()
                             .body(MAP_TYPE));
             long latencyMs = (System.nanoTime() - start) / 1_000_000L;
@@ -87,7 +99,7 @@ public class DoclingClient {
                 return new ProbeSnapshot(
                         AiStackProbeSupport.STATUS_DEGRADED, true, false, baseUrl + "/health", latencyMs,
                         "CONFIGURED", deploymentMode,
-                        "Docling /health returned an empty response body.", Map.of());
+                        "Docling /health returned an empty response body.", Map.of("circuitBreaker", circuitBreaker.stateName()));
             }
 
             boolean authConfigured = !Boolean.FALSE.equals(response.get("authConfigured"));
@@ -106,6 +118,7 @@ public class DoclingClient {
                     || "HEALTHY".equalsIgnoreCase(remoteStatus);
 
             if (remoteUp && doclingReady) {
+                circuitBreaker.recordSuccess();
                 return new ProbeSnapshot(
                         AiStackProbeSupport.STATUS_HEALTHY, true, true, baseUrl + "/health", latencyMs,
                         "CONFIGURED", deploymentMode,
@@ -129,18 +142,20 @@ public class DoclingClient {
                         "Docling worker rejected health check credentials (HTTP " + code + ").",
                         Map.of("httpStatus", code));
             }
+            circuitBreaker.recordFailure();
             return new ProbeSnapshot(
                     AiStackProbeSupport.STATUS_UNAVAILABLE, true, false, baseUrl + "/health", latencyMs,
                     "CONFIGURED", deploymentMode,
                     "Docling worker returned HTTP " + code + " from /health.",
-                    Map.of("httpStatus", code));
+                    Map.of("httpStatus", code, "circuitBreaker", circuitBreaker.stateName()));
         } catch (Exception ex) {
             long latencyMs = (System.nanoTime() - start) / 1_000_000L;
+            circuitBreaker.recordFailure();
             return new ProbeSnapshot(
                     AiStackProbeSupport.STATUS_UNAVAILABLE, true, false, baseUrl + "/health", latencyMs,
                     "CONFIGURED", deploymentMode,
                     "Docling worker unreachable at " + baseUrl + " (" + ex.getClass().getSimpleName() + ").",
-                    Map.of("errorType", ex.getClass().getSimpleName()));
+                    Map.of("errorType", ex.getClass().getSimpleName(), "circuitBreaker", circuitBreaker.stateName()));
         }
     }
 
@@ -186,15 +201,27 @@ public class DoclingClient {
             multipart.add("document_id", documentId.toString());
         }
 
+        if (!circuitBreaker.allowExecution()) {
+            throw new IllegalStateException(
+                    "Docling worker circuit breaker is OPEN; cooldown " + circuitBreaker.remainingCooldownSeconds() + "s.");
+        }
         final String trimmedSecret = secret.trim();
-        Map<String, Object> body = AiStackProbeSupport.executeWithBoundedRetry(
-                properties.getDocling().getMaxRetries(), 150L, () -> restClient.post()
-                        .uri(properties.getDocling().getBaseUrl() + "/api/v1/extract")
-                        .contentType(MediaType.MULTIPART_FORM_DATA)
-                        .header("X-Internal-Service-Secret", trimmedSecret)
-                        .body(multipart)
-                        .retrieve()
-                        .body(MAP_TYPE));
+        Map<String, Object> body;
+        try {
+            body = AiStackProbeSupport.executeWithBoundedRetry(
+                    properties.getDocling().getMaxRetries(), 150L, () -> restClient.post()
+                            .uri(properties.getDocling().getBaseUrl() + "/api/v1/extract")
+                            .contentType(MediaType.MULTIPART_FORM_DATA)
+                            .header("X-Internal-Service-Secret", trimmedSecret)
+                            .headers(AiStackProbeSupport::applyCorrelationHeader)
+                            .body(multipart)
+                            .retrieve()
+                            .body(MAP_TYPE));
+            circuitBreaker.recordSuccess();
+        } catch (RuntimeException ex) {
+            circuitBreaker.recordFailure();
+            throw ex;
+        }
         if (body == null || body.get("extractedText") == null) {
             throw new IllegalStateException("Docling returned an empty extraction response.");
         }

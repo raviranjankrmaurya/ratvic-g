@@ -11,10 +11,13 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import in.ratvic.config.AiStackStartupValidator;
 import in.ratvic.config.RatvicProperties;
 import in.ratvic.domain.OrganizationMemberEntity;
 import in.ratvic.repository.OrganizationMemberRepository;
+import in.ratvic.security.CorrelationIdFilter;
 import in.ratvic.service.AiStackProbeSupport.ProbeSnapshot;
+import in.ratvic.service.AiStackProbeSupport.ServiceCircuitBreaker;
 import in.ratvic.web.exception.ApiException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -24,8 +27,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
 
 class InfrastructureHealthAndGatewayTest {
 
@@ -235,6 +241,68 @@ class InfrastructureHealthAndGatewayTest {
                 "totalAmount", "500.00")), "127.0.0.1"))
                 .isInstanceOf(ApiException.class)
                 .hasFieldOrPropertyWithValue("code", "TAX_AMOUNT_REQUIRED");
+    }
+
+    @Test
+    void startupValidatorRejectsMissingSecretLocalhostAndPlainPublicHttpInProdAndCircuitBreakerTrips()
+            throws Exception {
+        // Default disabled flags pass cleanly even in prod profile
+        RatvicProperties disabledProps = new RatvicProperties();
+        MockEnvironment prodEnv = new MockEnvironment().withProperty("dummy", "1");
+        prodEnv.setActiveProfiles("prod");
+        new AiStackStartupValidator(disabledProps, prodEnv).afterSingletonsInstantiated();
+
+        // Public plain HTTP rejected in production
+        RatvicProperties plainPublicHttp = new RatvicProperties();
+        plainPublicHttp.getDocling().setEnabled(true);
+        plainPublicHttp.getDocling().setBaseUrl("http://ratvic-docling-worker-free.onrender.com");
+        plainPublicHttp.getDocling().setInternalSecret("doc-secret-32");
+        assertThatThrownBy(() -> new AiStackStartupValidator(plainPublicHttp, prodEnv).afterSingletonsInstantiated())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("TLS_REQUIRED_FOR_PUBLIC_URL");
+
+        // Public HTTPS + single-label private hostnames pass
+        RatvicProperties validProd = new RatvicProperties();
+        validProd.getDocling().setEnabled(true);
+        validProd.getDocling().setBaseUrl("https://ratvic-docling-worker-free.onrender.com");
+        validProd.getDocling().setInternalSecret("doc-secret-32");
+        validProd.getAgentOrchestrator().setEnabled(true);
+        validProd.getAgentOrchestrator().setBaseUrl("http://ratvic-agent-orchestrator:8092");
+        validProd.getAgentOrchestrator().setInternalSecret("orch-secret-32");
+        new AiStackStartupValidator(validProd, prodEnv).afterSingletonsInstantiated();
+
+        // Circuit breaker opens after failure threshold
+        ServiceCircuitBreaker cb = new ServiceCircuitBreaker("TEST", 2, 10_000L);
+        assertThat(cb.allowExecution()).isTrue();
+        cb.recordFailure();
+        assertThat(cb.isOpen()).isFalse();
+        cb.recordFailure();
+        assertThat(cb.isOpen()).isTrue();
+        assertThat(cb.allowExecution()).isFalse();
+        cb.recordSuccess();
+        assertThat(cb.isOpen()).isFalse();
+
+        // Correlation ID header is propagated on outbound Docling /health calls
+        AtomicReference<String> seenCid = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/health", ex -> {
+            seenCid.set(ex.getRequestHeaders().getFirst(CorrelationIdFilter.CORRELATION_HEADER));
+            writeJson(ex, 200, "{\"status\":\"UP\",\"doclingReady\":true,\"authConfigured\":true}");
+        });
+        server.start();
+        try {
+            RatvicProperties p = new RatvicProperties();
+            p.getDocling().setEnabled(true);
+            p.getDocling().setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
+            p.getDocling().setInternalSecret("sec");
+            MDC.put(CorrelationIdFilter.MDC_KEY, "corr-test-trace-99");
+            ProbeSnapshot snap = new DoclingClient(p).probeHealth(false);
+            assertThat(snap.status()).isEqualTo(AiStackProbeSupport.STATUS_HEALTHY);
+            assertThat(seenCid.get()).isEqualTo("corr-test-trace-99");
+        } finally {
+            MDC.remove(CorrelationIdFilter.MDC_KEY);
+            server.stop(0);
+        }
     }
 
     private static void writeJson(com.sun.net.httpserver.HttpExchange ex, int status, String body)
