@@ -835,35 +835,53 @@ test.describe("RATVIC Platform E2E", () => {
         if (url.includes("/api/v1/auth/me/deletion-preview")) {
           return route.fulfill({
             json: {
-              eligible: false,
-              blockingReason: "Transfer ownership or delete sole-owner workspaces first.",
-              ownedOrganizationsCount: 2,
-              soleOwnerOrganizations: [{ id: "org-1", name: "Acme Manufacturing Corp" }],
-              totalOwnedDocuments: 4,
-              totalAuditLogs: 18,
-              graceDays: 30,
+              canProceedNow: false,
+              blockingOwnedOrganizations: [
+                { id: "org-1", name: "Acme Manufacturing Corp", status: "ACTIVE" },
+              ],
+              willBeRemoved: ["Personal profile and sessions", "Connected external sign-ins"],
+              retainedForCompliance: [
+                "Shared organization documents and invoices",
+                "Immutable statutory financial audit logs",
+              ],
+              hasPassword: true,
+            },
+          });
+        }
+        if (url.includes("/api/v1/auth/sessions/summary")) {
+          return route.fulfill({
+            json: {
+              activeSessionCount: 1,
+              distinctIpCount: 1,
+              distinctDeviceCount: 1,
+              advisory: "Sessions look normal.",
             },
           });
         }
         if (url.includes("/api/v1/auth/sessions")) {
           return route.fulfill({ json: [] });
         }
-        if (url.includes("/api/v1/app/organizations")) {
+        if (url.includes("/api/v1/app/organizations") && !url.includes("/deletion-preview")) {
           return route.fulfill({ json: mockOrganizations });
         }
-        if (url.includes("/api/v1/app/organization/deletion-preview")) {
+        if (url.includes("/deletion-preview")) {
           return route.fulfill({
             json: {
-              organizationId: "org-1",
-              organizationName: "Acme Manufacturing Corp",
+              id: "org-1",
+              name: "Acme Manufacturing Corp",
+              status: "ACTIVE",
+              isDefaultPersonal: true,
               memberCount: 3,
               documentCount: 4,
               reconciliationCount: 2,
               invoiceCount: 1,
-              connectedIntegrationCount: 1,
+              integrationCount: 1,
               auditLogCount: 18,
-              requiresPasswordConfirmation: true,
-              legalRetentionNotice: "Invoices and audit logs are retained under statutory controls.",
+              hasPassword: true,
+              consequences: [
+                "ERP and AI integration credentials will be scrubbed.",
+                "Pending invitations will be revoked.",
+              ],
             },
           });
         }
@@ -912,24 +930,27 @@ test.describe("RATVIC Platform E2E", () => {
     await installMocks(desktopPage);
     await desktopPage.goto(`${appOrigin}/settings`);
 
-    const switcherBtn = desktopPage.getByRole("button", { name: /Switch active organization/i });
+    const switcherBtn = desktopPage.getByRole("button", { name: /Switch organization workspace/i });
     await expect(switcherBtn).toBeVisible();
     await switcherBtn.click();
     // Duplicate org-1 collapsed into 1 row; archived org hidden from active switcher
     await expect(desktopPage.getByRole("option", { name: /Acme Manufacturing Corp/i })).toHaveCount(1);
     await expect(desktopPage.getByRole("option", { name: /Acme Logistics Subsidiary/i })).toHaveCount(1);
     await expect(desktopPage.getByRole("option", { name: /Legacy Archived Plant/i })).toHaveCount(0);
+    await desktopPage.keyboard.press("ArrowDown");
+    await expect(desktopPage.getByRole("option", { name: /Acme Logistics Subsidiary/i })).toBeFocused();
     await desktopPage.keyboard.press("Escape");
 
     // Verify Settings sections & 18-avatar gallery
-    await expect(desktopPage.getByRole("heading", { name: /Personal & Organization Settings/i })).toBeVisible();
+    await expect(desktopPage.getByRole("heading", { name: /^Settings$/i })).toBeVisible();
     await desktopPage.getByRole("button", { name: /Avatar & Photo/i }).click();
-    await expect(desktopPage.locator('button[aria-label^="Select avatar preset "]')).toHaveCount(18);
+    await expect(desktopPage.locator("button[aria-pressed]")).toHaveCount(18);
     if (testInfo.project.name === "desktop-chromium") {
       await desktopPage.screenshot({ path: `${screenshotDir}/settings-desktop.png`, fullPage: false });
     }
-    await desktopPage.getByRole("button", { name: /Danger Zone/i }).first().click();
+    await desktopPage.getByRole("button", { name: /^Delete Organization$/i }).click();
     await expect(desktopPage.getByRole("heading", { name: /Delete Organization/i })).toBeVisible();
+    await desktopPage.getByRole("button", { name: /^Delete Account$/i }).click();
     await expect(desktopPage.getByRole("heading", { name: /Delete Personal Account/i })).toBeVisible();
     await desktopCtx.close();
 
@@ -939,14 +960,14 @@ test.describe("RATVIC Platform E2E", () => {
       const mPage = await mCtx.newPage();
       await installMocks(mPage);
       await mPage.goto(`${appOrigin}/settings`);
-      await expect(mPage.getByRole("heading", { name: /Personal & Organization Settings/i })).toBeVisible();
+      await expect(mPage.getByRole("heading", { name: /^Settings$/i })).toBeVisible();
       const overflow = await mPage.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth + 1,
       );
       expect(overflow).toBe(false);
       if (width === 390) {
         await mPage.getByRole("button", { name: /Avatar & Photo/i }).click();
-        await expect(mPage.locator('button[aria-label^="Select avatar preset "]')).toHaveCount(18);
+        await expect(mPage.locator("button[aria-pressed]")).toHaveCount(18);
         if (testInfo.project.name === "desktop-chromium") {
           await mPage.screenshot({ path: `${screenshotDir}/settings-mobile.png`, fullPage: false });
         }
