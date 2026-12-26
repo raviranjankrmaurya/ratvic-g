@@ -268,6 +268,7 @@ function ConsoleShell() {
         fullName: user.fullName,
         email: user.email,
         role: user.role,
+        avatarUrl: user.avatarUrl,
       }}
       onLogout={handleLogout}
       footerCredit="RATVIC Control Plane"

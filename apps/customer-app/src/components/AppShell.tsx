@@ -286,6 +286,7 @@ export function AppShell({
           fullName: user.fullName,
           email: user.email,
           role: effectiveOrgRole,
+          avatarUrl: user.avatarUrl,
         }}
         onLogout={() => void handleLogout()}
         accountSettingsPath="/settings"

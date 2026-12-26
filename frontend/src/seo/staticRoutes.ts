@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import { ARTICLE_AEO_GUIDES } from "../data/aeoArticles";
+import { ARTICLE_AEO_GUIDES, resolveArticleAuthorMeta } from "../data/aeoArticles";
 import {
   FALLBACK_ARTICLES,
   FALLBACK_CASE_STUDIES,
@@ -69,17 +69,17 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
     {
       path: "/",
       outFile: "index.html",
-      title: "RATVIC — Verifiable AI & Deterministic Enterprise Workflows",
+      title: "AI Invoice & PO Reconciliation for Manufacturers | RATVIC",
       description:
-        "AI agents and deterministic workflow systems for procurement, finance, manufacturing and supply chains.",
-      heading: "Make enterprise operations verifiable",
+        "RATVIC builds AI workflow automation for finance, procurement and supply chains: invoice and PO matching, exact calculations and human approval.",
+      heading: "AI invoice matching and workflow automation with human approval",
       summary:
-        "RATVIC builds governed AI systems, deterministic Rust financial verification, and ERP integrations with human approval gates.",
-      lastmod: "2026-12-23",
+        "RATVIC helps finance, procurement, and supply-chain teams match invoices with purchase orders and goods receipts using exact math and clear exception reviews.",
+      lastmod: "2026-12-26",
       changefreq: "weekly",
       priority: "1.0",
       image: "/assets/images/hero-operations-facility.webp",
-      imageAlt: "RATVIC governed AI operations control plane and robotics facility",
+      imageAlt: "RATVIC AI invoice matching and workflow automation control plane",
       sections: [
         {
           heading: "What is RATVIC?",
@@ -124,9 +124,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
         {
           "@type": "WebPage",
           "@id": `${siteUrl}/#webpage`,
-          name: "RATVIC — Verifiable AI & Deterministic Enterprise Workflows",
+          name: "AI Invoice & PO Reconciliation for Manufacturers | RATVIC",
           description:
-            "AI agents and deterministic workflow systems for procurement, finance, manufacturing and supply chains.",
+            "RATVIC builds AI workflow automation for finance, procurement and supply chains: invoice and PO matching, exact calculations and human approval.",
           url: `${siteUrl}/`,
           inLanguage: "en",
           isPartOf: { "@id": `${siteUrl}/#website` },
@@ -138,18 +138,26 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
     {
       path: "/about",
       outFile: "about.html",
-      title: "About RATVIC | RATVIC",
+      title: "About Us | RATVIC",
       description:
-        "RATVIC builds governed AI operations infrastructure with deterministic verification and enterprise software engineering.",
+        "About RATVIC: founded by Raviranjan Kumar in Greater Noida, Uttar Pradesh, India, building governed AI agents and verifiable enterprise workflow systems for India and global markets.",
       heading: "Inspectable, deterministic software built for enterprise operations.",
       summary:
-        "Probabilistic AI handles messy inputs. Fixed-point Rust code and human approval gates govern financial execution.",
-      lastmod: "2026-12-23",
+        "Founded by Raviranjan Kumar in Greater Noida, Uttar Pradesh, India. RATVIC Team builds governed AI agents and verifiable workflow systems for India and global markets.",
+      lastmod: "2026-12-26",
       changefreq: "monthly",
       priority: "0.8",
       image: "/assets/images/hero-operations-facility.webp",
       imageAlt: "RATVIC governed operations facility and robotics automation",
       sections: [
+        {
+          heading: "Leadership, Team & Location",
+          items: [
+            "Founder: Raviranjan Kumar — Founder of RATVIC, building governed AI agents and verifiable enterprise workflow systems.",
+            "Team: RATVIC Team — serving enterprise finance, manufacturing, and supply-chain operations across India and global markets.",
+            "Location: Greater Noida, Uttar Pradesh, India (Contact: operations@ratvic.in).",
+          ],
+        },
         {
           heading: "Engineering Principles",
           items: [
@@ -164,9 +172,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
         {
           "@type": "AboutPage",
           "@id": `${siteUrl}/about#webpage`,
-          name: "About RATVIC",
+          name: "About Us | RATVIC",
           description:
-            "RATVIC builds governed AI operations infrastructure with deterministic verification and enterprise software engineering.",
+            "About RATVIC: founded by Raviranjan Kumar in Greater Noida, Uttar Pradesh, India, building governed AI agents and verifiable enterprise workflow systems for India and global markets.",
           url: `${siteUrl}/about`,
           inLanguage: "en",
           isPartOf: { "@id": `${siteUrl}/#website` },
@@ -174,7 +182,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
         },
         breadcrumbNode(siteUrl, [
           { name: "Home", path: "/" },
-          { name: "About RATVIC", path: "/about" },
+          { name: "About Us", path: "/about" },
         ]),
       ],
       links: defaultNavLinks,
@@ -307,7 +315,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
       description: sol.overview,
       heading: sol.title,
       summary: sol.overview,
-      lastmod: "2026-12-23",
+      lastmod: sol.slug === "invoice-po-reconciliation" ? "2026-12-26" : "2026-12-23",
       changefreq: (sol.slug === "invoice-po-reconciliation" ? "weekly" : "monthly") as "weekly" | "monthly",
       priority: sol.slug === "invoice-po-reconciliation" ? "0.95" : "0.8",
       image: "/assets/images/solution-reconciliation-photo.webp",
@@ -555,6 +563,22 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
     },
     ...FALLBACK_ARTICLES.map((art) => {
       const guide = ARTICLE_AEO_GUIDES[art.slug];
+      const meta = resolveArticleAuthorMeta(art);
+      const authorNode =
+        meta.authorType === "Person"
+          ? {
+              "@type": "Person",
+              name: meta.authorName,
+              jobTitle: meta.authorRole,
+              description: meta.authorBio,
+              worksFor: { "@id": `${siteUrl}/#organization` },
+            }
+          : {
+              "@type": "Organization",
+              name: meta.authorName,
+              description: meta.authorBio,
+              url: siteUrl,
+            };
       return {
         path: `/insights/${art.slug}`,
         outFile: `insights/${art.slug}.html`,
@@ -562,26 +586,32 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
         description: art.excerpt,
         heading: art.title,
         summary: guide ? `${guide.directAnswer}` : art.excerpt,
-        lastmod: art.publishedDate,
+        lastmod: meta.updatedDate,
         changefreq: "monthly" as const,
         priority: art.slug.includes("reconciliation") || art.slug.includes("three-way") ? "0.85" : "0.8",
         type: "article" as const,
         image: art.imagePath,
         imageAlt: `${art.title} visual`,
-        publishedTime: art.publishedDate,
-        modifiedTime: art.publishedDate,
-        sections: guide
-          ? [
-              { heading: guide.question, body: guide.directAnswer },
-              {
-                heading: guide.workflowTitle,
-                body: guide.workflowScenario,
-                items: guide.workflowSteps.map((st) => `${st.stage}: ${st.detail}`),
-              },
-              { heading: "Engineering Benefits", items: guide.benefits },
-              { heading: "Operational Limitations", items: guide.limitations },
-            ]
-          : undefined,
+        publishedTime: meta.publishedDate,
+        modifiedTime: meta.updatedDate,
+        sections: [
+          {
+            heading: "Author & Revision Metadata",
+            body: `By ${meta.authorName} (${meta.authorRole}) — ${meta.authorBio} Published ${meta.publishedDate}. Updated ${meta.updatedDate}.`,
+          },
+          ...(guide
+            ? [
+                { heading: guide.question, body: guide.directAnswer },
+                {
+                  heading: guide.workflowTitle,
+                  body: guide.workflowScenario,
+                  items: guide.workflowSteps.map((st) => `${st.stage}: ${st.detail}`),
+                },
+                { heading: "Engineering Benefits", items: guide.benefits },
+                { heading: "Operational Limitations", items: guide.limitations },
+              ]
+            : []),
+        ],
         faqs: guide ? guide.faqs.map((f) => ({ question: f.title, answer: f.content })) : undefined,
         jsonLdGraph: [
           ...baseNodes,
@@ -590,9 +620,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
             headline: art.title,
             description: guide?.directAnswer || art.excerpt,
             articleSection: art.category,
-            datePublished: art.publishedDate,
-            dateModified: art.publishedDate,
-            author: { "@id": `${siteUrl}/#organization` },
+            datePublished: meta.publishedDate,
+            dateModified: meta.updatedDate,
+            author: authorNode,
             publisher: { "@id": `${siteUrl}/#organization` },
             image: `${siteUrl}${art.imagePath}`,
             mainEntityOfPage: {

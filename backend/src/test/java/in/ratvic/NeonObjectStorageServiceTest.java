@@ -63,4 +63,29 @@ class NeonObjectStorageServiceTest {
                 .isInstanceOf(in.ratvic.web.exception.ApiException.class);
         verifyNoInteractions(client);
     }
+
+    @Test
+    void avatarPutGetDeleteValidatePrefixAndRejectTraversal() {
+        S3Client client = mock(S3Client.class);
+        String avatarKey = "users/11111111-1111-1111-1111-111111111111/avatars/22222222-2222-2222-2222-222222222222.png";
+        byte[] png = new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+        when(client.getObjectAsBytes(any(GetObjectRequest.class)))
+                .thenReturn(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), png));
+        NeonObjectStorageService storage = new NeonObjectStorageService(
+                "https://storage.example.test", "us-east-1", "private-ratvic-documents",
+                "access-key", "secret-key", client);
+
+        storage.putAvatar(avatarKey, png, "image/png");
+        assertThat(storage.getAvatar(avatarKey)).containsExactly(png);
+        storage.deleteAvatar(avatarKey);
+
+        verify(client).putObject(any(PutObjectRequest.class), any(software.amazon.awssdk.core.sync.RequestBody.class));
+        verify(client).getObjectAsBytes(any(GetObjectRequest.class));
+        verify(client).deleteObject(any(DeleteObjectRequest.class));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> storage.putAvatar("users/11111111-1111-1111-1111-111111111111/avatars/../evil.svg", png, "image/svg+xml"))
+                .isInstanceOf(in.ratvic.web.exception.ApiException.class);
+        verifyNoMoreInteractions(client);
+    }
 }

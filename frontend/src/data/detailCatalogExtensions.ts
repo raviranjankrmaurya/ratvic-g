@@ -202,7 +202,7 @@ export const SOLUTION_DETAILS: SolutionDetailSpec[] = [
     businessProblem:
       "Accounts payable teams manually compare vendor invoice PDFs against purchase orders and receiving logs across spreadsheets, causing silent overbilling, missed tax variances, and slow month-end close.",
     overview:
-      "Purchase Orders, Goods Receipt Notes (GRNs), and Supplier Invoices are normalized into fixed-point decimal structures and evaluated deterministically in Rust before routing variances to human finance approvers.",
+      "Match invoices, purchase orders and goods receipts automatically, with exact calculations and exceptions sent to your finance team for approval.",
     architectureApproach:
       "Implemented end-to-end inside the RATVIC backend and Customer App (app.ratvic.in): AI extraction normalizes unstructured invoices into typed JSON schemas without owning arithmetic decisions. Every unit price, line quantity, and tax comparison runs in RATVIC's Rust verification engine using rust_decimal and emits a deterministic SHA-256 audit digest. ERP integrations (SAP, Oracle, NetSuite) are scoped as custom engagement connectors alongside standard REST/upload ingestion.",
     diagram: {

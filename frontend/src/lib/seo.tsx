@@ -113,8 +113,8 @@ export function useSeo({
 
     setMeta('meta[name="description"]', "content", description);
     setMeta('meta[name="robots"]', "content", noindex ? "noindex,nofollow" : "index,follow");
-    setMeta('meta[property="og:locale"]', "content", "en_US");
-    setMeta('meta[property="og:locale:alternate"]', "content", "en_IN");
+    setMeta('meta[property="og:locale"]', "content", "en_IN");
+    removeMeta('meta[property="og:locale:alternate"]');
     setMeta('meta[property="og:site_name"]', "content", "RATVIC");
     setMeta('meta[property="og:type"]', "content", type);
     setMeta('meta[property="og:title"]', "content", fullTitle);

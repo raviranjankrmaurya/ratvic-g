@@ -209,6 +209,12 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     getMe: () => request<UserProfile>("/api/v1/auth/me"),
     updateMe: (body: { fullName: string; jobTitle?: string; avatarUrl?: string }) =>
       request<UserProfile>("/api/v1/auth/me", { method: "PATCH", body: JSON.stringify(body) }),
+    uploadAvatar: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return request<UserProfile>("/api/v1/auth/me/avatar", { method: "POST", body: form });
+    },
+    deleteAvatar: () => request<UserProfile>("/api/v1/auth/me/avatar", { method: "DELETE" }),
 
     getSessions: () => request<AuthSessionItem[]>("/api/v1/auth/sessions"),
     getSessionsSummary: () =>

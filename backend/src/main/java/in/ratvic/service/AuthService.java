@@ -429,9 +429,11 @@ public class AuthService {
         user.setFullName(request.fullName().trim());
         user.setJobTitle(StringUtils.hasText(request.jobTitle()) ? request.jobTitle().trim() : null);
         String avatarUrl = request.avatarUrl() == null ? "" : request.avatarUrl().trim();
-        if (!avatarUrl.isEmpty() && !avatarUrl.matches("^https://[^\\s]{1,500}$")) {
+        if (!avatarUrl.isEmpty()
+                && !avatarUrl.matches("^https://[^\\s]{1,500}$")
+                && !AvatarStorageService.isSelfManagedAvatarUrl(userId, avatarUrl)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AVATAR_URL",
-                    "Profile photo URL must be a valid HTTPS URL.");
+                    "Profile photo URL must be a valid HTTPS URL or an uploaded RATVIC avatar.");
         }
         user.setAvatarUrl(avatarUrl.isEmpty() ? null : avatarUrl);
         user = userRepository.save(user);

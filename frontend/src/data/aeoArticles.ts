@@ -458,3 +458,59 @@ export const ARTICLE_AEO_GUIDES: Record<string, ArticleAeoGuide> = {
     ctaTo: "/about",
   },
 };
+
+const AUTHOR_BIOS_BY_NAME: Record<string, string> = {
+  "Raviranjan Kumar":
+    "Founder of RATVIC, building governed AI agents and verifiable enterprise workflow systems.",
+  "RATVIC Applied Systems":
+    "RATVIC engineering practice focused on invoice and purchase order reconciliation, fixed-point Rust arithmetic, and ERP integration workflows.",
+  "RATVIC Industrial Practice":
+    "RATVIC team implementing manufacturing procurement automation, goods receipt verification, and plant operations workflows.",
+  "RATVIC Architecture Group":
+    "RATVIC systems architecture group designing schema-bounded document intelligence pipelines and verifiable execution boundaries.",
+  "RATVIC Supply Chain Engineering":
+    "RATVIC engineering practice building pre-customs document parity checks and multi-tier logistics verification workflows.",
+  "RATVIC Security Engineering":
+    "RATVIC security engineering group responsible for HttpOnly cookie session lifecycles, PostgreSQL RLS tenant isolation, and audit digests.",
+  "RATVIC Engineering Team":
+    "RATVIC Team building governed AI agents and verifiable enterprise workflow systems for India and global markets.",
+};
+
+export interface ResolvedArticleAuthorMeta {
+  authorName: string;
+  authorRole: string;
+  authorBio: string;
+  authorType: "Person" | "Organization";
+  publishedDate: string;
+  updatedDate: string;
+}
+
+export function resolveArticleAuthorMeta(article: {
+  authorName: string;
+  authorRole: string;
+  authorBio?: string | null;
+  publishedDate: string;
+  updatedDate?: string | null;
+  updatedAt?: string | null;
+}): ResolvedArticleAuthorMeta {
+  const authorName = article.authorName?.trim() || "RATVIC Team";
+  const authorRole = article.authorRole?.trim() || "Systems Engineering";
+  const authorBio =
+    article.authorBio?.trim() ||
+    AUTHOR_BIOS_BY_NAME[authorName] ||
+    "RATVIC Team building governed AI agents and verifiable enterprise workflow systems.";
+  const apiUpdated =
+    article.updatedAt && /^\d{4}-\d{2}-\d{2}/.test(article.updatedAt)
+      ? article.updatedAt.slice(0, 10)
+      : undefined;
+  const updatedDate = article.updatedDate?.trim() || apiUpdated || article.publishedDate;
+  const authorType = authorName === "Raviranjan Kumar" ? "Person" : "Organization";
+  return {
+    authorName,
+    authorRole,
+    authorBio,
+    authorType,
+    publishedDate: article.publishedDate,
+    updatedDate,
+  };
+}

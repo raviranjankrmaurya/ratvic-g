@@ -415,19 +415,19 @@ export default function HomePage() {
   const { copy } = usePublicLocale();
 
   useSeo({
-    title: "RATVIC — Verifiable AI & Deterministic Enterprise Workflows",
+    title: "AI Invoice & PO Reconciliation for Manufacturers | RATVIC",
     description:
-      "AI agents and deterministic workflow systems for procurement, finance, manufacturing and supply chains.",
+      "RATVIC builds AI workflow automation for finance, procurement and supply chains: invoice and PO matching, exact calculations and human approval.",
     path: "/",
     image: "/assets/images/hero-operations-facility.webp",
-    imageAlt: "RATVIC governed AI operations control plane and robotics facility",
+    imageAlt: "RATVIC AI invoice matching and workflow automation control plane",
     jsonLd: [
       {
         "@type": "WebPage",
         "@id": `${SITE_URL}/#webpage`,
-        name: "RATVIC — Verifiable AI & Deterministic Enterprise Workflows",
+        name: "AI Invoice & PO Reconciliation for Manufacturers | RATVIC",
         description:
-          "AI agents and deterministic workflow systems for procurement, finance, manufacturing and supply chains.",
+          "RATVIC builds AI workflow automation for finance, procurement and supply chains: invoice and PO matching, exact calculations and human approval.",
         url: `${SITE_URL}/`,
         inLanguage: "en",
         isPartOf: { "@id": WEBSITE_ID },
@@ -502,7 +502,7 @@ export default function HomePage() {
               <span>Governed AI Operations Infrastructure</span>
             </div>
 
-            <h1 className="max-w-[14ch] text-4xl font-semibold leading-[1.04] text-[#E8EDF2] sm:text-5xl lg:text-[3.5rem]">
+            <h1 className="max-w-xl text-3xl font-semibold leading-[1.08] text-[#E8EDF2] sm:text-4xl lg:text-[3.1rem]">
               {copy.hero.title}
             </h1>
 

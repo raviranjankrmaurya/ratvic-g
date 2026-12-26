@@ -95,8 +95,11 @@ export interface ArticleItem {
   bodyMarkdown: string;
   authorName: string;
   authorRole: string;
+  authorBio?: string | null;
   readTimeMinutes: number;
   publishedDate: string;
+  updatedDate?: string | null;
+  updatedAt?: string | null;
   imagePath: string;
 }
 

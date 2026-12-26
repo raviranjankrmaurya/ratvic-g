@@ -7,8 +7,9 @@ import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_
 
 export default function AboutPage() {
   useSeo({
-    title: "About RATVIC",
-    description: "RATVIC builds governed AI operations infrastructure with deterministic verification and enterprise software engineering.",
+    title: "About Us | RATVIC",
+    description:
+      "About RATVIC: founded by Raviranjan Kumar in Greater Noida, Uttar Pradesh, India, building governed AI agents and verifiable enterprise workflow systems for India and global markets.",
     path: "/about",
     image: "/assets/images/hero-operations-facility.webp",
     imageAlt: "RATVIC governed operations facility and robotics automation",
@@ -16,15 +17,15 @@ export default function AboutPage() {
       {
         "@type": "AboutPage",
         "@id": `${SITE_URL}/about#webpage`,
-        name: "About RATVIC",
+        name: "About Us | RATVIC",
         description:
-          "RATVIC builds governed AI operations infrastructure with deterministic verification and enterprise software engineering.",
+          "About RATVIC: founded by Raviranjan Kumar in Greater Noida, Uttar Pradesh, India, building governed AI agents and verifiable enterprise workflow systems for India and global markets.",
         url: `${SITE_URL}/about`,
         inLanguage: "en",
         isPartOf: { "@id": WEBSITE_ID },
         about: { "@id": PUBLISHER_ORGANIZATION["@id"] },
       },
-      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "About RATVIC" }], "/about"),
+      buildBreadcrumbList([{ name: "Home", path: "/" }, { name: "About Us" }], "/about"),
     ],
   });
 
@@ -33,7 +34,7 @@ export default function AboutPage() {
       <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Breadcrumb
-            items={[{ label: "Home", href: "/" }, { label: "About RATVIC" }]}
+            items={[{ label: "Home", href: "/" }, { label: "About Us" }]}
             renderLink={(href, label) => <Link to={href} className="hover:text-[#E8EDF2]">{label}</Link>}
           />
           <h1 className="mt-6 max-w-3xl text-3xl font-semibold text-[#E8EDF2] sm:text-4xl">
@@ -107,6 +108,62 @@ export default function AboutPage() {
               author="RATVIC Security Architecture"
               role="Platform Governance"
             />
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16 sm:py-20" aria-labelledby="founder-company-heading">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <SectionHeading title="Leadership, team, and location" />
+          <div className="mt-8 grid gap-6 md:grid-cols-3">
+            <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/ratvic-icon.svg"
+                  alt="RATVIC emblem"
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 shrink-0 rounded-lg"
+                />
+                <div>
+                  <p className="text-xs font-medium text-[#007A74]">Founder</p>
+                  <h3 id="founder-company-heading" className="text-base font-semibold text-[#E8EDF2]">
+                    Raviranjan Kumar
+                  </h3>
+                </div>
+              </div>
+              <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
+                Founder of RATVIC, building governed AI agents and verifiable enterprise workflow systems.
+              </p>
+            </div>
+
+            <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6">
+              <p className="text-xs font-medium text-[#007A74]">Engineering &amp; Operations</p>
+              <h3 className="mt-1 text-base font-semibold text-[#E8EDF2]">RATVIC Team</h3>
+              <p className="mt-3 text-sm leading-relaxed text-[#94A3B8]">
+                Delivering AI workflow automation, invoice and PO reconciliation, and deterministic financial controls for finance, manufacturing, and supply-chain operations across India and global markets.
+              </p>
+            </div>
+
+            <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6">
+              <p className="text-xs font-medium text-[#007A74]">Location &amp; Direct Contact</p>
+              <h3 className="mt-1 text-base font-semibold text-[#E8EDF2]">Greater Noida, Uttar Pradesh, India</h3>
+              <p className="mt-3 text-sm leading-relaxed text-[#94A3B8]">
+                Serving enterprise engineering engagements in India and internationally via{" "}
+                <a href="mailto:operations@ratvic.in" className="text-[#3DDC97] hover:underline">
+                  operations@ratvic.in
+                </a>
+                .
+              </p>
+              <div className="mt-4 flex flex-wrap gap-3 text-xs font-medium">
+                <Link to="/solutions/invoice-po-reconciliation" className="text-[#007A74] hover:underline">
+                  Explore Invoice &amp; PO Reconciliation →
+                </Link>
+                <Link to="/insights" className="text-[#3DDC97] hover:underline">
+                  Read Engineering Guides →
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </section>
