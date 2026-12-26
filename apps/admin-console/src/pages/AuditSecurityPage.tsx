@@ -7,6 +7,7 @@ import { Drawer, LoadingSkeleton, PrimaryButton, SecondaryButton, Tabs } from ".
 import { apiClient } from "../lib/api";
 import type { AuditLedgerRow, SecurityAlertItem } from "../../../../packages/types/src";
 import {
+  AdminPageHeader,
   ConfirmDialog,
   EmptyStateBox,
   FilterToolbar,
@@ -77,6 +78,7 @@ export function AuditSecurityPage() {
 
   return (
     <div className="space-y-4">
+      <AdminPageHeader eyebrow="Control Plane Security" title="Audit & Security" />
       {data && (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -114,6 +116,7 @@ export function AuditSecurityPage() {
             filters={
               <div className="flex flex-wrap gap-2">
                 <select
+                  aria-label="Filter audit events by severity"
                   value={severityFilter}
                   onChange={(e) => {
                     setSeverityFilter(e.target.value);
@@ -128,6 +131,7 @@ export function AuditSecurityPage() {
                   <option value="INFO">INFO</option>
                 </select>
                 <select
+                  aria-label="Filter audit events by outcome"
                   value={outcomeFilter}
                   onChange={(e) => {
                     setOutcomeFilter(e.target.value);

@@ -7,6 +7,7 @@ import { Drawer, LoadingSkeleton, PrimaryButton, SecondaryButton } from "../../.
 import { apiClient } from "../lib/api";
 import type { AdminAgentItem } from "../../../../packages/types/src";
 import {
+  AdminPageHeader,
   ConfirmDialog,
   EmptyStateBox,
   FilterToolbar,
@@ -80,12 +81,14 @@ export function AgentsPage() {
 
   return (
     <div className="space-y-4">
+      <AdminPageHeader eyebrow="Agent Factory" title="AI Agents Fleet" />
       <FilterToolbar
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search agent name, organization, purpose..."
         filters={
           <select
+            aria-label="Filter AI agents by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"

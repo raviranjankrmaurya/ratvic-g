@@ -120,6 +120,7 @@ export function TasksPage() {
           );
         })}
         <input
+          aria-label="Filter tasks by assignee email"
           value={assigneeFilter}
           onChange={(e) => setAssigneeFilter(e.target.value)}
           placeholder="Filter assignee email..."

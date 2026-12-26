@@ -7,6 +7,7 @@ import { Drawer, LoadingSkeleton, SecondaryButton } from "../../../../packages/u
 import { apiClient } from "../lib/api";
 import type { AdminIntegrationItem } from "../../../../packages/types/src";
 import {
+  AdminPageHeader,
   ConfirmDialog,
   EmptyStateBox,
   FilterToolbar,
@@ -61,12 +62,14 @@ export function IntegrationsPage() {
 
   return (
     <div className="space-y-4">
+      <AdminPageHeader eyebrow="Connectors & Telemetry" title="Integrations" />
       <FilterToolbar
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search connector provider, organization, category..."
         filters={
           <select
+            aria-label="Filter connectors by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"

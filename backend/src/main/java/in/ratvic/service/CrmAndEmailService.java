@@ -11,9 +11,13 @@ import in.ratvic.repository.*;
 import in.ratvic.web.exception.ApiException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -547,11 +551,95 @@ public class CrmAndEmailService {
         return Map.of("status", providerId != null ? "TEST_SENT" : "TEST_FAILED", "providerMessageId", str(providerId));
     }
 
+    private static final Duration UNSUBSCRIBE_TOKEN_TTL = Duration.ofDays(90);
+
+    public String generateUnsubscribeToken(String email) {
+        return generateUnsubscribeToken(email, Instant.now().plus(UNSUBSCRIBE_TOKEN_TTL).getEpochSecond());
+    }
+
+    public String generateUnsubscribeToken(String email, long expiresAtEpochSeconds) {
+        String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        if (normalized.isBlank() || !normalized.contains("@")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EMAIL", "Valid email address required for unsubscribe token.");
+        }
+        String payloadRaw = normalized + "|" + expiresAtEpochSeconds;
+        String payloadB64 = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(payloadRaw.getBytes(StandardCharsets.UTF_8));
+        String signatureB64 = signUnsubscribePayload(payloadB64);
+        return payloadB64 + "." + signatureB64;
+    }
+
+    public String verifyAndExtractUnsubscribeEmail(String token) {
+        if (token == null || token.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_UNSUBSCRIBE_TOKEN",
+                    "This unsubscribe link is missing or invalid.");
+        }
+        String trimmed = token.trim();
+        int dotIdx = trimmed.indexOf('.');
+        if (dotIdx <= 0 || dotIdx >= trimmed.length() - 1 || trimmed.indexOf('.', dotIdx + 1) >= 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_UNSUBSCRIBE_TOKEN",
+                    "This unsubscribe link is malformed or invalid.");
+        }
+        String payloadB64 = trimmed.substring(0, dotIdx);
+        String providedSigB64 = trimmed.substring(dotIdx + 1);
+        String expectedSigB64 = signUnsubscribePayload(payloadB64);
+
+        boolean sigValid = MessageDigest.isEqual(
+                providedSigB64.getBytes(StandardCharsets.UTF_8),
+                expectedSigB64.getBytes(StandardCharsets.UTF_8));
+        if (!sigValid) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_UNSUBSCRIBE_TOKEN",
+                    "This unsubscribe link failed verification or was modified.");
+        }
+        try {
+            String decoded = new String(Base64.getUrlDecoder().decode(payloadB64), StandardCharsets.UTF_8);
+            int sep = decoded.lastIndexOf('|');
+            if (sep <= 0 || sep >= decoded.length() - 1) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_UNSUBSCRIBE_TOKEN",
+                        "This unsubscribe link payload is invalid.");
+            }
+            String email = decoded.substring(0, sep).trim().toLowerCase(Locale.ROOT);
+            long expiresAt = Long.parseLong(decoded.substring(sep + 1));
+            if (Instant.now().getEpochSecond() > expiresAt) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUBSCRIBE_TOKEN_EXPIRED",
+                        "This unsubscribe link has expired. Reply to the email or contact operations@ratvic.in to opt out.");
+            }
+            if (email.isBlank() || !email.contains("@")) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_UNSUBSCRIBE_TOKEN",
+                        "This unsubscribe link contains an invalid email address.");
+            }
+            return email;
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_UNSUBSCRIBE_TOKEN",
+                    "This unsubscribe link could not be decoded.");
+        }
+    }
+
+    private String signUnsubscribePayload(String payloadB64) {
+        try {
+            String rootSecret = properties.getJwt().getSecret();
+            if (rootSecret == null || rootSecret.isBlank()) {
+                throw new IllegalStateException("Signing secret is not configured.");
+            }
+            byte[] keyMaterial = MessageDigest.getInstance("SHA-256")
+                    .digest(("ratvic-unsubscribe-v1:" + rootSecret).getBytes(StandardCharsets.UTF_8));
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(keyMaterial, "HmacSHA256"));
+            byte[] rawSig = mac.doFinal(payloadB64.getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(rawSig);
+        } catch (Exception ex) {
+            throw new IllegalStateException("Unable to compute unsubscribe token signature.", ex);
+        }
+    }
+
     private String buildUnsubscribeUrl(String email) {
         String base = properties.getPublicApiUrl();
         if (base == null || base.isBlank()) base = "https://ratvic-g.onrender.com";
         if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
-        return base + "/api/v1/public/unsubscribe?email=" + URLEncoder.encode(email, StandardCharsets.UTF_8);
+        String token = generateUnsubscribeToken(email);
+        return base + "/api/v1/public/unsubscribe?token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
     }
 
     @Transactional

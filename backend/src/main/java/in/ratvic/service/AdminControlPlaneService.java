@@ -223,9 +223,16 @@ public class AdminControlPlaneService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listOrganizations() {
         bypassRls();
+        Map<UUID, Long> memberCounts = toCountMap(memberRepo.countGroupedByOrganizationId());
+        Map<UUID, Long> agentCounts = toCountMap(agentRepo.countGroupedByOrganizationId());
+        Map<UUID, Long> integrationCounts = toCountMap(integrationRepo.countGroupedByOrganizationId());
         return orgRepo.findAll().stream()
                 .sorted(Comparator.comparing(OrganizationEntity::getCreatedAt).reversed())
-                .map(this::toOrgSummary)
+                .map(o -> toOrgSummary(
+                        o,
+                        memberCounts.getOrDefault(o.getId(), 0L),
+                        agentCounts.getOrDefault(o.getId(), 0L),
+                        integrationCounts.getOrDefault(o.getId(), 0L)))
                 .toList();
     }
 
@@ -233,6 +240,9 @@ public class AdminControlPlaneService {
     public Map<String, Object> findDuplicateOrganizations() {
         bypassRls();
         List<OrganizationEntity> orgs = orgRepo.findAll();
+        Map<UUID, Long> memberCounts = toCountMap(memberRepo.countGroupedByOrganizationId());
+        Map<UUID, Long> agentCounts = toCountMap(agentRepo.countGroupedByOrganizationId());
+        Map<UUID, Long> integrationCounts = toCountMap(integrationRepo.countGroupedByOrganizationId());
         Map<String, List<OrganizationEntity>> byNormalizedName = new LinkedHashMap<>();
         Map<String, List<OrganizationEntity>> byGstin = new LinkedHashMap<>();
         for (OrganizationEntity org : orgs) {
@@ -251,7 +261,11 @@ public class AdminControlPlaneService {
                         "matchType", "NORMALIZED_NAME",
                         "matchKey", key,
                         "count", group.size(),
-                        "organizations", group.stream().map(this::toOrgSummary).toList()));
+                        "organizations", group.stream().map(o -> toOrgSummary(
+                                o,
+                                memberCounts.getOrDefault(o.getId(), 0L),
+                                agentCounts.getOrDefault(o.getId(), 0L),
+                                integrationCounts.getOrDefault(o.getId(), 0L))).toList()));
             }
         });
         byGstin.forEach((key, group) -> {
@@ -260,7 +274,11 @@ public class AdminControlPlaneService {
                         "matchType", "GSTIN",
                         "matchKey", key,
                         "count", group.size(),
-                        "organizations", group.stream().map(this::toOrgSummary).toList()));
+                        "organizations", group.stream().map(o -> toOrgSummary(
+                                o,
+                                memberCounts.getOrDefault(o.getId(), 0L),
+                                agentCounts.getOrDefault(o.getId(), 0L),
+                                integrationCounts.getOrDefault(o.getId(), 0L))).toList()));
             }
         });
         return Map.of(
@@ -1442,7 +1460,32 @@ public class AdminControlPlaneService {
         return i;
     }
 
+    private Map<UUID, Long> toCountMap(List<Object[]> rows) {
+        Map<UUID, Long> counts = new HashMap<>();
+        if (rows == null) {
+            return counts;
+        }
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 2 && row[0] instanceof UUID orgId && row[1] instanceof Number num) {
+                counts.put(orgId, num.longValue());
+            }
+        }
+        return counts;
+    }
+
     private Map<String, Object> toOrgSummary(OrganizationEntity o) {
+        return toOrgSummary(
+                o,
+                memberRepo.countByOrganizationId(o.getId()),
+                agentRepo.countByOrganizationId(o.getId()),
+                integrationRepo.countByOrganizationId(o.getId()));
+    }
+
+    private Map<String, Object> toOrgSummary(
+            OrganizationEntity o,
+            long memberCount,
+            long agentCount,
+            long integrationCount) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", o.getId());
         map.put("name", o.getName());
@@ -1455,9 +1498,9 @@ public class AdminControlPlaneService {
         map.put("primaryContact", o.getPrimaryContact());
         map.put("businessEmail", o.getBusinessEmail());
         map.put("ownerEmail", o.getOwnerEmail());
-        map.put("memberCount", memberRepo.countByOrganizationId(o.getId()));
-        map.put("agentCount", agentRepo.findByOrganizationIdOrderByCreatedAtDesc(o.getId()).size());
-        map.put("integrationCount", integrationRepo.findByOrganizationIdOrderByCreatedAtDesc(o.getId()).size());
+        map.put("memberCount", memberCount);
+        map.put("agentCount", agentCount);
+        map.put("integrationCount", integrationCount);
         map.put("createdAt", o.getCreatedAt());
         map.put("updatedAt", o.getUpdatedAt());
         return map;

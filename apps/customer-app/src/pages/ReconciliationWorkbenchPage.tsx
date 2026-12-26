@@ -347,14 +347,14 @@ export default function ReconciliationWorkbenchPage() {
       )}
 
       {/* 7-Stage Visual Workflow */}
-      <div className="overflow-x-auto rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
-        <div className="flex min-w-[640px] items-center justify-between gap-2">
+      <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:items-center lg:justify-between">
           {WORKFLOW_STAGES.map((stage, idx) => {
             const reached = idx <= activeStageIndex;
             return (
-              <div key={stage} className="flex flex-1 items-center gap-2">
+              <div key={stage} className="flex min-w-0 flex-1 items-center gap-2">
                 <div
-                  className={`flex flex-1 items-center gap-2 rounded border px-2.5 py-2 text-xs ${
+                  className={`flex min-w-0 flex-1 items-center gap-2 rounded border px-2.5 py-2 text-xs ${
                     reached
                       ? "border-[#007A74] bg-[#007A74]/15 text-[#E8EDF2]"
                       : "border-[#26313B] bg-[#0B0F14] text-[#94A3B8]"
@@ -367,10 +367,10 @@ export default function ReconciliationWorkbenchPage() {
                   >
                     {idx + 1}
                   </span>
-                  <span className="truncate font-medium">{stage}</span>
+                  <span className="truncate font-medium" title={stage}>{stage}</span>
                 </div>
                 {idx < WORKFLOW_STAGES.length - 1 && (
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
+                  <ArrowRight className="hidden h-3.5 w-3.5 shrink-0 text-[#94A3B8] lg:block" />
                 )}
               </div>
             );

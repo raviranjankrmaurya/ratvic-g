@@ -7,6 +7,7 @@ import { Drawer, LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, TextInp
 import { apiClient } from "../lib/api";
 import type { PlatformProductItem } from "../../../../packages/types/src";
 import {
+  AdminPageHeader,
   EmptyStateBox,
   FilterToolbar,
   formatMoney,
@@ -85,12 +86,14 @@ export function ProductsPage() {
 
   return (
     <div className="space-y-4">
+      <AdminPageHeader eyebrow="Platform Catalog" title="Products & SKUs" />
       <FilterToolbar
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search product code, module name, category..."
         filters={
           <select
+            aria-label="Filter products by lifecycle stage"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"

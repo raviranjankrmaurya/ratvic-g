@@ -528,6 +528,7 @@ export default function DocumentsPage() {
             <input
               ref={quickFileRef}
               type="file"
+              aria-label="Upload documents"
               multiple
               accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
               className="hidden"
@@ -626,7 +627,8 @@ export default function DocumentsPage() {
         <SearchInput
           value={search}
           onChange={setSearch}
-          placeholder="Search document #, supplier, filename, or SKU..."
+          placeholder="Search doc #, supplier, SKU..."
+          ariaLabel="Search documents by number, supplier, filename, or SKU"
           className="w-full sm:w-80"
         />
       </FilterBar>

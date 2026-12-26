@@ -7,6 +7,7 @@ import { Drawer, LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, TextInp
 import { apiClient } from "../lib/api";
 import type { AdminProjectItem } from "../../../../packages/types/src";
 import {
+  AdminPageHeader,
   ConfirmDialog,
   EmptyStateBox,
   FilterToolbar,
@@ -92,12 +93,14 @@ export function ProjectsPage() {
 
   return (
     <div className="space-y-4">
+      <AdminPageHeader eyebrow="Execution Operations" title="Delivery Projects" />
       <FilterToolbar
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search delivery project, organization, phase, owner..."
         filters={
           <select
+            aria-label="Filter delivery projects by health state"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"

@@ -431,11 +431,48 @@ export function ReconciliationPreview() {
             </div>
           </div>
 
-          <div className="mt-2 flex items-center justify-between text-xs text-[#94A3B8] sm:hidden">
-            <span>Line Item Reconciliation</span>
-            <span className="text-[#007A74]">Swipe columns &rarr;</span>
+          <div className="mt-2 sm:hidden">
+            <p className="mb-2 text-xs font-medium text-[#94A3B8]">Line Item Reconciliation</p>
+            <div className="space-y-2">
+              {result.lineComparisons.map((line) => (
+                <div key={line.sku} className="rounded-lg border border-[#26313B] bg-[#0B0F14] p-3 text-xs tabular-nums">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-[#E8EDF2]">{line.sku}</span>
+                    <span
+                      className={`font-mono text-[11px] font-medium ${
+                        line.status === "MATCHED"
+                          ? "text-[#22C55E]"
+                          : line.status === "VARIANCE_WITHIN_TOLERANCE"
+                            ? "text-[#F59E0B]"
+                            : "text-[#EF4444]"
+                      }`}
+                    >
+                      {line.status}
+                    </span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                    <div>
+                      <span className="block text-[#94A3B8]">PO Total</span>
+                      <span className="text-[#E8EDF2]">{line.poLineTotal.toFixed(2)}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[#94A3B8]">Invoice</span>
+                      <span className="text-[#E8EDF2]">{line.invoiceLineTotal.toFixed(2)}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[#94A3B8]">Variance</span>
+                      <span className={line.varianceAmount === 0 ? "text-[#22C55E]" : "text-[#F59E0B]"}>
+                        {line.varianceAmount > 0 ? "+" : ""}
+                        {line.varianceAmount.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="mt-2 overflow-x-auto sm:mt-2">
+
+          <div className="mt-2 hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="text-xs font-medium text-[#94A3B8]">

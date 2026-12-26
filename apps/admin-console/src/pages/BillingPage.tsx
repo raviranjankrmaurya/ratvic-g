@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, Tabs, TextInput } from "../../../../packages/ui/src";
 import { apiClient } from "../lib/api";
 import {
+  AdminPageHeader,
   ConfirmDialog,
   FilterToolbar,
   formatMoney,
@@ -86,6 +87,7 @@ export function BillingPage() {
 
   return (
     <div className="space-y-5">
+      <AdminPageHeader eyebrow="Commercial Control Plane" title="Billing & Revenue" />
       {/* Strictly separated financial metrics */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard label="Active MRR" value={formatMoney(data.activeMrrUsd)} hint="ACTIVE subscriptions monthly recurring" accent="mint" />

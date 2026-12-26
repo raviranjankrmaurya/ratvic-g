@@ -282,6 +282,7 @@ export function AnalyticsPage() {
   const [toDate, setToDate] = useState("");
   const { data: analytics, isLoading, error, refetch } = useQuery({
     queryKey: ["app", "analytics", days, fromDate, toDate],
+    placeholderData: (prev) => prev,
     queryFn: () =>
       apiClient.app.getAnalytics(
         fromDate && toDate ? { from: fromDate, to: toDate } : { days }

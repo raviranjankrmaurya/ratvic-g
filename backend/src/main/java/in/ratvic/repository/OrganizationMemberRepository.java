@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface OrganizationMemberRepository extends JpaRepository<OrganizationMemberEntity, UUID> {
     List<OrganizationMemberEntity> findByUserId(UUID userId);
@@ -14,4 +15,7 @@ public interface OrganizationMemberRepository extends JpaRepository<Organization
     List<OrganizationMemberEntity> findByOrganizationId(UUID organizationId);
     Optional<OrganizationMemberEntity> findByOrganizationIdAndUserId(UUID organizationId, UUID userId);
     long countByOrganizationId(UUID organizationId);
+
+    @Query("SELECT m.organizationId, COUNT(m) FROM OrganizationMemberEntity m GROUP BY m.organizationId")
+    List<Object[]> countGroupedByOrganizationId();
 }
