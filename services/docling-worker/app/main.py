@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 import hmac
+import json
 import logging
 import os
+import re
 import tempfile
+import threading
+import time
+import uuid
+from collections import deque
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 
 from app.extractor import (
     SUPPORTED_MIME_EXTENSIONS,
@@ -21,11 +30,60 @@ from app.extractor import (
     normalize_mime,
 )
 
-logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
-logger = logging.getLogger("ratvic.docling")
+_correlation_id_ctx: ContextVar[str] = ContextVar("correlation_id", default="-")
+_CORRELATION_RE = re.compile(r"[^A-Za-z0-9_-]")
+
+
+class _JsonLogFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        payload = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "service": "ratvic-docling-worker",
+            "correlationId": _correlation_id_ctx.get(),
+            "message": record.getMessage(),
+        }
+        return json.dumps(payload, default=str)
+
+
+def _configure_logging() -> logging.Logger:
+    root = logging.getLogger("ratvic.docling")
+    root.setLevel(os.getenv("LOG_LEVEL", "INFO").upper())
+    if not root.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(_JsonLogFormatter())
+        root.addHandler(handler)
+    root.propagate = False
+    return root
+
+
+logger = _configure_logging()
 
 UPLOAD_CHUNK_BYTES = 64 * 1024
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
+
+
+class _SlidingWindowLimiter:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._hits: dict[str, deque[float]] = {}
+
+    def allow(self, key: str, max_per_minute: int) -> bool:
+        cap = max(1, max_per_minute)
+        now = time.monotonic()
+        cutoff = now - 60.0
+        with self._lock:
+            bucket = self._hits.setdefault(key, deque())
+            while bucket and bucket[0] < cutoff:
+                bucket.popleft()
+            if len(bucket) >= cap:
+                return False
+            bucket.append(now)
+            return True
+
+
+_rate_limiter = _SlidingWindowLimiter()
 
 
 def get_internal_secret() -> str:
@@ -45,7 +103,25 @@ def create_extractor() -> DoclingDocumentExtractor:
     return DoclingDocumentExtractor(max_file_bytes=max_bytes, max_pages=max_pages)
 
 
-def verify_internal_secret(x_internal_service_secret: str | None = Header(default=None)) -> None:
+def _sanitize_correlation_id(raw: str | None) -> str:
+    if not raw or not raw.strip():
+        return f"corr-{uuid.uuid4().hex[:12]}"
+    cleaned = _CORRELATION_RE.sub("", raw.strip())[:48]
+    return cleaned or f"corr-{uuid.uuid4().hex[:12]}"
+
+
+def verify_internal_secret(
+    request: Request,
+    x_internal_service_secret: str | None = Header(default=None),
+) -> None:
+    rpm = int(os.getenv("RATVIC_RATE_LIMIT_RPM", "120"))
+    client_host = request.client.host if request.client else "unknown"
+    limiter = getattr(request.app.state, "rate_limiter", _rate_limiter)
+    if not limiter.allow(f"docling:{client_host}", rpm):
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "RATE_LIMIT_EXCEEDED", "message": "Docling worker rate limit exceeded."},
+        )
     expected = get_internal_secret()
     if not expected:
         raise HTTPException(
@@ -72,6 +148,7 @@ def create_app(
     temp_dir: str | None = None,
 ) -> FastAPI:
     active_extractor = extractor or create_extractor()
+    docs_enabled = os.getenv("RATVIC_ENABLE_API_DOCS", "false").strip().lower() == "true"
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -83,11 +160,24 @@ def create_app(
         title="RATVIC Docling Document Intelligence Worker",
         version="1.0.0",
         lifespan=lifespan,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
     )
+    app.state.rate_limiter = _SlidingWindowLimiter()
 
-    @app.get("/health")
-    def health() -> dict[str, Any]:
-        # Intentionally unauthenticated for private Docker/orchestrator liveness probes only.
+    @app.middleware("http")
+    async def correlation_middleware(request: Request, call_next):
+        cid = _sanitize_correlation_id(request.headers.get("X-Correlation-Id"))
+        token = _correlation_id_ctx.set(cid)
+        try:
+            response = await call_next(request)
+            response.headers["X-Correlation-Id"] = cid
+            return response
+        finally:
+            _correlation_id_ctx.reset(token)
+
+    def _build_readiness() -> dict[str, Any]:
         ready = active_extractor.is_ready()
         auth_ok = bool(get_internal_secret())
         status = "UP" if (ready and auth_ok) else "DEGRADED"
@@ -101,6 +191,21 @@ def create_app(
             "maxPages": active_extractor.max_pages,
             "supportedMimeTypes": sorted(SUPPORTED_MIME_EXTENSIONS.keys()),
         }
+
+    @app.get("/health/live")
+    def health_live() -> dict[str, Any]:
+        return {"status": "UP", "service": "ratvic-docling-worker"}
+
+    @app.get("/health/ready")
+    def health_ready() -> JSONResponse:
+        body = _build_readiness()
+        code = 200 if body["status"] == "UP" else 503
+        return JSONResponse(status_code=code, content=body)
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        # Intentionally unauthenticated for private Docker/orchestrator readiness inspection.
+        return _build_readiness()
 
     @app.post("/api/v1/extract", dependencies=[Depends(verify_internal_secret)])
     async def extract_document(

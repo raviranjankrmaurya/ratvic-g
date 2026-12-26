@@ -19,6 +19,9 @@ ratvic:
     verify-email-mx: ${AUTH_VERIFY_EMAIL_MX:true}
 
 logging:
+  structured:
+    format:
+      console: ecs
   level:
     root: INFO
     in.ratvic: INFO

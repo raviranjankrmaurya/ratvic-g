@@ -1,0 +1,69 @@
+# RATVIC — Free-Compatible Render Blueprint (External AI Services Only)
+#
+# SAFETY: Does NOT recreate, modify, or duplicate the existing `ratvic-g` Render service,
+# Neon PostgreSQL, or Upstash Redis.
+#
+# Free Render web services have public `.onrender.com` HTTPS URLs (never private networking),
+# so all traffic uses TLS HTTPS (`https://<service>.onrender.com`) + strict internal secrets
+# (`X-Internal-Service-Secret` / `LITELLM_MASTER_KEY`) and disables OpenAPI Swagger UI.
+#
+# NOTE ON MEMORY: Render Free instances provide 512 MiB RAM. `ratvic-agent-orchestrator` and
+# `ratvic-litellm-gateway` run comfortably in 512 MiB; `ratvic-docling-worker` with heavy ML
+# OCR weights can exceed 512 MiB on complex scanned PDFs unless routed carefully or hosted on
+# a 2 GiB+ container/VPS later.
+
+services:
+  - type: web
+    name: ratvic-agent-orchestrator-free
+    runtime: docker
+    plan: free
+    dockerfilePath: ../services/agent-orchestrator/Dockerfile
+    dockerContext: ../services/agent-orchestrator
+    healthCheckPath: /health/live
+    envVars:
+      - key: RATVIC_AGENT_ORCHESTRATOR_SECRET
+        sync: false
+      - key: LANGGRAPH_POSTGRES_URI
+        sync: false
+      - key: RATVIC_ENABLE_API_DOCS
+        value: "false"
+      - key: RATVIC_RATE_LIMIT_RPM
+        value: "120"
+      - key: RATVIC_LITELLM_URL
+        sync: false
+      - key: LITELLM_MASTER_KEY
+        sync: false
+
+  - type: web
+    name: ratvic-litellm-gateway-free
+    runtime: docker
+    plan: free
+    dockerfilePath: ../services/litellm-gateway/Dockerfile
+    dockerContext: ../services/litellm-gateway
+    healthCheckPath: /health/liveliness
+    envVars:
+      - key: LITELLM_MASTER_KEY
+        sync: false
+
+  - type: web
+    name: ratvic-docling-worker-free
+    runtime: docker
+    plan: free
+    dockerfilePath: ../services/docling-worker/Dockerfile
+    dockerContext: ../services/docling-worker
+    healthCheckPath: /health/live
+    envVars:
+      - key: RATVIC_DOCLING_INTERNAL_SECRET
+        sync: false
+      - key: RATVIC_DOCLING_MAX_FILE_BYTES
+        value: "12582912"
+      - key: RATVIC_DOCLING_MAX_PAGES
+        value: "40"
+      - key: RATVIC_ENABLE_API_DOCS
+        value: "false"
+      - key: RATVIC_RATE_LIMIT_RPM
+        value: "60"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MALLOC_ARENA_MAX
+        value: "2"

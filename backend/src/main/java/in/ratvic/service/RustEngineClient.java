@@ -204,6 +204,7 @@ public class RustEngineClient {
         return client.post()
                 .uri(path)
                 .contentType(MediaType.APPLICATION_JSON)
+                .headers(AiStackProbeSupport::applyCorrelationHeader)
                 .body(body)
                 .retrieve()
                 .body(responseType);

@@ -3,11 +3,21 @@
 from __future__ import annotations
 
 import hmac
+import json
+import logging
 import os
+import re
+import threading
+import time
+import uuid
+from collections import deque
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.checkpointer import CheckpointerHandle, create_postgres_checkpointer
@@ -23,6 +33,58 @@ from app.schemas import (
     ReconciliationVerdictInput,
     VerifiedDocumentInput,
 )
+
+_correlation_id_ctx: ContextVar[str] = ContextVar("correlation_id", default="-")
+_CORRELATION_RE = re.compile(r"[^A-Za-z0-9_-]")
+
+
+class _JsonLogFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        payload = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "service": "ratvic-agent-orchestrator",
+            "correlationId": _correlation_id_ctx.get(),
+            "message": record.getMessage(),
+        }
+        return json.dumps(payload, default=str)
+
+
+def _configure_logging() -> logging.Logger:
+    root = logging.getLogger("ratvic.orchestrator")
+    root.setLevel(os.getenv("LOG_LEVEL", "INFO").upper())
+    if not root.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(_JsonLogFormatter())
+        root.addHandler(handler)
+    root.propagate = False
+    return root
+
+
+logger = _configure_logging()
+
+
+class _SlidingWindowLimiter:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._hits: dict[str, deque[float]] = {}
+
+    def allow(self, key: str, max_per_minute: int) -> bool:
+        cap = max(1, max_per_minute)
+        now = time.monotonic()
+        cutoff = now - 60.0
+        with self._lock:
+            bucket = self._hits.setdefault(key, deque())
+            while bucket and bucket[0] < cutoff:
+                bucket.popleft()
+            if len(bucket) >= cap:
+                return False
+            bucket.append(now)
+            return True
+
+
+_rate_limiter = _SlidingWindowLimiter()
 
 
 class DocumentPayload(BaseModel):
@@ -92,7 +154,25 @@ def validate_internal_secret_configured() -> None:
         )
 
 
-def verify_internal_secret(x_internal_service_secret: str | None = Header(default=None)) -> None:
+def _sanitize_correlation_id(raw: str | None) -> str:
+    if not raw or not raw.strip():
+        return f"corr-{uuid.uuid4().hex[:12]}"
+    cleaned = _CORRELATION_RE.sub("", raw.strip())[:48]
+    return cleaned or f"corr-{uuid.uuid4().hex[:12]}"
+
+
+def verify_internal_secret(
+    request: Request,
+    x_internal_service_secret: str | None = Header(default=None),
+) -> None:
+    rpm = int(os.getenv("RATVIC_RATE_LIMIT_RPM", "240"))
+    client_host = request.client.host if request.client else "unknown"
+    limiter = getattr(request.app.state, "rate_limiter", _rate_limiter)
+    if not limiter.allow(f"orch:{client_host}", rpm):
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "RATE_LIMIT_EXCEEDED", "message": "Orchestrator rate limit exceeded."},
+        )
     expected = get_internal_secret()
     if not expected:
         raise HTTPException(
@@ -122,6 +202,7 @@ def create_app(
         "runner": graph,
         "handle": None,
     }
+    docs_enabled = os.getenv("RATVIC_ENABLE_API_DOCS", "false").strip().lower() == "true"
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -160,11 +241,24 @@ def create_app(
         title="RATVIC LangGraph Agent Orchestrator",
         version="2.0.0",
         lifespan=lifespan,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
     )
+    app.state.rate_limiter = _SlidingWindowLimiter()
 
-    @app.get("/health")
-    def health() -> dict[str, Any]:
-        # Intentionally unauthenticated for private Docker/orchestrator liveness probes only.
+    @app.middleware("http")
+    async def correlation_middleware(request: Request, call_next):
+        cid = _sanitize_correlation_id(request.headers.get("X-Correlation-Id"))
+        token = _correlation_id_ctx.set(cid)
+        try:
+            response = await call_next(request)
+            response.headers["X-Correlation-Id"] = cid
+            return response
+        finally:
+            _correlation_id_ctx.reset(token)
+
+    def _build_readiness() -> dict[str, Any]:
         runner = state_holder["runner"]
         handle: CheckpointerHandle | None = state_holder["handle"]
         compiled = runner is not None and runner._compiled_graph is not None
@@ -179,6 +273,21 @@ def create_app(
             "databaseHealthy": db_healthy,
             "checkpointerBackend": runner.backend_name if runner is not None else "UNINITIALIZED",
         }
+
+    @app.get("/health/live")
+    def health_live() -> dict[str, Any]:
+        return {"status": "UP", "service": "ratvic-agent-orchestrator"}
+
+    @app.get("/health/ready")
+    def health_ready() -> JSONResponse:
+        body = _build_readiness()
+        code = 200 if body["status"] == "UP" else 503
+        return JSONResponse(status_code=code, content=body)
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        # Intentionally unauthenticated for private Docker/orchestrator readiness inspection.
+        return _build_readiness()
 
     @app.get("/api/v1/workflows/reconciliation/{workflow_run_id}", dependencies=[Depends(verify_internal_secret)])
     def get_workflow_checkpoint(
@@ -253,7 +362,15 @@ def create_app(
             else None,
         )
         try:
-            return runner.run(input_data)
+            res = runner.run(input_data)
+            logger.info(
+                "LangGraph run finished org=%s wf=%s status=%s stage=%s",
+                req.organizationId,
+                req.workflowRunId,
+                res.get("status"),
+                res.get("currentStage"),
+            )
+            return res
         except TenantIsolationError as exc:
             raise HTTPException(status_code=403, detail={"code": "TENANT_ACCESS_DENIED", "message": str(exc)}) from exc
 
@@ -261,13 +378,21 @@ def create_app(
     def resume_workflow(req: ResumeWorkflowRequest) -> dict[str, Any]:
         runner = get_runner()
         try:
-            return runner.resume_after_human_decision(
+            res = runner.resume_after_human_decision(
                 workflow_run_id=req.workflowRunId,
                 organization_id=req.organizationId,
                 decision=req.decision,
                 notes=req.notes,
                 reviewer_user_id=req.reviewerUserId,
             )
+            logger.info(
+                "LangGraph resume finished org=%s wf=%s decision=%s status=%s",
+                req.organizationId,
+                req.workflowRunId,
+                req.decision,
+                res.get("status"),
+            )
+            return res
         except CheckpointNotFoundError as exc:
             raise HTTPException(status_code=404, detail={"code": "CHECKPOINT_NOT_FOUND", "message": str(exc)}) from exc
         except TenantIsolationError as exc:

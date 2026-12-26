@@ -1,0 +1,84 @@
+# RATVIC — Future Render Private Services Blueprint (Production Private Migration)
+#
+# Intended for future migration ONLY (requires paid Render Private Service plans).
+# Do NOT apply this file automatically while operating on Free-tier infrastructure.
+# Existing `ratvic-g` Web Service, Neon PostgreSQL, and Upstash Redis remain untouched
+# and connect to these Private Services over Render private networking using env vars:
+#   RATVIC_DOCLING_URL=http://ratvic-docling-worker:8091
+#   RATVIC_AGENT_ORCHESTRATOR_URL=http://ratvic-agent-orchestrator:8092
+#   RATVIC_LITELLM_URL=http://ratvic-litellm-gateway:4000
+
+services:
+  - type: pserv
+    name: ratvic-rust-engine
+    runtime: docker
+    plan: starter
+    dockerfilePath: ../backend/rust-engine/Dockerfile
+    dockerContext: ../backend/rust-engine
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8081"
+      - key: RUST_BIND_HOST
+        value: 0.0.0.0
+      - key: RUST_LOG
+        value: ratvic_rust_engine=info
+
+  - type: pserv
+    name: ratvic-docling-worker
+    runtime: docker
+    plan: standard
+    dockerfilePath: ../services/docling-worker/Dockerfile
+    dockerContext: ../services/docling-worker
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8091"
+      - key: RATVIC_DOCLING_INTERNAL_SECRET
+        sync: false
+      - key: RATVIC_DOCLING_MAX_FILE_BYTES
+        value: "12582912"
+      - key: RATVIC_DOCLING_MAX_PAGES
+        value: "40"
+      - key: RATVIC_ENABLE_API_DOCS
+        value: "false"
+      - key: RATVIC_RATE_LIMIT_RPM
+        value: "180"
+      - key: OMP_NUM_THREADS
+        value: "2"
+
+  - type: pserv
+    name: ratvic-agent-orchestrator
+    runtime: docker
+    plan: starter
+    dockerfilePath: ../services/agent-orchestrator/Dockerfile
+    dockerContext: ../services/agent-orchestrator
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8092"
+      - key: RATVIC_AGENT_ORCHESTRATOR_SECRET
+        sync: false
+      - key: LANGGRAPH_POSTGRES_URI
+        sync: false
+      - key: RATVIC_ENABLE_API_DOCS
+        value: "false"
+      - key: RATVIC_RATE_LIMIT_RPM
+        value: "240"
+      - key: RATVIC_LITELLM_URL
+        value: http://ratvic-litellm-gateway:4000
+      - key: LITELLM_MASTER_KEY
+        sync: false
+
+  - type: pserv
+    name: ratvic-litellm-gateway
+    runtime: docker
+    plan: starter
+    dockerfilePath: ../services/litellm-gateway/Dockerfile
+    dockerContext: ../services/litellm-gateway
+    healthCheckPath: /health/liveliness
+    envVars:
+      - key: PORT
+        value: "4000"
+      - key: LITELLM_MASTER_KEY
+        sync: false

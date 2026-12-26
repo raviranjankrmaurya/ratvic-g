@@ -5,6 +5,7 @@ package in.ratvic.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import in.ratvic.config.RatvicProperties;
 import in.ratvic.service.AiStackProbeSupport.ProbeSnapshot;
+import in.ratvic.service.AiStackProbeSupport.ServiceCircuitBreaker;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +34,8 @@ public class LiteLlmGatewayClient {
     private final RatvicProperties properties;
     private final RestClient restClient;
     private final RestClient healthRestClient;
+    private final ServiceCircuitBreaker circuitBreaker =
+            new ServiceCircuitBreaker("LITELLM_AI_GATEWAY", 5, 30_000L);
 
     public LiteLlmGatewayClient(RatvicProperties properties) {
         this.properties = properties;
@@ -75,11 +78,20 @@ public class LiteLlmGatewayClient {
         String baseUrl = cfg.getBaseUrl();
         String masterKey = cfg.getMasterKey().trim();
         String deploymentMode = AiStackProbeSupport.classifyDeploymentMode(true, baseUrl);
+        if (!circuitBreaker.allowExecution()) {
+            return new ProbeSnapshot(
+                    AiStackProbeSupport.STATUS_UNAVAILABLE, true, false, baseUrl + "/health/liveliness", 0L,
+                    "CONFIGURED", deploymentMode,
+                    "LiteLLM gateway circuit breaker OPEN; cooldown "
+                            + circuitBreaker.remainingCooldownSeconds() + "s.",
+                    Map.of("circuitBreaker", circuitBreaker.stateName()));
+        }
         long start = System.nanoTime();
         try {
             String liveliness = AiStackProbeSupport.executeWithBoundedRetry(
                     cfg.getMaxRetries(), 100L, () -> healthRestClient.get()
                             .uri(baseUrl + "/health/liveliness")
+                            .headers(AiStackProbeSupport::applyCorrelationHeader)
                             .retrieve()
                             .body(String.class));
 
@@ -87,6 +99,7 @@ public class LiteLlmGatewayClient {
                 Map<String, Object> modelsResponse = healthRestClient.get()
                         .uri(baseUrl + "/v1/models")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + masterKey)
+                        .headers(AiStackProbeSupport::applyCorrelationHeader)
                         .retrieve()
                         .body(MAP_TYPE);
                 long latencyMs = (System.nanoTime() - start) / 1_000_000L;
@@ -108,6 +121,7 @@ public class LiteLlmGatewayClient {
                             details);
                 }
 
+                circuitBreaker.recordSuccess();
                 return new ProbeSnapshot(
                         AiStackProbeSupport.STATUS_HEALTHY, true, true, baseUrl + "/v1/models", latencyMs,
                         "CONFIGURED", deploymentMode,
@@ -131,18 +145,20 @@ public class LiteLlmGatewayClient {
             }
         } catch (RestClientResponseException ex) {
             long latencyMs = (System.nanoTime() - start) / 1_000_000L;
+            circuitBreaker.recordFailure();
             return new ProbeSnapshot(
                     AiStackProbeSupport.STATUS_UNAVAILABLE, true, false, baseUrl + "/health/liveliness", latencyMs,
                     "CONFIGURED", deploymentMode,
                     "LiteLLM gateway returned HTTP " + ex.getStatusCode().value() + " on /health/liveliness.",
-                    Map.of("httpStatus", ex.getStatusCode().value()));
+                    Map.of("httpStatus", ex.getStatusCode().value(), "circuitBreaker", circuitBreaker.stateName()));
         } catch (Exception ex) {
             long latencyMs = (System.nanoTime() - start) / 1_000_000L;
+            circuitBreaker.recordFailure();
             return new ProbeSnapshot(
                     AiStackProbeSupport.STATUS_UNAVAILABLE, true, false, baseUrl + "/health/liveliness", latencyMs,
                     "CONFIGURED", deploymentMode,
                     "LiteLLM gateway unreachable at " + baseUrl + " (" + ex.getClass().getSimpleName() + ").",
-                    Map.of("errorType", ex.getClass().getSimpleName()));
+                    Map.of("errorType", ex.getClass().getSimpleName(), "circuitBreaker", circuitBreaker.stateName()));
         }
     }
 
@@ -171,13 +187,27 @@ public class LiteLlmGatewayClient {
             body.put("api_key", decryptedTenantApiKey);
         }
 
-        return restClient.post()
-                .uri(properties.getLiteLlm().getBaseUrl() + "/v1/chat/completions")
-                .contentType(MediaType.APPLICATION_JSON)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + masterKey.trim())
-                .body(body)
-                .retrieve()
-                .body(JsonNode.class);
+        if (!circuitBreaker.allowExecution()) {
+            throw new IllegalStateException(
+                    "LiteLLM gateway circuit breaker OPEN; cooldown " + circuitBreaker.remainingCooldownSeconds() + "s.");
+        }
+        try {
+            JsonNode result = restClient.post()
+                    .uri(properties.getLiteLlm().getBaseUrl() + "/v1/chat/completions")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + masterKey.trim())
+                    .headers(AiStackProbeSupport::applyCorrelationHeader)
+                    .body(body)
+                    .retrieve()
+                    .body(JsonNode.class);
+            circuitBreaker.recordSuccess();
+            return result;
+        } catch (RuntimeException ex) {
+            if (!(ex instanceof RestClientResponseException rce) || rce.getStatusCode().value() >= 500) {
+                circuitBreaker.recordFailure();
+            }
+            throw ex;
+        }
     }
 
     public static String toLiteLlmModel(String provider, String model) {
