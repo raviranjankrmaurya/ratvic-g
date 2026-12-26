@@ -622,8 +622,11 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
     const scriptBody = scriptMatch![1];
     expect(indexHtmlRaw).not.toContain("/theme-init.js");
 
-    const { createHash } = await import("node:crypto");
-    const expectedHash = `'sha256-${createHash("sha256").update(scriptBody, "utf8").digest("base64")}'`;
+    const hashBuffer = await globalThis.crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(scriptBody)
+    );
+    const expectedHash = `'sha256-${btoa(String.fromCharCode(...new Uint8Array(hashBuffer)))}'`;
 
     const vercelConfig = JSON.parse(vercelConfigRaw) as {
       headers?: Array<{ headers: Array<{ key: string; value: string }> }>;
@@ -656,7 +659,7 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
       trackPublicEvent("contact_submit", { form_name: "contact" }, "lead-1");
       trackPublicEvent("contact_submit", { form_name: "contact" }, "lead-1");
 
-      const events = (window.dataLayer || []).filter(
+      const events = ((window.dataLayer ?? []) as unknown[]).filter(
         (entry): entry is unknown[] => Array.isArray(entry) && entry[0] === "event"
       );
       const solutionViews = events.filter(

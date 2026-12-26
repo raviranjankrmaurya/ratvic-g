@@ -9,13 +9,13 @@ const LINK_CLS =
   "inline-flex min-h-[36px] items-center hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:min-h-[28px]";
 
 function getVerifiedSocialLinks(): Array<{ label: string; href: string }> {
-  const raw = (import.meta.env.VITE_ORGANIZATION_SAME_AS || "").trim();
+  const raw: string = String(import.meta.env.VITE_ORGANIZATION_SAME_AS ?? "").trim();
   if (!raw) return [];
   return raw
     .split(",")
-    .map((u) => u.trim())
-    .filter((u) => /^https:\/\//i.test(u))
-    .map((href) => {
+    .map((u: string) => u.trim())
+    .filter((u: string) => /^https:\/\//i.test(u))
+    .map((href: string) => {
       const host = href.replace(/^https?:\/\//i, "").toLowerCase();
       const label = host.includes("linkedin.com")
         ? "LinkedIn"
