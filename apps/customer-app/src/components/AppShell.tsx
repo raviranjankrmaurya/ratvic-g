@@ -309,7 +309,7 @@ export function AppShell({
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 top-11 z-50 w-80 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] shadow-xl">
+              <div className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-80">
                 <div className="flex items-center justify-between border-b border-[#26313B] px-4 py-3">
                   <span className="text-xs font-semibold text-[#E8EDF2]">Notifications</span>
                   <div className="flex items-center gap-3">

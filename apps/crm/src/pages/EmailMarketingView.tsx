@@ -210,6 +210,7 @@ export default function EmailMarketingView() {
             <p className="font-mono text-xs uppercase text-[#3DDC97]">Campaign &amp; Template Composer</p>
             <div className="flex items-center gap-2">
               <input
+                aria-label="Email template name"
                 value={tplName}
                 onChange={(e) => setTplName(e.target.value)}
                 placeholder="Template name..."
@@ -325,6 +326,7 @@ export default function EmailMarketingView() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-medium text-[#E8EDF2]">Campaigns &amp; Delivery Queue</h3>
           <input
+            aria-label="Test email recipient address"
             value={testEmail}
             onChange={(e) => setTestEmail(e.target.value)}
             placeholder="Test email recipient for [TEST] send..."
@@ -421,6 +423,7 @@ export default function EmailMarketingView() {
           </div>
           <div className="flex gap-2">
             <input
+              aria-label="Email address to suppress"
               value={suppressEmail}
               onChange={(e) => setSuppressEmail(e.target.value)}
               placeholder="suppress@company.com"

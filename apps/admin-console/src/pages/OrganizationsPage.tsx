@@ -7,6 +7,7 @@ import { Drawer, LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, Tabs, T
 import { apiClient } from "../lib/api";
 import type { AdminOrganizationSummary } from "../../../../packages/types/src";
 import {
+  AdminPageHeader,
   ConfirmDialog,
   EmptyStateBox,
   FilterToolbar,
@@ -103,6 +104,7 @@ export function OrganizationsPage() {
 
   return (
     <div className="space-y-4">
+      <AdminPageHeader eyebrow="Tenant Registry" title="Organizations" />
       <FilterToolbar
         search={search}
         onSearchChange={(v) => {
@@ -112,6 +114,7 @@ export function OrganizationsPage() {
         searchPlaceholder="Search organization, slug, industry, country..."
         filters={
           <select
+            aria-label="Filter organizations by status"
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);

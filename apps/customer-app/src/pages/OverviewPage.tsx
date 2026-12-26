@@ -477,11 +477,9 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
             <SecondaryButton type="button" onClick={exportOverviewCsv} className="py-2 text-xs">
               <Download className="h-3.5 w-3.5" /> Export Report
             </SecondaryButton>
-            <Link to="/reconciliation">
-              <PrimaryButton type="button" className="py-2 text-xs">
-                Run Reconciliation <ArrowRight className="h-3.5 w-3.5" />
-              </PrimaryButton>
-            </Link>
+            <PrimaryButton type="button" onClick={() => navigate("/reconciliation")} className="py-2 text-xs">
+              Run Reconciliation <ArrowRight className="h-3.5 w-3.5" />
+            </PrimaryButton>
           </>
         }
       />
@@ -624,16 +622,12 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
                 rates and variances across your workspace.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-                <Link to="/reconciliation">
-                  <PrimaryButton type="button" className="py-2 text-xs">
-                    Run Reconciliation
-                  </PrimaryButton>
-                </Link>
-                <Link to="/documents">
-                  <SecondaryButton type="button" className="py-2 text-xs">
-                    Go to Documents
-                  </SecondaryButton>
-                </Link>
+                <PrimaryButton type="button" onClick={() => navigate("/reconciliation")} className="py-2 text-xs">
+                  Run Reconciliation
+                </PrimaryButton>
+                <SecondaryButton type="button" onClick={() => navigate("/documents")} className="py-2 text-xs">
+                  Go to Documents
+                </SecondaryButton>
               </div>
             </div>
           ) : (
@@ -813,11 +807,9 @@ export default function OverviewPage({ user }: { user?: UserProfile | null }) {
             title="Your reconciliation history will appear here"
             description="Upload documents to start your first reconciliation and track automated match outcomes."
             action={
-              <Link to="/reconciliation">
-                <PrimaryButton type="button" className="py-2 text-xs">
-                  Run Reconciliation
-                </PrimaryButton>
-              </Link>
+              <PrimaryButton type="button" onClick={() => navigate("/reconciliation")} className="py-2 text-xs">
+                Run Reconciliation
+              </PrimaryButton>
             }
           />
         ) : (

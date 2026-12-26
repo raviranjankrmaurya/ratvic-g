@@ -6,7 +6,7 @@ import { RefreshCw, RotateCcw, Sliders } from "lucide-react";
 import { LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, TextInput } from "../../../../packages/ui/src";
 import { apiClient } from "../lib/api";
 import type { ConfigurationChangeHistoryItem, SystemConfigItem } from "../../../../packages/types/src";
-import { ConfirmDialog, formatTimestamp, QueryErrorBanner, StatusBadge } from "../components/AdminPrimitives";
+import { AdminPageHeader, ConfirmDialog, formatTimestamp, QueryErrorBanner, StatusBadge } from "../components/AdminPrimitives";
 
 export function SystemConfigPage() {
   const qc = useQueryClient();
@@ -53,13 +53,10 @@ export function SystemConfigPage() {
 
   return (
     <div className="space-y-6">
-      {/* Real-time Infrastructure & Runtime Health */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">LIVE DIAGNOSTIC PROBES</p>
-            <h3 className="text-sm font-semibold text-[#E8EDF2]">Infrastructure &amp; Engine Runtime Health</h3>
-          </div>
+      <AdminPageHeader
+        eyebrow="Live Diagnostic Probes"
+        title="System Configuration & Runtime Health"
+        actions={
           <SecondaryButton
             disabled={refreshProbes.isPending}
             onClick={() => refreshProbes.mutate()}
@@ -67,6 +64,13 @@ export function SystemConfigPage() {
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshProbes.isPending ? "animate-spin" : ""}`} /> Run Live Probes
           </SecondaryButton>
+        }
+      />
+
+      {/* Real-time Infrastructure & Runtime Health */}
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-sm font-semibold text-[#E8EDF2]">Infrastructure &amp; Engine Runtime Health</h2>
         </div>
 
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -113,7 +117,7 @@ export function SystemConfigPage() {
       <section className="space-y-3">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-wider text-[#3DDC97]">SERVER-ENFORCED POLICY PARAMETERS</p>
-          <h3 className="text-sm font-semibold text-[#E8EDF2]">Typed System Configuration Registry</h3>
+          <h2 className="text-sm font-semibold text-[#E8EDF2]">Typed System Configuration Registry</h2>
         </div>
 
         {saveConfig.isError && <QueryErrorBanner error={saveConfig.error} />}

@@ -87,6 +87,14 @@ class AdminControlPlaneIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andExpect(jsonPath("$.totalOrganizations").isNumber())
                 .andExpect(jsonPath("$.runtimeHealth").isArray());
 
+        // Aggregate organization summary endpoint must return aggregated counts cleanly
+        mockMvc.perform(get("/api/v1/admin/organizations").cookie(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$[0].memberCount").isNumber())
+                .andExpect(jsonPath("$[0].agentCount").isNumber())
+                .andExpect(jsonPath("$[0].integrationCount").isNumber());
+
         // Self-demotion & self-suspension must be blocked
         mockMvc.perform(patch("/api/v1/admin/users/" + adminUser.getId())
                         .cookie(admin)

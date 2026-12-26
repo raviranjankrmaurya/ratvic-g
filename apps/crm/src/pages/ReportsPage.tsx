@@ -13,6 +13,7 @@ export default function ReportsPage() {
 
   const { data: r, isLoading, error, refetch } = useQuery({
     queryKey: ["crm", "reports", rangeDays, ownerEmail],
+    placeholderData: (prev) => prev,
     queryFn: () =>
       apiClient.crm.getReports({
         rangeDays: rangeDays || undefined,
@@ -52,6 +53,7 @@ export default function ReportsPage() {
               ))}
             </div>
             <input
+              aria-label="Filter reports by owner email"
               value={ownerEmail}
               onChange={(e) => setOwnerEmail(e.target.value)}
               placeholder="Filter owner email..."

@@ -500,9 +500,10 @@ export function UploadDropzone({
       >
         <input
           type="file"
+          aria-label="Upload invoices, purchase orders, or goods receipts"
           multiple
           accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-          className="hidden"
+          className="sr-only"
           onChange={(e) => {
             const list = Array.from(e.target.files || []);
             if (list.length > 0) onFilesSelected(list);

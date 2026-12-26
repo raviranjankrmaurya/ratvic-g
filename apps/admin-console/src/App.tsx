@@ -276,6 +276,7 @@ function ConsoleShell() {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            aria-label="Runtime Health"
             onClick={() => navigate("/system-config")}
             className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs font-medium text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
           >
@@ -285,6 +286,7 @@ function ConsoleShell() {
 
           <button
             type="button"
+            aria-label={`${openAlerts} Security Alerts`}
             onClick={() => navigate("/audit-security")}
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
               openAlerts > 0

@@ -161,6 +161,29 @@ export function EmptyStateBox({
   );
 }
 
+export function AdminPageHeader({
+  eyebrow = "Control Plane",
+  title,
+  description,
+  actions,
+}: {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p className="text-xs font-medium text-[#007A74]">{eyebrow}</p>
+        <h1 className="mt-1 text-xl font-semibold text-[#E8EDF2]">{title}</h1>
+        {description && <p className="mt-0.5 text-xs text-[#94A3B8]">{description}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
 export function FilterToolbar({
   search,
   onSearchChange,
@@ -181,6 +204,7 @@ export function FilterToolbar({
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
           <input
             type="text"
+            aria-label={searchPlaceholder}
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}

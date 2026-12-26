@@ -94,8 +94,8 @@ export function DealsPage() {
         title="Deals"
         description="Track multi-currency deal values, stage probabilities, expected closing dates, and full commercial audit history."
         actions={
-          <PrimaryButton type="button" onClick={() => setCreateOpen(true)}>
-            <Plus className="mr-1.5 h-3.5 w-3.5" /> New Deal
+          <PrimaryButton type="button" onClick={() => setCreateOpen(true)} className="whitespace-nowrap">
+            <Plus className="mr-1.5 h-3.5 w-3.5 shrink-0" /> New Deal
           </PrimaryButton>
         }
       />
@@ -116,6 +116,7 @@ export function DealsPage() {
         <label className="flex items-end pb-2 text-xs text-[#94A3B8]">
           <input
             type="checkbox"
+            aria-label="Show archived deals"
             className="mr-2"
             checked={includeArchived}
             onChange={(e) => setIncludeArchived(e.target.checked)}
@@ -409,6 +410,7 @@ export function PipelinePage() {
         description="Drag cards or select target stages to move active opportunities from Discovery to Close."
         actions={
           <input
+            aria-label="Filter pipeline by owner email"
             value={ownerFilter}
             onChange={(e) => setOwnerFilter(e.target.value)}
             placeholder="Filter owner email..."

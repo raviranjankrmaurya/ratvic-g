@@ -6,6 +6,7 @@ import { Plus, UserCheck } from "lucide-react";
 import { Drawer, LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, SelectField, TextInput } from "../../../../packages/ui/src";
 import { apiClient } from "../lib/api";
 import {
+  AdminPageHeader,
   ConfirmDialog,
   EmptyStateBox,
   FilterToolbar,
@@ -84,6 +85,7 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
 
   return (
     <div className="space-y-4">
+      <AdminPageHeader eyebrow="Identity & RBAC" title="User Management" />
       <FilterToolbar
         search={search}
         onSearchChange={(v) => {
@@ -94,6 +96,7 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
         filters={
           <div className="flex flex-wrap gap-2">
             <select
+              aria-label="Filter users by role"
               value={roleFilter}
               onChange={(e) => {
                 setRoleFilter(e.target.value);
@@ -107,6 +110,7 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
               <option value="ADMIN">ADMIN</option>
             </select>
             <select
+              aria-label="Filter users by account status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);

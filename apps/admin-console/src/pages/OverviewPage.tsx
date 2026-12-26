@@ -25,9 +25,9 @@ export function OverviewPage() {
           <p className="text-xs font-medium text-[#007A74]">
             Control Plane Telemetry
           </p>
-          <h2 className="mt-1 text-xl font-semibold text-[#E8EDF2]">
+          <h1 className="mt-1 text-xl font-semibold text-[#E8EDF2]">
             Platform Operations &amp; Governance Overview
-          </h2>
+          </h1>
         </div>
         <SecondaryButton onClick={() => void refetch()} className="px-3 py-1.5 text-xs">
           <RefreshCw className="h-3.5 w-3.5" /> Refresh Telemetry

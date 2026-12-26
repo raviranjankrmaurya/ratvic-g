@@ -411,12 +411,13 @@ export function WorkspaceShell({
             ) : onSearchButtonClick ? (
               <button
                 type="button"
+                aria-label={searchPlaceholder}
                 onClick={onSearchButtonClick}
-                className="ratvic-search-pill flex h-11 w-full max-w-xl items-center justify-between gap-3 rounded-full px-4 text-sm text-[#94A3B8] transition-all hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                className="ratvic-search-pill flex h-10 w-10 items-center justify-center rounded-full px-0 text-sm text-[#94A3B8] transition-all hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:h-11 sm:w-full sm:max-w-xl sm:justify-between sm:gap-3 sm:px-4"
               >
                 <span className="flex min-w-0 items-center gap-2.5">
                   <MagnifyingGlassIcon size={18} className="shrink-0" />
-                  <span className="truncate">{searchPlaceholder}</span>
+                  <span className="hidden truncate sm:inline">{searchPlaceholder}</span>
                 </span>
                 <kbd className="hidden sm:inline rounded-md border border-[#26313B] bg-[#141A20] px-2 py-0.5 font-mono text-[11px] text-[#94A3B8]">
                   {searchShortcutHint}

@@ -349,6 +349,7 @@ function CrmShell() {
                 <MagnifyingGlassIcon size={17} className="text-[#007A74]" />
                 <input
                   autoFocus
+                  aria-label="Search leads, contacts, companies, deals, and proposals"
                   value={cmdQuery}
                   onChange={(e) => setCmdQuery(e.target.value)}
                   placeholder="Search leads, contacts, companies, deals, proposals..."

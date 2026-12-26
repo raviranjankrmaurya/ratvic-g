@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import in.ratvic.domain.UserEntity;
 import in.ratvic.repository.UserRepository;
 import in.ratvic.security.JwtService;
+import in.ratvic.service.CrmAndEmailService;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.util.Map;
@@ -38,6 +39,9 @@ class CrmRevenueOperationsIntegrationTest extends AbstractPostgresIntegrationTes
 
     @Autowired
     private JwtService jwtService;
+
+    @Autowired
+    private CrmAndEmailService crmAndEmailService;
 
     private Cookie authCookieFor(String email, String role) {
         UserEntity user = userRepository.findByEmailIgnoreCase(email).orElseGet(() -> {
@@ -279,11 +283,50 @@ class CrmRevenueOperationsIntegrationTest extends AbstractPostgresIntegrationTes
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].status").value("DELIVERED"));
 
-        // Clean up consent back to withdrawn & verify granting consent on suppressed email returns 409
+        // Unauthenticated raw ?email= without signed token MUST be rejected (prevents arbitrary email suppression)
         mockMvc.perform(get("/api/v1/public/unsubscribe?email=neha@bharatlogistics.example")
                         .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_UNSUBSCRIBE_TOKEN"));
+
+        // Tampered and expired tokens MUST be rejected cleanly
+        mockMvc.perform(get("/api/v1/public/unsubscribe?token=forged.token.value")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_UNSUBSCRIBE_TOKEN"));
+
+        String expiredToken = crmAndEmailService.generateUnsubscribeToken(
+                "neha@bharatlogistics.example", Instant.now().minusSeconds(120).getEpochSecond());
+        mockMvc.perform(post("/api/v1/public/unsubscribe")
+                        .param("token", expiredToken)
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .content("List-Unsubscribe=One-Click"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("UNSUBSCRIBE_TOKEN_EXPIRED"));
+
+        // Contact remains consented because all invalid/unsigned unsubscribe attempts were rejected
+        mockMvc.perform(patch("/api/v1/crm/contacts/" + contactId + "/consent")
+                        .cookie(crmMgr)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("marketingConsent", true))))
+                .andExpect(status().isOk());
+
+        // Valid signed token succeeds via both RFC 8058 POST one-click and GET HTML view
+        String validToken = crmAndEmailService.generateUnsubscribeToken("neha@bharatlogistics.example");
+        mockMvc.perform(post("/api/v1/public/unsubscribe")
+                        .param("token", validToken)
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .content("List-Unsubscribe=One-Click"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UNSUBSCRIBED"));
+                .andExpect(jsonPath("$.status").value("UNSUBSCRIBED"))
+                .andExpect(jsonPath("$.email").value("neha@bharatlogistics.example"));
+
+        mockMvc.perform(get("/api/v1/public/unsubscribe")
+                        .param("token", validToken)
+                        .accept(MediaType.TEXT_HTML))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string(org.hamcrest.Matchers.containsString("neha@bharatlogistics.example")));
 
         mockMvc.perform(patch("/api/v1/crm/contacts/" + contactId + "/consent")
                         .cookie(crmMgr)

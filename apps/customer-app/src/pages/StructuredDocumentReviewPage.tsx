@@ -111,11 +111,19 @@ export default function StructuredDocumentReviewPage() {
   });
 
   const evidenceRows = useMemo(() => Object.entries(fields), [candidate]);
-  if (candidateQuery.isLoading) return <div className="p-8 text-sm text-[#94A3B8]">Loading extraction candidate…</div>;
+  if (candidateQuery.isLoading) {
+    return (
+      <div className="space-y-3 p-8">
+        <h1 className="text-xl font-semibold text-[#E8EDF2]">Structured Document Review</h1>
+        <p className="text-sm text-[#94A3B8]">Loading extraction candidate…</p>
+      </div>
+    );
+  }
   if (candidateQuery.isError || !candidate) return (
     <div className="space-y-4 p-8">
-      <button onClick={() => navigate("/documents")} className="inline-flex items-center gap-2 text-sm text-[#94A3B8]"><ArrowLeft size={16}/> Documents</button>
-      <div role="alert" className="border border-[#EF4444]/40 bg-[#EF4444]/10 p-4 text-sm text-[#EF4444]">
+      <button onClick={() => navigate("/documents")} className="inline-flex items-center gap-2 text-sm text-[#94A3B8] hover:text-[#E8EDF2]"><ArrowLeft size={16}/> Documents</button>
+      <h1 className="text-xl font-semibold text-[#E8EDF2]">Structured Document Review</h1>
+      <div role="alert" className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-4 text-sm text-[#EF4444]">
         {candidateQuery.error instanceof Error ? candidateQuery.error.message : "No structured candidate is available for this document."}
       </div>
     </div>

@@ -7,6 +7,7 @@ import { Drawer, LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, TextAre
 import { apiClient } from "../lib/api";
 import type { SupportTicketItem } from "../../../../packages/types/src";
 import {
+  AdminPageHeader,
   ConfirmDialog,
   EmptyStateBox,
   FilterToolbar,
@@ -82,12 +83,14 @@ export function SupportPage() {
 
   return (
     <div className="space-y-4">
+      <AdminPageHeader eyebrow="Customer Operations" title="Support Queue" />
       <FilterToolbar
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search ticket code, subject, organization, requester..."
         filters={
           <select
+            aria-label="Filter support tickets by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"

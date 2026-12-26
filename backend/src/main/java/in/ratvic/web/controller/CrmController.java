@@ -19,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.util.HtmlUtils;
 
 @RestController
 public class CrmController {
@@ -32,26 +33,58 @@ public class CrmController {
     // ---- Public Email Unsubscribe & Resend Webhooks ----
 
     @GetMapping("/api/v1/public/unsubscribe")
-    public ResponseEntity<?> publicUnsubscribe(
-            @RequestParam String email,
+    public ResponseEntity<?> publicUnsubscribeGet(
+            @RequestParam(required = false) String token,
             @RequestHeader(value = HttpHeaders.ACCEPT, required = false) String accept) {
-        crmService.suppressEmail(email, "USER_UNSUBSCRIBED");
-        if (accept != null && accept.contains("text/html") && !accept.contains("application/json")) {
-            String safeEmail = email.replace("<", "&lt;").replace(">", "&gt;");
-            String html = """
-                    <!doctype html>
-                    <html lang="en"><head><meta charset="utf-8"><title>Unsubscribed | RATVIC</title>
-                    <style>body{background:#0B0F14;color:#E8EDF2;font-family:"Open Sans","Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
-                    .card{max-width:460px;background:#141A20;border:1px solid #26313B;padding:32px}
-                    .tag{color:#3DDC97;font-size:11px;letter-spacing:0.14em;font-family:monospace;margin:0 0 12px}</style></head>
-                    <body><div class="card"><p class="tag">RATVIC PREFERENCE CENTER</p>
-                    <h2 style="margin:0 0 12px">You are unsubscribed</h2>
-                    <p style="color:#94A3B8;line-height:1.6"><strong>%s</strong> has been removed from marketing communications and added to our suppression registry.</p>
-                    </div></body></html>
-                    """.formatted(safeEmail);
-            return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(html);
+        return handleSignedUnsubscribe(token, accept);
+    }
+
+    @PostMapping("/api/v1/public/unsubscribe")
+    public ResponseEntity<?> publicUnsubscribePost(
+            @RequestParam(required = false) String token,
+            @RequestHeader(value = HttpHeaders.ACCEPT, required = false) String accept) {
+        return handleSignedUnsubscribe(token, accept);
+    }
+
+    private ResponseEntity<?> handleSignedUnsubscribe(String token, String accept) {
+        boolean wantsHtml = accept != null && accept.contains("text/html") && !accept.contains("application/json");
+        try {
+            String verifiedEmail = crmService.verifyAndExtractUnsubscribeEmail(token);
+            crmService.suppressEmail(verifiedEmail, "USER_UNSUBSCRIBED");
+            if (wantsHtml) {
+                String safeEmail = HtmlUtils.htmlEscape(verifiedEmail);
+                String html = """
+                        <!doctype html>
+                        <html lang="en"><head><meta charset="utf-8"><title>Unsubscribed | RATVIC</title>
+                        <style>body{background:#0B0F14;color:#E8EDF2;font-family:"Open Sans","Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
+                        .card{max-width:460px;background:#141A20;border:1px solid #26313B;padding:32px}
+                        .tag{color:#3DDC97;font-size:11px;letter-spacing:0.14em;font-family:monospace;margin:0 0 12px}</style></head>
+                        <body><div class="card"><p class="tag">RATVIC PREFERENCE CENTER</p>
+                        <h2 style="margin:0 0 12px">You are unsubscribed</h2>
+                        <p style="color:#94A3B8;line-height:1.6"><strong>%s</strong> has been removed from marketing communications and added to our suppression registry.</p>
+                        </div></body></html>
+                        """.formatted(safeEmail);
+                return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(html);
+            }
+            return ResponseEntity.ok(Map.of("status", "UNSUBSCRIBED", "email", verifiedEmail));
+        } catch (in.ratvic.web.exception.ApiException ex) {
+            if (wantsHtml) {
+                String safeMsg = HtmlUtils.htmlEscape(ex.getMessage());
+                String html = """
+                        <!doctype html>
+                        <html lang="en"><head><meta charset="utf-8"><title>Invalid Unsubscribe Link | RATVIC</title>
+                        <style>body{background:#0B0F14;color:#E8EDF2;font-family:"Open Sans","Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
+                        .card{max-width:460px;background:#141A20;border:1px solid #26313B;padding:32px}
+                        .tag{color:#EF4444;font-size:11px;letter-spacing:0.14em;font-family:monospace;margin:0 0 12px}</style></head>
+                        <body><div class="card"><p class="tag">RATVIC PREFERENCE CENTER</p>
+                        <h2 style="margin:0 0 12px">Unsubscribe link invalid or expired</h2>
+                        <p style="color:#94A3B8;line-height:1.6">%s</p>
+                        </div></body></html>
+                        """.formatted(safeMsg);
+                return ResponseEntity.status(ex.getStatus()).contentType(MediaType.TEXT_HTML).body(html);
+            }
+            throw ex;
         }
-        return ResponseEntity.ok(Map.of("status", "UNSUBSCRIBED", "email", email));
     }
 
     @PostMapping("/api/v1/public/resend-webhook")

@@ -28,6 +28,7 @@ export default function OverviewDashboard() {
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["crm", "overview", rangeDays, ownerFilter],
+    placeholderData: (prev) => prev,
     queryFn: () =>
       apiClient.crm.getOverview({
         rangeDays: rangeDays || undefined,
@@ -80,6 +81,7 @@ export default function OverviewDashboard() {
               ))}
             </div>
             <input
+              aria-label="Filter CRM overview by owner email"
               value={ownerFilter}
               onChange={(e) => setOwnerFilter(e.target.value)}
               placeholder="Filter owner email..."

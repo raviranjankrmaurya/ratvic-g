@@ -15,7 +15,7 @@ import {
 } from "../../../../packages/ui/src";
 import { apiClient } from "../lib/api";
 import type { AdminCmsArticleItem } from "../../../../packages/types/src";
-import { FilterToolbar, formatTimestamp, QueryErrorBanner, StatusBadge } from "../components/AdminPrimitives";
+import { AdminPageHeader, FilterToolbar, formatTimestamp, QueryErrorBanner, StatusBadge } from "../components/AdminPrimitives";
 
 export function CmsPage() {
   const qc = useQueryClient();
@@ -184,6 +184,7 @@ export function CmsPage() {
 
   return (
     <div className="space-y-4">
+      <AdminPageHeader eyebrow="Public Website Governance" title="CMS & Catalog" />
       <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-4 py-2.5 text-xs text-[#94A3B8]">
         Public website API routes (<code className="text-[#3DDC97]">/api/v1/public/*</code>) strictly return{" "}
         <strong className="text-[#E8EDF2]">PUBLISHED</strong> entities. Draft, Review, Scheduled, and Archived items stay hidden from public visitors.
@@ -212,6 +213,7 @@ export function CmsPage() {
             searchPlaceholder="Search articles by title, slug, category..."
             filters={
               <select
+                aria-label="Filter articles by publication status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
