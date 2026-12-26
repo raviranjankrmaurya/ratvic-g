@@ -3,23 +3,58 @@
 import { Link } from "react-router-dom";
 import { DASHBOARD_URL } from "../../lib/api";
 import { OPEN_CONSENT_EVENT } from "../interactive/CookieConsentBanner";
+import { ProtectedEmail } from "../interactive/ProtectedEmail";
 
 const LINK_CLS =
   "inline-flex min-h-[36px] items-center hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] sm:min-h-[28px]";
 
+function getVerifiedSocialLinks(): Array<{ label: string; href: string }> {
+  const raw: string = String(import.meta.env.VITE_ORGANIZATION_SAME_AS ?? "").trim();
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((u: string) => u.trim())
+    .filter((u: string) => /^https:\/\//i.test(u))
+    .map((href: string) => {
+      const host = href.replace(/^https?:\/\//i, "").toLowerCase();
+      const label = host.includes("linkedin.com")
+        ? "LinkedIn"
+        : host.includes("github.com")
+          ? "GitHub"
+          : host.includes("x.com") || host.includes("twitter.com")
+            ? "X"
+            : "Official Profile";
+      return { label, href };
+    });
+}
+
 export function Footer() {
+  const socialLinks = getVerifiedSocialLinks();
   return (
     <footer className="bg-[#0B0F14]">
       <div className="mx-auto max-w-7xl px-4 pb-10 pt-16 sm:px-6 sm:pt-20">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
           <div className="lg:col-span-5">
             <p className="font-heading text-2xl font-medium text-[#E8EDF2] sm:text-3xl">
-              Make operations verifiable
+              Governed AI for Enterprise Operations
             </p>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#94A3B8]">
-              Governed AI operations infrastructure, deterministic workflow engines, and ERP adapters.
+              RATVIC AgentOS unifies AI agents, document intelligence, deterministic Rust validation, and human oversight.
             </p>
-            <p className="mt-4 font-mono text-xs text-[#94A3B8]">operations@ratvic.in</p>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <ProtectedEmail local="operations" domain="ratvic.in" />
+              {socialLinks.map((s) => (
+                <a
+                  key={s.href}
+                  href={s.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-[#94A3B8] hover:text-[#E8EDF2]"
+                >
+                  {s.label}
+                </a>
+              ))}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-7">

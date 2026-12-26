@@ -11,6 +11,7 @@ import { PublicLayout } from "../components/layout/PublicLayout";
 import { api, ApiError } from "../lib/api";
 import { trackPublicEvent } from "../lib/analytics";
 import { useToast } from "../context/ToastContext";
+import { ProtectedEmail } from "../components/interactive/ProtectedEmail";
 import { TurnstileWidget, isTurnstileUiEnabled } from "../components/interactive/TurnstileWidget";
 import { buildBreadcrumbList, ORGANIZATION_ID, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
@@ -86,8 +87,8 @@ export default function ContactPage() {
       });
       setSubmittedId(res.id);
       setCaptchaReset((v) => v + 1);
-      trackPublicEvent("generate_lead", { form_name: "contact_enquiry", topic: values.topic });
-      trackPublicEvent("contact_submit", { topic: values.topic });
+      trackPublicEvent("generate_lead", { form_name: "contact_enquiry", topic: values.topic }, res.id);
+      trackPublicEvent("contact_submit", { topic: values.topic }, res.id);
       reset({ topic: "Invoice & PO Reconciliation", website: "" });
       pushToast({
         variant: "success",
@@ -130,11 +131,15 @@ export default function ContactPage() {
             <div className="mt-8 space-y-4 pt-4 text-xs text-[#94A3B8]">
               <div>
                 <p className="font-semibold text-[#E8EDF2]">General &amp; Architecture</p>
-                <p className="mt-1">operations@ratvic.in</p>
+                <div className="mt-1">
+                  <ProtectedEmail local="operations" domain="ratvic.in" />
+                </div>
               </div>
               <div>
                 <p className="font-semibold text-[#E8EDF2]">Security &amp; Governance</p>
-                <p className="mt-1">security@ratvic.in</p>
+                <div className="mt-1">
+                  <ProtectedEmail local="security" domain="ratvic.in" />
+                </div>
               </div>
             </div>
           </div>

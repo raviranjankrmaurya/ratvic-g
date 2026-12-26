@@ -69,21 +69,39 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
     {
       path: "/",
       outFile: "index.html",
-      title: "AI Invoice & PO Reconciliation for Manufacturers | RATVIC",
+      title: "RATVIC AgentOS | Governed AI Agents for Enterprise Operations",
       description:
-        "RATVIC builds AI workflow automation for finance, procurement and supply chains: invoice and PO matching, exact calculations and human approval.",
-      heading: "AI invoice matching and workflow automation with human approval",
+        "RATVIC AgentOS automates enterprise workflows across finance, procurement, manufacturing, logistics and supply chains with AI agents and human approval.",
+      heading: "Governed AI Agents for Enterprise Operations.",
       summary:
-        "RATVIC helps finance, procurement, and supply-chain teams match invoices with purchase orders and goods receipts using exact math and clear exception reviews.",
+        "RATVIC helps enterprises automate complex business workflows across finance, procurement, manufacturing, logistics and supply chains with intelligent AI agents, deterministic execution and human oversight.",
       lastmod: "2026-12-26",
       changefreq: "weekly",
       priority: "1.0",
       image: "/assets/images/hero-operations-facility.webp",
-      imageAlt: "RATVIC AI invoice matching and workflow automation control plane",
+      imageAlt: "RATVIC AgentOS governed enterprise AI operations platform",
       sections: [
         {
-          heading: "What is RATVIC?",
-          body: "RATVIC is an enterprise AI engineering and governed workflow automation company serving manufacturing, export and supply chain, financial operations, logistics, and professional services. Unstructured vendor PDFs and requests are normalized into typed JSON schemas, while all financial arithmetic and compliance rules run deterministically in Rust fixed-point decimal services with SHA-256 audit digests and role-based human approval queues.",
+          heading: "What is RATVIC AgentOS?",
+          body: "RATVIC AgentOS is one governed AI platform built for enterprise operations across finance, procurement, manufacturing, export supply chains, logistics, and professional services. Unstructured vendor PDFs and operator requests normalize into strict JSON schemas, while every calculation, policy evaluation, and variance verdict runs deterministically in fixed-point Rust (rust_decimal) with PostgreSQL Row-Level Security and SHA-256 audit digests.",
+          items: [
+            "Reusable AI Agents: Task-bounded enterprise agents operating under typed tool schemas and cost budgets.",
+            "Workflow Orchestration: Transactional Java 21 Spring Boot + LangGraph state machines with idempotency keys and dead-letter recovery.",
+            "Document Intelligence: Schema-bounded extraction for invoices, purchase orders, packing lists, certificates, and GST records.",
+            "Deterministic Validation: Fixed-point rust_decimal math executing calculations outside language model inference.",
+            "Governance & Auditability: Mandatory HOLD_FOR_HUMAN_APPROVAL exception queues, tenant RLS, HttpOnly cookie sessions, and SHA-256 digests.",
+            "ERP & API Connectors: Resilient adapters per engagement for SAP S/4HANA, Oracle NetSuite, Zoho Books, TallyPrime, and custom REST ledgers.",
+          ],
+        },
+        {
+          heading: "Featured Use Case: Invoice & PO Reconciliation",
+          body: "AI invoice matching and three-way reconciliation pairs schema-bounded document extraction with deterministic fixed-point validation against purchase orders and goods receipts before finance sign-off.",
+          items: [
+            "Invoice & PO Ingestion: Multi-line vendor invoice PDFs and PO/GRN baselines scoped per tenant via PostgreSQL RLS.",
+            "Deterministic Financial Matching: Exact rust_decimal calculation detects unit price, quantity, surcharge, and tax discrepancies.",
+            "Human Approval Queue: Blocks autonomous ERP posting on threshold breaches with HOLD_FOR_HUMAN_APPROVAL line comparisons.",
+            "Audit Trail Generation: Commits canonical comparison records and SHA-256 fingerprints in immutable PostgreSQL ledgers.",
+          ],
         },
         {
           heading: "Core Engineering Practices & Applied Solutions",
@@ -93,8 +111,24 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
           ],
         },
         {
-          heading: "Industries Served",
-          items: FALLBACK_INDUSTRIES.map((i) => `${i.title}: ${i.summary}`),
+          heading: "Industries Served Across Global Operations",
+          items: FALLBACK_INDUSTRIES.map((i) => `${i.title}: ${i.summary} (${i.operationalContext})`),
+        },
+        {
+          heading: "Product Demonstrations & Reference Blueprints",
+          items: FALLBACK_CASE_STUDIES.map(
+            (cs) => `[${cs.classificationLabel}] ${cs.title}: ${cs.summary} Outcomes: ${cs.outcomes.join("; ")}.`
+          ),
+        },
+        {
+          heading: "Production Architecture Stack",
+          items: [
+            "Java 21 & Spring Boot: Transactional core orchestrating document APIs, RBAC, and workflow state.",
+            "Rust & Axum: Isolated fixed-point rust_decimal verification engine and SHA-256 digests.",
+            "PostgreSQL & RLS: Row-Level Security policies binding app.current_org_id per authenticated tenant.",
+            "React & TypeScript: Accessible approval queues and Zod-validated enterprise workspaces.",
+            "Human Approval Gates: Dual-control operator sign-off and HttpOnly rotating refresh token sessions.",
+          ],
         },
       ],
       faqs: [
@@ -118,22 +152,53 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
           answer:
             "RATVIC builds custom integration adapters per engagement for SAP S/4HANA, Oracle NetSuite, Zoho Books, TallyPrime, and custom internal REST or PostgreSQL ledgers, decoupled through versioned schema contracts.",
         },
+        {
+          question: "How are workflows and services deployed?",
+          answer:
+            "The core stack runs containerized Java 21 Spring Boot services, standalone Rust Axum verification microservices, and isolated PostgreSQL and Redis infrastructure tailored to each organization's integration topology.",
+        },
+        {
+          question: "How do execution audit trails work?",
+          answer:
+            "Every verification evaluation records normalized inputs, tolerance thresholds, engine runtime version, decision code, actor identity, timestamp, and a canonical SHA-256 digest persisted in PostgreSQL for audit inspection.",
+        },
+        {
+          question: "How does a technical pilot start?",
+          answer:
+            "An initial engagement begins with a technical discovery session around your current documents and approval policies, followed by a bounded pilot testing real sample PO and invoice packets before full ERP integration.",
+        },
       ],
       jsonLdGraph: [
         ...baseNodes,
         {
           "@type": "WebPage",
           "@id": `${siteUrl}/#webpage`,
-          name: "AI Invoice & PO Reconciliation for Manufacturers | RATVIC",
+          name: "RATVIC AgentOS | Governed AI Agents for Enterprise Operations",
           description:
-            "RATVIC builds AI workflow automation for finance, procurement and supply chains: invoice and PO matching, exact calculations and human approval.",
+            "RATVIC AgentOS automates enterprise workflows across finance, procurement, manufacturing, logistics and supply chains with AI agents and human approval.",
           url: `${siteUrl}/`,
           inLanguage: "en",
           isPartOf: { "@id": `${siteUrl}/#website` },
           about: { "@id": `${siteUrl}/#organization` },
         },
+        {
+          "@type": "SoftwareApplication",
+          "@id": `${siteUrl}/#agentos`,
+          name: "RATVIC AgentOS",
+          applicationCategory: "BusinessApplication",
+          operatingSystem: "Web",
+          url: `${siteUrl}/`,
+          provider: { "@id": `${siteUrl}/#organization` },
+          description:
+            "Enterprise AI agent platform automating complex workflows across finance, procurement, manufacturing, logistics, and supply chains with deterministic validation and human oversight.",
+        },
       ],
-      links: defaultNavLinks,
+      links: [
+        ...defaultNavLinks,
+        ...FALLBACK_SERVICES.map((s) => ({ href: `/services/${s.slug}`, label: s.title })),
+        ...SOLUTION_DETAILS.map((sol) => ({ href: `/solutions/${sol.slug}`, label: sol.title })),
+        ...FALLBACK_INDUSTRIES.map((i) => ({ href: `/industries/${i.slug}`, label: i.title })),
+      ],
     },
     {
       path: "/about",
@@ -155,7 +220,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
           items: [
             "Founder: Raviranjan Kumar — Founder of RATVIC, building governed AI agents and verifiable enterprise workflow systems.",
             "Team: RATVIC Team — serving enterprise finance, manufacturing, and supply-chain operations across India and global markets.",
-            "Location: Greater Noida, Uttar Pradesh, India (Contact: operations@ratvic.in).",
+            "Location: Greater Noida, Uttar Pradesh, India (Engineering contact via https://ratvic.in/contact).",
           ],
         },
         {
@@ -616,7 +681,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
         jsonLdGraph: [
           ...baseNodes,
           {
-            "@type": "BlogPosting",
+            "@type": "Article",
             headline: art.title,
             description: guide?.directAnswer || art.excerpt,
             articleSection: art.category,
@@ -661,7 +726,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
         "Reach RATVIC engineering for AI agent systems, ERP integrations, and deterministic workflow automation.",
       heading: "Speak directly with our systems team.",
       summary:
-        "Share your target ERP, document volume, or compliance requirements with RATVIC systems engineers (operations@ratvic.in).",
+        "Share your target ERP, document volume, or compliance requirements directly with RATVIC systems engineers.",
       lastmod: "2026-12-23",
       changefreq: "monthly",
       priority: "0.7",

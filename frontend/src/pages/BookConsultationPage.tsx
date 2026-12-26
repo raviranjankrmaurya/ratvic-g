@@ -135,12 +135,16 @@ export default function BookConsultationPage() {
       });
       setBookedId(res.id);
       setCaptchaReset((v) => v + 1);
-      trackPublicEvent("generate_lead", {
-        form_name: "consultation_booking",
-        industry: values.industry,
-        focus_area: values.focusArea,
-      });
-      trackPublicEvent("consultation_submit", { industry: values.industry });
+      trackPublicEvent(
+        "generate_lead",
+        {
+          form_name: "consultation_booking",
+          industry: values.industry,
+          focus_area: values.focusArea,
+        },
+        res.id
+      );
+      trackPublicEvent("consultation_submit", { industry: values.industry }, res.id);
       reset({
         industry: "Manufacturing",
         timezone: selectedTz,

@@ -7,6 +7,7 @@ import { Breadcrumb, CTASection, ImageReveal } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { PageDetailSkeleton } from "../components/ui/Skeleton";
 import { StatusMessage } from "../components/ui/StatusMessage";
+import { SocialShareBar } from "../components/interactive/SocialShareBar";
 import { api } from "../lib/api";
 import { FALLBACK_CASE_STUDIES } from "../data/catalogFallback";
 import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
@@ -112,6 +113,9 @@ export default function CaseStudyDetailPage() {
               {cs.title}
             </h1>
             <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">{cs.summary}</p>
+            <div className="mt-4">
+              <SocialShareBar path={`/case-studies/${cs.slug}`} title={cs.title} />
+            </div>
           </div>
 
           <div className="mt-8">

@@ -3,6 +3,7 @@
 import { Link } from "react-router-dom";
 import { Breadcrumb, CTASection, ImageReveal, SectionHeading, TestimonialCard } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
+import { ProtectedEmail } from "../components/interactive/ProtectedEmail";
 import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
 
 export default function AboutPage() {
@@ -149,12 +150,15 @@ export default function AboutPage() {
               <p className="text-xs font-medium text-[#007A74]">Location &amp; Direct Contact</p>
               <h3 className="mt-1 text-base font-semibold text-[#E8EDF2]">Greater Noida, Uttar Pradesh, India</h3>
               <p className="mt-3 text-sm leading-relaxed text-[#94A3B8]">
-                Serving enterprise engineering engagements in India and internationally via{" "}
-                <a href="mailto:operations@ratvic.in" className="text-[#3DDC97] hover:underline">
-                  operations@ratvic.in
-                </a>
-                .
+                Serving enterprise engineering engagements in India and internationally. Reach our systems team via the{" "}
+                <Link to="/contact" className="text-[#3DDC97] hover:underline">
+                  engineering contact form
+                </Link>{" "}
+                or reveal our direct engineering email:
               </p>
+              <div className="mt-2">
+                <ProtectedEmail local="operations" domain="ratvic.in" />
+              </div>
               <div className="mt-4 flex flex-wrap gap-3 text-xs font-medium">
                 <Link to="/solutions/invoice-po-reconciliation" className="text-[#007A74] hover:underline">
                   Explore Invoice &amp; PO Reconciliation →

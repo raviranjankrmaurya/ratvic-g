@@ -46,7 +46,17 @@ import { ARTICLE_AEO_GUIDES } from "../data/aeoArticles";
 import { FALLBACK_ARTICLES } from "../data/catalogFallback";
 import { buildSitemapXml, buildStaticRouteSnapshots } from "../seo/staticRoutes";
 import { useSeo, resolveOgImagePath, PUBLISHER_ORGANIZATION, ORGANIZATION_ID } from "../lib/seo";
+import {
+  acceptAnalyticsConsent,
+  declineAnalyticsConsent,
+  isGa4Configured,
+  resetAnalyticsDeduplicationForTest,
+  trackPublicEvent,
+  trackPublicPageView,
+} from "../lib/analytics";
+import { ProtectedEmail } from "../components/interactive/ProtectedEmail";
 import { CookieConsentBanner } from "../components/interactive/CookieConsentBanner";
+import indexHtmlRaw from "../../index.html?raw";
 import sitemapXml from "../../public/sitemap.xml?raw";
 import publicRobots from "../../public/robots-public.txt?raw";
 import privateRobots from "../../public/robots-private.txt?raw";
@@ -604,5 +614,76 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
       screen.queryByRole("complementary", { name: /Cookie and Privacy Preferences/i })
     ).not.toBeInTheDocument();
     document.cookie = "ratvic_consent=; Path=/; Max-Age=0";
+  });
+
+  it("matches inline theme-init script SHA-256 hash in index.html to vercel.json CSP header", async () => {
+    const scriptMatch = indexHtmlRaw.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).toBeTruthy();
+    const scriptBody = scriptMatch![1];
+    expect(indexHtmlRaw).not.toContain("/theme-init.js");
+
+    const hashBuffer = await globalThis.crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(scriptBody)
+    );
+    const expectedHash = `'sha256-${btoa(String.fromCharCode(...new Uint8Array(hashBuffer)))}'`;
+
+    const vercelConfig = JSON.parse(vercelConfigRaw) as {
+      headers?: Array<{ headers: Array<{ key: string; value: string }> }>;
+    };
+    const cspHeader = vercelConfig.headers
+      ?.flatMap((rule) => rule.headers)
+      .find((h) => h.key === "Content-Security-Policy");
+    expect(cspHeader?.value).toContain(expectedHash);
+  });
+
+  it("gates GA4 tracking on consent and deduplicates page_view and conversion events", () => {
+    document.cookie = "ratvic_consent=; Path=/; Max-Age=0";
+    delete window.gtag;
+    delete window.dataLayer;
+    document.getElementById("ratvic-ga4-script")?.remove();
+    resetAnalyticsDeduplicationForTest();
+    vi.stubEnv("VITE_GA4_MEASUREMENT_ID", "G-TEST123456");
+
+    try {
+      expect(isGa4Configured()).toBe(true);
+      declineAnalyticsConsent();
+      trackPublicEvent("contact_submit", { form_name: "contact" }, "lead-1");
+      expect(document.getElementById("ratvic-ga4-script")).toBeNull();
+      expect(window.dataLayer).toBeUndefined();
+
+      acceptAnalyticsConsent();
+      expect(document.getElementById("ratvic-ga4-script")).not.toBeNull();
+      trackPublicPageView("/solutions", "Solutions | RATVIC");
+      trackPublicPageView("/solutions", "Solutions | RATVIC");
+      trackPublicEvent("contact_submit", { form_name: "contact" }, "lead-1");
+      trackPublicEvent("contact_submit", { form_name: "contact" }, "lead-1");
+
+      const events = ((window.dataLayer ?? []) as unknown[]).filter(
+        (entry): entry is unknown[] => Array.isArray(entry) && entry[0] === "event"
+      );
+      const solutionViews = events.filter(
+        (e) => e[1] === "page_view" && (e[2] as { page_path?: string } | undefined)?.page_path === "/solutions"
+      );
+      expect(solutionViews).toHaveLength(1);
+      expect(events.filter((e) => e[1] === "contact_submit")).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+      document.getElementById("ratvic-ga4-script")?.remove();
+      delete window.gtag;
+      delete window.dataLayer;
+      document.cookie = "ratvic_consent=; Path=/; Max-Age=0";
+      resetAnalyticsDeduplicationForTest();
+    }
+  });
+
+  it("hides plain-text @ratvic.in addresses in initial DOM with ProtectedEmail and reveals on user click", () => {
+    const { container } = render(<ProtectedEmail local="operations" domain="ratvic.in" />);
+    expect(container.innerHTML).not.toContain("operations@ratvic.in");
+    expect(screen.getByRole("button", { name: /Reveal/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Reveal/i }));
+    const link = screen.getByRole("link", { name: "operations@ratvic.in" });
+    expect(link).toHaveAttribute("href", "mailto:operations@ratvic.in");
   });
 });
