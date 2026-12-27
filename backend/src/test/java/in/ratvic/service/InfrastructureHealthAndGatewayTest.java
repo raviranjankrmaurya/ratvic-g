@@ -489,7 +489,6 @@ class InfrastructureHealthAndGatewayTest {
         RatvicProperties badLangfuse = new RatvicProperties();
         badLangfuse.getCookies().setSecure(true);
         badLangfuse.getJwt().setSecret("prod-strong-jwt-secret-minimum-32-chars-ok");
-        badLangfuse.getAi().setCredentialEncryptionKey("12345678901234567890123456789012");
         badLangfuse.getLangfuse().setEnabled(true);
         badLangfuse.getLangfuse().setBaseUrl("https://cloud.langfuse.com");
         badLangfuse.getLangfuse().setSecretKey("sk-lf-secret");

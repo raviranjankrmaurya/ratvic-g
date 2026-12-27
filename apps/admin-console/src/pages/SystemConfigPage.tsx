@@ -204,9 +204,10 @@ export function SystemConfigPage() {
     const s = aiSettingsQuery.data;
     if (!s) return;
     if (!s.configured) {
-      setProvider("");
-      setModel("");
+      setProvider("OPENAI");
+      setModel("gpt-4.1-mini");
       setCustomEndpoint("");
+      setApiKey("");
       setAllowedFallbacks([]);
       return;
     }
