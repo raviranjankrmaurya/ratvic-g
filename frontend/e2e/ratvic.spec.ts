@@ -896,7 +896,7 @@ test.describe("RATVIC Platform E2E", () => {
     expect(overflowConsole).toBe(false);
     await adminPage.getByRole("button", { name: /Check now/i }).first().click();
     await adminPage.getByRole("button", { name: /Config & Docs/i }).first().click();
-    await expect(adminPage.getByRole("link", { name: /Document Intelligence|Deterministic Invoice|AI Governance/i })).toBeVisible();
+    await expect(adminPage.getByRole("link", { name: /Control Plane|Document Intelligence|Deterministic Invoice|AI Governance/i })).toBeVisible();
     await adminCtx.close();
 
     // 2. Customer App Settings BYOK + OPENAI_COMPATIBLE mobile check

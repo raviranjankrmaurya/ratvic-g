@@ -52,6 +52,27 @@ const SERVICE_REMEDIATION: Record<
   string,
   { envVars: string[]; docsNote: string; docTitle: string; docUrl: string }
 > = {
+  SPRING_BACKEND_API: {
+    envVars: ["SPRING_DATASOURCE_URL", "JWT_SECRET", "AI_CREDENTIAL_ENCRYPTION_KEY", "PUBLIC_API_URL"],
+    docsNote:
+      "Primary Java 21 + Spring Boot control plane enforcing session cookies, RBAC, tenant scoping, SSRF validation, and audit logging.",
+    docTitle: "Control Plane & Software Engineering",
+    docUrl: "https://ratvic.in/services/software-engineering",
+  },
+  POSTGRES_DATABASE: {
+    envVars: ["SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD"],
+    docsNote:
+      "Primary PostgreSQL persistence backing Flyway-migrated tenant ledgers, workflow checkpoints, and immutable audit history.",
+    docTitle: "Database & Durable Persistence Architecture",
+    docUrl: "https://ratvic.in/services/software-engineering",
+  },
+  POSTGRES_RLS: {
+    envVars: ["RATVIC_DB_APP_ROLE", "SPRING_DATASOURCE_USERNAME"],
+    docsNote:
+      "Row-Level Security (`FORCE ROW LEVEL SECURITY`) isolating multi-tenant operational tables under transaction-local `app.organization_id`.",
+    docTitle: "Tenant Isolation & PostgreSQL RLS Governance",
+    docUrl: "https://ratvic.in/services/ai-governance-operations",
+  },
   DOCLING_DOCUMENT_WORKER: {
     envVars: ["RATVIC_DOCLING_ENABLED", "RATVIC_DOCLING_URL", "RATVIC_DOCLING_INTERNAL_SECRET"],
     docsNote:
