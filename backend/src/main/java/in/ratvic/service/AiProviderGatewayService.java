@@ -342,15 +342,19 @@ public class AiProviderGatewayService {
                     insertFailureDiagnostic(orgId, credential.getId(), actorUserId, requestId,
                             credential.getProvider(), credential.getModelId(), "AMBIGUOUS_TIMEOUT",
                             "AI_RESERVATION_EXPIRED", "Execution lease expired before completion.", null, 0L);
-                    throw new ApiException(HttpStatus.CONFLICT, "AI_REQUEST_OUTCOME_AMBIGUOUS",
-                            "Previous attempt expired with an ambiguous upstream outcome; use a new requestId.");
+                    return ExecutionPlan.rejected(new ApiException(HttpStatus.CONFLICT, "AI_REQUEST_OUTCOME_AMBIGUOUS",
+                            "Previous attempt expired with an ambiguous upstream outcome; use a new requestId."));
                 }
                 case "FAILED" -> {
                     if (attempts >= maxAttempts) {
                         throw new ApiException(HttpStatus.CONFLICT, "AI_REQUEST_RETRY_EXHAUSTED",
                                 "Request ID '" + requestId + "' exhausted its " + maxAttempts + " allowed retry attempts.");
                     }
-                    enforceRateAndSpendLimits(orgId, policy, credential, actorUserId, requestId, maxTokens);
+                    ApiException limitRejection = enforceRateAndSpendLimits(
+                            orgId, policy, credential, actorUserId, requestId, maxTokens);
+                    if (limitRejection != null) {
+                        return ExecutionPlan.rejected(limitRejection);
+                    }
                     jdbc.update("""
                             UPDATE ai_request_reservations
                             SET status = 'IN_PROGRESS',
@@ -364,7 +368,11 @@ public class AiProviderGatewayService {
                         "Request ID cannot be executed from state: " + status);
             }
         } else {
-            enforceRateAndSpendLimits(orgId, policy, credential, actorUserId, requestId, maxTokens);
+            ApiException limitRejection = enforceRateAndSpendLimits(
+                    orgId, policy, credential, actorUserId, requestId, maxTokens);
+            if (limitRejection != null) {
+                return ExecutionPlan.rejected(limitRejection);
+            }
             reservationId = UUID.randomUUID();
             jdbc.update("""
                     INSERT INTO ai_request_reservations
@@ -386,11 +394,15 @@ public class AiProviderGatewayService {
                 credential.getCustomEndpoint(),
                 crypto.decrypt(credential.getEncryptedSecret()),
                 policy,
-                traceName);
+                traceName,
+                null);
     }
 
     private Map<String, Object> executeReservedPlan(
             ExecutionPlan plan, String prompt, int maxTokens, boolean userFacing) {
+        if (plan.rejection() != null) {
+            throw plan.rejection();
+        }
         long startNs = System.nanoTime();
         String expectedRoute = resolveRoute(plan.provider(), plan.policy());
         try {
@@ -836,7 +848,7 @@ public class AiProviderGatewayService {
         }
     }
 
-    private void enforceRateAndSpendLimits(
+    private ApiException enforceRateAndSpendLimits(
             UUID orgId,
             AiGatewayPolicyEntity policy,
             AiProviderCredentialEntity credential,
@@ -844,7 +856,7 @@ public class AiProviderGatewayService {
             String requestId,
             int maxTokens) {
         if (policy == null) {
-            return;
+            return null;
         }
         int maxRpm = Math.max(1, policy.getMaxRequestsPerMinute());
         Long succeededRecent = jdbc.queryForObject("""
@@ -866,7 +878,7 @@ public class AiProviderGatewayService {
                     credential.getProvider(), credential.getModelId(), "FAILED", "AI_GATEWAY_RATE_LIMITED",
                     "Workspace AI gateway rate limit (" + maxRpm + " requests/min) exceeded.",
                     resolveRoute(credential.getProvider(), policy), 0L);
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_RATE_LIMITED",
+            return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_RATE_LIMITED",
                     "Workspace AI gateway rate limit (" + maxRpm + " requests/min) exceeded.");
         }
 
@@ -877,7 +889,7 @@ public class AiProviderGatewayService {
                         credential.getProvider(), credential.getModelId(), "FAILED", "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
                         "Workspace AI daily spend limit is set to $0.00; requests are blocked by policy.",
                         resolveRoute(credential.getProvider(), policy), 0L);
-                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
+                return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
                         "Workspace AI daily spend limit is set to $0.00; requests are blocked by policy.");
             }
             BigDecimal spendToday = jdbc.queryForObject("""
@@ -895,10 +907,11 @@ public class AiProviderGatewayService {
                         credential.getProvider(), credential.getModelId(), "FAILED", "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
                         "Workspace AI daily spend limit ($" + dailyBudget.toPlainString() + ") reached.",
                         resolveRoute(credential.getProvider(), policy), 0L);
-                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
+                return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
                         "Workspace AI daily spend limit ($" + dailyBudget.toPlainString() + ") reached.");
             }
         }
+        return null;
     }
 
     private UUID recordSuccessUsageEvent(
@@ -1179,7 +1192,11 @@ public class AiProviderGatewayService {
     private record ExecutionPlan(
             UUID reservationId, UUID organizationId, UUID credentialId, UUID actorUserId,
             String requestId, String provider, String model, String customEndpoint,
-            String decryptedKey, AiGatewayPolicyEntity policy, String traceName) {}
+            String decryptedKey, AiGatewayPolicyEntity policy, String traceName, ApiException rejection) {
+        static ExecutionPlan rejected(ApiException rejection) {
+            return new ExecutionPlan(null, null, null, null, null, null, null, null, null, null, null, rejection);
+        }
+    }
 
     private record ProviderResult(
             String text, int inputTokens, int outputTokens, String route, String effectiveModel,
