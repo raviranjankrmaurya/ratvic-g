@@ -276,7 +276,13 @@ public class AiProviderGatewayService {
         }
 
         // Serialize per-organization reservation and budget/RPM admission checks cleanly inside TX #1.
-        jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext('ai_org_quota:' || ?))", Long.class, orgId.toString());
+        jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) con -> {
+            try (var ps = con.prepareStatement("SELECT pg_advisory_xact_lock(hashtext('ai_org_quota:' || ?))")) {
+                ps.setString(1, orgId.toString());
+                ps.execute();
+            }
+            return null;
+        });
 
         // Guard against legacy V39 billed SUCCESS events that pre-dated ai_request_reservations.
         Long legacySuccess = jdbc.queryForObject("""

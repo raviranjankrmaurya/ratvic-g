@@ -562,8 +562,8 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
                 jdbcTemplate.update("INSERT INTO ai_agents (id, organization_id, name, purpose) VALUES (?, ?, 'Agent', 'Purpose')",
                         agentId, org);
                 jdbcTemplate.update("""
-                        INSERT INTO reconciliation_runs (id, organization_id, purchase_order_number, invoice_number, currency, po_grand_total, invoice_grand_total, total_variance, decision, approval_status)
-                        VALUES (?, ?, 'PO-RLS', 'INV-RLS', 'INR', 100, 100, 0, 'AUTO_APPROVE', 'APPROVED')
+                        INSERT INTO reconciliation_runs (id, organization_id, purchase_order_number, invoice_number, currency, po_grand_total, invoice_grand_total, total_variance, decision, approval_status, audit_digest_sha256)
+                        VALUES (?, ?, 'PO-RLS', 'INV-RLS', 'INR', 100, 100, 0, 'AUTO_APPROVE', 'APPROVED', 'sha256-rls-probe-test')
                         """, reconId, org);
                 jdbcTemplate.update("""
                         INSERT INTO agent_workflow_runs (id, organization_id, agent_id, purchase_order_document_id, invoice_document_id, reconciliation_run_id, idempotency_key)
