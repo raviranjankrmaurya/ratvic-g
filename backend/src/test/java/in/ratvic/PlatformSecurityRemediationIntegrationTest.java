@@ -802,7 +802,7 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode orgFilteredNode = objectMapper.readTree(orgFiltered.getResponse().getContentAsString());
-        assertThat(orgFilteredNode.path("filteredAlertsCount").asLong()).isEqualTo(11L);
+        assertThat(orgFilteredNode.path("alertsFilteredCount").asLong()).isEqualTo(11L);
         for (JsonNode alert : orgFilteredNode.path("alerts")) {
             assertThat(alert.path("organizationId").asText()).isEqualTo(orgAId.toString());
             assertThat(alert.path("status").asText()).isEqualTo("RESOLVED");

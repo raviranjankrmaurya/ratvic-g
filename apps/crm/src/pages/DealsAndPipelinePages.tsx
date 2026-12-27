@@ -408,7 +408,6 @@ export function PipelinePage() {
   const [lostReason, setLostReason] = useState("");
   const [submittingLost, setSubmittingLost] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
-  const [submittingAction, setSubmittingAction] = useState<string | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["crm", "pipeline", ownerFilter],

@@ -149,8 +149,8 @@ public class AdminAuditSecurityService {
         }
 
         String filteredCountExpr = normalizedAlertStatus != null
-                ? "COUNT(*) FILTER (WHERE UPPER(sa.status) = ?)::bigint AS filtered_alerts_count"
-                : "COUNT(*)::bigint AS filtered_alerts_count";
+                ? "COUNT(*) FILTER (WHERE UPPER(sa.status) = ?)::bigint AS filtered_alerts_count\n"
+                : "COUNT(*)::bigint AS filtered_alerts_count\n";
         List<Object> aggregateParams = new ArrayList<>();
         if (normalizedAlertStatus != null) {
             aggregateParams.add(normalizedAlertStatus);
@@ -162,9 +162,7 @@ public class AdminAuditSecurityService {
                        COUNT(*) FILTER (WHERE UPPER(sa.status) = 'OPEN')::bigint AS open_alerts_count,
                        COUNT(*) FILTER (WHERE UPPER(COALESCE(NULLIF(sa.severity, ''), 'MEDIUM')) = 'CRITICAL')::bigint AS critical_alerts_count,
                        COUNT(*) FILTER (WHERE UPPER(sa.status) = 'OPEN' AND UPPER(COALESCE(NULLIF(sa.severity, ''), 'MEDIUM')) = 'CRITICAL')::bigint AS open_critical_alerts_count,
-                       """ + filteredCountExpr + """
-                FROM security_alerts sa
-                """ + alertScopeWhere, aggregateParams.toArray());
+                       """ + filteredCountExpr + "\nFROM security_alerts sa\n" + alertScopeWhere, aggregateParams.toArray());
 
         long alertsTotalCount = ((Number) alertCounts.get("total_alerts_count")).longValue();
         long openAlerts = ((Number) alertCounts.get("open_alerts_count")).longValue();
