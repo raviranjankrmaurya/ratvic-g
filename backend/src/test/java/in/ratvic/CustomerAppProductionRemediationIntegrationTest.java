@@ -483,7 +483,7 @@ class CustomerAppProductionRemediationIntegrationTest extends AbstractPostgresIn
                 .andExpect(jsonPath("$.code").value("MEMBER_DEACTIVATED"));
 
         // Org website SSRF validation and VIEWER RBAC guards across agent/automation/reconciliation/integration endpoints
-        mockMvc.perform(put("/api/v1/app/organization")
+        mockMvc.perform(patch("/api/v1/app/organization")
                         .cookie(ownerCookie)
                         .header("X-Organization-Id", orgId)
                         .contentType(MediaType.APPLICATION_JSON)

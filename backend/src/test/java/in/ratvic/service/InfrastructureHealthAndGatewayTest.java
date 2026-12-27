@@ -464,7 +464,7 @@ class InfrastructureHealthAndGatewayTest {
         slowLlm.createContext("/v1/chat/completions", ex -> {
             completionAttempts.incrementAndGet();
             try {
-                Thread.sleep(600L);
+                Thread.sleep(1500L);
             } catch (InterruptedException ignored) {
             }
             writeJson(ex, 200, "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}");
@@ -475,7 +475,7 @@ class InfrastructureHealthAndGatewayTest {
             lp.getLiteLlm().setEnabled(true);
             lp.getLiteLlm().setBaseUrl("http://127.0.0.1:" + slowLlm.getAddress().getPort());
             lp.getLiteLlm().setMasterKey("sk-master");
-            lp.getLiteLlm().setTimeoutMs(150);
+            lp.getLiteLlm().setTimeoutMs(1000);
             lp.getLiteLlm().setMaxRetries(2);
             LiteLlmGatewayClient llm = new LiteLlmGatewayClient(lp);
             assertThatThrownBy(() -> llm.complete("OPENAI", "gpt-4o-mini", "sk-tenant", "hi", 16))
