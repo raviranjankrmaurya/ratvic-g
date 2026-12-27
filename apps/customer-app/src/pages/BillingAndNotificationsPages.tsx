@@ -458,13 +458,7 @@ export function NotificationsPage() {
         />
       )}
 
-      {isViewer ? (
-        <div className="rounded-2xl border border-[#EF4444]/40 bg-[#141A20] p-6 text-xs text-[#94A3B8]">
-          <p className="font-mono text-[#EF4444]">403 · PERMISSION DENIED</p>
-          <p className="mt-1 text-sm font-semibold text-[#E8EDF2]">Billing access restricted</p>
-          <p className="mt-1">Viewer workspace roles cannot inspect commercial invoices or request plan changes.</p>
-        </div>
-      ) : isLoading ? (
+      {isLoading ? (
         <div className="h-48 animate-pulse rounded-2xl border border-[#26313B] bg-[#141A20]" />
       ) : isError ? (
         <div className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-5 text-sm text-[#FCA5A5]">
