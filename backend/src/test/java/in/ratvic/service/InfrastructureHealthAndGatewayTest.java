@@ -368,10 +368,12 @@ class InfrastructureHealthAndGatewayTest {
     @Test
     void circuitBreakerAllowsOnlyOneHalfOpenProbeAndProdDiagnosticsAvoidLocalhostRedis() throws Exception {
         // Half-open circuit breaker lets only one caller probe after cooldown
-        ServiceCircuitBreaker cb = new ServiceCircuitBreaker("HALF_OPEN_TEST", 1, 10L);
+        ServiceCircuitBreaker cb = new ServiceCircuitBreaker("HALF_OPEN_TEST", 2, 5_000L);
+        cb.recordFailure();
         cb.recordFailure();
         assertThat(cb.isOpen()).isTrue();
-        Thread.sleep(20L);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                cb, "openedAtEpochMs", System.currentTimeMillis() - 6_000L);
         assertThat(cb.allowExecution()).isTrue();
         assertThat(cb.allowExecution()).isFalse();
         cb.recordSuccess();

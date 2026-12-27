@@ -124,7 +124,7 @@ class CrmDomainLogicUnitTest {
         assertThat(CrmSupport.csvCell("+cmd|'/C calc'!A0")).isEqualTo("'+cmd|'/C calc'!A0");
         assertThat(CrmSupport.csvCell("\t=CMD()")).isEqualTo("'\t=CMD()");
         assertThat(CrmSupport.csvCell("\r+1")).isEqualTo("\"'\r+1\"");
-        assertThat(CrmSupport.csvCell("  @SUM(1,1)")).isEqualTo("'  @SUM(1,1)");
+        assertThat(CrmSupport.csvCell("  @SUM(1,1)")).isEqualTo("\"'  @SUM(1,1)\"");
         assertThat(CrmSupport.csvCell("Acme, \"Global\" Co")).isEqualTo("\"Acme, \"\"Global\"\" Co\"");
     }
 }

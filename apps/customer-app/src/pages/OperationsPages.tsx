@@ -141,34 +141,33 @@ export function AgentsPage() {
       setToast({ variant: "error", title: "Agent name and purpose are required." });
       return;
     }
+    if (creatingAgent) return;
+    setCreatingAgent(true);
     try {
-      if (creatingAgent) return;
-      setCreatingAgent(true);
-      try {
-        await apiClient.app.createAgent({
-          name: name.trim(),
-          purpose: purpose.trim(),
-          operationalRole: operationalRole.trim() || "RECONCILIATION_ANALYST",
-          modelProvider,
-          requireHumanApproval: true,
-          allowedTools: selectedTools.length > 0 ? selectedTools : ["erp_read_po"],
-          maxSpendPerRunUsd: Number(maxSpend) || 25,
-          timeoutMs: Number(timeoutMs) || 15000,
-          maxRetries: Number(maxRetries) || 2,
-        });
-        setName("");
-        setPurpose("");
-        await qc.invalidateQueries({ queryKey: ["app", "agents"] });
-        setToast({ variant: "success", title: "AI agent enabled for your organization" });
-      } catch (err) {
-        setToast({
-          variant: "error",
-          title: err instanceof ApiError ? err.message : "Failed to register agent",
-        });
-      } finally {
-        setCreatingAgent(false);
-      }
-    };
+      await apiClient.app.createAgent({
+        name: name.trim(),
+        purpose: purpose.trim(),
+        operationalRole: operationalRole.trim() || "RECONCILIATION_ANALYST",
+        modelProvider,
+        requireHumanApproval: true,
+        allowedTools: selectedTools.length > 0 ? selectedTools : ["erp_read_po"],
+        maxSpendPerRunUsd: Number(maxSpend) || 25,
+        timeoutMs: Number(timeoutMs) || 15000,
+        maxRetries: Number(maxRetries) || 2,
+      });
+      setName("");
+      setPurpose("");
+      await qc.invalidateQueries({ queryKey: ["app", "agents"] });
+      setToast({ variant: "success", title: "AI agent enabled for your organization" });
+    } catch (err) {
+      setToast({
+        variant: "error",
+        title: err instanceof ApiError ? err.message : "Failed to register agent",
+      });
+    } finally {
+      setCreatingAgent(false);
+    }
+  };
 
   const handleEmergencyStop = async () => {
     if (emergencyStopping) return;
