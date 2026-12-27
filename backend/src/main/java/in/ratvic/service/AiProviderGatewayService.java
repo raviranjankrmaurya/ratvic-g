@@ -15,6 +15,8 @@ import java.math.BigDecimal;
 import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -698,13 +701,36 @@ public class AiProviderGatewayService {
         } catch (RestClientResponseException ex) {
             throw mapHttpFailure(ex.getStatusCode().value());
         } catch (ResourceAccessException ex) {
-            throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "AI_PROVIDER_TIMEOUT",
-                    "The AI provider did not respond within the allowed timeout.");
+            if (isAmbiguousTimeout(ex)) {
+                throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "AI_PROVIDER_TIMEOUT",
+                        "The AI provider did not respond within the allowed timeout.");
+            }
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_UNAVAILABLE",
+                    "The AI provider endpoint could not be reached.");
         } catch (ApiException ex) {
             throw ex;
         } catch (Exception ex) {
             throw providerFailure();
         }
+    }
+
+    private static boolean isAmbiguousTimeout(Throwable ex) {
+        Throwable cur = ex;
+        int depth = 0;
+        while (cur != null && depth++ < 16) {
+            if (cur instanceof HttpConnectTimeoutException) {
+                return false;
+            }
+            if (cur instanceof SocketTimeoutException ste) {
+                String msg = ste.getMessage();
+                return msg == null || !msg.toLowerCase(Locale.ROOT).contains("connect timed out");
+            }
+            if (cur instanceof HttpTimeoutException || cur instanceof TimeoutException) {
+                return true;
+            }
+            cur = cur.getCause();
+        }
+        return false;
     }
 
     private static ApiException mapHttpFailure(int status) {
