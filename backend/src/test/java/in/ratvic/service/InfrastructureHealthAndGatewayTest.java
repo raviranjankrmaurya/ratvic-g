@@ -246,21 +246,23 @@ class InfrastructureHealthAndGatewayTest {
     @Test
     void startupValidatorRejectsMissingSecretLocalhostAndPlainPublicHttpInProdAndCircuitBreakerTrips()
             throws Exception {
-        // Default disabled flags pass cleanly when valid JWT_SECRET is set in prod profile
-        RatvicProperties disabledProps = new RatvicProperties();
-        MockEnvironment missingJwtEnv = new MockEnvironment().withProperty("dummy", "1");
-        missingJwtEnv.setActiveProfiles("prod");
-        assertThatThrownBy(() -> new AiStackStartupValidator(disabledProps, missingJwtEnv).afterSingletonsInstantiated())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("JWT_SECRET");
-
+        // Missing or default JWT secret is rejected in prod profile
+        RatvicProperties missingJwtProps = new RatvicProperties();
         MockEnvironment prodEnv = new MockEnvironment()
                 .withProperty("JWT_SECRET", "prod-test-strong-secret-minimum-32-characters-long");
         prodEnv.setActiveProfiles("prod");
+        assertThatThrownBy(() -> new AiStackStartupValidator(missingJwtProps, prodEnv).afterSingletonsInstantiated())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("JWT_SECRET");
+
+        // Default disabled flags pass cleanly when valid JWT secret is set in prod profile
+        RatvicProperties disabledProps = new RatvicProperties();
+        disabledProps.getJwt().setSecret("prod-test-strong-secret-minimum-32-characters-long");
         new AiStackStartupValidator(disabledProps, prodEnv).afterSingletonsInstantiated();
 
         // Public plain HTTP rejected in production
         RatvicProperties plainPublicHttp = new RatvicProperties();
+        plainPublicHttp.getJwt().setSecret("prod-test-strong-secret-minimum-32-characters-long");
         plainPublicHttp.getDocling().setEnabled(true);
         plainPublicHttp.getDocling().setBaseUrl("http://ratvic-docling-worker-free.onrender.com");
         plainPublicHttp.getDocling().setInternalSecret("doc-secret-32");
@@ -270,6 +272,7 @@ class InfrastructureHealthAndGatewayTest {
 
         // Public HTTPS + single-label private hostnames pass
         RatvicProperties validProd = new RatvicProperties();
+        validProd.getJwt().setSecret("prod-test-strong-secret-minimum-32-characters-long");
         validProd.getDocling().setEnabled(true);
         validProd.getDocling().setBaseUrl("https://ratvic-docling-worker-free.onrender.com");
         validProd.getDocling().setInternalSecret("doc-secret-32");
