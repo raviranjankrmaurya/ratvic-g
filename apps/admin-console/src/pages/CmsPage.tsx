@@ -717,7 +717,7 @@ export function CmsPage() {
         description={`Toggle public website visibility for "${pendingFaqToggle?.question}".`}
         confirmLabel={`Set ${pendingFaqToggle?.status || "Status"}`}
         disabled={toggleFaqStatus.isPending}
-        onCancel={() => { if (!toggleFaqToggle.isPending) setPendingFaqToggle(null); }}
+        onCancel={() => { if (!toggleFaqStatus.isPending) setPendingFaqToggle(null); }}
         onConfirm={() => {
           if (pendingFaqToggle) {
             toggleFaqStatus.mutate({ id: pendingFaqToggle.id, status: pendingFaqToggle.status });
