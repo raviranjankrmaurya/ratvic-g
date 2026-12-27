@@ -143,7 +143,7 @@ public class CustomerAppService {
 
         long totalDocs = documentRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId).size();
         long docsInWindow = cutoff != null
-                ? documentRepo.countByOrganizationIdAndCreatedAtAfter(orgId, cutoff)
+                ? documentRepo.countByOrganizationIdAndDeletedAtIsNullAndCreatedAtAfter(orgId, cutoff)
                 : totalDocs;
         long pendingApprovals = cutoff != null
                 ? reconciliationRepo.countByOrganizationIdAndApprovalStatusAndCreatedAtAfter(orgId, "PENDING_APPROVAL", cutoff)
@@ -1606,13 +1606,7 @@ public class CustomerAppService {
     }
 
     private void requireWriteRole(UUID orgId, UUID userId, String actionDesc) {
-        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
-                .map(OrganizationMemberEntity::getMemberRole)
-                .orElse("MEMBER");
-        if ("VIEWER".equalsIgnoreCase(memberRole)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
-                    "Viewers cannot " + actionDesc + ".");
-        }
+        tenantContext.requireWriteRole(orgId, userId, actionDesc);
     }
 
     private void applyExtendedDocumentMetadata(DocumentEntity doc, Map<String, Object> body, UUID orgId) {

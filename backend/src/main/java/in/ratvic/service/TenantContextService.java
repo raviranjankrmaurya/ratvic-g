@@ -106,6 +106,26 @@ public class TenantContextService {
     }
 
     @Transactional(readOnly = true)
+    public void requireWriteRole(UUID orgId, UUID userId, String actionDesc) {
+        OrganizationMemberEntity membership = memberRepository
+                .findByOrganizationIdAndUserId(orgId, userId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.FORBIDDEN,
+                        "ORGANIZATION_ACCESS_DENIED",
+                        "You are not a member of this organization."));
+        if ("DEACTIVATED".equalsIgnoreCase(membership.getMemberStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "MEMBER_DEACTIVATED",
+                    "Your access to this workspace has been deactivated.");
+        }
+        if ("VIEWER".equalsIgnoreCase(membership.getMemberRole())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "INSUFFICIENT_ORG_ROLE",
+                    "VIEWER role cannot " + actionDesc + ". Contact an OWNER or ADMIN.");
+        }
+    }
+
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> listOrganizationsForUser(UUID userId) {
         List<OrganizationMemberEntity> memberships = memberRepository.findByUserIdOrderByCreatedAtAsc(userId);
         List<Map<String, Object>> result = new ArrayList<>();

@@ -748,10 +748,13 @@ public class CrmAndEmailService {
                 continue;
             }
             String unsubscribeUrl = buildUnsubscribeUrl(d.getRecipientEmail());
+            String unsubscribeFooter = "<p style='font-size:11px;color:#94A3B8;margin-top:24px;border-top:1px solid #26313B;padding-top:12px;'>"
+                    + "Sent by RATVIC AI Operations • <a href='" + unsubscribeUrl
+                    + "' style='color:#3DDC97;'>Unsubscribe from marketing updates</a></p>";
             String providerId = emailService.sendMarketingEmail(
                     d.getRecipientEmail(),
                     campaign.getSubject(),
-                    sanitizeEmailHtml(campaign.getHtmlBody()),
+                    sanitizeEmailHtml(campaign.getHtmlBody()) + unsubscribeFooter,
                     campaign.getPlainTextBody(),
                     campaign.getReplyTo(),
                     campaign.getFromName(),

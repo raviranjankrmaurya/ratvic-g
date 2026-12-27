@@ -19,19 +19,40 @@ import in.ratvic.repository.UserRepository;
 import in.ratvic.security.JwtService;
 import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 class CrmProductionRemediationIntegrationTest extends AbstractPostgresIntegrationTest {
+
+    private static final byte[] TEST_SVIX_RAW = "crm-remed-svix-secret-32-bytes!!".getBytes(StandardCharsets.UTF_8);
+    private static final String TEST_SVIX_WHSEC = "whsec_" + Base64.getEncoder().encodeToString(TEST_SVIX_RAW);
+
+    @DynamicPropertySource
+    static void webhookSecret(DynamicPropertyRegistry registry) {
+        registry.add("ratvic.resend.webhook-secret", () -> TEST_SVIX_WHSEC);
+    }
+
+    private static String signSvix(String id, String ts, String payload) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(TEST_SVIX_RAW, "HmacSHA256"));
+        return "v1," + Base64.getEncoder().encodeToString(
+                mac.doFinal((id + "." + ts + "." + payload).getBytes(StandardCharsets.UTF_8)));
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -318,10 +339,14 @@ class CrmProductionRemediationIntegrationTest extends AbstractPostgresIntegratio
         String providerMsgId = deliveryNode.get("providerMessageId").asText();
 
         // Resend email.sent -> status SENT
+        String sentPayload = objectMapper.writeValueAsString(Map.of("type", "email.sent", "data", Map.of("email_id", providerMsgId)));
+        String ts1 = String.valueOf(Instant.now().getEpochSecond());
         mockMvc.perform(post("/api/v1/webhooks/resend")
                         .header("svix-id", "svix-remed-sent-1")
+                        .header("svix-timestamp", ts1)
+                        .header("svix-signature", signSvix("svix-remed-sent-1", ts1, sentPayload))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("type", "email.sent", "data", Map.of("email_id", providerMsgId)))))
+                        .content(sentPayload))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/crm/email/deliveries/" + deliveryId + "/events").cookie(crmMgr))
@@ -330,12 +355,16 @@ class CrmProductionRemediationIntegrationTest extends AbstractPostgresIntegratio
                 .andExpect(jsonPath("$.events.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2)));
 
         // Resend email.bounced with diagnostic message -> BOUNCED + error message preserved
+        String bouncePayload = objectMapper.writeValueAsString(Map.of(
+                "type", "email.bounced",
+                "data", Map.of("email_id", providerMsgId, "bounce", Map.of("message", "550 5.1.1 Mailbox unavailable"))));
+        String ts2 = String.valueOf(Instant.now().getEpochSecond());
         mockMvc.perform(post("/api/v1/webhooks/resend")
                         .header("svix-id", "svix-remed-bounce-1")
+                        .header("svix-timestamp", ts2)
+                        .header("svix-signature", signSvix("svix-remed-bounce-1", ts2, bouncePayload))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "type", "email.bounced",
-                                "data", Map.of("email_id", providerMsgId, "bounce", Map.of("message", "550 5.1.1 Mailbox unavailable"))))))
+                        .content(bouncePayload))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/crm/email/deliveries/" + deliveryId + "/events").cookie(crmMgr))

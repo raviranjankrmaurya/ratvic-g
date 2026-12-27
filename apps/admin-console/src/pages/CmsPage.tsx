@@ -15,13 +15,16 @@ import {
 } from "../../../../packages/ui/src";
 import { apiClient } from "../lib/api";
 import type { AdminCmsArticleItem } from "../../../../packages/types/src";
-import { AdminPageHeader, FilterToolbar, formatTimestamp, QueryErrorBanner, StatusBadge } from "../components/AdminPrimitives";
+import { AdminPageHeader, ConfirmDialog, FilterToolbar, formatTimestamp, QueryErrorBanner, StatusBadge } from "../components/AdminPrimitives";
 
 export function CmsPage() {
   const qc = useQueryClient();
   const [subTab, setSubTab] = useState("articles");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [pendingArticleStatus, setPendingArticleStatus] = useState<{ id: string; title: string; status: string } | null>(null);
+  const [pendingFaqToggle, setPendingFaqToggle] = useState<{ id: string; question: string; status: string } | null>(null);
+  const [scheduleDate, setScheduleDate] = useState("");
 
   // Article authoring / editing state
   const [createOpen, setCreateOpen] = useState(false);
@@ -108,8 +111,10 @@ export function CmsPage() {
   });
 
   const transitionStatus = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) => apiClient.admin.transitionArticleStatus(id, status),
+    mutationFn: ({ id, status, scheduledFor }: { id: string; status: string; scheduledFor?: string }) =>
+      apiClient.admin.transitionArticleStatus(id, status, scheduledFor),
     onSuccess: (updated) => {
+      setPendingArticleStatus(null);
       if (editingArticle?.id === updated.id) setEditingArticle(updated);
       void qc.invalidateQueries({ queryKey: ["admin-cms"] });
     },
@@ -152,7 +157,10 @@ export function CmsPage() {
 
   const toggleFaqStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) => apiClient.admin.updateFaq(id, { status }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin-cms"] }),
+    onSuccess: () => {
+      setPendingFaqToggle(null);
+      void qc.invalidateQueries({ queryKey: ["admin-cms"] });
+    },
   });
 
   const addMedia = useMutation({
@@ -189,6 +197,20 @@ export function CmsPage() {
         Public website API routes (<code className="text-[#3DDC97]">/api/v1/public/*</code>) strictly return{" "}
         <strong className="text-[#E8EDF2]">PUBLISHED</strong> entities. Draft, Review, Scheduled, and Archived items stay hidden from public visitors.
       </div>
+
+      {(transitionStatus.isError || saveArticleEdit.isError || previewMd.isError || updateCatalog.isError || addFaq.isError || toggleFaqStatus.isError || addMedia.isError) && (
+        <QueryErrorBanner
+          error={
+            transitionStatus.error ||
+            saveArticleEdit.error ||
+            previewMd.error ||
+            updateCatalog.error ||
+            addFaq.error ||
+            toggleFaqStatus.error ||
+            addMedia.error
+          }
+        />
+      )}
 
       <Tabs
         activeId={subTab}
@@ -253,6 +275,7 @@ export function CmsPage() {
                       onClick={() => {
                         setEditingArticle(a);
                         setPreviewHtml(null);
+                        setScheduleDate(a.scheduledFor ? a.scheduledFor.slice(0, 16) : "");
                       }}
                       className="px-2.5 py-1 text-xs"
                     >
@@ -260,7 +283,7 @@ export function CmsPage() {
                     </SecondaryButton>
                     {st !== "PUBLISHED" && (
                       <PrimaryButton
-                        onClick={() => transitionStatus.mutate({ id: a.id, status: "PUBLISHED" })}
+                        onClick={() => setPendingArticleStatus({ id: a.id, title: a.title, status: "PUBLISHED" })}
                         className="px-2.5 py-1 text-xs"
                       >
                         Publish
@@ -268,7 +291,7 @@ export function CmsPage() {
                     )}
                     {st === "PUBLISHED" && (
                       <SecondaryButton
-                        onClick={() => transitionStatus.mutate({ id: a.id, status: "DRAFT" })}
+                        onClick={() => setPendingArticleStatus({ id: a.id, title: a.title, status: "DRAFT" })}
                         className="px-2.5 py-1 text-xs"
                       >
                         Unpublish
@@ -276,7 +299,7 @@ export function CmsPage() {
                     )}
                     {st !== "ARCHIVED" && (
                       <SecondaryButton
-                        onClick={() => transitionStatus.mutate({ id: a.id, status: "ARCHIVED" })}
+                        onClick={() => setPendingArticleStatus({ id: a.id, title: a.title, status: "ARCHIVED" })}
                         className="px-2.5 py-1 text-xs"
                       >
                         Archive
@@ -362,7 +385,8 @@ export function CmsPage() {
                   <p className="font-medium text-[#E8EDF2]">{f.question}</p>
                   <button
                     type="button"
-                    onClick={() => toggleFaqStatus.mutate({ id: f.id, status: f.published ? "DRAFT" : "PUBLISHED" })}
+                    aria-label={`Toggle FAQ status for ${f.question}`}
+                    onClick={() => setPendingFaqToggle({ id: f.id, question: f.question, status: f.published ? "DRAFT" : "PUBLISHED" })}
                   >
                     <StatusBadge status={f.status} />
                   </button>
@@ -383,6 +407,7 @@ export function CmsPage() {
             <TextInput id="med-title" label="Asset Title" value={mediaForm.title} onChange={(e) => setMediaForm({ ...mediaForm, title: e.target.value })} />
             <TextInput id="med-file" label="Filename" value={mediaForm.fileName} onChange={(e) => setMediaForm({ ...mediaForm, fileName: e.target.value })} />
             <TextInput id="med-url" label="CDN / Storage Path" value={mediaForm.storageUrl} onChange={(e) => setMediaForm({ ...mediaForm, storageUrl: e.target.value })} />
+            <TextInput id="med-alt" label="Alt Text (Accessibility)" value={mediaForm.altText} onChange={(e) => setMediaForm({ ...mediaForm, altText: e.target.value })} />
             <div>
               <label className="block text-xs font-medium text-[#E8EDF2]">Validated MIME Type</label>
               <select
@@ -469,6 +494,12 @@ export function CmsPage() {
             </div>
           </div>
           <TextInput id="art-excerpt" label="Summary Excerpt *" value={articleForm.excerpt} onChange={(e) => setArticleForm({ ...articleForm, excerpt: e.target.value })} />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <TextInput id="art-read-time" label="Read Time (min)" type="number" value={articleForm.readTimeMinutes} onChange={(e) => setArticleForm({ ...articleForm, readTimeMinutes: e.target.value })} />
+            <TextInput id="art-seo-t" label="SEO Title" value={articleForm.seoTitle} onChange={(e) => setArticleForm({ ...articleForm, seoTitle: e.target.value })} />
+            <TextInput id="art-seo-d" label="SEO Description" value={articleForm.seoDescription} onChange={(e) => setArticleForm({ ...articleForm, seoDescription: e.target.value })} />
+          </div>
+          <TextInput id="art-img" label="Cover Image Path" value={articleForm.imagePath} onChange={(e) => setArticleForm({ ...articleForm, imagePath: e.target.value })} />
           <TextAreaField id="art-md" label="Markdown Body *" rows={5} value={articleForm.bodyMarkdown} onChange={(e) => setArticleForm({ ...articleForm, bodyMarkdown: e.target.value })} />
           <div className="flex justify-end gap-2 pt-2">
             <SecondaryButton onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
@@ -510,12 +541,20 @@ export function CmsPage() {
               value={editingArticle.bodyMarkdown}
               onChange={(e) => setEditingArticle({ ...editingArticle, bodyMarkdown: e.target.value })}
             />
-            <TextInput
-              id="edit-art-seo"
-              label="SEO Title"
-              value={editingArticle.seoTitle || ""}
-              onChange={(e) => setEditingArticle({ ...editingArticle, seoTitle: e.target.value })}
-            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextInput
+                id="edit-art-seo"
+                label="SEO Title"
+                value={editingArticle.seoTitle || ""}
+                onChange={(e) => setEditingArticle({ ...editingArticle, seoTitle: e.target.value })}
+              />
+              <TextInput
+                id="edit-art-seo-desc"
+                label="SEO Description"
+                value={editingArticle.seoDescription || ""}
+                onChange={(e) => setEditingArticle({ ...editingArticle, seoDescription: e.target.value })}
+              />
+            </div>
             <div className="flex flex-wrap gap-2">
               <PrimaryButton
                 disabled={saveArticleEdit.isPending}
@@ -527,6 +566,7 @@ export function CmsPage() {
                       excerpt: editingArticle.excerpt,
                       bodyMarkdown: editingArticle.bodyMarkdown,
                       seoTitle: editingArticle.seoTitle,
+                      seoDescription: editingArticle.seoDescription,
                     },
                   })
                 }
@@ -536,6 +576,33 @@ export function CmsPage() {
               </PrimaryButton>
               <SecondaryButton onClick={() => previewMd.mutate(editingArticle.bodyMarkdown)} className="px-3 py-1.5 text-xs">
                 <Eye className="h-3.5 w-3.5" /> Sanitized Preview
+              </SecondaryButton>
+            </div>
+            <div className="flex flex-wrap items-end gap-2 rounded-xl border border-[#26313B] bg-[#0B0F14] p-3">
+              <div className="flex-1">
+                <label htmlFor="edit-art-schedule" className="block text-[11px] font-medium text-[#94A3B8]">
+                  Schedule Publication (UTC/Local)
+                </label>
+                <input
+                  id="edit-art-schedule"
+                  type="datetime-local"
+                  value={scheduleDate}
+                  onChange={(e) => setScheduleDate(e.target.value)}
+                  className="mt-1 w-full border border-[#26313B] bg-[#141A20] px-2.5 py-1 text-xs text-[#E8EDF2]"
+                />
+              </div>
+              <SecondaryButton
+                disabled={!scheduleDate || transitionStatus.isPending}
+                onClick={() =>
+                  transitionStatus.mutate({
+                    id: editingArticle.id,
+                    status: "SCHEDULED",
+                    scheduledFor: new Date(scheduleDate).toISOString(),
+                  })
+                }
+                className="px-3 py-1.5 text-xs"
+              >
+                Schedule
               </SecondaryButton>
             </div>
 
@@ -624,6 +691,33 @@ export function CmsPage() {
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(pendingArticleStatus)}
+        danger={pendingArticleStatus?.status === "ARCHIVED"}
+        title={`Transition Article → ${pendingArticleStatus?.status}`}
+        description={`Confirm publication workflow transition for "${pendingArticleStatus?.title}". Public API visibility updates immediately for PUBLISHED articles.`}
+        confirmLabel={`Mark ${pendingArticleStatus?.status || "Updated"}`}
+        onCancel={() => setPendingArticleStatus(null)}
+        onConfirm={() => {
+          if (pendingArticleStatus) {
+            transitionStatus.mutate({ id: pendingArticleStatus.id, status: pendingArticleStatus.status });
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingFaqToggle)}
+        title={`Set FAQ Visibility → ${pendingFaqToggle?.status}`}
+        description={`Toggle public website visibility for "${pendingFaqToggle?.question}".`}
+        confirmLabel={`Set ${pendingFaqToggle?.status || "Status"}`}
+        onCancel={() => setPendingFaqToggle(null)}
+        onConfirm={() => {
+          if (pendingFaqToggle) {
+            toggleFaqStatus.mutate({ id: pendingFaqToggle.id, status: pendingFaqToggle.status });
+          }
+        }}
+      />
     </div>
   );
 }

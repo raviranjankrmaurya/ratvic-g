@@ -8,6 +8,7 @@ import { apiClient } from "../lib/api";
 import type { PlatformProductItem } from "../../../../packages/types/src";
 import {
   AdminPageHeader,
+  ConfirmDialog,
   EmptyStateBox,
   FilterToolbar,
   formatMoney,
@@ -22,6 +23,7 @@ export function ProductsPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [createOpen, setCreateOpen] = useState(false);
   const [selected, setSelected] = useState<PlatformProductItem | null>(null);
+  const [pendingArchive, setPendingArchive] = useState<{ id: string; name: string } | null>(null);
   const [editPrice, setEditPrice] = useState("");
   const [editVersion, setEditVersion] = useState("");
   const [editReason, setEditReason] = useState("");
@@ -68,6 +70,7 @@ export function ProductsPage() {
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => apiClient.admin.updateProduct(id, body),
     onSuccess: () => {
       setSelected(null);
+      setPendingArchive(null);
       setEditReason("");
       void qc.invalidateQueries({ queryKey: ["admin-products"] });
     },
@@ -172,8 +175,22 @@ export function ProductsPage() {
             <TextInput id="prod-ver" label="Version" value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} />
             <TextInput id="prod-usd" label="Monthly Price" type="number" value={form.defaultMonthlyUsd} onChange={(e) => setForm({ ...form, defaultMonthlyUsd: e.target.value })} />
             <div>
-              <label className="block text-xs font-medium text-[#E8EDF2]">Release Lifecycle</label>
+              <label htmlFor="prod-curr" className="block text-xs font-medium text-[#E8EDF2]">Currency</label>
               <select
+                id="prod-curr"
+                value={form.currency}
+                onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
+              >
+                <option value="USD">USD</option>
+                <option value="INR">INR</option>
+                <option value="EUR">EUR</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="prod-rel" className="block text-xs font-medium text-[#E8EDF2]">Release Lifecycle</label>
+              <select
+                id="prod-rel"
                 value={form.releaseStatus}
                 onChange={(e) => setForm({ ...form, releaseStatus: e.target.value })}
                 className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
@@ -184,6 +201,13 @@ export function ProductsPage() {
               </select>
             </div>
           </div>
+          <TextInput
+            id="prod-desc"
+            label="Product Description"
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+            placeholder="Deterministic reconciliation & governed agent module..."
+          />
           <div className="flex justify-end gap-2 pt-2">
             <SecondaryButton onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
             <PrimaryButton disabled={!form.code.trim() || !form.name.trim() || create.isPending} onClick={() => create.mutate()}>
@@ -196,6 +220,7 @@ export function ProductsPage() {
       <Drawer open={Boolean(selected)} title={selected ? `${selected.name} (${selected.code})` : ""} onClose={() => setSelected(null)}>
         {selected && (
           <div className="space-y-5 text-xs">
+            {updateProduct.isError && <QueryErrorBanner error={updateProduct.error} />}
             <div className="space-y-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[#3DDC97]">Pricing &amp; Release Control</span>
@@ -223,12 +248,7 @@ export function ProductsPage() {
                 </PrimaryButton>
                 {selected.releaseStatus !== "DEPRECATED" ? (
                   <SecondaryButton
-                    onClick={() =>
-                      updateProduct.mutate({
-                        id: selected.id,
-                        body: { releaseStatus: "DEPRECATED", reason: "Archived via Products Console" },
-                      })
-                    }
+                    onClick={() => setPendingArchive({ id: selected.id, name: selected.name })}
                     className="px-3 py-1.5 text-xs text-[#F59E0B]"
                   >
                     Archive (Deprecate)
@@ -261,6 +281,25 @@ export function ProductsPage() {
           </div>
         )}
       </Drawer>
+
+      <ConfirmDialog
+        open={Boolean(pendingArchive)}
+        danger
+        requireReason
+        reasonLabel="Deprecation Reason"
+        title={`Archive Product SKU: ${pendingArchive?.name}`}
+        description="Deprecating marks this SKU inactive for new tenant subscriptions while preserving existing billing history."
+        confirmLabel="Archive SKU"
+        onCancel={() => setPendingArchive(null)}
+        onConfirm={(reason) => {
+          if (pendingArchive) {
+            updateProduct.mutate({
+              id: pendingArchive.id,
+              body: { releaseStatus: "DEPRECATED", reason: reason || "Archived via Products Console" },
+            });
+          }
+        }}
+      />
     </div>
   );
 }

@@ -191,7 +191,7 @@ class InfrastructureHealthIntegrationTest extends AbstractPostgresIntegrationTes
         llmServer.createContext("/v1/chat/completions", ex -> {
             String reqBody = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             int c = calls.incrementAndGet();
-            if (c == 1 && reqBody.contains("openai/gpt-4o-mini")) {
+            if (c <= 2 && reqBody.contains("openai/gpt-4o-mini")) {
                 writeJson(ex, 503, "{\"error\":\"upstream overload\"}");
                 return;
             }
@@ -232,6 +232,49 @@ class InfrastructureHealthIntegrationTest extends AbstractPostgresIntegrationTes
             assertThatThrownBy(() -> gatewayService.complete(owner.getId(), "Budget check", 64))
                     .isInstanceOf(ApiException.class)
                     .hasFieldOrPropertyWithValue("code", "AI_GATEWAY_DAILY_BUDGET_EXCEEDED");
+
+            // Admin Console endpoints: per-service probe, AI credential verify failure persistence, request_id deduplication & admin usage
+            Cookie admin = adminCookie();
+            mockMvc.perform(post("/api/v1/admin/system-config/health-refresh/DOCLING_DOCUMENT_WORKER").cookie(admin))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.serviceName").value("DOCLING_DOCUMENT_WORKER"));
+
+            // Restore budget so duplicate-requestId and failed-request tests can run
+            pol.setDailyBudgetUsd(new BigDecimal("10.00"));
+            policyRepository.save(pol);
+
+            // Idempotent requestId deduplication (calling with identical requestId must insert only 1 event)
+            Map<String, Object> dedupRes = gatewayService.complete(
+                    owner.getId(), "Idempotent request", 64, "req-dedup-001");
+            assertThat(dedupRes.get("requestId")).isEqualTo("req-dedup-001");
+            Map<String, Object> second = gatewayService.complete(
+                    owner.getId(), "Idempotent request", 64, "req-dedup-001");
+            assertThat(second.get("requestId")).isEqualTo("req-dedup-001");
+
+            Long countForDedup = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM ai_usage_events WHERE request_id = 'req-dedup-001'", Long.class);
+            assertThat(countForDedup).isEqualTo(1L);
+
+            // CGNAT SSRF block check on OPENAI_COMPATIBLE endpoint
+            assertThatThrownBy(() -> credentialService.saveByok(
+                    owner.getId(), "OPENAI_COMPATIBLE", "custom-model", "sk-test-compat-123456",
+                    "http://100.64.0.1/v1", List.of(), true))
+                    .isInstanceOf(ApiException.class)
+                    .hasFieldOrPropertyWithValue("code", "UNSAFE_EXTERNAL_URL");
+
+            // Stopping mock LiteLLM server verifies FAILED usage events increment failed_requests without inflating requests
+            llmServer.stop(0);
+            assertThatThrownBy(() -> gatewayService.complete(
+                    owner.getId(), "Should fail when gateway unreachable", 64, "req-failed-001"))
+                    .isInstanceOf(ApiException.class);
+
+            mockMvc.perform(get("/api/v1/admin/ai-usage?organizationId=" + orgId).cookie(admin))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totals.requests").value(3))
+                    .andExpect(jsonPath("$.totals.failed_requests").value(1))
+                    .andExpect(jsonPath("$.totals.input_tokens").value(300))
+                    .andExpect(jsonPath("$.totals.output_tokens").value(150))
+                    .andExpect(jsonPath("$.events").isArray());
         } finally {
             llmServer.stop(0);
             properties.getLiteLlm().setEnabled(origLlmEnabled);

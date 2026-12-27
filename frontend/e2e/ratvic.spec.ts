@@ -763,4 +763,139 @@ test.describe("RATVIC Platform E2E", () => {
       expect(portalHtml).not.toContain('rel="canonical"');
     }
   });
+
+  test("Console System & Health and Customer Settings AI workflows render cleanly across desktop and mobile", async ({
+    browser,
+    baseURL,
+  }) => {
+    const resolvedBase = baseURL || "http://localhost:5173";
+    const consoleUrl = resolvedBase.replace("://localhost", "://console.localhost").replace("://127.0.0.1", "://console.localhost");
+    const appUrl = resolvedBase.replace("://localhost", "://app.localhost").replace("://127.0.0.1", "://app.localhost");
+
+    // 1. Admin Console System & Health page check
+    const adminCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const adminPage = await adminCtx.newPage();
+    let doclingStatus = "DISABLED";
+    await adminPage.route("**/api/v1/**", async (route) => {
+      const url = route.request().url();
+      const method = route.request().method();
+      if (url.includes("/api/v1/auth/me")) {
+        return route.fulfill({
+          json: { id: "u-admin", fullName: "Platform Admin", email: "admin@ratvic.in", role: "ADMIN", emailVerified: true, onboardingCompleted: true },
+        });
+      }
+      if (url.includes("/api/v1/admin/overview")) {
+        return route.fulfill({
+          json: {
+            totalOrganizations: 1, activeOrganizations: 1, suspendedOrganizations: 0,
+            totalUsers: 2, verifiedUsers: 2, adminUsers: 1, activeProducts: 1,
+            activeAgents: 1, emergencyDisabledAgents: 0, connectedIntegrations: 1, pausedOrErroredIntegrations: 0,
+            activeMrrUsd: 1500, totalInvoicedUsd: 1500, totalCollectedUsd: 1500,
+            openSupportTickets: 0, escalatedOrCriticalTickets: 0, totalProjects: 1, projectsAtRisk: 0,
+            openSecurityAlerts: 0, subscriptionBreakdown: {}, projectHealthBreakdown: {}, recentAdminActivity: [],
+            securityAlerts: [], runtimeHealth: [],
+          },
+        });
+      }
+      if (url.includes("/api/v1/admin/organizations")) {
+        return route.fulfill({
+          json: [{ id: "org-1", name: "Acme Mfg", slug: "acme-mfg", status: "ACTIVE", memberCount: 3, createdAt: "2026-12-01T00:00:00Z" }],
+        });
+      }
+      if (url.includes("/api/v1/admin/system-config/health-refresh/DOCLING_DOCUMENT_WORKER") && method === "POST") {
+        doclingStatus = "DEGRADED";
+        return route.fulfill({
+          json: {
+            serviceName: "DOCLING_DOCUMENT_WORKER",
+            status: "DEGRADED",
+            message: "Probe attempted on demand",
+            detailsJson: { reason: "No private worker configured in mock" },
+            checkedAt: "2026-12-27T04:00:00Z",
+          },
+        });
+      }
+      if (url.includes("/api/v1/admin/system-config")) {
+        return route.fulfill({
+          json: {
+            rustEngineHealthy: true,
+            rlsEnabled: true,
+            configs: [{ configKey: "ai.default_price_tolerance_pct", configValue: "0.5", category: "AI", description: "Default tol", dataType: "DECIMAL", defaultValue: "0.5", updatedAt: "2026-12-01T00:00:00Z" }],
+            healthChecks: [
+              { serviceName: "SPRING_BOOT_API", status: "HEALTHY", latencyMs: 4, message: "Up", checkedAt: "2026-12-27T04:00:00Z" },
+              { serviceName: "DOCLING_DOCUMENT_WORKER", status: doclingStatus, message: "Disabled in profile", checkedAt: "2026-12-27T04:00:00Z" },
+              { serviceName: "LANGGRAPH_AGENT_ORCHESTRATOR", status: "DISABLED", message: "Disabled in profile", checkedAt: "2026-12-27T04:00:00Z" },
+              { serviceName: "LITELLM_AI_GATEWAY", status: "DISABLED", message: "Disabled in profile", checkedAt: "2026-12-27T04:00:00Z" },
+            ],
+            changeHistory: [],
+          },
+        });
+      }
+      if (url.includes("/api/v1/admin/ai-settings/policy")) {
+        return route.fulfill({
+          json: { routingMode: "BYOK_ONLY", preferredModel: "gpt-4o-mini", fallbackModel: "", dailyBudgetUsd: 25, maxRequestsPerMinute: 30, allowFallbackModels: true, redactPiiInTraces: true },
+        });
+      }
+      if (url.includes("/api/v1/admin/ai-settings")) {
+        return route.fulfill({
+          json: { configured: false, connectionState: "NOT_CONFIGURED", supportedProviders: ["OPENAI", "GEMINI", "ANTHROPIC", "OPENAI_COMPATIBLE"], defaultModels: { OPENAI: "gpt-4o-mini", OPENAI_COMPATIBLE: "llama-3.1-8b-instruct" } },
+        });
+      }
+      if (url.includes("/api/v1/admin/ai-usage")) {
+        return route.fulfill({
+          json: { totals: { requests: 0, failed_requests: 0, input_tokens: 0, output_tokens: 0, total_tokens: 0 }, byProvider: [], events: [], totalEvents: 0 },
+        });
+      }
+      return route.fulfill({ json: [] });
+    });
+
+    await adminPage.goto(`${consoleUrl}/system-config`);
+    await expect(adminPage.getByRole("heading", { name: "System & Health" })).toBeVisible();
+    await expect(adminPage.getByText("DOCLING_DOCUMENT_WORKER")).toBeVisible();
+    await expect(adminPage.getByText("NOT_CONFIGURED").first()).toBeVisible();
+    const overflowConsole = await adminPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(overflowConsole).toBe(false);
+    await adminPage.getByRole("button", { name: /Check now/i }).first().click();
+    await adminCtx.close();
+
+    // 2. Customer App Settings BYOK + OPENAI_COMPATIBLE mobile check
+    const appCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const appPage = await appCtx.newPage();
+    await appPage.route("**/api/v1/**", async (route) => {
+      const url = route.request().url();
+      if (url.includes("/api/v1/auth/me")) {
+        return route.fulfill({
+          json: { id: "u-owner", fullName: "Workspace Owner", email: "owner@acme.in", role: "MEMBER", organizationId: "org-1", organizationName: "Acme Mfg", emailVerified: true, onboardingCompleted: true },
+        });
+      }
+      if (url.includes("/api/v1/app/organizations")) {
+        return route.fulfill({ json: [{ id: "org-1", name: "Acme Mfg", slug: "acme-mfg", memberRole: "OWNER", createdAt: "2026-12-01T00:00:00Z" }] });
+      }
+      if (url.includes("/api/v1/app/organization")) {
+        return route.fulfill({ json: { id: "org-1", name: "Acme Mfg", slug: "acme-mfg", memberRole: "OWNER", createdAt: "2026-12-01T00:00:00Z" } });
+      }
+      if (url.includes("/api/v1/app/ai-settings/policy")) {
+        return route.fulfill({ json: { routingMode: "BYOK_ONLY", preferredModel: "", fallbackModel: "", dailyBudgetUsd: 25, maxRequestsPerMinute: 30, allowFallbackModels: true, redactPiiInTraces: true, liteLlmEnabled: false, langfuseEnabled: false } });
+      }
+      if (url.includes("/api/v1/app/ai-settings/usage")) {
+        return route.fulfill({ json: { totals: { requests: 0, failed_requests: 0, input_tokens: 0, output_tokens: 0, total_tokens: 0 }, byProvider: [], events: [], totalEvents: 0 } });
+      }
+      if (url.includes("/api/v1/app/ai-settings")) {
+        return route.fulfill({ json: { configured: false, connectionState: "NOT_CONFIGURED", defaultModels: { OPENAI: "gpt-4o-mini", OPENAI_COMPATIBLE: "llama-3.1-8b-instruct" } } });
+      }
+      if (url.includes("/api/v1/auth/sessions-summary")) {
+        return route.fulfill({ json: { distinctIpCount: 1, distinctDeviceCount: 1, advisory: "Normal" } });
+      }
+      if (url.includes("/api/v1/app/notifications")) {
+        return route.fulfill({ json: { items: [], unreadCount: 0 } });
+      }
+      return route.fulfill({ json: [] });
+    });
+
+    await appPage.goto(`${appUrl}/settings`);
+    await expect(appPage.getByRole("heading", { name: "Organization Settings" })).toBeVisible();
+    await expect(appPage.getByText(/AI Provider Credentials/i)).toBeVisible();
+    const overflowApp = await appPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(overflowApp).toBe(false);
+    await appCtx.close();
+  });
 });

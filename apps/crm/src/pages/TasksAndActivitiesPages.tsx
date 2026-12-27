@@ -163,9 +163,13 @@ export function TasksPage() {
                     <button
                       type="button"
                       onClick={async () => {
-                        await apiClient.crm.triggerTaskReminder(t.id);
-                        await qc.invalidateQueries({ queryKey: ["crm"] });
-                        setToast({ variant: "info", title: `Reminder logged for ${t.title}` });
+                        try {
+                          await apiClient.crm.triggerTaskReminder(t.id);
+                          await qc.invalidateQueries({ queryKey: ["crm"] });
+                          setToast({ variant: "info", title: `Reminder logged for ${t.title}` });
+                        } catch (err) {
+                          setToast({ variant: "error", title: "Reminder failed", description: extractErrorMessage(err, "Unable to trigger reminder.") });
+                        }
                       }}
                       className="inline-flex items-center gap-1 border border-[#26313B] px-2 py-1 font-mono text-xs text-[#94A3B8] hover:border-[#007A74] hover:text-[#3DDC97]"
                     >
@@ -176,9 +180,13 @@ export function TasksPage() {
                     aria-label={`Status for ${t.title}`}
                     value={t.status}
                     onChange={async (e) => {
-                      await apiClient.crm.updateTask(t.id, { status: e.target.value });
-                      await qc.invalidateQueries({ queryKey: ["crm"] });
-                      setToast({ variant: "success", title: "Task status updated" });
+                      try {
+                        await apiClient.crm.updateTask(t.id, { status: e.target.value });
+                        await qc.invalidateQueries({ queryKey: ["crm"] });
+                        setToast({ variant: "success", title: "Task status updated" });
+                      } catch (err) {
+                        setToast({ variant: "error", title: "Status update failed", description: extractErrorMessage(err, "Unable to update task status.") });
+                      }
                     }}
                     className="border border-[#26313B] bg-[#0B0F14] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
                   >
@@ -190,8 +198,12 @@ export function TasksPage() {
                   <button
                     type="button"
                     onClick={async () => {
-                      await apiClient.crm.toggleTask(t.id);
-                      await qc.invalidateQueries({ queryKey: ["crm"] });
+                      try {
+                        await apiClient.crm.toggleTask(t.id);
+                        await qc.invalidateQueries({ queryKey: ["crm"] });
+                      } catch (err) {
+                        setToast({ variant: "error", title: "Toggle failed", description: extractErrorMessage(err, "Unable to toggle task.") });
+                      }
                     }}
                     className="inline-flex items-center gap-1 border border-[#26313B] px-2.5 py-1 font-mono text-xs text-[#3DDC97] hover:border-[#007A74]"
                   >
@@ -297,6 +309,11 @@ export function ActivitiesPage() {
         <LoadingSkeleton rows={4} />
       ) : error ? (
         <ErrorState description="Failed to load activities." onRetry={() => void refetch()} />
+      ) : activities.length === 0 ? (
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-10 text-center">
+          <p className="text-sm font-medium text-[#E8EDF2]">No CRM activities recorded</p>
+          <p className="mt-1 text-xs text-[#94A3B8]">Log calls, architecture demos, or proposals above to start the timeline.</p>
+        </div>
       ) : (
         <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {activities.map((a) => (

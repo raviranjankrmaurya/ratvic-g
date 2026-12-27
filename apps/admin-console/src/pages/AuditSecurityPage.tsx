@@ -24,17 +24,22 @@ export function AuditSecurityPage() {
   const [search, setSearch] = useState("");
   const [severityFilter, setSeverityFilter] = useState("");
   const [outcomeFilter, setOutcomeFilter] = useState("");
+  const [eventTypeFilter, setEventTypeFilter] = useState("");
+  const [actorEmailFilter, setActorEmailFilter] = useState("");
   const [page, setPage] = useState(0);
+  const [exporting, setExporting] = useState(false);
   const [inspectedLog, setInspectedLog] = useState<AuditLedgerRow | null>(null);
   const [alertTarget, setAlertTarget] = useState<{ alert: SecurityAlertItem; nextStatus: string } | null>(null);
 
   const pageSize = 20;
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["admin-audit-ledger", search, severityFilter, outcomeFilter, page],
+    queryKey: ["admin-audit-ledger", search, severityFilter, outcomeFilter, eventTypeFilter, actorEmailFilter, page],
     queryFn: () =>
       apiClient.admin.queryAuditLedger({
         q: search || undefined,
+        eventType: eventTypeFilter.trim() || undefined,
+        actorEmail: actorEmailFilter.trim() || undefined,
         severity: severityFilter || undefined,
         outcome: outcomeFilter || undefined,
         page,
@@ -65,15 +70,29 @@ export function AuditSecurityPage() {
     },
   });
 
-  function exportJson() {
+  async function exportJson() {
     if (!data) return;
-    const blob = new Blob([JSON.stringify(data.items, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `ratvic-audit-ledger-page-${page + 1}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setExporting(true);
+    try {
+      const full = await apiClient.admin.queryAuditLedger({
+        q: search || undefined,
+        eventType: eventTypeFilter.trim() || undefined,
+        actorEmail: actorEmailFilter.trim() || undefined,
+        severity: severityFilter || undefined,
+        outcome: outcomeFilter || undefined,
+        page: 0,
+        size: 500,
+      });
+      const blob = new Blob([JSON.stringify(full.items, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ratvic-audit-ledger-filtered-${full.items.length}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -115,6 +134,28 @@ export function AuditSecurityPage() {
             searchPlaceholder="Search event type, actor email, resource, IP..."
             filters={
               <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  aria-label="Filter audit events by event type"
+                  value={eventTypeFilter}
+                  onChange={(e) => {
+                    setEventTypeFilter(e.target.value);
+                    setPage(0);
+                  }}
+                  placeholder="Event type..."
+                  className="w-36 border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                />
+                <input
+                  type="text"
+                  aria-label="Filter audit events by actor email"
+                  value={actorEmailFilter}
+                  onChange={(e) => {
+                    setActorEmailFilter(e.target.value);
+                    setPage(0);
+                  }}
+                  placeholder="Actor email..."
+                  className="w-40 border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
+                />
                 <select
                   aria-label="Filter audit events by severity"
                   value={severityFilter}
@@ -147,8 +188,8 @@ export function AuditSecurityPage() {
               </div>
             }
             rightAction={
-              <SecondaryButton onClick={exportJson} disabled={!data || data.items.length === 0} className="px-3 py-1.5 text-xs">
-                <Download className="h-3.5 w-3.5" /> Export Redacted JSON
+              <SecondaryButton onClick={() => void exportJson()} disabled={exporting || !data || data.items.length === 0} className="px-3 py-1.5 text-xs">
+                <Download className="h-3.5 w-3.5" /> {exporting ? "Exporting..." : "Export Redacted JSON"}
               </SecondaryButton>
             }
           />
@@ -204,6 +245,7 @@ export function AuditSecurityPage() {
 
       {subTab === "alerts" && data && (
         <div className="space-y-3">
+          {updateAlert.isError && <QueryErrorBanner error={updateAlert.error} />}
           {data.alerts.length === 0 ? (
             <EmptyStateBox title="No security alerts flagged" description="High-severity authentication, role escalation, or policy-block events automatically open alerts here." />
           ) : (
@@ -235,6 +277,14 @@ export function AuditSecurityPage() {
                       className="px-3 py-1.5 text-xs"
                     >
                       Acknowledge
+                    </SecondaryButton>
+                  )}
+                  {(alert.status === "OPEN" || alert.status === "ACKNOWLEDGED") && (
+                    <SecondaryButton
+                      onClick={() => setAlertTarget({ alert, nextStatus: "INVESTIGATING" })}
+                      className="px-3 py-1.5 text-xs text-[#F59E0B]"
+                    >
+                      Investigate
                     </SecondaryButton>
                   )}
                   {alert.status !== "RESOLVED" && (

@@ -196,20 +196,23 @@ export default function CompaniesPage() {
           {duplicates?.duplicateCompanies?.map((grp) => (
             <div key={grp.normalizedKey} className="space-y-2 rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3">
               <p className="font-mono text-[#F59E0B]">Matched key: {grp.normalizedKey} ({grp.count})</p>
-              {grp.companies.length >= 2 && (
-                <SecondaryButton
-                  type="button"
-                  onClick={() =>
-                    setMergePair({
-                      primaryId: grp.companies[0].id,
-                      duplicateId: grp.companies[1].id,
-                      label: `Merge "${grp.companies[1].name}" into "${grp.companies[0].name}"`,
-                    })
-                  }
-                >
-                  <GitMerge className="mr-1 h-3.5 w-3.5" /> Merge into {grp.companies[0].name}
-                </SecondaryButton>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {grp.companies.slice(1).map((dup) => (
+                  <SecondaryButton
+                    key={dup.id}
+                    type="button"
+                    onClick={() =>
+                      setMergePair({
+                        primaryId: grp.companies[0].id,
+                        duplicateId: dup.id,
+                        label: `Merge "${dup.name}" into "${grp.companies[0].name}"`,
+                      })
+                    }
+                  >
+                    <GitMerge className="mr-1 h-3.5 w-3.5" /> Merge {dup.name} &rarr; {grp.companies[0].name}
+                  </SecondaryButton>
+                ))}
+              </div>
             </div>
           ))}
           {duplicates?.duplicateLeads?.map((grp) => (
@@ -232,14 +235,23 @@ export default function CompaniesPage() {
         onCancel={() => setMergePair(null)}
         onConfirm={async () => {
           if (!mergePair) return;
-          const res = await apiClient.crm.mergeCompanies(mergePair.primaryId, mergePair.duplicateId);
-          setMergePair(null);
-          await qc.invalidateQueries({ queryKey: ["crm"] });
-          setToast({
-            variant: "success",
-            title: "Companies merged",
-            description: `Moved ${res.movedContacts} contact(s), ${res.movedDeals} deal(s), ${res.movedProposals} proposal(s).`,
-          });
+          try {
+            const res = await apiClient.crm.mergeCompanies(mergePair.primaryId, mergePair.duplicateId);
+            setMergePair(null);
+            await qc.invalidateQueries({ queryKey: ["crm"] });
+            setToast({
+              variant: "success",
+              title: "Companies merged",
+              description: `Moved ${res.movedContacts} contact(s), ${res.movedDeals} deal(s), ${res.movedProposals} proposal(s).`,
+            });
+          } catch (err) {
+            setMergePair(null);
+            setToast({
+              variant: "error",
+              title: "Company merge failed",
+              description: extractErrorMessage(err, "Check company status and try again."),
+            });
+          }
         }}
       />
     </div>
