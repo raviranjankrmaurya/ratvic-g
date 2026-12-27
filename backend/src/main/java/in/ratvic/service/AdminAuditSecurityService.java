@@ -13,6 +13,7 @@ import in.ratvic.web.exception.ApiException;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,7 +83,7 @@ public class AdminAuditSecurityService {
         Map<UUID, String> userEmails = new HashMap<>();
         userRepo.findAll().forEach(u -> userEmails.put(u.getId(), u.getEmail()));
 
-        List<AuditLogEntity> raw = auditRepo.findTop500ByOrderByCreatedAtDesc();
+        List<AuditLogEntity> raw = auditRepo.findAll(Sort.by(Sort.Direction.DESC, "createdAt"));
         List<Map<String, Object>> filtered = new ArrayList<>();
 
         String qLower = StringUtils.hasText(q) ? q.trim().toLowerCase(Locale.ROOT) : null;

@@ -56,12 +56,19 @@ export function ApprovalsPage() {
       : "PENDING_APPROVAL"
   );
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [decidingRunId, setDecidingRunId] = useState<string | null>(null);
   const [inspectRun, setInspectRun] = useState<ReconciliationRunRecord | null>(null);
   const [toast, setToast] = useState<{
     variant: "success" | "error";
     title: string;
     msg?: string;
   } | null>(null);
+
+  const { data: org } = useQuery({
+    queryKey: ["app", "organization"],
+    queryFn: apiClient.app.getOrganization,
+  });
+  const canApprove = ["OWNER", "ADMIN"].includes((org?.memberRole || "").toUpperCase());
 
   const { data: runs = [], isLoading, error, refetch } = useQuery({
     queryKey: ["app", "reconciliations"],
@@ -71,6 +78,7 @@ export function ApprovalsPage() {
   const filtered = filter === "ALL" ? runs : runs.filter((r) => r.approvalStatus === filter);
 
   const decide = async (run: ReconciliationRunRecord, decision: "APPROVED" | "REJECTED" | "REQUEST_CHANGES") => {
+    if (decidingRunId) return;
     const note = (notes[run.id] || "").trim();
     if (decision !== "APPROVED" && !note) {
       setToast({
@@ -80,6 +88,7 @@ export function ApprovalsPage() {
       });
       return;
     }
+    setDecidingRunId(run.id);
     try {
       await apiClient.app.decideApproval(
         run.id,
@@ -98,6 +107,8 @@ export function ApprovalsPage() {
         title: "Approval update failed",
         msg: err instanceof ApiError ? err.message : "Could not record approval decision.",
       });
+    } finally {
+      setDecidingRunId(null);
     }
   };
 
@@ -188,35 +199,45 @@ export function ApprovalsPage() {
               )}
 
               {run.approvalStatus === "PENDING_APPROVAL" ? (
-                <div className="flex flex-wrap gap-3 pt-1">
-                  <input
-                    value={notes[run.id] || ""}
-                    onChange={(e) => setNotes((p) => ({ ...p, [run.id]: e.target.value }))}
-                    placeholder="Add reviewer approval or rejection note..."
-                    className="min-w-[220px] flex-1 rounded border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#E8EDF2]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void decide(run, "APPROVED")}
-                    className="inline-flex items-center gap-1.5 rounded border border-[#22C55E] bg-[#22C55E]/15 px-3 py-1.5 text-xs font-medium text-[#22C55E] hover:bg-[#22C55E]/25"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void decide(run, "REQUEST_CHANGES")}
-                    className="inline-flex items-center gap-1.5 rounded border border-[#F59E0B] bg-[#F59E0B]/15 px-3 py-1.5 text-xs font-medium text-[#F59E0B] hover:bg-[#F59E0B]/25"
-                  >
-                    Request Changes
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void decide(run, "REJECTED")}
-                    className="inline-flex items-center gap-1.5 rounded border border-[#EF4444] bg-[#EF4444]/15 px-3 py-1.5 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/25"
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> Reject
-                  </button>
-                </div>
+                canApprove ? (
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    <input
+                      aria-label={`Reviewer note for ${run.invoiceNumber}`}
+                      value={notes[run.id] || ""}
+                      onChange={(e) => setNotes((p) => ({ ...p, [run.id]: e.target.value }))}
+                      placeholder="Add reviewer approval or rejection note..."
+                      className="min-w-[220px] flex-1 rounded border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#E8EDF2]"
+                    />
+                    <button
+                      type="button"
+                      disabled={decidingRunId === run.id}
+                      onClick={() => void decide(run, "APPROVED")}
+                      className="inline-flex items-center gap-1.5 rounded border border-[#22C55E] bg-[#22C55E]/15 px-3 py-1.5 text-xs font-medium text-[#22C55E] hover:bg-[#22C55E]/25 disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> {decidingRunId === run.id ? "Saving..." : "Approve"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={decidingRunId === run.id}
+                      onClick={() => void decide(run, "REQUEST_CHANGES")}
+                      className="inline-flex items-center gap-1.5 rounded border border-[#F59E0B] bg-[#F59E0B]/15 px-3 py-1.5 text-xs font-medium text-[#F59E0B] hover:bg-[#F59E0B]/25 disabled:opacity-50"
+                    >
+                      Request Changes
+                    </button>
+                    <button
+                      type="button"
+                      disabled={decidingRunId === run.id}
+                      onClick={() => void decide(run, "REJECTED")}
+                      className="inline-flex items-center gap-1.5 rounded border border-[#EF4444] bg-[#EF4444]/15 px-3 py-1.5 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/25 disabled:opacity-50"
+                    >
+                      <XCircle className="h-3.5 w-3.5" /> Reject
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#94A3B8]">
+                    Only workspace Owners or Admins can authorize or reject pending approvals.
+                  </p>
+                )
               ) : (
                 <div className="space-y-1 text-xs text-[#94A3B8]">
                   {run.reviewedByEmail && (
@@ -280,6 +301,7 @@ export function AnalyticsPage() {
   const [days, setDays] = useState<number>(30);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [exportError, setExportError] = useState<string | null>(null);
   const { data: analytics, isLoading, error, refetch } = useQuery({
     queryKey: ["app", "analytics", days, fromDate, toDate],
     placeholderData: (prev) => prev,
@@ -339,17 +361,33 @@ export function AnalyticsPage() {
               onChange={(e) => setToDate(e.target.value)}
               className="rounded-lg border border-[#26313B] bg-[#141A20] px-2 py-1 text-xs text-[#E8EDF2]"
             />
-            <a
-              href={apiClient.app.exportAnalyticsCsvUrl(
-                fromDate && toDate ? { from: fromDate, to: toDate } : { days }
-              )}
-              className="rounded-lg border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] hover:border-[#007A74]"
+            <SecondaryButton
+              type="button"
+              className="py-1.5 text-xs"
+              onClick={() => {
+                setExportError(null);
+                const sp = new URLSearchParams();
+                if (fromDate && toDate) {
+                  sp.set("from", fromDate);
+                  sp.set("to", toDate);
+                } else if (days > 0) {
+                  sp.set("days", String(days));
+                }
+                const qs = sp.toString();
+                void apiClient
+                  .downloadFile(`/api/v1/app/analytics/export${qs ? `?${qs}` : ""}`, "ratvic-analytics.csv")
+                  .catch((err) => {
+                    setExportError(err instanceof ApiError ? err.message : "Could not export analytics CSV.");
+                  });
+              }}
             >
               Export CSV
-            </a>
+            </SecondaryButton>
           </div>
         }
       />
+
+      {exportError && <Toast variant="error" title={exportError} onDismiss={() => setExportError(null)} />}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -585,9 +623,32 @@ export function OrganizationSettingsPage() {
     queryKey: ["app", "organization"],
     queryFn: apiClient.app.getOrganization,
   });
+  const canManageOrgRole = Boolean(org && ["OWNER", "ADMIN"].includes((org.memberRole || "").toUpperCase()));
+  const [usageFrom, setUsageFrom] = useState("");
+  const [usageTo, setUsageTo] = useState("");
+  const [usagePage, setUsagePage] = useState(0);
   const { data: account } = useQuery({ queryKey: ["auth", "me"], queryFn: apiClient.getMe });
-  const { data: aiSettings, refetch: refetchAiSettings } = useQuery({ queryKey: ["app", "ai-settings"], queryFn: apiClient.app.getAiSettings });
-  const { data: aiUsage, refetch: refetchAiUsage } = useQuery({ queryKey: ["app", "ai-usage"], queryFn: apiClient.app.getAiUsage, enabled: ["OWNER", "ADMIN"].includes((org?.memberRole || "").toUpperCase()) });
+  const { data: aiSettings, refetch: refetchAiSettings } = useQuery({
+    queryKey: ["app", "ai-settings"],
+    queryFn: apiClient.app.getAiSettings,
+    enabled: canManageOrgRole,
+  });
+  const { data: aiPolicy, refetch: refetchAiPolicy } = useQuery({
+    queryKey: ["app", "ai-policy"],
+    queryFn: apiClient.app.getAiGatewayPolicy,
+    enabled: canManageOrgRole,
+  });
+  const { data: aiUsage, refetch: refetchAiUsage } = useQuery({
+    queryKey: ["app", "ai-usage", usageFrom, usageTo, usagePage],
+    queryFn: () =>
+      apiClient.app.getAiUsage({
+        from: usageFrom || undefined,
+        to: usageTo || undefined,
+        page: usagePage,
+        size: 10,
+      }),
+    enabled: canManageOrgRole,
+  });
   const { data: sessions = [] } = useQuery({
     queryKey: ["auth", "sessions"],
     queryFn: apiClient.getSessions,
@@ -619,12 +680,24 @@ export function OrganizationSettingsPage() {
   const [removingAvatar, setRemovingAvatar] = useState(false);
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
-  const [provider, setProvider] = useState<"" | "OPENAI" | "GEMINI" | "ANTHROPIC">("");
+  const [provider, setProvider] = useState<"" | "OPENAI" | "GEMINI" | "ANTHROPIC" | "OPENAI_COMPATIBLE">("");
   const [model, setModel] = useState("");
+  const [customEndpoint, setCustomEndpoint] = useState("");
+  const [allowedFallbacks, setAllowedFallbacks] = useState<string[]>([]);
+  const [isDefaultCred, setIsDefaultCred] = useState(true);
   const [apiKey, setApiKey] = useState("");
   const [savingKey, setSavingKey] = useState(false);
   const [removingKey, setRemovingKey] = useState(false);
+  const [confirmDeleteAiKey, setConfirmDeleteAiKey] = useState(false);
   const [verifyingKey, setVerifyingKey] = useState(false);
+  const [routingMode, setRoutingMode] = useState("BYOK_ONLY");
+  const [preferredModel, setPreferredModel] = useState("");
+  const [fallbackModel, setFallbackModel] = useState("");
+  const [dailyBudgetUsd, setDailyBudgetUsd] = useState("25");
+  const [maxRequestsPerMinute, setMaxRequestsPerMinute] = useState("30");
+  const [allowFallbackModels, setAllowFallbackModels] = useState(true);
+  const [redactPiiInTraces, setRedactPiiInTraces] = useState(true);
+  const [savingPolicy, setSavingPolicy] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   useEffect(() => {
@@ -660,10 +733,29 @@ export function OrganizationSettingsPage() {
   }, [avatarPreviewUrl]);
   useEffect(() => {
     if (aiSettings?.configured && aiSettings?.provider) {
-      setProvider(aiSettings.provider as "OPENAI" | "GEMINI" | "ANTHROPIC");
+      setProvider(aiSettings.provider as "OPENAI" | "GEMINI" | "ANTHROPIC" | "OPENAI_COMPATIBLE");
       setModel(String(aiSettings.model || ""));
+      setCustomEndpoint(String(aiSettings.customEndpoint || ""));
+      setAllowedFallbacks(
+        Array.isArray(aiSettings.allowedFallbackProviders)
+          ? aiSettings.allowedFallbackProviders.map(String)
+          : []
+      );
+      setIsDefaultCred(aiSettings.isDefault !== false);
     }
   }, [aiSettings]);
+
+  useEffect(() => {
+    if (aiPolicy) {
+      setRoutingMode(String(aiPolicy.routingMode || "BYOK_ONLY"));
+      setPreferredModel(String(aiPolicy.preferredModel || ""));
+      setFallbackModel(String(aiPolicy.fallbackModel || ""));
+      setDailyBudgetUsd(String(aiPolicy.dailyBudgetUsd ?? 25));
+      setMaxRequestsPerMinute(String(aiPolicy.maxRequestsPerMinute ?? 30));
+      setAllowFallbackModels(aiPolicy.allowFallbackModels !== false);
+      setRedactPiiInTraces(aiPolicy.redactPiiInTraces !== false);
+    }
+  }, [aiPolicy]);
 
   if (isLoading) return <LoadingSkeleton rows={3} />;
   if (error || !org) {
@@ -830,8 +922,7 @@ export function OrganizationSettingsPage() {
         </section>
       )}
 
-      <div className="max-w-2xl space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-6">
-        <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid gap-5 xl:grid-cols-2">
         <section className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
           <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">Personal Account Profile</h2><p className="mt-1 text-xs text-[#94A3B8]">Edit your profile details. Sign-in email is permanently read-only.</p></div>
           <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#26313B] bg-[#0B0F14] p-3.5">
@@ -958,7 +1049,10 @@ export function OrganizationSettingsPage() {
           }}>Save Personal Profile</PrimaryButton>
         </section>
         <section className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
-          <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">AI Provider Credentials (BYOK)</h2><p className="mt-1 text-xs text-[#94A3B8]">Workspace Owner/Admin only. Plaintext keys are never returned after saving.</p></div>
+          <div className="border-b border-[#26313B] pb-3">
+            <h2 className="text-sm font-semibold text-[#E8EDF2]">AI Provider Credentials &amp; Gateway Policy (BYOK)</h2>
+            <p className="mt-1 text-xs text-[#94A3B8]">Workspace Owner/Admin only. Plaintext keys are encrypted at rest and never returned after saving.</p>
+          </div>
           {canManageOrg ? <>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-xs text-[#94A3B8]">Provider
@@ -967,7 +1061,10 @@ export function OrganizationSettingsPage() {
                   onChange={(e) => {
                     const next = e.target.value as typeof provider;
                     setProvider(next);
-                    if (!model.trim()) {
+                    const defaults = (aiSettings?.defaultModels as Record<string, string> | undefined) || {};
+                    if (next && defaults[next]) {
+                      setModel(defaults[next]);
+                    } else if (!model.trim()) {
                       if (next === "OPENAI") setModel("gpt-4o-mini");
                       else if (next === "GEMINI") setModel("gemini-2.5-flash");
                       else if (next === "ANTHROPIC") setModel("claude-sonnet-4-5");
@@ -977,44 +1074,290 @@ export function OrganizationSettingsPage() {
                 >
                   <option value="">Select provider...</option>
                   <option value="OPENAI">OpenAI</option>
-                  <option value="GEMINI">Gemini</option>
+                  <option value="GEMINI">Google Gemini</option>
                   <option value="ANTHROPIC">Anthropic</option>
+                  <option value="OPENAI_COMPATIBLE">OpenAI-Compatible Endpoint</option>
                 </select>
               </label>
-              <TextInput id="byok-model" label="Model ID" value={model} onChange={(e) => setModel(e.target.value)} placeholder="Select provider or enter model ID" />
+              <TextInput
+                id="byok-model"
+                label="Model ID"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                placeholder="Select provider or enter supported model ID"
+              />
             </div>
-            <TextInput id="byok-key" label="API Key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={aiSettings?.configured ? "Enter a new key to rotate" : "Paste provider API key"} />
+            {provider === "OPENAI_COMPATIBLE" && (
+              <TextInput
+                id="byok-endpoint"
+                label="Custom HTTPS Endpoint *"
+                value={customEndpoint}
+                onChange={(e) => setCustomEndpoint(e.target.value)}
+                placeholder="https://api.example.com/v1"
+              />
+            )}
+            <TextInput
+              id="byok-key"
+              label="API Key"
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={aiSettings?.configured ? "Enter a new key to rotate (leave blank to keep)" : "Paste provider API key"}
+            />
+            <div className="space-y-2 rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs">
+              <label className="flex items-center gap-2 text-[#E8EDF2]">
+                <input type="checkbox" checked={isDefaultCred} onChange={(e) => setIsDefaultCred(e.target.checked)} />
+                Set as default organization provider
+              </label>
+              <div>
+                <p className="text-[11px] text-[#94A3B8]">Allowed fallback providers (optional)</p>
+                <div className="mt-1.5 flex flex-wrap gap-3">
+                  {["OPENAI", "GEMINI", "ANTHROPIC", "OPENAI_COMPATIBLE"]
+                    .filter((p) => p !== provider)
+                    .map((fb) => (
+                      <label key={fb} className="flex items-center gap-1.5 text-[11px] text-[#E8EDF2]">
+                        <input
+                          type="checkbox"
+                          checked={allowedFallbacks.includes(fb)}
+                          onChange={(e) =>
+                            setAllowedFallbacks((prev) =>
+                              e.target.checked ? [...prev, fb] : prev.filter((x) => x !== fb)
+                            )
+                          }
+                        />
+                        {fb}
+                      </label>
+                    ))}
+                </div>
+              </div>
+            </div>
             <div className="flex flex-wrap gap-2">
-              <PrimaryButton type="button" className="py-2 text-xs" disabled={!provider || !apiKey.trim() || savingKey} onClick={async () => {
-                if (!provider) return;
-                setSavingKey(true); try { await apiClient.app.saveByok({ provider, model: model.trim() || undefined, apiKey }); setApiKey(""); await refetchAiSettings(); setToast({ variant: "success", title: "Encrypted provider key saved. Verify it before use." }); }
-                catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not save key." }); } finally { setSavingKey(false); }
-              }}>{savingKey ? "Saving..." : "Save / Update Key"}</PrimaryButton>
-              <SecondaryButton type="button" className="py-2 text-xs" disabled={!aiSettings?.configured || verifyingKey || aiSettings?.status === "ACTIVE"} onClick={async () => {
-                setVerifyingKey(true); try { await apiClient.app.verifyAiSettings(); await refetchAiSettings(); setToast({ variant: "success", title: "Provider key verified and active." }); }
-                catch (err) { await refetchAiSettings(); setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Provider verification failed." }); } finally { setVerifyingKey(false); }
-              }}>{verifyingKey ? "Verifying..." : "Verify Provider Key"}</SecondaryButton>
-              <SecondaryButton type="button" className="py-2 text-xs" disabled={!aiSettings?.configured || removingKey} onClick={async () => {
-                setRemovingKey(true); try { await apiClient.app.deleteAiSettings(); setApiKey(""); setProvider(""); setModel(""); await refetchAiSettings(); setToast({ variant: "success", title: "Provider key disconnected." }); }
-                catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not remove key." }); } finally { setRemovingKey(false); }
-              }}>{removingKey ? "Removing..." : "Remove Key"}</SecondaryButton>
+              <PrimaryButton
+                type="button"
+                className="py-2 text-xs"
+                disabled={!provider || (!apiKey.trim() && !aiSettings?.configured) || (provider === "OPENAI_COMPATIBLE" && !customEndpoint.trim()) || savingKey}
+                onClick={async () => {
+                  if (!provider) return;
+                  setSavingKey(true);
+                  try {
+                    await apiClient.app.saveByok({
+                      provider,
+                      model: model.trim() || undefined,
+                      ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+                      ...(provider === "OPENAI_COMPATIBLE" ? { customEndpoint: customEndpoint.trim() } : {}),
+                      allowedFallbackProviders: allowedFallbacks,
+                      isDefault: isDefaultCred,
+                    });
+                    setApiKey("");
+                    await refetchAiSettings();
+                    setToast({ variant: "success", title: "Encrypted provider settings saved. Run Verify to test live reachability." });
+                  } catch (err) {
+                    setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not save provider settings." });
+                  } finally {
+                    setSavingKey(false);
+                  }
+                }}
+              >
+                {savingKey ? "Saving..." : aiSettings?.configured ? "Save / Update Credential" : "Save Provider Key"}
+              </PrimaryButton>
+              <SecondaryButton
+                type="button"
+                className="py-2 text-xs"
+                disabled={!aiSettings?.configured || verifyingKey}
+                onClick={async () => {
+                  setVerifyingKey(true);
+                  try {
+                    await apiClient.app.verifyAiSettings();
+                    await refetchAiSettings();
+                    setToast({ variant: "success", title: "Provider key verified against live provider API." });
+                  } catch (err) {
+                    await refetchAiSettings();
+                    setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Provider verification failed." });
+                  } finally {
+                    setVerifyingKey(false);
+                  }
+                }}
+              >
+                {verifyingKey ? "Verifying..." : "Verify Provider Key"}
+              </SecondaryButton>
+              <SecondaryButton
+                type="button"
+                className="py-2 text-xs text-[#EF4444]"
+                disabled={!aiSettings?.configured || removingKey}
+                onClick={() => setConfirmDeleteAiKey(true)}
+              >
+                {removingKey ? "Removing..." : "Remove Key"}
+              </SecondaryButton>
             </div>
-            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs"><div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-[#E8EDF2]">Credential state</span><span className={`font-mono ${aiSettings?.connectionState === "CONNECTED" || aiSettings?.status === "ACTIVE" ? "text-[#3DDC97]" : aiSettings?.status === "INVALID" ? "text-red-400" : "text-[#F59E0B]"}`}>{String(aiSettings?.connectionState || aiSettings?.status || "NOT_CONFIGURED")}</span></div><p className="mt-1 text-[#94A3B8]">{aiSettings?.configured ? `Provider: ${String(aiSettings.provider)} · Model: ${String(aiSettings.model)} · Fingerprint: ${String(aiSettings.keyFingerprint || "not available")}` : "No provider credential configured yet."}</p><p className="mt-2 text-[#94A3B8]">Verification sends a minimal request to the selected provider. Keys are never returned to the browser.</p></div>
-            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs space-y-2">
-              <div className="flex items-center justify-between gap-2"><span className="font-medium text-[#E8EDF2]">AI usage (workspace total)</span><button type="button" className="text-[#3DDC97] underline" onClick={() => void refetchAiUsage()}>Refresh</button></div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {(() => {
+              const credState = String(aiSettings?.connectionState || aiSettings?.status || "NOT_CONFIGURED");
+              const stateColor = ["VERIFIED", "CONNECTED", "ACTIVE"].includes(credState)
+                ? "text-[#3DDC97]"
+                : ["VERIFICATION_FAILED", "INVALID", "EXPIRED"].includes(credState)
+                  ? "text-[#EF4444]"
+                  : "text-[#F59E0B]";
+              return (
+                <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs space-y-1">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <span className="font-medium text-[#E8EDF2]">Credential state</span>
+                    <span className={`font-mono ${stateColor}`}>{credState}</span>
+                  </div>
+                  <p className="text-[#94A3B8]">
+                    {aiSettings?.configured
+                      ? `Provider: ${String(aiSettings.provider)} · Model: ${String(aiSettings.model)} · Fingerprint: ${String(aiSettings.keyFingerprint || "not available")}`
+                      : "No provider credential configured yet."}
+                  </p>
+                  {Boolean(aiSettings?.lastVerifiedAt) && (
+                    <p className="font-mono text-[11px] text-[#94A3B8]">
+                      Last verified: {new Date(String(aiSettings?.lastVerifiedAt)).toLocaleString()}
+                    </p>
+                  )}
+                  {Boolean(aiSettings?.lastVerificationError) && (
+                    <p className="text-[#EF4444]">Last error: {String(aiSettings?.lastVerificationError)}</p>
+                  )}
+                  <p className="text-[#94A3B8]">Verification sends a minimal request to the selected provider. Keys are never returned to the browser.</p>
+                </div>
+              );
+            })()}
+
+            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3.5 text-xs space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-[#E8EDF2]">AI Gateway Routing &amp; Spend Policy</span>
+                <span className="font-mono text-[10px] text-[#94A3B8]">
+                  LiteLLM: {aiPolicy?.liteLlmEnabled ? "ON" : "DIRECT"} · Langfuse: {aiPolicy?.langfuseEnabled ? "ON" : "OFF"}
+                </span>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <SelectField id="pol-mode" label="Routing Mode" value={routingMode} onChange={(e) => setRoutingMode(e.target.value)}>
+                  <option value="BYOK_ONLY">BYOK_ONLY</option>
+                  <option value="LITELLM_GATEWAY">LITELLM_GATEWAY</option>
+                  <option value="FAILOVER">FAILOVER</option>
+                </SelectField>
+                <TextInput id="pol-pref" label="Preferred Model" value={preferredModel} onChange={(e) => setPreferredModel(e.target.value)} placeholder="Optional override" />
+                <TextInput id="pol-fb" label="Fallback Model" value={fallbackModel} onChange={(e) => setFallbackModel(e.target.value)} placeholder="Optional fallback" />
+                <TextInput id="pol-budget" label="Daily Spend Cap (USD)" type="number" step="0.01" value={dailyBudgetUsd} onChange={(e) => setDailyBudgetUsd(e.target.value)} />
+                <TextInput id="pol-rpm" label="Max Requests / Min" type="number" value={maxRequestsPerMinute} onChange={(e) => setMaxRequestsPerMinute(e.target.value)} />
+              </div>
+              <div className="flex flex-wrap gap-4">
+                <label className="flex items-center gap-1.5 text-[11px] text-[#E8EDF2]">
+                  <input type="checkbox" checked={allowFallbackModels} onChange={(e) => setAllowFallbackModels(e.target.checked)} />
+                  Allow fallback models
+                </label>
+                <label className="flex items-center gap-1.5 text-[11px] text-[#E8EDF2]">
+                  <input type="checkbox" checked={redactPiiInTraces} onChange={(e) => setRedactPiiInTraces(e.target.checked)} />
+                  Redact PII in telemetry traces
+                </label>
+              </div>
+              <SecondaryButton
+                type="button"
+                className="py-1.5 text-xs"
+                disabled={savingPolicy}
+                onClick={async () => {
+                  setSavingPolicy(true);
+                  try {
+                    await apiClient.app.updateAiGatewayPolicy({
+                      routingMode,
+                      preferredModel: preferredModel.trim(),
+                      fallbackModel: fallbackModel.trim(),
+                      dailyBudgetUsd: Number(dailyBudgetUsd || "25"),
+                      maxRequestsPerMinute: Number(maxRequestsPerMinute || "30"),
+                      allowFallbackModels,
+                      redactPiiInTraces,
+                    });
+                    await refetchAiPolicy();
+                    setToast({ variant: "success", title: "AI Gateway policy updated." });
+                  } catch (err) {
+                    setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Failed to save AI policy." });
+                  } finally {
+                    setSavingPolicy(false);
+                  }
+                }}
+              >
+                {savingPolicy ? "Saving Policy..." : "Save Gateway Policy"}
+              </SecondaryButton>
+            </div>
+
+            <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-[#E8EDF2]">AI usage (workspace total)</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="date"
+                    aria-label="AI usage from date"
+                    value={usageFrom}
+                    onChange={(e) => { setUsageFrom(e.target.value); setUsagePage(0); }}
+                    className="rounded border border-[#26313B] bg-[#141A20] px-2 py-1 text-[11px] text-[#E8EDF2]"
+                  />
+                  <input
+                    type="date"
+                    aria-label="AI usage to date"
+                    value={usageTo}
+                    onChange={(e) => { setUsageTo(e.target.value); setUsagePage(0); }}
+                    className="rounded border border-[#26313B] bg-[#141A20] px-2 py-1 text-[11px] text-[#E8EDF2]"
+                  />
+                  <button type="button" className="text-[#3DDC97] underline" onClick={() => void refetchAiUsage()}>Refresh</button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                 <div><p className="text-[#94A3B8]">Requests</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.requests ?? 0}</p></div>
+                <div><p className="text-[#94A3B8]">Failed</p><p className="font-mono text-[#EF4444]">{aiUsage?.totals?.failed_requests ?? 0}</p></div>
                 <div><p className="text-[#94A3B8]">Input tokens</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.input_tokens ?? 0}</p></div>
                 <div><p className="text-[#94A3B8]">Output tokens</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.output_tokens ?? 0}</p></div>
                 <div><p className="text-[#94A3B8]">Total tokens</p><p className="font-mono text-[#E8EDF2]">{aiUsage?.totals?.total_tokens ?? 0}</p></div>
               </div>
+              {(aiUsage?.events || []).length > 0 && (
+                <div className="space-y-1.5 border-t border-[#26313B] pt-2">
+                  <p className="text-[11px] text-[#94A3B8]">Recent requests ({aiUsage?.totalEvents ?? aiUsage?.events?.length ?? 0} total)</p>
+                  <div className="max-h-36 space-y-1 overflow-y-auto">
+                    {aiUsage!.events!.map((ev, idx) => (
+                      <div key={String(ev.id || idx)} className="flex items-center justify-between font-mono text-[11px] text-[#94A3B8]">
+                        <span>{String(ev.provider)}/{String(ev.model)} · {String(ev.request_status || "SUCCESS")}</span>
+                        <span className="text-[#E8EDF2]">{Number(ev.total_tokens || 0)} tok · {Number(ev.latency_ms || 0)}ms</span>
+                      </div>
+                    ))}
+                  </div>
+                  {(aiUsage?.totalEvents ?? 0) > 10 && (
+                    <div className="flex justify-end gap-2 pt-1">
+                      <SecondaryButton type="button" className="py-1 px-2 text-[11px]" disabled={usagePage === 0} onClick={() => setUsagePage((p) => Math.max(0, p - 1))}>Prev</SecondaryButton>
+                      <SecondaryButton type="button" className="py-1 px-2 text-[11px]" disabled={(usagePage + 1) * 10 >= (aiUsage?.totalEvents ?? 0)} onClick={() => setUsagePage((p) => p + 1)}>Next</SecondaryButton>
+                    </div>
+                  )}
+                </div>
+              )}
               <p className="text-[#94A3B8]">Only provider-reported token counts are summed. Requests without usage metadata are recorded but not estimated.</p>
             </div>
+            <ConfirmationDialog
+              open={confirmDeleteAiKey}
+              danger
+              title="Disconnect AI Provider Credential"
+              description="Removing the saved BYOK credential disables AI completions for this workspace until another key is configured and verified."
+              confirmLabel={removingKey ? "Removing..." : "Remove Key"}
+              onCancel={() => { if (!removingKey) setConfirmDeleteAiKey(false); }}
+              onConfirm={async () => {
+                setRemovingKey(true);
+                try {
+                  await apiClient.app.deleteAiSettings();
+                  setConfirmDeleteAiKey(false);
+                  setApiKey("");
+                  setProvider("");
+                  setModel("");
+                  setCustomEndpoint("");
+                  setAllowedFallbacks([]);
+                  await refetchAiSettings();
+                  setToast({ variant: "success", title: "Provider key disconnected." });
+                } catch (err) {
+                  setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Could not remove key." });
+                } finally {
+                  setRemovingKey(false);
+                }
+              }}
+            />
           </> : <p className="text-xs text-[#94A3B8]">Only workspace owners or admins can manage AI provider credentials.</p>}
         </section>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] pb-3">
+      <section className="max-w-2xl space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] pb-3">
           <div>
             <h2 className="text-sm font-semibold text-[#E8EDF2]">Appearance</h2>
             <p className="mt-0.5 text-xs text-[#94A3B8]">
@@ -1052,7 +1395,7 @@ export function OrganizationSettingsPage() {
             );
           })}
         </div>
-      </div>
+      </section>
 
       <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1141,15 +1484,42 @@ export function UserManagementPage() {
   const [confirmRemove, setConfirmRemove] = useState<OrganizationMemberItem | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
+  const { data: org } = useQuery({
+    queryKey: ["app", "organization"],
+    queryFn: apiClient.app.getOrganization,
+  });
+  const orgRole = (org?.memberRole || "").toUpperCase();
+  const isViewer = orgRole === "VIEWER";
+  const canManageMembers = orgRole === "OWNER" || orgRole === "ADMIN";
+
   const { data: members = [], isLoading, error, refetch } = useQuery({
     queryKey: ["app", "members"],
     queryFn: apiClient.app.getMembers,
+    enabled: Boolean(org) && !isViewer,
   });
 
   const { data: invitations = [] } = useQuery({
     queryKey: ["app", "invitations"],
     queryFn: apiClient.app.getInvitations,
+    enabled: Boolean(org) && !isViewer,
   });
+
+  if (org && isViewer) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          eyebrow="ADMINISTRATION"
+          title="Team Members"
+          description="Invite verified users and manage workspace roles across your organization."
+        />
+        <div className="rounded-2xl border border-[#EF4444]/40 bg-[#141A20] p-6 text-xs text-[#94A3B8]">
+          <p className="font-mono text-[#EF4444]">403 · PERMISSION DENIED</p>
+          <p className="mt-1 text-sm font-semibold text-[#E8EDF2]">Member directory restricted</p>
+          <p className="mt-1">Viewer roles do not have permission to inspect or manage team members.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -1160,6 +1530,7 @@ export function UserManagementPage() {
       />
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
 
+      {canManageMembers && (
       <div className="grid gap-3 rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-3">
         <TextInput
           id="inv-email"
@@ -1230,6 +1601,7 @@ export function UserManagementPage() {
           </SecondaryButton>
         </div>
       </div>
+      )}
 
       {pendingToken && (
         <div className="rounded-xl border border-[#3DDC97]/40 bg-[#3DDC97]/5 p-4 text-xs">
@@ -1265,7 +1637,7 @@ export function UserManagementPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <StatusBadge status={inv.status} />
-                  {inv.status === "PENDING" && (
+                  {canManageMembers && inv.status === "PENDING" && (
                     <SecondaryButton
                       type="button"
                       className="py-1 text-[11px]"
@@ -1316,7 +1688,7 @@ export function UserManagementPage() {
                 <p className="text-xs text-[#94A3B8]">{m.email}</p>
               </div>
               <div className="flex items-center gap-2">
-                {m.memberRole !== "OWNER" && (
+                {canManageMembers && m.memberRole !== "OWNER" && (
                   <SecondaryButton
                     type="button"
                     className="py-1.5 text-xs"
@@ -1339,6 +1711,7 @@ export function UserManagementPage() {
                 )}
                 <select
                   aria-label={`Role for ${m.email}`}
+                  disabled={!canManageMembers}
                   value={m.memberRole}
                   onChange={async (e) => {
                     try {
@@ -1360,14 +1733,16 @@ export function UserManagementPage() {
                   <option value="MEMBER">MEMBER</option>
                   <option value="VIEWER">VIEWER</option>
                 </select>
-                <button
-                  type="button"
-                  onClick={() => setConfirmRemove(m)}
-                  aria-label={`Remove ${m.email}`}
-                  className="rounded border border-[#26313B] bg-[#0B0F14] p-2 text-[#94A3B8] hover:text-[#EF4444]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                {canManageMembers && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRemove(m)}
+                    aria-label={`Remove ${m.email}`}
+                    className="rounded border border-[#26313B] bg-[#0B0F14] p-2 text-[#94A3B8] hover:text-[#EF4444]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           ))}

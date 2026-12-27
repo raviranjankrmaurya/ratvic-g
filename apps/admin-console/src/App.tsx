@@ -74,8 +74,11 @@ function ConsoleShell() {
     queryFn: async () => {
       try {
         return await apiClient.getMe();
-      } catch {
-        return null;
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          return null;
+        }
+        throw err;
       }
     },
     retry: false,
@@ -163,17 +166,57 @@ function ConsoleShell() {
   useEffect(() => {
     const q = quickJump.trim().toLowerCase();
     if (!q) return;
-    const exact = flatRoutes.find((r) => r.label.toLowerCase() === q);
+    const exact = flatRoutes.find(
+      (r) => r.label.toLowerCase() === q || r.to.replace(/^\//, "").toLowerCase() === q
+    );
     if (exact) {
       navigate(exact.to);
       setQuickJump("");
     }
   }, [quickJump, flatRoutes, navigate]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || !quickJump.trim()) return;
+      const q = quickJump.trim().toLowerCase();
+      const partial = flatRoutes.find(
+        (r) => r.label.toLowerCase().includes(q) || r.to.toLowerCase().includes(q)
+      );
+      if (partial) {
+        navigate(partial.to);
+        setQuickJump("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [quickJump, flatRoutes, navigate]);
+
   if (meQuery.isLoading) {
     return (
       <div className="min-h-screen ratvic-portal-bg p-10 text-[#E8EDF2]">
         <LoadingSkeleton rows={4} />
+      </div>
+    );
+  }
+
+  if (meQuery.isError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center ratvic-portal-bg p-6 text-[#E8EDF2]">
+        <div className="max-w-md space-y-4 rounded-3xl border border-[#EF4444]/40 bg-[#141A20] p-8 shadow-xl">
+          <div className="flex items-center gap-2 text-[#EF4444]">
+            <ShieldWarningIcon size={20} weight="duotone" />
+            <span className="font-mono text-xs uppercase tracking-wider">CONTROL PLANE ERROR</span>
+          </div>
+          <h1 className="text-lg font-semibold">Unable to Reach Authentication Service</h1>
+          <p className="text-xs leading-relaxed text-[#94A3B8]">
+            {meQuery.error instanceof Error
+              ? meQuery.error.message
+              : "The backend control plane returned an unexpected error while checking your session."}
+          </p>
+          <PrimaryButton onClick={() => void meQuery.refetch()} className="min-h-[40px] px-5 text-xs">
+            Retry Session Check
+          </PrimaryButton>
+        </div>
       </div>
     );
   }

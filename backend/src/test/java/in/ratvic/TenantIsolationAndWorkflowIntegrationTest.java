@@ -20,18 +20,38 @@ import in.ratvic.security.JwtService;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrationTest {
+
+    private static final byte[] TEST_SVIX_RAW = "tenant-test-svix-secret-32-bytes!".getBytes(StandardCharsets.UTF_8);
+    private static final String TEST_SVIX_WHSEC = "whsec_" + Base64.getEncoder().encodeToString(TEST_SVIX_RAW);
+
+    @DynamicPropertySource
+    static void webhookSecret(DynamicPropertyRegistry registry) {
+        registry.add("ratvic.resend.webhook-secret", () -> TEST_SVIX_WHSEC);
+    }
+
+    private static String signSvix(String id, String ts, String payload) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(TEST_SVIX_RAW, "HmacSHA256"));
+        return "v1," + Base64.getEncoder().encodeToString(
+                mac.doFinal((id + "." + ts + "." + payload).getBytes(StandardCharsets.UTF_8)));
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -410,12 +430,18 @@ class TenantIsolationAndWorkflowIntegrationTest extends AbstractPostgresIntegrat
                 .get(0).get("providerMessageId").asText();
 
         // Resend bounce webhook suppresses the bounced recipient automatically
+        String bouncePayload = objectMapper.writeValueAsString(Map.of(
+                "type", "email.bounced",
+                "data", Map.of("email_id", providerMsgId)
+        ));
+        String svixId = "svix-tenant-bounce-1";
+        String svixTs = String.valueOf(Instant.now().getEpochSecond());
         mockMvc.perform(post("/api/v1/public/resend-webhook")
+                        .header("svix-id", svixId)
+                        .header("svix-timestamp", svixTs)
+                        .header("svix-signature", signSvix(svixId, svixTs, bouncePayload))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "type", "email.bounced",
-                                "data", Map.of("email_id", providerMsgId)
-                        ))))
+                        .content(bouncePayload))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PROCESSED"));
 

@@ -4,10 +4,15 @@ package in.ratvic.service;
 
 import in.ratvic.domain.*;
 import in.ratvic.repository.*;
+import in.ratvic.security.ExternalUrlSecurityValidator;
 import in.ratvic.security.RlsContextHelper;
 import in.ratvic.web.exception.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
@@ -938,6 +943,11 @@ public class AdminControlPlaneService {
 
     @Transactional
     public IntegrationEntity verifyIntegration(UUID actorUserId, UUID id, String ip) {
+        return verifyIntegration(actorUserId, id, false, ip);
+    }
+
+    @Transactional
+    public IntegrationEntity verifyIntegration(UUID actorUserId, UUID id, boolean liveProbe, String ip) {
         bypassRls();
         IntegrationEntity conn = integrationRepo.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
@@ -945,14 +955,41 @@ public class AdminControlPlaneService {
                 && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
         boolean hasSecret = StringUtils.hasText(conn.getSecretRef());
         Instant now = Instant.now();
+        String failureReason = null;
         if (!hasEndpoint || !hasSecret) {
+            failureReason = !hasEndpoint
+                    ? "Valid HTTP/HTTPS endpointUrl is missing."
+                    : "Encrypted secretRef / vault credential reference is missing.";
+        } else {
+            try {
+                ExternalUrlSecurityValidator.validatePublicUrl(conn.getEndpointUrl(), false, liveProbe);
+                if (liveProbe) {
+                    HttpClient http = HttpClient.newBuilder()
+                            .connectTimeout(Duration.ofSeconds(4))
+                            .followRedirects(HttpClient.Redirect.NEVER)
+                            .build();
+                    HttpRequest probeReq = HttpRequest.newBuilder(URI.create(conn.getEndpointUrl()))
+                            .timeout(Duration.ofSeconds(5))
+                            .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                            .build();
+                    HttpResponse<Void> probeRes = http.send(probeReq, HttpResponse.BodyHandlers.discarding());
+                    if (probeRes.statusCode() >= 500 || probeRes.statusCode() == 401 || probeRes.statusCode() == 403) {
+                        failureReason = "Remote endpoint returned HTTP " + probeRes.statusCode() + ".";
+                    }
+                }
+            } catch (ApiException ssrfEx) {
+                failureReason = ssrfEx.getMessage();
+            } catch (Exception netEx) {
+                failureReason = "Endpoint unreachable: " + netEx.getClass().getSimpleName();
+            }
+        }
+
+        if (failureReason != null) {
             int nextRetry = conn.getRetryCount() + 1;
             conn.setRetryCount(nextRetry);
             conn.setVerificationStatus("FAILED");
             conn.setStatus("ERROR");
-            conn.setLastErrorMessage(!hasEndpoint
-                    ? "Valid HTTP/HTTPS endpointUrl is missing."
-                    : "Encrypted secretRef / vault credential reference is missing.");
+            conn.setLastErrorMessage(failureReason);
             conn.setDlqStatus(nextRetry >= 3 ? "DEAD_LETTER" : "RETRY_PENDING");
             long delayMinutes = Math.min(360L, 15L * (1L << Math.min(nextRetry - 1, 5)));
             conn.setNextRetryAt(now.plus(Duration.ofMinutes(delayMinutes)));
@@ -969,7 +1006,7 @@ public class AdminControlPlaneService {
         conn = integrationRepo.save(conn);
         auditService.record(conn.getOrganizationId(), actorUserId, "ADMIN_INTEGRATION_VERIFIED",
                 "INTEGRATION", id.toString(), conn.getVerificationStatus(), ip,
-                Map.of("provider", conn.getProvider(), "retryCount", conn.getRetryCount()));
+                Map.of("provider", conn.getProvider(), "liveProbe", liveProbe, "retryCount", conn.getRetryCount()));
         return sanitizeIntegrationForReturn(conn);
     }
 

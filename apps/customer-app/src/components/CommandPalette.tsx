@@ -51,9 +51,11 @@ const STATIC_ROUTES: CommandItem[] = [
 
 export function CommandPalette({
   open,
+  isViewerOnly = false,
   onClose,
 }: {
   open: boolean;
+  isViewerOnly?: boolean;
   onClose: () => void;
 }) {
   const navigate = useNavigate();
@@ -106,8 +108,12 @@ export function CommandPalette({
       icon: Bot,
     }));
 
-    return [...STATIC_ROUTES, ...runItems, ...docItems, ...agentItems];
-  }, [documents, runs, agents]);
+    const visibleRoutes = isViewerOnly
+      ? STATIC_ROUTES.filter((r) => r.to !== "/members" && r.to !== "/billing")
+      : STATIC_ROUTES;
+
+    return [...visibleRoutes, ...runItems, ...docItems, ...agentItems];
+  }, [documents, runs, agents, isViewerOnly]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

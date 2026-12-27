@@ -355,5 +355,29 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
         assertThat(foundProj).isNotNull();
         assertThat(foundProj.get("overdueMilestones").asInt()).isEqualTo(1);
         assertThat(foundProj.get("computedHealth").asText()).isEqualTo("AT_RISK");
+
+        // 7. Fail-closed webhook signature & SSRF/RBAC hardening
+        mockMvc.perform(post("/api/v1/webhooks/resend")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"email.delivered\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_WEBHOOK_SIGNATURE"));
+
+        mockMvc.perform(get("/api/v1/admin/ai-usage").cookie(memberAccess))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/app/integrations")
+                        .cookie(memberAccess)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"provider\":\"SSRF CGNAT\",\"endpointUrl\":\"http://100.64.0.1/webhook\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("UNSAFE_EXTERNAL_URL"));
+
+        mockMvc.perform(post("/api/v1/app/integrations")
+                        .cookie(memberAccess)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"provider\":\"SSRF ULA\",\"endpointUrl\":\"http://[fd00:ec2::254]/latest\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("UNSAFE_EXTERNAL_URL"));
     }
 }

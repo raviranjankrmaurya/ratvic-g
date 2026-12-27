@@ -4,6 +4,7 @@ package in.ratvic.service;
 
 import in.ratvic.domain.*;
 import in.ratvic.repository.*;
+import in.ratvic.security.ExternalUrlSecurityValidator;
 import in.ratvic.security.JwtService;
 import in.ratvic.web.dto.ReconcileDtos.*;
 import in.ratvic.web.exception.ApiException;
@@ -143,7 +144,7 @@ public class CustomerAppService {
 
         long totalDocs = documentRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId).size();
         long docsInWindow = cutoff != null
-                ? documentRepo.countByOrganizationIdAndCreatedAtAfter(orgId, cutoff)
+                ? documentRepo.countByOrganizationIdAndDeletedAtIsNullAndCreatedAtAfter(orgId, cutoff)
                 : totalDocs;
         long pendingApprovals = cutoff != null
                 ? reconciliationRepo.countByOrganizationIdAndApprovalStatusAndCreatedAtAfter(orgId, "PENDING_APPROVAL", cutoff)
@@ -568,10 +569,10 @@ public class CustomerAppService {
     @Transactional
     public IntegrationEntity createIntegration(UUID userId, Map<String, Object> body) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "create workspace integrations");
         String endpointUrl = body.get("endpointUrl") != null ? String.valueOf(body.get("endpointUrl")).trim() : null;
-        if (endpointUrl != null && !endpointUrl.isBlank() && !endpointUrl.matches("^https?://[^\\s]{3,500}$")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ENDPOINT_URL",
-                    "Integration endpointUrl must be a valid HTTP/HTTPS URL.");
+        if (endpointUrl != null && !endpointUrl.isBlank()) {
+            endpointUrl = ExternalUrlSecurityValidator.validatePublicUrl(endpointUrl, false, false).toString();
         }
         IntegrationEntity conn = new IntegrationEntity();
         conn.setOrganizationId(orgId);
@@ -1606,13 +1607,7 @@ public class CustomerAppService {
     }
 
     private void requireWriteRole(UUID orgId, UUID userId, String actionDesc) {
-        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
-                .map(OrganizationMemberEntity::getMemberRole)
-                .orElse("MEMBER");
-        if ("VIEWER".equalsIgnoreCase(memberRole)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
-                    "Viewers cannot " + actionDesc + ".");
-        }
+        tenantContext.requireWriteRole(orgId, userId, actionDesc);
     }
 
     private void applyExtendedDocumentMetadata(DocumentEntity doc, Map<String, Object> body, UUID orgId) {

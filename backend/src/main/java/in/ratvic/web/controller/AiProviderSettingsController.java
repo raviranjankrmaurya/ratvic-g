@@ -8,6 +8,8 @@ import in.ratvic.service.AiProviderGatewayService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,10 +29,15 @@ public class AiProviderSettingsController {
     public record ByokRequest(
             @NotBlank @Size(max = 40) String provider,
             @Size(max = 120) String model,
-            @NotBlank @Size(min = 12, max = 4096) String apiKey) {}
+            @Size(max = 4096) String apiKey,
+            @Size(max = 500) String customEndpoint,
+            List<String> allowedFallbackProviders,
+            Boolean isDefault) {}
+
     public record CompletionRequest(
             @NotBlank @Size(max = 12000) String prompt,
-            Integer maxOutputTokens) {}
+            Integer maxOutputTokens,
+            @Size(max = 120) String requestId) {}
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> get(@AuthenticationPrincipal RatvicUserPrincipal principal) {
@@ -41,7 +48,13 @@ public class AiProviderSettingsController {
     public ResponseEntity<Map<String, Object>> save(
             @AuthenticationPrincipal RatvicUserPrincipal principal, @Valid @RequestBody ByokRequest body) {
         return ResponseEntity.ok(service.saveByok(
-                principal.getUserId(), body.provider(), body.model(), body.apiKey()));
+                principal.getUserId(),
+                body.provider(),
+                body.model(),
+                body.apiKey(),
+                body.customEndpoint(),
+                body.allowedFallbackProviders(),
+                body.isDefault()));
     }
 
     @PostMapping("/verify")
@@ -50,15 +63,20 @@ public class AiProviderSettingsController {
     }
 
     @GetMapping("/usage")
-    public ResponseEntity<Map<String, Object>> usage(@AuthenticationPrincipal RatvicUserPrincipal principal) {
-        return ResponseEntity.ok(gateway.getUsage(principal.getUserId()));
+    public ResponseEntity<Map<String, Object>> usage(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestParam(required = false) Instant from,
+            @RequestParam(required = false) Instant to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(gateway.getUsage(principal.getUserId(), from, to, page, size));
     }
 
     @PostMapping("/complete")
     public ResponseEntity<Map<String, Object>> complete(
             @AuthenticationPrincipal RatvicUserPrincipal principal, @Valid @RequestBody CompletionRequest body) {
         return ResponseEntity.ok(gateway.complete(
-                principal.getUserId(), body.prompt(), body.maxOutputTokens()));
+                principal.getUserId(), body.prompt(), body.maxOutputTokens(), body.requestId()));
     }
 
     @GetMapping("/policy")

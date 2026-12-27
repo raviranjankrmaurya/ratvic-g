@@ -33,6 +33,16 @@ public class AiStackStartupValidator implements SmartInitializingSingleton {
     @Override
     public void afterSingletonsInstantiated() {
         boolean prodEnv = isProductionEnvironment();
+        if (prodEnv) {
+            String jwtSecret = properties.getJwt().getSecret();
+            if (jwtSecret == null
+                    || jwtSecret.isBlank()
+                    || jwtSecret.length() < 32
+                    || jwtSecret.startsWith("change-me-in-production")) {
+                throw new IllegalStateException(
+                        "JWT_SECRET must be set to a strong non-default secret (>= 32 chars) in production.");
+            }
+        }
         List<ProbeSnapshot> checks = List.of(
                 AiStackProbeSupport.validateServiceConfiguration(
                         "Docling document worker",

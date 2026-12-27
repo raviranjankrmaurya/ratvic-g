@@ -110,16 +110,27 @@ export default function LeadsPage() {
             <SecondaryButton type="button" onClick={() => setImportOpen(true)}>
               <Upload className="mr-1.5 h-3.5 w-3.5" /> Import CSV
             </SecondaryButton>
-            <a
-              href={apiClient.crm.exportLeadsCsvUrl({
-                q: q.trim() || undefined,
-                stage: stageFilter || undefined,
-                priority: priorityFilter || undefined,
-              })}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
+            <SecondaryButton
+              type="button"
+              onClick={() => {
+                const sp = new URLSearchParams();
+                if (q.trim()) sp.set("q", q.trim());
+                if (stageFilter) sp.set("stage", stageFilter);
+                if (priorityFilter) sp.set("priority", priorityFilter);
+                const qs = sp.toString();
+                void apiClient
+                  .downloadFile(`/api/v1/crm/leads/export${qs ? `?${qs}` : ""}`, "crm-leads.csv")
+                  .catch((err) =>
+                    setToast({
+                      variant: "error",
+                      title: "Export failed",
+                      description: extractErrorMessage(err, "Could not download leads CSV."),
+                    })
+                  );
+              }}
             >
-              <Download className="h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
-            </a>
+              <Download className="mr-1.5 h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
+            </SecondaryButton>
             <PrimaryButton type="button" onClick={() => setCreateOpen(true)}>
               <Plus className="mr-1.5 h-3.5 w-3.5" /> New Lead
             </PrimaryButton>
@@ -166,6 +177,7 @@ export default function LeadsPage() {
           <span className="font-mono text-[#3DDC97]">{selectedIds.length} lead(s) selected</span>
           <div className="flex flex-wrap items-center gap-2">
             <select
+              aria-label="Bulk update lead stage"
               value={bulkStage}
               onChange={(e) => setBulkStage(e.target.value)}
               className="border border-[#26313B] bg-[#0B0F14] px-2 py-1 text-xs text-[#E8EDF2]"
@@ -179,15 +191,20 @@ export default function LeadsPage() {
             <SecondaryButton
               type="button"
               onClick={async () => {
-                await apiClient.crm.bulkUpdateLeads(selectedIds, "STAGE", bulkStage);
-                setSelectedIds([]);
-                await qc.invalidateQueries({ queryKey: ["crm"] });
-                setToast({ variant: "success", title: "Updated stage for selected leads" });
+                try {
+                  await apiClient.crm.bulkUpdateLeads(selectedIds, "STAGE", bulkStage);
+                  setSelectedIds([]);
+                  await qc.invalidateQueries({ queryKey: ["crm"] });
+                  setToast({ variant: "success", title: "Updated stage for selected leads" });
+                } catch (err) {
+                  setToast({ variant: "error", title: "Bulk update failed", description: extractErrorMessage(err, "Check lead permissions.") });
+                }
               }}
             >
               Apply Stage
             </SecondaryButton>
             <input
+              aria-label="Bulk assign lead owner email"
               value={bulkOwner}
               onChange={(e) => setBulkOwner(e.target.value)}
               placeholder="Owner email..."
@@ -197,11 +214,15 @@ export default function LeadsPage() {
               type="button"
               onClick={async () => {
                 if (!bulkOwner.trim()) return;
-                await apiClient.crm.bulkUpdateLeads(selectedIds, "OWNER", bulkOwner.trim());
-                setSelectedIds([]);
-                setBulkOwner("");
-                await qc.invalidateQueries({ queryKey: ["crm"] });
-                setToast({ variant: "success", title: "Assigned owner for selected leads" });
+                try {
+                  await apiClient.crm.bulkUpdateLeads(selectedIds, "OWNER", bulkOwner.trim());
+                  setSelectedIds([]);
+                  setBulkOwner("");
+                  await qc.invalidateQueries({ queryKey: ["crm"] });
+                  setToast({ variant: "success", title: "Assigned owner for selected leads" });
+                } catch (err) {
+                  setToast({ variant: "error", title: "Owner assignment failed", description: extractErrorMessage(err, "Check owner email.") });
+                }
               }}
             >
               Assign Owner

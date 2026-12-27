@@ -9,7 +9,7 @@ import { formatMoney, formatTimestamp, KpiCard, QueryErrorBanner, StatusBadge } 
 
 export function OverviewPage() {
   const navigate = useNavigate();
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ["admin-overview"],
     queryFn: apiClient.admin.getOverview,
   });
@@ -29,8 +29,8 @@ export function OverviewPage() {
             Platform Operations &amp; Governance Overview
           </h1>
         </div>
-        <SecondaryButton onClick={() => void refetch()} className="px-3 py-1.5 text-xs">
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh Telemetry
+        <SecondaryButton disabled={isFetching} onClick={() => void refetch()} className="px-3 py-1.5 text-xs">
+          <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} /> Refresh Telemetry
         </SecondaryButton>
       </div>
 

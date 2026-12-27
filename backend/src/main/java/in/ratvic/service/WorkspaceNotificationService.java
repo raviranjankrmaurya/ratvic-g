@@ -41,10 +41,29 @@ public class WorkspaceNotificationService {
             String resourceType,
             String resourceId,
             String actionRoute) {
+        String normalizedCategory = category == null ? "SYSTEM" : category.trim().toUpperCase(Locale.ROOT);
+        if (userId != null) {
+            Optional<WorkspaceNotificationPreferenceEntity> prefOpt =
+                    prefRepo.findByOrganizationIdAndUserId(organizationId, userId);
+            if (prefOpt.isPresent()) {
+                WorkspaceNotificationPreferenceEntity p = prefOpt.get();
+                boolean allowed = switch (normalizedCategory) {
+                    case "DOCUMENT" -> p.isNotifyDocEvents();
+                    case "RECONCILIATION" -> p.isNotifyReconciliation();
+                    case "APPROVAL" -> p.isNotifyApprovals();
+                    case "INTEGRATION" -> p.isNotifyIntegrations();
+                    case "SECURITY" -> p.isNotifySecurity();
+                    default -> true;
+                };
+                if (!allowed) {
+                    return;
+                }
+            }
+        }
         WorkspaceNotificationEntity n = new WorkspaceNotificationEntity();
         n.setOrganizationId(organizationId);
         n.setUserId(userId);
-        n.setCategory(category == null ? "SYSTEM" : category.toUpperCase(Locale.ROOT));
+        n.setCategory(normalizedCategory);
         n.setSeverity(severity == null ? "INFO" : severity.toUpperCase(Locale.ROOT));
         n.setTitle(limit(title, 220));
         n.setMessage(limit(message, 800));

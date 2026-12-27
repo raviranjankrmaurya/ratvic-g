@@ -17,6 +17,10 @@ function fieldValue(fields: Record<string, CandidateField>, key: string): string
   return String(fields[key]?.value ?? "");
 }
 
+function cleanDecimalInput(value: string): string {
+  return value.replace(/[,\s]+/g, "").trim();
+}
+
 export default function StructuredDocumentReviewPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -57,10 +61,10 @@ export default function StructuredDocumentReviewPage() {
       || String(candidate.document.documentNumber || ""));
     setVendorName(fieldValue(fields, "supplierName") || String(candidate.document.vendorName || ""));
     setCurrency(fieldValue(fields, "currency") || String(candidate.document.currency || "INR"));
-    setTotalAmount(fieldValue(fields, "totalAmount") || String(candidate.document.totalAmount ?? ""));
-    setSubtotalAmount(fieldValue(fields, "subtotalAmount") || String(candidate.document.subtotalAmount ?? "0.00"));
-    setTaxAmount(fieldValue(fields, "taxAmount") || String(candidate.document.taxTotal ?? "0.00"));
-    setDiscountTotal(String(candidate.document.discountTotal ?? "0.00"));
+    setTotalAmount(cleanDecimalInput(fieldValue(fields, "totalAmount") || String(candidate.document.totalAmount ?? "")));
+    setSubtotalAmount(cleanDecimalInput(fieldValue(fields, "subtotal") || fieldValue(fields, "subtotalAmount") || String(candidate.document.subtotalAmount ?? "0.00")));
+    setTaxAmount(cleanDecimalInput(fieldValue(fields, "taxAmount") || String(candidate.document.taxTotal ?? "0.00")));
+    setDiscountTotal(cleanDecimalInput(String(candidate.document.discountTotal ?? "0.00")));
     setSupplierGstin(fieldValue(fields, "supplierGstin") || String(candidate.document.supplierGstin || ""));
     setInvoiceDate(fieldValue(fields, "invoiceDate") || String(candidate.document.invoiceDate || ""));
     setDueDate(fieldValue(fields, "dueDate") || String(candidate.document.dueDate || ""));
@@ -85,18 +89,43 @@ export default function StructuredDocumentReviewPage() {
 
   const approveMutation = useMutation({
     mutationFn: () => {
-      const parsedLines = JSON.parse(lineItemsJson);
-      if (!Array.isArray(parsedLines)) throw new Error("Line items must be a JSON array.");
+      let rawParsed: unknown;
+      try {
+        rawParsed = JSON.parse(lineItemsJson);
+      } catch {
+        throw new Error("Line items must be valid JSON syntax.");
+      }
+      if (!Array.isArray(rawParsed) || rawParsed.length === 0) {
+        throw new Error("Provide at least 1 reviewed line item in the JSON array.");
+      }
+      const parsedLines = rawParsed.map((entry, idx) => {
+        if (!entry || typeof entry !== "object") {
+          throw new Error(`Line item #${idx + 1} must be an object.`);
+        }
+        const row = entry as Record<string, unknown>;
+        const description = String(row.description ?? "").trim();
+        const sku = String(row.sku ?? "").trim() || `ITEM-${idx + 1}`;
+        return {
+          ...row,
+          sku,
+          description: description || sku,
+          quantity: cleanDecimalInput(String(row.quantity ?? "1")),
+          unitPrice: cleanDecimalInput(String(row.unitPrice ?? "0")),
+          ...(row.taxRatePct !== undefined && row.taxRatePct !== null && String(row.taxRatePct).trim() !== ""
+            ? { taxRatePct: cleanDecimalInput(String(row.taxRatePct)) }
+            : {}),
+        };
+      });
       return apiClient.app.approveStructuredCandidate(id, {
         documentType,
-        documentNumber,
-        vendorName,
-        currency,
-        subtotalAmount,
-        taxAmount,
-        discountTotal,
-        totalAmount,
-        supplierGstin: supplierGstin || undefined,
+        documentNumber: documentNumber.trim(),
+        vendorName: vendorName.trim(),
+        currency: currency.trim().toUpperCase(),
+        subtotalAmount: cleanDecimalInput(subtotalAmount),
+        taxAmount: cleanDecimalInput(taxAmount),
+        discountTotal: cleanDecimalInput(discountTotal),
+        totalAmount: cleanDecimalInput(totalAmount),
+        supplierGstin: supplierGstin.trim() || undefined,
         invoiceDate: invoiceDate || undefined,
         dueDate: dueDate || undefined,
         lineItems: parsedLines,

@@ -26,6 +26,12 @@ public class AdminConsoleController {
     private final AdminSystemHealthService systemHealthService;
     private final AgentOrchestrationService orchestrationService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AiProviderCredentialService aiCredentialService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AiProviderGatewayService aiGatewayService;
+
     public AdminConsoleController(
             AdminControlPlaneService controlPlaneService,
             AdminCmsService cmsService,
@@ -211,8 +217,10 @@ public class AdminConsoleController {
     public ResponseEntity<IntegrationEntity> verifyIntegration(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable UUID id,
+            @RequestParam(defaultValue = "false") boolean liveProbe,
             HttpServletRequest req) {
-        return ResponseEntity.ok(controlPlaneService.verifyIntegration(principal.getUserId(), id, ClientIpResolver.resolve(req)));
+        return ResponseEntity.ok(controlPlaneService.verifyIntegration(
+                principal.getUserId(), id, liveProbe, ClientIpResolver.resolve(req)));
     }
 
     // ---------- Delivery Projects ----------
@@ -506,6 +514,79 @@ public class AdminConsoleController {
     @PostMapping("/system-config/health-refresh")
     public ResponseEntity<List<Map<String, Object>>> refreshHealthProbes() {
         return ResponseEntity.ok(systemHealthService.runHealthProbes());
+    }
+
+    @PostMapping("/system-config/health-refresh/{serviceName}")
+    public ResponseEntity<Map<String, Object>> refreshSingleHealthProbe(@PathVariable String serviceName) {
+        return ResponseEntity.ok(systemHealthService.runSingleHealthProbe(serviceName));
+    }
+
+    // ---------- Admin Platform & Organization AI Credentials & Usage ----------
+
+    @GetMapping("/ai-settings")
+    public ResponseEntity<Map<String, Object>> getAdminAiSettings(
+            @RequestParam UUID organizationId) {
+        return ResponseEntity.ok(aiCredentialService.getSettingsForOrganization(organizationId));
+    }
+
+    @PutMapping("/ai-settings/byok")
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<Map<String, Object>> saveAdminAiSettings(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        UUID orgId = UUID.fromString(String.valueOf(body.get("organizationId")));
+        String provider = body.get("provider") == null ? null : String.valueOf(body.get("provider"));
+        String model = body.get("model") == null ? null : String.valueOf(body.get("model"));
+        String apiKey = body.get("apiKey") == null ? null : String.valueOf(body.get("apiKey"));
+        String customEndpoint = body.get("customEndpoint") == null ? null : String.valueOf(body.get("customEndpoint"));
+        List<String> fallbacks = body.get("allowedFallbackProviders") instanceof List<?> list
+                ? list.stream().map(String::valueOf).toList()
+                : null;
+        Boolean isDefault = body.get("isDefault") == null ? null : Boolean.valueOf(String.valueOf(body.get("isDefault")));
+        return ResponseEntity.ok(aiCredentialService.saveByokForOrganization(
+                orgId, principal.getUserId(), provider, model, apiKey, customEndpoint, fallbacks, isDefault,
+                ClientIpResolver.resolve(req)));
+    }
+
+    @PostMapping("/ai-settings/verify")
+    public ResponseEntity<Map<String, Object>> verifyAdminAiSettings(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body) {
+        UUID orgId = UUID.fromString(String.valueOf(body.get("organizationId")));
+        return ResponseEntity.ok(aiGatewayService.verifyForOrganization(orgId, principal.getUserId()));
+    }
+
+    @DeleteMapping("/ai-settings")
+    public ResponseEntity<Map<String, Object>> deleteAdminAiSettings(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestParam UUID organizationId,
+            HttpServletRequest req) {
+        return ResponseEntity.ok(aiCredentialService.deleteSettingsForOrganization(
+                organizationId, principal.getUserId(), ClientIpResolver.resolve(req)));
+    }
+
+    @GetMapping("/ai-settings/policy")
+    public ResponseEntity<Map<String, Object>> getAdminAiPolicy(@RequestParam UUID organizationId) {
+        return ResponseEntity.ok(aiGatewayService.getGatewayPolicyForOrganization(organizationId));
+    }
+
+    @PutMapping("/ai-settings/policy")
+    public ResponseEntity<Map<String, Object>> updateAdminAiPolicy(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @RequestBody Map<String, Object> body) {
+        UUID orgId = UUID.fromString(String.valueOf(body.get("organizationId")));
+        return ResponseEntity.ok(aiGatewayService.updateGatewayPolicyForOrganization(orgId, principal.getUserId(), body));
+    }
+
+    @GetMapping("/ai-usage")
+    public ResponseEntity<Map<String, Object>> getAdminAiUsage(
+            @RequestParam(required = false) UUID organizationId,
+            @RequestParam(required = false) Instant from,
+            @RequestParam(required = false) Instant to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(aiGatewayService.getPlatformUsageForAdmin(organizationId, from, to, page, size));
     }
 
     @PutMapping("/system-config/{configKey}")

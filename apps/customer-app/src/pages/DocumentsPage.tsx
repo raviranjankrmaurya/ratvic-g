@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -114,10 +114,26 @@ export default function DocumentsPage() {
     description?: string;
   } | null>(null);
 
+  const { data: org } = useQuery({
+    queryKey: ["app", "organization"],
+    queryFn: apiClient.app.getOrganization,
+  });
+  const isViewer = (org?.memberRole || "").toUpperCase() === "VIEWER";
+
   const { data: docs = [], isLoading, error, refetch } = useQuery({
     queryKey: ["app", "documents"],
     queryFn: apiClient.app.getDocuments,
   });
+
+  const cachedUrlsRef = useRef(cachedFileUrls);
+  cachedUrlsRef.current = cachedFileUrls;
+  useEffect(() => {
+    return () => {
+      Object.values(cachedUrlsRef.current).forEach((entry) => {
+        if (entry?.url) URL.revokeObjectURL(entry.url);
+      });
+    };
+  }, []);
 
   const updateQueueItem = (id: string, patch: Partial<UploadQueueItem>) => {
     setUploadQueue((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
@@ -479,17 +495,19 @@ export default function DocumentsPage() {
           >
             <Eye className="h-3 w-3 text-[#3DDC97]" /> Review
           </button>
-          <button
-            type="button"
-            aria-label={`Delete ${d.documentNumber}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setConfirmDelete(d);
-            }}
-            className="inline-flex items-center justify-center rounded border border-[#EF4444]/40 bg-[#EF4444]/10 p-1.5 text-[#EF4444] hover:bg-[#EF4444]/20"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {!isViewer && (
+            <button
+              type="button"
+              aria-label={`Delete ${d.documentNumber}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmDelete(d);
+              }}
+              className="inline-flex items-center justify-center rounded border border-[#EF4444]/40 bg-[#EF4444]/10 p-1.5 text-[#EF4444] hover:bg-[#EF4444]/20"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={(e) => {
@@ -517,28 +535,30 @@ export default function DocumentsPage() {
         title="Documents"
         description="Upload PDF or image documents by browsing or dragging them into the secure workspace. Manual record creation is disabled."
         actions={
-          <>
-            <PrimaryButton
-              type="button"
-              onClick={() => quickFileRef.current?.click()}
-              className="py-2 text-xs"
-            >
-              <Upload className="h-3.5 w-3.5" /> Upload Documents
-            </PrimaryButton>
-            <input
-              ref={quickFileRef}
-              type="file"
-              aria-label="Upload documents"
-              multiple
-              accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-              className="hidden"
-              onChange={(e) => {
-                const list = Array.from(e.target.files || []);
-                if (list.length > 0) handleFilesSelected(list);
-                e.currentTarget.value = "";
-              }}
-            />
-          </>
+          !isViewer ? (
+            <>
+              <PrimaryButton
+                type="button"
+                onClick={() => quickFileRef.current?.click()}
+                className="py-2 text-xs"
+              >
+                <Upload className="h-3.5 w-3.5" /> Upload Documents
+              </PrimaryButton>
+              <input
+                ref={quickFileRef}
+                type="file"
+                aria-label="Upload documents"
+                multiple
+                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                className="hidden"
+                onChange={(e) => {
+                  const list = Array.from(e.target.files || []);
+                  if (list.length > 0) handleFilesSelected(list);
+                  e.currentTarget.value = "";
+                }}
+              />
+            </>
+          ) : undefined
         }
       />
 
@@ -761,26 +781,28 @@ export default function DocumentsPage() {
               </div>
               <div className="flex items-center gap-2">
                 {!editing ? (
-                  <>
-                    <SecondaryButton
-                      type="button"
-                      className="py-1.5 text-xs"
-                      onClick={() => setEditing(true)}
-                    >
-                      <PencilLine className="h-3.5 w-3.5" /> Review / Edit Details
-                    </SecondaryButton>
-                    {!["VERIFIED", "HUMAN_VERIFIED"].includes(inspectDoc.extractionStatus.toUpperCase()) && (
-                      <PrimaryButton
+                  !isViewer ? (
+                    <>
+                      <SecondaryButton
                         type="button"
                         className="py-1.5 text-xs"
-                        disabled={verifyingDocument || !(inspectDoc.lineItems || []).length}
-                        onClick={() => void verifyDocument()}
+                        onClick={() => setEditing(true)}
                       >
-                        <Check className="h-3.5 w-3.5" />
-                        {verifyingDocument ? "Verifying..." : "Verify Document"}
-                      </PrimaryButton>
-                    )}
-                  </>
+                        <PencilLine className="h-3.5 w-3.5" /> Review / Edit Details
+                      </SecondaryButton>
+                      {!["VERIFIED", "HUMAN_VERIFIED"].includes(inspectDoc.extractionStatus.toUpperCase()) && (
+                        <PrimaryButton
+                          type="button"
+                          className="py-1.5 text-xs"
+                          disabled={verifyingDocument || !(inspectDoc.lineItems || []).length}
+                          onClick={() => void verifyDocument()}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {verifyingDocument ? "Verifying..." : "Verify Document"}
+                        </PrimaryButton>
+                      )}
+                    </>
+                  ) : null
                 ) : (
                   <>
                     <SecondaryButton
@@ -1014,7 +1036,20 @@ export default function DocumentsPage() {
                               )
                             }
                             placeholder="SKU"
-                            className="col-span-4 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
+                            className="col-span-3 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
+                          />
+                          <input
+                            aria-label={`Description ${idx + 1}`}
+                            value={li.description || ""}
+                            onChange={(e) =>
+                              setEditLines((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, description: e.target.value } : item
+                                )
+                              )
+                            }
+                            placeholder="Description"
+                            className="col-span-4 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 text-xs text-[#E8EDF2]"
                           />
                           <input
                             aria-label={`Quantity ${idx + 1}`}
@@ -1030,7 +1065,7 @@ export default function DocumentsPage() {
                               )
                             }
                             placeholder="Qty"
-                            className="col-span-3 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
+                            className="col-span-2 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
                           />
                           <input
                             aria-label={`Unit Price ${idx + 1}`}
@@ -1047,7 +1082,7 @@ export default function DocumentsPage() {
                               )
                             }
                             placeholder="Price"
-                            className="col-span-4 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
+                            className="col-span-2 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
                           />
                           <button
                             type="button"

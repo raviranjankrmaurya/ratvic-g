@@ -40,6 +40,12 @@ public class AgentOrchestrationService {
     private final LangfuseTelemetryService langfuse;
     private final AuditService auditService;
     private final JdbcTemplate jdbc;
+    private AdminSystemHealthService adminSystemHealthService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAdminSystemHealthService(AdminSystemHealthService adminSystemHealthService) {
+        this.adminSystemHealthService = adminSystemHealthService;
+    }
 
     public AgentOrchestrationService(
             TenantContextService tenantContext,
@@ -87,6 +93,7 @@ public class AgentOrchestrationService {
             StartReconciliationWorkflowRequest request,
             String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireWriteRole(orgId, userId, "start AI agent workflows");
         if (request == null || request.agentId() == null
                 || request.purchaseOrderDocumentId() == null || request.invoiceDocumentId() == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "WORKFLOW_INPUT_REQUIRED",
@@ -314,6 +321,7 @@ public class AgentOrchestrationService {
 
     @Transactional
     public boolean recoverNextPendingResume() {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
         List<Map<String, Object>> claimed = jdbc.queryForList("""
                 WITH candidate AS (
                     SELECT id
@@ -341,6 +349,7 @@ public class AgentOrchestrationService {
         UUID reviewerId = (UUID) row.get("reviewer_user_id");
         String decision = String.valueOf(row.get("decision"));
         String notes = row.get("notes") == null ? "" : String.valueOf(row.get("notes"));
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
         jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgId.toString());
 
         AgentWorkflowRunEntity wf = workflowRunRepo.findByIdAndOrganizationId(wfId, orgId).orElse(null);
@@ -544,12 +553,13 @@ public class AgentOrchestrationService {
             }
         }
         runs.sort(Comparator.comparing((Map<String, Object> m) -> String.valueOf(m.get("createdAt"))).reversed());
+        boolean prodEnv = adminSystemHealthService != null && adminSystemHealthService.isProductionEnvironment();
         return Map.of(
                 "workflows", runs.stream().limit(100).toList(),
                 "stackHealth", Map.of(
-                        "docling", doclingClient.probeHealth().toHealthMap(),
-                        "liteLlm", liteLlmClient.probeHealth().toHealthMap(),
-                        "langGraphOrchestrator", orchestratorClient.probeHealth().toHealthMap(),
+                        "docling", doclingClient.probeHealth(prodEnv).toHealthMap(),
+                        "liteLlm", liteLlmClient.probeHealth(prodEnv).toHealthMap(),
+                        "langGraphOrchestrator", orchestratorClient.probeHealth(prodEnv).toHealthMap(),
                         "langfuseEnabled", langfuse.isEnabled()));
     }
 

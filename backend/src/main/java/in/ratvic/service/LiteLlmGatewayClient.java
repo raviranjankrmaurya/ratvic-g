@@ -192,14 +192,17 @@ public class LiteLlmGatewayClient {
                     "LiteLLM gateway circuit breaker OPEN; cooldown " + circuitBreaker.remainingCooldownSeconds() + "s.");
         }
         try {
-            JsonNode result = restClient.post()
-                    .uri(properties.getLiteLlm().getBaseUrl() + "/v1/chat/completions")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + masterKey.trim())
-                    .headers(AiStackProbeSupport::applyCorrelationHeader)
-                    .body(body)
-                    .retrieve()
-                    .body(JsonNode.class);
+            JsonNode result = AiStackProbeSupport.executeWithBoundedRetry(
+                    properties.getLiteLlm().getMaxRetries(),
+                    150L,
+                    () -> restClient.post()
+                            .uri(properties.getLiteLlm().getBaseUrl() + "/v1/chat/completions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + masterKey.trim())
+                            .headers(AiStackProbeSupport::applyCorrelationHeader)
+                            .body(body)
+                            .retrieve()
+                            .body(JsonNode.class));
             circuitBreaker.recordSuccess();
             return result;
         } catch (RuntimeException ex) {

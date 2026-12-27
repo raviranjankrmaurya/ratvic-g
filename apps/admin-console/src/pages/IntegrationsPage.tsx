@@ -76,8 +76,12 @@ export function IntegrationsPage() {
           >
             <option value="ALL">All Connector States</option>
             <option value="CONNECTED">CONNECTED</option>
+            <option value="CONFIGURED">CONFIGURED</option>
             <option value="NOT_CONNECTED">NOT_CONNECTED</option>
+            <option value="SYNCING">SYNCING</option>
             <option value="PAUSED">PAUSED</option>
+            <option value="DISABLED">DISABLED</option>
+            <option value="DISCONNECTED">DISCONNECTED</option>
             <option value="ERROR">ERROR</option>
           </select>
         }

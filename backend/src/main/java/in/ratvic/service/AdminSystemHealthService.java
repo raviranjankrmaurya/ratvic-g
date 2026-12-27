@@ -281,16 +281,23 @@ public class AdminSystemHealthService {
         // 6. Email Delivery Provider (Resend)
         String resendKey = properties.getResend().getApiKey();
         boolean resendReady = StringUtils.hasText(resendKey) && !resendKey.startsWith("re_test_placeholder");
+        boolean webhookReady = StringUtils.hasText(properties.getResend().getWebhookSecret());
         results.add(recordProbe(
                 "EMAIL_PROVIDER_RESEND",
                 resendReady ? "HEALTHY" : "DEGRADED",
                 0L,
                 properties.getResend().getBaseUrl(),
-                resendReady ? "Resend transactional email API key configured."
+                resendReady
+                        ? (webhookReady
+                            ? "Resend API key and webhook signature secret configured (config check)."
+                            : "Resend API key configured, but RESEND_WEBHOOK_SECRET is missing (webhooks rejected).")
                         : "RESEND_API_KEY not configured; transactional mail falls back to server log mode.",
-                resendReady ? "CONFIGURED" : "MISSING_API_KEY",
+                resendReady ? (webhookReady ? "CONFIGURED" : "MISSING_WEBHOOK_SECRET") : "MISSING_API_KEY",
                 "MANAGED_CLOUD",
-                Map.of()));
+                Map.of(
+                        "probeKind", "CONFIG_CHECK",
+                        "webhookSecretConfigured", webhookReady,
+                        "requiredEnvVars", List.of("RESEND_API_KEY", "RESEND_WEBHOOK_SECRET", "RESEND_FROM_EMAIL"))));
 
         boolean productionEnv = isProductionEnvironment();
 
@@ -337,6 +344,19 @@ public class AdminSystemHealthService {
         }
 
         return results;
+    }
+
+    @Transactional
+    public Map<String, Object> runSingleHealthProbe(String serviceName) {
+        if (!StringUtils.hasText(serviceName)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SERVICE_NAME", "serviceName is required.");
+        }
+        String target = serviceName.trim().toUpperCase(Locale.ROOT);
+        return runHealthProbes().stream()
+                .filter(p -> target.equalsIgnoreCase(String.valueOf(p.get("serviceName"))))
+                .findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SERVICE_PROBE_NOT_FOUND",
+                        "Unknown monitored service: " + serviceName));
     }
 
     private Map<String, Object> recordProbe(

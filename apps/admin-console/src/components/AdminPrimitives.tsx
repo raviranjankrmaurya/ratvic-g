@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Search, ShieldAlert } from "lucide-react";
 import { Modal, PrimaryButton, SecondaryButton } from "../../../../packages/ui/src";
 
@@ -29,6 +29,7 @@ export function StatusBadge({ status }: { status?: string | null }) {
   } else if (
     [
       "BETA",
+      "DEVELOPMENT",
       "IN_REVIEW",
       "SCHEDULED",
       "PAUSED",
@@ -36,17 +37,24 @@ export function StatusBadge({ status }: { status?: string | null }) {
       "AT_RISK",
       "PENDING_INVOICE",
       "PENDING_VERIFICATION",
+      "AWAITING_HUMAN_APPROVAL",
+      "RUNNING",
+      "QUEUED",
+      "RESUME_PENDING",
       "UNPAID",
+      "PARTIALLY_REFUNDED",
       "IN_PROGRESS",
       "WAITING_FOR_CUSTOMER",
       "ACKNOWLEDGED",
       "INVESTIGATING",
+      "STORED_UNVERIFIED",
+      "CONFIGURED",
       "MEDIUM",
       "TRIAL",
     ].includes(s)
   ) {
     cls = "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]";
-  } else if (["DISABLED", "UNKNOWN"].includes(s)) {
+  } else if (["DISABLED", "UNKNOWN", "DRAFT", "ARCHIVED", "CLOSED", "NOT_CONFIGURED", "DEPRECATED"].includes(s)) {
     cls = "border-[#475569]/60 bg-[#1B232B] text-[#CBD5E1]";
   } else if (
     [
@@ -56,6 +64,10 @@ export function StatusBadge({ status }: { status?: string | null }) {
       "MISCONFIGURED",
       "UNAVAILABLE",
       "UNREACHABLE",
+      "VERIFICATION_FAILED",
+      "INVALID",
+      "EXPIRED",
+      "RESUME_FAILED",
       "BLOCKED",
       "PAST_DUE",
       "OVERDUE",
@@ -68,6 +80,8 @@ export function StatusBadge({ status }: { status?: string | null }) {
       "OPEN",
       "NOT_CONNECTED",
       "DEAD_LETTER",
+      "CANCELLED",
+      "REFUNDED",
     ].includes(s)
   ) {
     cls = "border-[#EF4444]/40 bg-[#EF4444]/10 text-[#EF4444]";
@@ -229,8 +243,11 @@ export function PaginationBar({
   total: number;
   onPageChange: (nextPage: number) => void;
 }) {
+  if (total <= 0 || total <= pageSize) {
+    return null;
+  }
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const start = total === 0 ? 0 : page * pageSize + 1;
+  const start = page * pageSize + 1;
   const end = Math.min(total, (page + 1) * pageSize);
 
   return (
@@ -270,6 +287,7 @@ export function ConfirmDialog({
   confirmLabel = "Confirm Action",
   danger = false,
   requireReason = false,
+  disabled = false,
   reasonLabel = "Operational Reason",
   onCancel,
   onConfirm,
@@ -280,13 +298,25 @@ export function ConfirmDialog({
   confirmLabel?: string;
   danger?: boolean;
   requireReason?: boolean;
+  disabled?: boolean;
   reasonLabel?: string;
   onCancel: () => void;
   onConfirm: (reason: string) => void;
 }) {
   const [reason, setReason] = useState("");
+  useEffect(() => {
+    if (!open) {
+      setReason("");
+    }
+  }, [open]);
+
+  const handleClose = () => {
+    setReason("");
+    onCancel();
+  };
+
   return (
-    <Modal open={open} title={title} onClose={onCancel}>
+    <Modal open={open} title={title} onClose={handleClose}>
       <div className="space-y-4">
         <div className="flex items-start gap-3 rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3.5 text-xs text-[#94A3B8]">
           <ShieldAlert className={`mt-0.5 h-4 w-4 shrink-0 ${danger ? "text-[#EF4444]" : "text-[#F59E0B]"}`} />
@@ -305,14 +335,14 @@ export function ConfirmDialog({
           </div>
         )}
         <div className="flex justify-end gap-2">
-          <SecondaryButton onClick={onCancel}>Cancel</SecondaryButton>
+          <SecondaryButton disabled={disabled} onClick={handleClose}>Cancel</SecondaryButton>
           <PrimaryButton
             onClick={() => {
               const r = reason.trim();
               setReason("");
               onConfirm(r);
             }}
-            disabled={requireReason && !reason.trim()}
+            disabled={disabled || (requireReason && !reason.trim())}
             className={danger ? "border-[#EF4444] bg-[#EF4444] hover:bg-[#EF4444]/85" : ""}
           >
             {confirmLabel}
