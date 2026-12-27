@@ -808,9 +808,13 @@ test.describe("RATVIC Platform E2E", () => {
           json: {
             serviceName: "DOCLING_DOCUMENT_WORKER",
             status: "DEGRADED",
-            message: "Probe attempted on demand",
-            detailsJson: { reason: "No private worker configured in mock" },
-            checkedAt: "2026-12-27T04:00:00Z",
+            reason: "Probe attempted on demand",
+            errorMessage: "No private worker configured in mock",
+            endpointOrTarget: "http://localhost:8091",
+            configurationStatus: "CONFIGURED",
+            deploymentMode: "PRIVATE_SERVICE",
+            details: { reason: "No private worker configured in mock" },
+            lastCheckedAt: "2026-12-27T04:00:00Z",
           },
         });
       }
@@ -821,10 +825,10 @@ test.describe("RATVIC Platform E2E", () => {
             rlsEnabled: true,
             configs: [{ configKey: "ai.default_price_tolerance_pct", configValue: "0.5", category: "AI", description: "Default tol", dataType: "DECIMAL", defaultValue: "0.5", updatedAt: "2026-12-01T00:00:00Z" }],
             healthChecks: [
-              { serviceName: "SPRING_BOOT_API", status: "HEALTHY", latencyMs: 4, message: "Up", checkedAt: "2026-12-27T04:00:00Z" },
-              { serviceName: "DOCLING_DOCUMENT_WORKER", status: doclingStatus, message: "Disabled in profile", checkedAt: "2026-12-27T04:00:00Z" },
-              { serviceName: "LANGGRAPH_AGENT_ORCHESTRATOR", status: "DISABLED", message: "Disabled in profile", checkedAt: "2026-12-27T04:00:00Z" },
-              { serviceName: "LITELLM_AI_GATEWAY", status: "DISABLED", message: "Disabled in profile", checkedAt: "2026-12-27T04:00:00Z" },
+              { serviceName: "SPRING_BACKEND_API", status: "HEALTHY", latencyMs: 4, reason: "Spring Boot control plane online.", endpointOrTarget: "https://ratvic-g.onrender.com", configurationStatus: "CONFIGURED", deploymentMode: "PRIMARY_CONTROL_PLANE", details: {}, lastCheckedAt: "2026-12-27T04:00:00Z" },
+              { serviceName: "DOCLING_DOCUMENT_WORKER", status: doclingStatus, reason: "Disabled in profile", errorMessage: "RATVIC_DOCLING_ENABLED=false", endpointOrTarget: "http://localhost:8091", configurationStatus: "DISABLED_BY_FLAG", deploymentMode: "NOT_DEPLOYED_DISABLED", details: {}, lastCheckedAt: "2026-12-27T04:00:00Z" },
+              { serviceName: "LANGGRAPH_AGENT_ORCHESTRATOR", status: "DISABLED", reason: "Disabled in profile", errorMessage: "RATVIC_AGENT_ORCHESTRATOR_ENABLED=false", endpointOrTarget: "http://localhost:8092", configurationStatus: "DISABLED_BY_FLAG", deploymentMode: "NOT_DEPLOYED_DISABLED", details: {}, lastCheckedAt: "2026-12-27T04:00:00Z" },
+              { serviceName: "LITELLM_AI_GATEWAY", status: "DISABLED", reason: "Disabled in profile", errorMessage: "RATVIC_LITELLM_ENABLED=false", endpointOrTarget: "http://localhost:4000", configurationStatus: "DISABLED_BY_FLAG", deploymentMode: "NOT_DEPLOYED_DISABLED", details: {}, lastCheckedAt: "2026-12-27T04:00:00Z" },
             ],
             changeHistory: [],
           },
@@ -849,7 +853,7 @@ test.describe("RATVIC Platform E2E", () => {
     });
 
     await adminPage.goto(`${consoleUrl}/system-config`);
-    await expect(adminPage.getByRole("heading", { name: "System & Health" })).toBeVisible();
+    await expect(adminPage.getByRole("heading", { name: "System Configuration & Runtime Health" })).toBeVisible();
     await expect(adminPage.getByText("DOCLING_DOCUMENT_WORKER")).toBeVisible();
     await expect(adminPage.getByText("NOT_CONFIGURED").first()).toBeVisible();
     const overflowConsole = await adminPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
