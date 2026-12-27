@@ -1029,7 +1029,7 @@ test.describe("RATVIC Platform E2E", () => {
       if (url.includes("/api/v1/app/organization")) {
         return route.fulfill({ json: { id: "org-1", name: "Acme Mfg", slug: "acme-mfg", memberRole: "VIEWER", createdAt: "2026-12-01T00:00:00Z" } });
       }
-      if (url.includes("/api/v1/app/documents")) {
+      if (url.includes("/api/v1/app/documents/archived")) {
         return route.fulfill({
           json: [
             {
@@ -1039,9 +1039,28 @@ test.describe("RATVIC Platform E2E", () => {
               vendorName: "Acme Steel Pvt Ltd",
               currency: "INR",
               totalAmount: 14500,
-              status: "ARCHIVED",
+              extractionStatus: "EXTRACTED",
+              archived: true,
               lineItems: [],
               createdAt: "2026-12-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.includes("/api/v1/app/documents")) {
+        return route.fulfill({
+          json: [
+            {
+              id: "doc-active-1",
+              documentType: "VENDOR_INVOICE",
+              documentNumber: "INV-2026-ACT-01",
+              vendorName: "Bharat Gears Pvt Ltd",
+              currency: "INR",
+              totalAmount: 24000,
+              extractionStatus: "TEXT_EXTRACTED",
+              archived: false,
+              lineItems: [{ sku: "GEAR-01", description: "Gear", quantity: 2, unitPrice: 12000 }],
+              createdAt: "2026-12-10T00:00:00Z",
             },
           ],
         });
@@ -1054,7 +1073,9 @@ test.describe("RATVIC Platform E2E", () => {
 
     await appPage.goto(`${appUrl}/documents`);
     await expect(appPage.getByRole("heading", { name: "Documents" })).toBeVisible();
+    await expect(appPage.getByText("INV-2026-ACT-01")).toBeVisible();
     await expect(appPage.getByRole("button", { name: /Upload Document/i })).toHaveCount(0);
+    await expect(appPage.getByRole("button", { name: /AI Review/i })).toHaveCount(0);
     await expect(appPage.getByRole("link", { name: /AI Review/i })).toHaveCount(0);
     await appPage.getByRole("tab", { name: /^Archived/i }).click();
     await expect(appPage.getByText(/INV-2026-ARCH-01/)).toBeVisible();

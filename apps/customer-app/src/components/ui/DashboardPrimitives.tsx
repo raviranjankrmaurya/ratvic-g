@@ -71,12 +71,13 @@ export function StatusBadge({
   label,
   tone,
 }: {
-  status: string;
+  status?: string | null;
   label?: string;
   tone?: StatusTone;
 }) {
-  const mapped = STATUS_MAP[status.toUpperCase()] || {
-    label: status.replace(/_/g, " "),
+  const safeStatus = (status || "UNKNOWN").toString();
+  const mapped = STATUS_MAP[safeStatus.toUpperCase()] || {
+    label: safeStatus.replace(/_/g, " "),
     tone: "neutral" as StatusTone,
   };
   const finalTone = tone || mapped.tone;
