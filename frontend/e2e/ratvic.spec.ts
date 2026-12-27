@@ -1006,9 +1006,9 @@ test.describe("RATVIC Platform E2E", () => {
     });
 
     await consolePage.goto(`${consoleUrl}/audit-security`);
-    await expect(consolePage.getByRole("heading", { name: "Audit & Security Operations" })).toBeVisible();
-    await expect(consolePage.getByText("41 Open")).toBeVisible();
-    await consolePage.getByRole("button", { name: /Security Alerts/i }).click();
+    await expect(consolePage.getByRole("heading", { name: "Audit & Security" })).toBeVisible();
+    await expect(consolePage.getByRole("tab", { name: /Security Alerts \(41 Open\)/i })).toBeVisible();
+    await consolePage.getByRole("tab", { name: /Security Alerts/i }).click();
     await expect(consolePage.getByText("Alert page 0 entry")).toBeVisible();
     const consoleOverflow = await consolePage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     expect(consoleOverflow).toBe(false);
@@ -1056,8 +1056,8 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(appPage.getByRole("heading", { name: "Documents" })).toBeVisible();
     await expect(appPage.getByRole("button", { name: /Upload Document/i })).toHaveCount(0);
     await expect(appPage.getByRole("link", { name: /AI Review/i })).toHaveCount(0);
-    await appPage.getByRole("button", { name: /^Archived/i }).click();
-    await expect(appPage.getByText("INV-2026-ARCH-01")).toBeVisible();
+    await appPage.getByRole("tab", { name: /^Archived/i }).click();
+    await expect(appPage.getByText(/INV-2026-ARCH-01/)).toBeVisible();
     const docsOverflow = await appPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     expect(docsOverflow).toBe(false);
     await appCtx.close();
