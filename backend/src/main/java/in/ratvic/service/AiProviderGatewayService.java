@@ -28,6 +28,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -50,6 +52,7 @@ import org.springframework.web.client.RestClientResponseException;
  */
 @Service
 public class AiProviderGatewayService {
+    private static final Logger log = LoggerFactory.getLogger(AiProviderGatewayService.class);
     private static final int MAX_PROMPT_CHARS = 12_000;
     private static final int MAX_OUTPUT_TOKENS = 1_024;
     private static final int DEFAULT_MAX_RETRIES = 3;
@@ -710,6 +713,12 @@ public class AiProviderGatewayService {
         } catch (ApiException ex) {
             throw ex;
         } catch (Exception ex) {
+            if (isAmbiguousTimeout(ex)) {
+                throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "AI_PROVIDER_TIMEOUT",
+                        "The AI provider did not respond within the allowed timeout.");
+            }
+            log.warn("Unexpected AI provider execution error ({}): {}",
+                    ex.getClass().getName(), truncateSafeError(ex.getMessage()));
             throw providerFailure();
         }
     }
@@ -756,13 +765,15 @@ public class AiProviderGatewayService {
                 || policy.getFallbackModel().trim().equalsIgnoreCase(primaryModel)) {
             return false;
         }
+        if (isAmbiguousTimeout(primaryEx)) {
+            return false;
+        }
         if (primaryEx instanceof RestClientResponseException rce) {
             return rce.getStatusCode().value() == 429 || rce.getStatusCode().value() >= 500;
         }
         if (primaryEx instanceof ApiException apiEx) {
             return "AI_PROVIDER_RATE_LIMITED".equals(apiEx.getCode())
-                    || "AI_PROVIDER_UNAVAILABLE".equals(apiEx.getCode())
-                    || "AI_PROVIDER_TIMEOUT".equals(apiEx.getCode());
+                    || "AI_PROVIDER_UNAVAILABLE".equals(apiEx.getCode());
         }
         return primaryEx instanceof ResourceAccessException;
     }
