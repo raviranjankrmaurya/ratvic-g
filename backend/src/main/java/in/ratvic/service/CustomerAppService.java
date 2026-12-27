@@ -572,7 +572,7 @@ public class CustomerAppService {
         requireWriteRole(orgId, userId, "create workspace integrations");
         String endpointUrl = body.get("endpointUrl") != null ? String.valueOf(body.get("endpointUrl")).trim() : null;
         if (endpointUrl != null && !endpointUrl.isBlank()) {
-            endpointUrl = ExternalUrlSecurityValidator.validateExternalHttpUrl(endpointUrl);
+            endpointUrl = ExternalUrlSecurityValidator.validatePublicUrl(endpointUrl, false, false).toString();
         }
         IntegrationEntity conn = new IntegrationEntity();
         conn.setOrganizationId(orgId);

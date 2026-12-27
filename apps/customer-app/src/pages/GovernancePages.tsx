@@ -1207,13 +1207,13 @@ export function OrganizationSettingsPage() {
                       ? `Provider: ${String(aiSettings.provider)} · Model: ${String(aiSettings.model)} · Fingerprint: ${String(aiSettings.keyFingerprint || "not available")}`
                       : "No provider credential configured yet."}
                   </p>
-                  {aiSettings?.lastVerifiedAt && (
+                  {Boolean(aiSettings?.lastVerifiedAt) && (
                     <p className="font-mono text-[11px] text-[#94A3B8]">
-                      Last verified: {new Date(String(aiSettings.lastVerifiedAt)).toLocaleString()}
+                      Last verified: {new Date(String(aiSettings?.lastVerifiedAt)).toLocaleString()}
                     </p>
                   )}
-                  {aiSettings?.lastVerificationError && (
-                    <p className="text-[#EF4444]">Last error: {String(aiSettings.lastVerificationError)}</p>
+                  {Boolean(aiSettings?.lastVerificationError) && (
+                    <p className="text-[#EF4444]">Last error: {String(aiSettings?.lastVerificationError)}</p>
                   )}
                   <p className="text-[#94A3B8]">Verification sends a minimal request to the selected provider. Keys are never returned to the browser.</p>
                 </div>

@@ -502,14 +502,14 @@ export function SystemConfigPage() {
                   ? `${String(aiSettings.provider)} · ${String(aiSettings.model)} · Fingerprint: ${String(aiSettings.keyFingerprint || "—")}`
                   : "No provider credential configured yet."}
               </p>
-              {aiSettings?.lastVerifiedAt && (
+              {Boolean(aiSettings?.lastVerifiedAt) && (
                 <p className="mt-1 font-mono text-[11px] text-[#94A3B8]">
-                  Last Verified: {formatTimestamp(String(aiSettings.lastVerifiedAt))}
+                  Last Verified: {formatTimestamp(String(aiSettings?.lastVerifiedAt))}
                 </p>
               )}
-              {aiSettings?.lastVerificationError && (
+              {Boolean(aiSettings?.lastVerificationError) && (
                 <p className="mt-1 font-mono text-[11px] text-[#EF4444]">
-                  Last Error: {String(aiSettings.lastVerificationError)}
+                  Last Error: {String(aiSettings?.lastVerificationError)}
                 </p>
               )}
             </div>
