@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SNIHostName;
@@ -54,6 +53,11 @@ public final class ExternalUrlSecurityValidator {
     @FunctionalInterface
     public interface DnsResolver {
         InetAddress[] resolve(String host) throws UnknownHostException;
+    }
+
+    @FunctionalInterface
+    interface ConnectionOpener {
+        HttpURLConnection open(URL target) throws IOException;
     }
 
     public record ValidatedEndpoint(URI uri, List<InetAddress> validatedAddresses, InetAddress pinnedAddress) {}
@@ -166,7 +170,7 @@ public final class ExternalUrlSecurityValidator {
             byte[] body,
             int connectTimeoutMs,
             int readTimeoutMs,
-            Function<URL, HttpURLConnection> connectionOpener) throws IOException {
+            ConnectionOpener connectionOpener) throws IOException {
         InetAddress pinned = endpoint.pinnedAddress();
         if (pinned == null || isForbiddenAddress(pinned)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "UNSAFE_EXTERNAL_URL",
@@ -184,7 +188,7 @@ public final class ExternalUrlSecurityValidator {
         String rawQuery = original.getRawQuery() != null ? "?" + original.getRawQuery() : "";
         URL pinnedUrl = URI.create(scheme + "://" + ipLiteral + ":" + port + rawPath + rawQuery).toURL();
 
-        HttpURLConnection conn = connectionOpener.apply(pinnedUrl);
+        HttpURLConnection conn = connectionOpener.open(pinnedUrl);
         conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(Math.max(500, connectTimeoutMs));
         conn.setReadTimeout(Math.max(500, readTimeoutMs));
