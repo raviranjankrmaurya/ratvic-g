@@ -4,6 +4,7 @@ package in.ratvic.service;
 
 import in.ratvic.domain.*;
 import in.ratvic.repository.*;
+import in.ratvic.security.ExternalUrlSecurityValidator;
 import in.ratvic.security.JwtService;
 import in.ratvic.web.dto.ReconcileDtos.*;
 import in.ratvic.web.exception.ApiException;
@@ -568,10 +569,10 @@ public class CustomerAppService {
     @Transactional
     public IntegrationEntity createIntegration(UUID userId, Map<String, Object> body) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "create workspace integrations");
         String endpointUrl = body.get("endpointUrl") != null ? String.valueOf(body.get("endpointUrl")).trim() : null;
-        if (endpointUrl != null && !endpointUrl.isBlank() && !endpointUrl.matches("^https?://[^\\s]{3,500}$")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ENDPOINT_URL",
-                    "Integration endpointUrl must be a valid HTTP/HTTPS URL.");
+        if (endpointUrl != null && !endpointUrl.isBlank()) {
+            endpointUrl = ExternalUrlSecurityValidator.validateExternalHttpUrl(endpointUrl);
         }
         IntegrationEntity conn = new IntegrationEntity();
         conn.setOrganizationId(orgId);

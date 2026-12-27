@@ -922,8 +922,7 @@ export function OrganizationSettingsPage() {
         </section>
       )}
 
-      <div className="space-y-6">
-        <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid gap-5 xl:grid-cols-2">
         <section className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
           <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">Personal Account Profile</h2><p className="mt-1 text-xs text-[#94A3B8]">Edit your profile details. Sign-in email is permanently read-only.</p></div>
           <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#26313B] bg-[#0B0F14] p-3.5">
@@ -1358,6 +1357,7 @@ export function OrganizationSettingsPage() {
       </div>
 
       <section className="max-w-2xl space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] pb-3">
           <div>
             <h2 className="text-sm font-semibold text-[#E8EDF2]">Appearance</h2>
             <p className="mt-0.5 text-xs text-[#94A3B8]">

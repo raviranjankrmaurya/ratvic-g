@@ -246,9 +246,16 @@ class InfrastructureHealthAndGatewayTest {
     @Test
     void startupValidatorRejectsMissingSecretLocalhostAndPlainPublicHttpInProdAndCircuitBreakerTrips()
             throws Exception {
-        // Default disabled flags pass cleanly even in prod profile
+        // Default disabled flags pass cleanly when valid JWT_SECRET is set in prod profile
         RatvicProperties disabledProps = new RatvicProperties();
-        MockEnvironment prodEnv = new MockEnvironment().withProperty("dummy", "1");
+        MockEnvironment missingJwtEnv = new MockEnvironment().withProperty("dummy", "1");
+        missingJwtEnv.setActiveProfiles("prod");
+        assertThatThrownBy(() -> new AiStackStartupValidator(disabledProps, missingJwtEnv).afterSingletonsInstantiated())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("JWT_SECRET");
+
+        MockEnvironment prodEnv = new MockEnvironment()
+                .withProperty("JWT_SECRET", "prod-test-strong-secret-minimum-32-characters-long");
         prodEnv.setActiveProfiles("prod");
         new AiStackStartupValidator(disabledProps, prodEnv).afterSingletonsInstantiated();
 

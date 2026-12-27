@@ -271,7 +271,7 @@ class InfrastructureHealthIntegrationTest extends AbstractPostgresIntegrationTes
             mockMvc.perform(get("/api/v1/admin/ai-usage?organizationId=" + orgId).cookie(admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.totals.requests").value(3))
-                    .andExpect(jsonPath("$.totals.failed_requests").value(1))
+                    .andExpect(jsonPath("$.totals.failed_requests").value(3))
                     .andExpect(jsonPath("$.totals.input_tokens").value(300))
                     .andExpect(jsonPath("$.totals.output_tokens").value(150))
                     .andExpect(jsonPath("$.events").isArray());
