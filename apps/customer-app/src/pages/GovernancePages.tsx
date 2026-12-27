@@ -1592,7 +1592,7 @@ export function UserManagementPage() {
   const [confirmRemove, setConfirmRemove] = useState<OrganizationMemberItem | null>(null);
   const [removingMember, setRemovingMember] = useState(false);
   const [confirmRevokeInvite, setConfirmRevokeInvite] = useState<{ id: string; email: string } | null>(null);
-  const [confirmToggleMember, setConfirmToggleMember] = useState<{ userId: string; email: string; nextStatus: string } | null>(null);
+  const [confirmToggleMember, setConfirmToggleMember] = useState<{ userId: string; email: string; nextStatus: "ACTIVE" | "DEACTIVATED" } | null>(null);
   const [memberActionPending, setMemberActionPending] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
@@ -1864,7 +1864,7 @@ export function UserManagementPage() {
                     className="py-1.5 text-xs"
                     disabled={memberActionPending}
                     onClick={() => {
-                      const nextStatus = m.memberStatus === "DEACTIVATED" ? "ACTIVE" : "DEACTIVATED";
+                      const nextStatus: "ACTIVE" | "DEACTIVATED" = m.memberStatus === "DEACTIVATED" ? "ACTIVE" : "DEACTIVATED";
                       setConfirmToggleMember({ userId: m.userId, email: m.email, nextStatus });
                     }}
                   >
