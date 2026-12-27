@@ -1005,11 +1005,20 @@ export interface AuditLedgerResponse {
   totalCount: number;
   page: number;
   size: number;
+  totalPages?: number;
   openAlertsCount: number;
   criticalEventsCount: number;
   highSeverityEventsCount: number;
   ledgerGuaranteeNote: string;
   alerts: SecurityAlertItem[];
+}
+
+export interface AuditLedgerExportResponse {
+  items: AuditLedgerRow[];
+  exportedCount: number;
+  totalCount: number;
+  exportLimit: number;
+  truncated: boolean;
 }
 
 // CRM & Email Marketing Types

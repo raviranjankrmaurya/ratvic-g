@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   Copy,
+  ExternalLink,
   FileCode2,
   KeyRound,
   RefreshCw,
@@ -47,12 +48,16 @@ const FALLBACK_MODELS: Record<AiProviderKey, string[]> = {
   OPENAI_COMPATIBLE: ["default"],
 };
 
-const SERVICE_REMEDIATION: Record<string, { envVars: string[]; docsNote: string; docLink: string }> = {
+const SERVICE_REMEDIATION: Record<
+  string,
+  { envVars: string[]; docsNote: string; docTitle: string; docUrl: string }
+> = {
   DOCLING_DOCUMENT_WORKER: {
     envVars: ["RATVIC_DOCLING_ENABLED", "RATVIC_DOCLING_URL", "RATVIC_DOCLING_INTERNAL_SECRET"],
     docsNote:
       "Optional OCR & layout parser. When DISABLED, PDFBox handles text-based PDFs on the backend. Deploy services/docling-worker (2 GiB+ RAM recommended) and configure HTTPS/private URL + shared secret.",
-    docLink: "/infrastructure-zero-cost-deployment-guide",
+    docTitle: "Document Intelligence Architecture & Deployment",
+    docUrl: "https://ratvic.in/services/document-intelligence",
   },
   LANGGRAPH_AGENT_ORCHESTRATOR: {
     envVars: [
@@ -63,28 +68,33 @@ const SERVICE_REMEDIATION: Record<string, { envVars: string[]; docsNote: string;
     ],
     docsNote:
       "Optional stateful LangGraph reconciliation orchestrator with PostgreSQL checkpoints and mandatory human interrupt(). Falls back to deterministic CONTROL_PLANE_GUARD when DISABLED.",
-    docLink: "/infrastructure-zero-cost-deployment-guide",
+    docTitle: "AI Agent Development & Approval Controls",
+    docUrl: "https://ratvic.in/services/ai-agent-development",
   },
   LITELLM_AI_GATEWAY: {
     envVars: ["RATVIC_LITELLM_ENABLED", "RATVIC_LITELLM_URL", "RATVIC_LITELLM_MASTER_KEY"],
     docsNote:
       "Centralized AI gateway proxy. When DISABLED, tenant/admin BYOK requests route directly over HTTPS from Spring Boot when routingMode=DIRECT.",
-    docLink: "/infrastructure-zero-cost-deployment-guide",
+    docTitle: "AI Governance & Gateway Operations",
+    docUrl: "https://ratvic.in/services/ai-governance-operations",
   },
   RUST_RECONCILIATION_ENGINE: {
     envVars: ["EMBEDDED_RUST_ENGINE", "RUST_ENGINE_URL", "RUST_ENGINE_TIMEOUT_MS"],
     docsNote: "Fixed-point rust_decimal reconciliation & SHA-256 verification engine.",
-    docLink: "/infrastructure-architecture",
+    docTitle: "Deterministic Invoice & PO Reconciliation",
+    docUrl: "https://ratvic.in/solutions/invoice-po-reconciliation",
   },
   REDIS_CACHE: {
     envVars: ["REDIS_URL"],
     docsNote: "Upstash/Redis distributed rate-limit store with Bucket4j fallback.",
-    docLink: "/infrastructure-zero-cost-deployment-guide",
+    docTitle: "AI Governance & Infrastructure Controls",
+    docUrl: "https://ratvic.in/services/ai-governance-operations",
   },
   EMAIL_PROVIDER_RESEND: {
     envVars: ["RESEND_API_KEY", "RESEND_WEBHOOK_SECRET", "RESEND_FROM_EMAIL", "RESEND_NOTIFY_EMAIL"],
     docsNote: "Transactional email and fail-closed Svix webhook signature validation.",
-    docLink: "/infrastructure-zero-cost-deployment-guide",
+    docTitle: "Enterprise Integration & Webhook Security",
+    docUrl: "https://ratvic.in/services/ai-integration",
   },
 };
 
@@ -673,6 +683,13 @@ export function SystemConfigPage() {
                 </select>
               </div>
               <TextInput
+                id="admin-preferred-model"
+                label="Preferred Model Override"
+                value={preferredModel}
+                onChange={(e) => setPreferredModel(e.target.value)}
+                placeholder="Optional override (e.g., gpt-4.1)"
+              />
+              <TextInput
                 id="admin-fallback-model"
                 label="Fallback Model ID"
                 value={fallbackModel}
@@ -682,12 +699,15 @@ export function SystemConfigPage() {
               <TextInput
                 id="admin-daily-budget"
                 label="Daily Budget (USD)"
+                type="number"
+                step="0.01"
                 value={dailyBudgetUsd}
                 onChange={(e) => setDailyBudgetUsd(e.target.value)}
               />
               <TextInput
                 id="admin-rpm-limit"
                 label="Rate Limit (Req / Min)"
+                type="number"
                 value={maxRpm}
                 onChange={(e) => setMaxRpm(e.target.value)}
               />
@@ -1066,6 +1086,15 @@ export function SystemConfigPage() {
                 <p className="text-[11px] leading-relaxed text-[#94A3B8]">
                   {SERVICE_REMEDIATION[inspectProbe.serviceName].docsNote}
                 </p>
+                <a
+                  href={SERVICE_REMEDIATION[inspectProbe.serviceName].docUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-medium text-[#3DDC97] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97]"
+                >
+                  <span>{SERVICE_REMEDIATION[inspectProbe.serviceName].docTitle}</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
               </div>
             )}
 

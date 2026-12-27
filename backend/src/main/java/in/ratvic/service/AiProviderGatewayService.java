@@ -3,12 +3,16 @@
 package in.ratvic.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import in.ratvic.domain.AiGatewayPolicyEntity;
 import in.ratvic.domain.AiProviderCredentialEntity;
 import in.ratvic.repository.AiGatewayPolicyRepository;
 import in.ratvic.security.ExternalUrlSecurityValidator;
+import in.ratvic.security.ExternalUrlSecurityValidator.PinnedHttpResponse;
 import in.ratvic.web.exception.ApiException;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.sql.Timestamp;
@@ -17,29 +21,41 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+/**
+ * Governed AI execution gateway supporting BYOK encryption, LiteLLM routing, Langfuse telemetry,
+ * concurrency-safe request-id reservation (at-most-once completion / retryable deterministic failure /
+ * fail-closed ambiguous timeout), separated failure diagnostics, and DNS-pinned SSRF protection.
+ */
 @Service
 public class AiProviderGatewayService {
     private static final int MAX_PROMPT_CHARS = 12_000;
     private static final int MAX_OUTPUT_TOKENS = 1_024;
+    private static final int DEFAULT_MAX_RETRIES = 3;
+
     private final AiCredentialCryptoService crypto;
     private final TenantContextService tenantContext;
     private final in.ratvic.repository.AiProviderCredentialRepository repository;
     private final AiGatewayPolicyRepository policyRepository;
-    private final LiteLlmGatewayClient liteLlmClient;
+    private LiteLlmGatewayClient liteLlmClient;
     private final LangfuseTelemetryService langfuse;
     private final RestClient client;
     private final JdbcTemplate jdbc;
@@ -50,6 +66,14 @@ public class AiProviderGatewayService {
 
     @Autowired(required = false)
     private AiProviderCredentialService credentialService;
+
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    private ObjectMapper objectMapper;
+
+    private volatile ExternalUrlSecurityValidator.DnsResolver customEndpointDnsResolver = java.net.InetAddress::getAllByName;
 
     public AiProviderGatewayService(AiCredentialCryptoService crypto, TenantContextService tenantContext,
             in.ratvic.repository.AiProviderCredentialRepository repository,
@@ -65,87 +89,132 @@ public class AiProviderGatewayService {
         this.langfuse = langfuse;
         this.jdbc = jdbc;
         this.auditService = auditService;
-        var httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        var httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
         var requestFactory = new org.springframework.http.client.JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(25));
         this.client = RestClient.builder().requestFactory(requestFactory).build();
     }
 
-    @Transactional(noRollbackFor = ApiException.class)
-    public Map<String, Object> verify(UUID userId) {
-        var credential = loadCredential(userId);
-        return executeVerify(credential, userId);
+    /** Test hook for deterministic DNS-rebinding tests on custom OPENAI_COMPATIBLE endpoints. */
+    public void setCustomEndpointDnsResolver(ExternalUrlSecurityValidator.DnsResolver dnsResolver) {
+        this.customEndpointDnsResolver = dnsResolver != null ? dnsResolver : java.net.InetAddress::getAllByName;
     }
 
-    @Transactional(noRollbackFor = ApiException.class)
+    /** Test hook for timeout simulation with custom LiteLLM client timeouts. */
+    public void setLiteLlmClientForTest(LiteLlmGatewayClient override) {
+        if (override != null) {
+            this.liteLlmClient = override;
+        }
+    }
+
+    public Map<String, Object> verify(UUID userId) {
+        VerifySnapshot snap = inShortTx(() -> {
+            var credential = loadCredential(userId);
+            return new VerifySnapshot(
+                    credential.getId(),
+                    credential.getOrganizationId(),
+                    credential.getProvider(),
+                    credential.getModelId(),
+                    credential.getCustomEndpoint(),
+                    crypto.decrypt(credential.getEncryptedSecret()));
+        });
+        return executeVerify(snap, userId);
+    }
+
     public Map<String, Object> verifyForOrganization(UUID orgId, UUID actorUserId) {
         if (orgId == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "ORGANIZATION_REQUIRED", "Organization ID is required.");
         }
-        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
-        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgId.toString());
-        var credential = repository.findByOrganizationId(orgId).orElseThrow(() ->
-                new ApiException(HttpStatus.NOT_FOUND, "AI_PROVIDER_NOT_CONFIGURED",
-                        "Configure an AI provider credential before verifying."));
-        return executeVerify(credential, actorUserId);
+        VerifySnapshot snap = inShortTx(() -> {
+            bindOrgRls(orgId);
+            var credential = repository.findByOrganizationId(orgId).orElseThrow(() ->
+                    new ApiException(HttpStatus.NOT_FOUND, "AI_PROVIDER_NOT_CONFIGURED",
+                            "Configure an AI provider credential before verifying."));
+            return new VerifySnapshot(
+                    credential.getId(),
+                    credential.getOrganizationId(),
+                    credential.getProvider(),
+                    credential.getModelId(),
+                    credential.getCustomEndpoint(),
+                    crypto.decrypt(credential.getEncryptedSecret()));
+        });
+        return executeVerify(snap, actorUserId);
     }
 
-    private Map<String, Object> executeVerify(AiProviderCredentialEntity credential, UUID actorUserId) {
-        UUID orgId = credential.getOrganizationId();
+    private Map<String, Object> executeVerify(VerifySnapshot snap, UUID actorUserId) {
+        UUID orgId = snap.organizationId();
         long startNs = System.nanoTime();
         Instant now = Instant.now();
         try {
             ProviderResult response = invoke(
-                    credential.getProvider(),
-                    credential.getModelId(),
-                    credential.getCustomEndpoint(),
-                    crypto.decrypt(credential.getEncryptedSecret()),
+                    snap.provider(),
+                    snap.model(),
+                    snap.customEndpoint(),
+                    snap.decryptedKey(),
                     "Reply with exactly: RATVIC connection verified.",
                     16);
             if (response.text().isBlank()) throw providerFailure();
             long latencyMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
-            credential.setStatus("ACTIVE");
-            credential.setLastVerifiedAt(now);
-            credential.setLastVerificationError(null);
-            credential = repository.save(credential);
-            auditService.record(orgId, actorUserId, "AI_PROVIDER_VERIFIED", "AI_PROVIDER_CREDENTIAL",
-                    credential.getId().toString(), "SUCCESS", null,
-                    Map.of("provider", credential.getProvider(), "model", credential.getModelId(), "latencyMs", latencyMs));
-            Map<String, Object> out = new LinkedHashMap<>();
-            if (credentialService != null) {
-                out.putAll(credentialService.safeView(credential));
-            }
-            out.put("provider", credential.getProvider());
-            out.put("model", credential.getModelId());
-            out.put("status", "ACTIVE");
-            out.put("connectionState", "VERIFIED");
-            out.put("verified", true);
-            out.put("lastVerifiedAt", credential.getLastVerifiedAt());
-            out.put("latencyMs", latencyMs);
-            return out;
+            return inShortTx(() -> {
+                bindOrgRls(orgId);
+                AiProviderCredentialEntity credential = repository.findByOrganizationId(orgId).orElseThrow(() ->
+                        new ApiException(HttpStatus.NOT_FOUND, "AI_PROVIDER_NOT_CONFIGURED",
+                                "Credential was removed before verification completed."));
+                credential.setStatus("ACTIVE");
+                credential.setLastVerifiedAt(now);
+                credential.setLastVerificationError(null);
+                credential = repository.save(credential);
+                auditService.record(orgId, actorUserId, "AI_PROVIDER_VERIFIED", "AI_PROVIDER_CREDENTIAL",
+                        credential.getId().toString(), "SUCCESS", null,
+                        Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                                "latencyMs", latencyMs));
+                Map<String, Object> out = new LinkedHashMap<>();
+                if (credentialService != null) {
+                    out.putAll(credentialService.safeView(credential));
+                }
+                out.put("provider", credential.getProvider());
+                out.put("model", credential.getModelId());
+                out.put("status", "ACTIVE");
+                out.put("connectionState", "VERIFIED");
+                out.put("verified", true);
+                out.put("lastVerifiedAt", credential.getLastVerifiedAt());
+                out.put("latencyMs", latencyMs);
+                return out;
+            });
         } catch (ApiException ex) {
-            credential.setLastVerifiedAt(now);
-            credential.setLastVerificationError(truncateSafeError(ex.getMessage()));
-            if ("AI_PROVIDER_AUTH_FAILED".equals(ex.getCode())) {
-                credential.setStatus("INVALID");
-            } else {
-                credential.setStatus("VERIFICATION_FAILED");
-            }
-            repository.save(credential);
-            auditService.record(orgId, actorUserId, "AI_PROVIDER_VERIFICATION_FAILED", "AI_PROVIDER_CREDENTIAL",
-                    credential.getId().toString(), "FAILURE", null,
-                    Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
-                            "errorCode", ex.getCode(), "reason", credential.getLastVerificationError()));
+            inShortTx(() -> {
+                bindOrgRls(orgId);
+                repository.findByOrganizationId(orgId).ifPresent(credential -> {
+                    credential.setLastVerifiedAt(now);
+                    credential.setLastVerificationError(truncateSafeError(ex.getMessage()));
+                    credential.setStatus("AI_PROVIDER_AUTH_FAILED".equals(ex.getCode())
+                            ? "INVALID" : "VERIFICATION_FAILED");
+                    repository.save(credential);
+                    auditService.record(orgId, actorUserId, "AI_PROVIDER_VERIFICATION_FAILED",
+                            "AI_PROVIDER_CREDENTIAL", credential.getId().toString(), "FAILURE", null,
+                            Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
+                                    "errorCode", ex.getCode(), "reason", credential.getLastVerificationError()));
+                });
+                return null;
+            });
             throw ex;
         }
     }
 
-    @Transactional(noRollbackFor = ApiException.class)
     public Map<String, Object> complete(UUID userId, String prompt, Integer requestedTokens) {
         return complete(userId, prompt, requestedTokens, null);
     }
 
-    @Transactional(noRollbackFor = ApiException.class)
+    /**
+     * User-authenticated completion entrypoint using a 3-phase concurrency-safe reservation lifecycle:
+     * (1) Short atomic reservation + advisory-locked budget/RPM verification,
+     * (2) External provider HTTP call outside DB locks/transactions,
+     * (3) Short committed outcome finalization (SUCCESS -> billed ledger, TIMEOUT -> AMBIGUOUS_TIMEOUT,
+     *     deterministic failure -> retryable FAILED in separated ai_usage_failures).
+     */
     public Map<String, Object> complete(UUID userId, String prompt, Integer requestedTokens, String callerRequestId) {
         if (prompt == null || prompt.isBlank() || prompt.length() > MAX_PROMPT_CHARS) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_PROMPT",
@@ -156,55 +225,20 @@ public class AiProviderGatewayService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_OUTPUT_LIMIT",
                     "maxOutputTokens must be between 1 and 1024.");
         }
-        var credential = loadCredential(userId);
-        if (!"ACTIVE".equals(credential.getStatus()) && !"VERIFIED".equals(credential.getStatus())) {
-            throw new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_VERIFIED",
-                    "Verify the saved provider credential before running AI requests.");
-        }
-        UUID orgId = credential.getOrganizationId();
         String requestId = normalizeRequestId(callerRequestId);
-        long startNs = System.nanoTime();
-        try {
-            ProviderResult result = invokeForOrganization(orgId, credential.getProvider(), credential.getModelId(),
-                    credential.getCustomEndpoint(), crypto.decrypt(credential.getEncryptedSecret()),
-                    prompt, tokens, "ratvic.app.complete");
-            long latencyMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
-            BigDecimal estimatedCostUsd = estimateCostUsd(result.inputTokens(), result.outputTokens());
-            recordUsageEvent(orgId, credential.getId(), credential.getProvider(), result.effectiveModel(),
-                    result.inputTokens(), result.outputTokens(), estimatedCostUsd, result.route(),
-                    result.fallbackUsed(), requestId, null, userId, "SUCCESS", latencyMs, null);
-            auditService.record(orgId, userId, "AI_REQUEST_COMPLETED", "AI_PROVIDER_CREDENTIAL", credential.getId().toString(),
-                    "SUCCESS", null, Map.of("provider", credential.getProvider(), "model", result.effectiveModel(),
-                            "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
-                            "gatewayRoute", result.route(), "fallbackUsed", result.fallbackUsed(),
-                            "latencyMs", latencyMs, "requestId", requestId, "traceId", result.traceId()));
-            return Map.of("provider", credential.getProvider(), "model", result.effectiveModel(),
-                    "status", "COMPLETED", "output", result.text(),
-                    "requestId", requestId,
-                    "latencyMs", latencyMs,
-                    "gatewayRoute", result.route(),
-                    "fallbackUsed", result.fallbackUsed(),
-                    "traceId", result.traceId(),
-                    "usage", Map.of("inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
-                            "estimatedCostUsd", estimatedCostUsd == null ? 0 : estimatedCostUsd,
-                            "measured", result.inputTokens() >= 0 && result.outputTokens() >= 0));
-        } catch (ApiException ex) {
-            long latencyMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
-            recordUsageEvent(orgId, credential.getId(), credential.getProvider(), credential.getModelId(),
-                    -1, -1, null, "DIRECT_PROVIDER", false, requestId, null, userId,
-                    "FAILED", latencyMs, ex.getCode());
-            auditService.record(orgId, userId, "AI_REQUEST_FAILED", "AI_PROVIDER_CREDENTIAL", credential.getId().toString(),
-                    "FAILURE", null, Map.of("provider", credential.getProvider(), "model", credential.getModelId(),
-                            "errorCode", ex.getCode(), "latencyMs", latencyMs, "requestId", requestId));
-            throw ex;
-        }
+
+        ExecutionPlan plan = inShortTx(() -> {
+            var credential = loadCredential(userId);
+            return reserveAndBuildPlan(
+                    credential.getOrganizationId(), credential, userId, requestId, tokens,
+                    "ratvic.app.complete");
+        });
+        return executeReservedPlan(plan, prompt, tokens, true);
     }
 
     /**
-     * Server-side worker entry point. The caller must already have established the
-     * organization scope from a claimed tenant-scoped job; no browser can invoke this method.
+     * Server-side worker entrypoint. Shares the identical reservation, budget, and failure lifecycle.
      */
-    @Transactional(noRollbackFor = ApiException.class)
     public Map<String, Object> completeForOrganization(UUID organizationId, String prompt, Integer requestedTokens) {
         if (organizationId == null || prompt == null || prompt.isBlank() || prompt.length() > MAX_PROMPT_CHARS) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_PROMPT",
@@ -215,43 +249,253 @@ public class AiProviderGatewayService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_OUTPUT_LIMIT",
                     "The internal extraction output limit is invalid.");
         }
-        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
-        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
-                organizationId.toString());
-        var credential = repository.findByOrganizationId(organizationId).orElseThrow(() ->
-                new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_CONFIGURED",
-                        "Configure and verify a workspace AI provider before structured extraction."));
+        String requestId = normalizeRequestId(null);
+
+        ExecutionPlan plan = inShortTx(() -> {
+            bindOrgRls(organizationId);
+            var credential = repository.findByOrganizationId(organizationId).orElseThrow(() ->
+                    new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_CONFIGURED",
+                            "Configure and verify a workspace AI provider before structured extraction."));
+            return reserveAndBuildPlan(
+                    organizationId, credential, null, requestId, tokens,
+                    "ratvic.worker.structured_extraction");
+        });
+        return executeReservedPlan(plan, prompt, tokens, false);
+    }
+
+    private ExecutionPlan reserveAndBuildPlan(
+            UUID orgId,
+            AiProviderCredentialEntity credential,
+            UUID actorUserId,
+            String requestId,
+            int maxTokens,
+            String traceName) {
         if (!"ACTIVE".equals(credential.getStatus()) && !"VERIFIED".equals(credential.getStatus())) {
             throw new ApiException(HttpStatus.CONFLICT, "AI_PROVIDER_NOT_VERIFIED",
-                    "Verify the workspace AI provider before structured extraction.");
+                    "Verify the saved provider credential before running AI requests.");
         }
-        String requestId = normalizeRequestId(null);
+
+        // Serialize per-organization reservation and budget/RPM admission checks cleanly inside TX #1.
+        jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext('ai_org_quota:' || ?))", Long.class, orgId.toString());
+
+        // Guard against legacy V39 billed SUCCESS events that pre-dated ai_request_reservations.
+        Long legacySuccess = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ai_usage_events
+                WHERE organization_id = ? AND request_id = ? AND request_status = 'SUCCESS'
+                """, Long.class, orgId, requestId);
+        if (legacySuccess != null && legacySuccess > 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "AI_REQUEST_ALREADY_COMPLETED",
+                    "Request ID '" + requestId + "' already completed cleanly; generate a new requestId.");
+        }
+
+        AiGatewayPolicyEntity policy = policyRepository.findByOrganizationId(orgId).orElse(null);
+
+        List<Map<String, Object>> existingRes = jdbc.queryForList("""
+                SELECT id, status, attempt_count, max_attempts,
+                       (expires_at <= NOW()) AS expired
+                FROM ai_request_reservations
+                WHERE organization_id = ? AND request_id = ?
+                FOR UPDATE
+                """, orgId, requestId);
+
+        UUID reservationId;
+        if (!existingRes.isEmpty()) {
+            Map<String, Object> row = existingRes.get(0);
+            reservationId = (UUID) row.get("id");
+            String status = String.valueOf(row.get("status"));
+            int attempts = ((Number) row.get("attempt_count")).intValue();
+            int maxAttempts = ((Number) row.get("max_attempts")).intValue();
+            boolean expired = Boolean.TRUE.equals(row.get("expired"));
+
+            switch (status) {
+                case "SUCCESS" -> throw new ApiException(HttpStatus.CONFLICT, "AI_REQUEST_ALREADY_COMPLETED",
+                        "Request ID '" + requestId + "' already completed; duplicate execution blocked.");
+                case "AMBIGUOUS_TIMEOUT" -> throw new ApiException(HttpStatus.CONFLICT, "AI_REQUEST_OUTCOME_AMBIGUOUS",
+                        "Request ID '" + requestId + "' timed out after upstream dispatch; use a new requestId to avoid duplicate billing.");
+                case "IN_PROGRESS" -> {
+                    if (!expired) {
+                        throw new ApiException(HttpStatus.CONFLICT, "AI_REQUEST_IN_PROGRESS",
+                                "Request ID '" + requestId + "' is already in progress.");
+                    }
+                    // Stale reservation whose worker crashed mid-flight: fail closed so callers don't blindly double-bill.
+                    jdbc.update("""
+                            UPDATE ai_request_reservations
+                            SET status = 'AMBIGUOUS_TIMEOUT',
+                                last_error_code = 'AI_RESERVATION_EXPIRED',
+                                last_error_message = 'Execution lease expired before completion; outcome ambiguous.',
+                                completed_at = NOW(),
+                                updated_at = NOW()
+                            WHERE id = ?
+                            """, reservationId);
+                    insertFailureDiagnostic(orgId, credential.getId(), actorUserId, requestId,
+                            credential.getProvider(), credential.getModelId(), "AMBIGUOUS_TIMEOUT",
+                            "AI_RESERVATION_EXPIRED", "Execution lease expired before completion.", null, 0L);
+                    throw new ApiException(HttpStatus.CONFLICT, "AI_REQUEST_OUTCOME_AMBIGUOUS",
+                            "Previous attempt expired with an ambiguous upstream outcome; use a new requestId.");
+                }
+                case "FAILED" -> {
+                    if (attempts >= maxAttempts) {
+                        throw new ApiException(HttpStatus.CONFLICT, "AI_REQUEST_RETRY_EXHAUSTED",
+                                "Request ID '" + requestId + "' exhausted its " + maxAttempts + " allowed retry attempts.");
+                    }
+                    enforceRateAndSpendLimits(orgId, policy, credential, actorUserId, requestId, maxTokens);
+                    jdbc.update("""
+                            UPDATE ai_request_reservations
+                            SET status = 'IN_PROGRESS',
+                                attempt_count = attempt_count + 1,
+                                expires_at = NOW() + INTERVAL '2 minutes',
+                                updated_at = NOW()
+                            WHERE id = ?
+                            """, reservationId);
+                }
+                default -> throw new ApiException(HttpStatus.CONFLICT, "AI_REQUEST_CONFLICT",
+                        "Request ID cannot be executed from state: " + status);
+            }
+        } else {
+            enforceRateAndSpendLimits(orgId, policy, credential, actorUserId, requestId, maxTokens);
+            reservationId = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO ai_request_reservations
+                        (id, organization_id, request_id, user_id, provider, model_id, status,
+                         attempt_count, max_attempts, reserved_at, expires_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'IN_PROGRESS', 1, ?, NOW(), NOW() + INTERVAL '2 minutes')
+                    """, reservationId, orgId, requestId, actorUserId, credential.getProvider(),
+                    credential.getModelId(), DEFAULT_MAX_RETRIES);
+        }
+
+        return new ExecutionPlan(
+                reservationId,
+                orgId,
+                credential.getId(),
+                actorUserId,
+                requestId,
+                credential.getProvider(),
+                credential.getModelId(),
+                credential.getCustomEndpoint(),
+                crypto.decrypt(credential.getEncryptedSecret()),
+                policy,
+                traceName);
+    }
+
+    private Map<String, Object> executeReservedPlan(
+            ExecutionPlan plan, String prompt, int maxTokens, boolean userFacing) {
         long startNs = System.nanoTime();
+        String expectedRoute = resolveRoute(plan.provider(), plan.policy());
         try {
-            ProviderResult result = invokeForOrganization(organizationId, credential.getProvider(), credential.getModelId(),
-                    credential.getCustomEndpoint(), crypto.decrypt(credential.getEncryptedSecret()),
-                    prompt, tokens, "ratvic.worker.structured_extraction");
+            ProviderResult result = invokeWithPlan(plan, prompt, maxTokens);
             long latencyMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
             BigDecimal estimatedCostUsd = estimateCostUsd(result.inputTokens(), result.outputTokens());
-            recordUsageEvent(organizationId, credential.getId(), credential.getProvider(), result.effectiveModel(),
-                    result.inputTokens(), result.outputTokens(), estimatedCostUsd, result.route(),
-                    result.fallbackUsed(), requestId, null, null, "SUCCESS", latencyMs, null);
-            auditService.record(organizationId, null, "DOCUMENT_STRUCTURED_EXTRACTION_AI_COMPLETED",
-                    "AI_PROVIDER_CREDENTIAL", credential.getId().toString(), "SUCCESS", null,
-                    Map.of("provider", credential.getProvider(), "model", result.effectiveModel(),
-                            "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
-                            "gatewayRoute", result.route(), "fallbackUsed", result.fallbackUsed(),
-                            "latencyMs", latencyMs, "requestId", requestId, "traceId", result.traceId()));
-            return Map.of("provider", credential.getProvider(), "model", result.effectiveModel(),
-                    "output", result.text(), "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
-                    "gatewayRoute", result.route(), "fallbackUsed", result.fallbackUsed(),
-                    "latencyMs", latencyMs, "requestId", requestId, "traceId", result.traceId());
+
+            inShortTx(() -> {
+                bindOrgRls(plan.organizationId());
+                UUID eventId = recordSuccessUsageEvent(
+                        plan.organizationId(), plan.credentialId(), plan.provider(),
+                        result.effectiveModel(), result.inputTokens(), result.outputTokens(),
+                        estimatedCostUsd, result.route(), result.fallbackUsed(),
+                        plan.requestId(), null, plan.actorUserId(), latencyMs);
+                jdbc.update("""
+                        UPDATE ai_request_reservations
+                        SET status = 'SUCCESS',
+                            usage_event_id = COALESCE(usage_event_id, ?),
+                            last_error_code = NULL,
+                            last_error_message = NULL,
+                            completed_at = NOW(),
+                            updated_at = NOW()
+                        WHERE id = ?
+                        """, eventId, plan.reservationId());
+                auditService.record(
+                        plan.organizationId(),
+                        plan.actorUserId(),
+                        userFacing ? "AI_REQUEST_COMPLETED" : "DOCUMENT_STRUCTURED_EXTRACTION_AI_COMPLETED",
+                        "AI_PROVIDER_CREDENTIAL",
+                        plan.credentialId().toString(),
+                        "SUCCESS",
+                        null,
+                        Map.of("provider", plan.provider(), "model", result.effectiveModel(),
+                                "inputTokens", result.inputTokens(), "outputTokens", result.outputTokens(),
+                                "gatewayRoute", result.route(), "fallbackUsed", result.fallbackUsed(),
+                                "latencyMs", latencyMs, "requestId", plan.requestId(), "traceId", result.traceId()));
+                return null;
+            });
+
+            if (userFacing) {
+                return Map.of(
+                        "provider", plan.provider(),
+                        "model", result.effectiveModel(),
+                        "status", "COMPLETED",
+                        "output", result.text(),
+                        "requestId", plan.requestId(),
+                        "latencyMs", latencyMs,
+                        "gatewayRoute", result.route(),
+                        "fallbackUsed", result.fallbackUsed(),
+                        "traceId", result.traceId(),
+                        "usage", Map.of(
+                                "inputTokens", result.inputTokens(),
+                                "outputTokens", result.outputTokens(),
+                                "estimatedCostUsd", estimatedCostUsd == null ? 0 : estimatedCostUsd,
+                                "measured", result.inputTokens() >= 0 && result.outputTokens() >= 0));
+            }
+            return Map.of(
+                    "provider", plan.provider(),
+                    "model", result.effectiveModel(),
+                    "output", result.text(),
+                    "inputTokens", result.inputTokens(),
+                    "outputTokens", result.outputTokens(),
+                    "gatewayRoute", result.route(),
+                    "fallbackUsed", result.fallbackUsed(),
+                    "latencyMs", latencyMs,
+                    "requestId", plan.requestId(),
+                    "traceId", result.traceId());
         } catch (ApiException ex) {
             long latencyMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
-            recordUsageEvent(organizationId, credential.getId(), credential.getProvider(), credential.getModelId(),
-                    -1, -1, null, "DIRECT_PROVIDER", false, requestId, null, null,
-                    "FAILED", latencyMs, ex.getCode());
+            boolean ambiguousTimeout = "AI_PROVIDER_TIMEOUT".equals(ex.getCode());
+            String nextState = ambiguousTimeout ? "AMBIGUOUS_TIMEOUT" : "FAILED";
+            String safeErr = truncateSafeError(ex.getMessage());
+
+            inShortTx(() -> {
+                bindOrgRls(plan.organizationId());
+                jdbc.update("""
+                        UPDATE ai_request_reservations
+                        SET status = ?,
+                            last_error_code = ?,
+                            last_error_message = ?,
+                            completed_at = CASE WHEN ? THEN NOW() ELSE completed_at END,
+                            updated_at = NOW()
+                        WHERE id = ?
+                        """, nextState, ex.getCode(), safeErr, ambiguousTimeout, plan.reservationId());
+                insertFailureDiagnostic(
+                        plan.organizationId(), plan.credentialId(), plan.actorUserId(), plan.requestId(),
+                        plan.provider(), plan.model(), nextState, ex.getCode(), safeErr, expectedRoute, latencyMs);
+                if (userFacing) {
+                    auditService.record(plan.organizationId(), plan.actorUserId(), "AI_REQUEST_FAILED",
+                            "AI_PROVIDER_CREDENTIAL", plan.credentialId().toString(), "FAILURE", null,
+                            Map.of("provider", plan.provider(), "model", plan.model(),
+                                    "errorCode", ex.getCode(), "failureStatus", nextState,
+                                    "latencyMs", latencyMs, "requestId", plan.requestId()));
+                }
+                return null;
+            });
             throw ex;
+        } catch (RuntimeException ex) {
+            long latencyMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
+            String safeErr = truncateSafeError(ex.getClass().getSimpleName());
+            inShortTx(() -> {
+                bindOrgRls(plan.organizationId());
+                jdbc.update("""
+                        UPDATE ai_request_reservations
+                        SET status = 'FAILED',
+                            last_error_code = 'AI_PROVIDER_INVALID_RESPONSE',
+                            last_error_message = ?,
+                            updated_at = NOW()
+                        WHERE id = ?
+                        """, safeErr, plan.reservationId());
+                insertFailureDiagnostic(
+                        plan.organizationId(), plan.credentialId(), plan.actorUserId(), plan.requestId(),
+                        plan.provider(), plan.model(), "FAILED", "AI_PROVIDER_INVALID_RESPONSE",
+                        safeErr, expectedRoute, latencyMs);
+                return null;
+            });
+            throw providerFailure();
         }
     }
 
@@ -264,8 +508,7 @@ public class AiProviderGatewayService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getGatewayPolicyForOrganization(UUID orgId) {
-        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
-        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgId.toString());
+        bindOrgRls(orgId);
         AiGatewayPolicyEntity policy = policyRepository.findByOrganizationId(orgId).orElseGet(() -> {
             AiGatewayPolicyEntity def = new AiGatewayPolicyEntity();
             def.setOrganizationId(orgId);
@@ -294,15 +537,17 @@ public class AiProviderGatewayService {
 
     @Transactional
     public Map<String, Object> updateGatewayPolicyForOrganization(UUID orgId, UUID actorUserId, Map<String, Object> body) {
-        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
-        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgId.toString());
+        if (body == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST_BODY", "Gateway policy payload is required.");
+        }
+        bindOrgRls(orgId);
         AiGatewayPolicyEntity policy = policyRepository.findByOrganizationId(orgId).orElseGet(() -> {
             AiGatewayPolicyEntity created = new AiGatewayPolicyEntity();
             created.setOrganizationId(orgId);
             return created;
         });
         if (body.get("routingMode") != null) {
-            String mode = String.valueOf(body.get("routingMode")).trim().toUpperCase(java.util.Locale.ROOT);
+            String mode = String.valueOf(body.get("routingMode")).trim().toUpperCase(Locale.ROOT);
             if (!List.of("DIRECT", "LITELLM_PROXY").contains(mode)) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ROUTING_MODE",
                         "Routing mode must be DIRECT or LITELLM_PROXY.");
@@ -311,14 +556,25 @@ public class AiProviderGatewayService {
         }
         if (body.containsKey("preferredModel")) {
             String m = body.get("preferredModel") == null ? "" : String.valueOf(body.get("preferredModel")).trim();
-            policy.setPreferredModel(m.isEmpty() ? null : m.substring(0, Math.min(m.length(), 120)));
+            if (m.length() > 120) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_MODEL", "preferredModel must be 120 characters or fewer.");
+            }
+            policy.setPreferredModel(m.isEmpty() ? null : m);
         }
         if (body.containsKey("fallbackModel")) {
             String f = body.get("fallbackModel") == null ? "" : String.valueOf(body.get("fallbackModel")).trim();
-            policy.setFallbackModel(f.isEmpty() ? null : f.substring(0, Math.min(f.length(), 120)));
+            if (f.length() > 120) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AI_MODEL", "fallbackModel must be 120 characters or fewer.");
+            }
+            policy.setFallbackModel(f.isEmpty() ? null : f);
         }
         if (body.get("dailyBudgetUsd") != null) {
-            BigDecimal budget = new BigDecimal(String.valueOf(body.get("dailyBudgetUsd")));
+            BigDecimal budget;
+            try {
+                budget = new BigDecimal(String.valueOf(body.get("dailyBudgetUsd")).trim());
+            } catch (NumberFormatException ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BUDGET", "dailyBudgetUsd must be a valid decimal amount.");
+            }
             if (budget.signum() < 0) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BUDGET", "Daily budget must be non-negative.");
             }
@@ -361,27 +617,27 @@ public class AiProviderGatewayService {
 
     private ProviderResult invoke(
             String provider, String model, String customEndpoint, String key, String prompt, int maxTokens) {
-        return invokeForOrganization(null, provider, model, customEndpoint, key, prompt, maxTokens, "ratvic.ai.verify");
+        ExecutionPlan verifyPlan = new ExecutionPlan(
+                null, null, null, null, null, provider, model, customEndpoint, key, null, "ratvic.ai.verify");
+        return invokeWithPlan(verifyPlan, prompt, maxTokens);
     }
 
-    private ProviderResult invokeForOrganization(
-            UUID orgId, String provider, String model, String customEndpoint, String key,
-            String prompt, int maxTokens, String traceName) {
-        AiGatewayPolicyEntity policy = orgId == null
-                ? null
-                : policyRepository.findByOrganizationId(orgId).orElse(null);
-
-        if (orgId != null && policy != null) {
-            enforceRateAndSpendLimits(orgId, policy);
-        }
-
+    private String resolveRoute(String provider, AiGatewayPolicyEntity policy) {
         boolean useLiteLlm = liteLlmClient.isEnabled()
                 && List.of("OPENAI", "GEMINI", "ANTHROPIC").contains(provider)
                 && (policy == null || "LITELLM_PROXY".equalsIgnoreCase(policy.getRoutingMode()));
+        return useLiteLlm ? "LITELLM_PROXY" : "DIRECT_PROVIDER";
+    }
+
+    private ProviderResult invokeWithPlan(ExecutionPlan plan, String prompt, int maxTokens) {
+        UUID orgId = plan.organizationId();
+        String provider = plan.provider();
+        AiGatewayPolicyEntity policy = plan.policy();
+        boolean useLiteLlm = "LITELLM_PROXY".equals(resolveRoute(provider, policy));
         String route = useLiteLlm ? "LITELLM_PROXY" : "DIRECT_PROVIDER";
-        String primaryModel = (policy != null && policy.getPreferredModel() != null && !policy.getPreferredModel().isBlank())
+        String primaryModel = (policy != null && StringUtils.hasText(policy.getPreferredModel()))
                 ? policy.getPreferredModel().trim()
-                : model;
+                : plan.model();
         String effectiveModel = primaryModel;
         boolean fallbackUsed = false;
 
@@ -390,26 +646,28 @@ public class AiProviderGatewayService {
             String parseProvider = "OPENAI_COMPATIBLE".equals(provider) ? "OPENAI" : provider;
             if (useLiteLlm) {
                 try {
-                    response = liteLlmClient.complete(provider, primaryModel, key, prompt, maxTokens);
+                    response = liteLlmClient.complete(provider, primaryModel, plan.decryptedKey(), prompt, maxTokens);
                 } catch (RestClientResponseException | ResourceAccessException primaryEx) {
                     if (!shouldRetryWithFallback(policy, primaryModel, primaryEx)) {
                         throw primaryEx;
                     }
                     effectiveModel = policy.getFallbackModel().trim();
                     fallbackUsed = true;
-                    response = liteLlmClient.complete(provider, effectiveModel, key, prompt, maxTokens);
+                    response = liteLlmClient.complete(provider, effectiveModel, plan.decryptedKey(), prompt, maxTokens);
                 }
-                parseProvider = "OPENAI"; // LiteLLM normalizes responses to OpenAI ChatCompletions format.
+                parseProvider = "OPENAI";
             } else {
                 try {
-                    response = invokeDirectProvider(provider, primaryModel, customEndpoint, key, prompt, maxTokens);
-                } catch (RestClientResponseException | ResourceAccessException primaryEx) {
+                    response = invokeDirectProvider(
+                            provider, primaryModel, plan.customEndpoint(), plan.decryptedKey(), prompt, maxTokens);
+                } catch (RestClientResponseException | ResourceAccessException | ApiException primaryEx) {
                     if (!shouldRetryWithFallback(policy, primaryModel, primaryEx)) {
                         throw primaryEx;
                     }
                     effectiveModel = policy.getFallbackModel().trim();
                     fallbackUsed = true;
-                    response = invokeDirectProvider(provider, effectiveModel, customEndpoint, key, prompt, maxTokens);
+                    response = invokeDirectProvider(
+                            provider, effectiveModel, plan.customEndpoint(), plan.decryptedKey(), prompt, maxTokens);
                 }
             }
             String text = extractText(parseProvider, response);
@@ -427,26 +685,12 @@ public class AiProviderGatewayService {
                 default -> -1;
             };
             String traceId = langfuse.recordAiSpan(
-                    orgId, traceName, provider, effectiveModel, inputTokens, outputTokens, true,
+                    orgId, plan.traceName(), provider, effectiveModel, inputTokens, outputTokens, true,
                     Map.of("gatewayRoute", route, "fallbackUsed", fallbackUsed));
             return new ProviderResult(text.length() > 60_000 ? text.substring(0, 60_000) : text,
                     inputTokens, outputTokens, route, effectiveModel, fallbackUsed, traceId);
         } catch (RestClientResponseException ex) {
-            int status = ex.getStatusCode().value();
-            if (status == 401 || status == 403) {
-                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "AI_PROVIDER_AUTH_FAILED",
-                        "The provider rejected this API key (HTTP " + status + "). Check key validity and permissions.");
-            }
-            if (status == 429) {
-                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_PROVIDER_RATE_LIMITED",
-                        "The provider rate limit or account quota was reached. Try again later.");
-            }
-            if (status >= 500) {
-                throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_UNAVAILABLE",
-                        "The AI provider returned HTTP " + status + " and is temporarily unavailable.");
-            }
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_REQUEST_REJECTED",
-                    "The AI provider rejected the request (HTTP " + status + "). Check the selected model and request settings.");
+            throw mapHttpFailure(ex.getStatusCode().value());
         } catch (ResourceAccessException ex) {
             throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "AI_PROVIDER_TIMEOUT",
                     "The AI provider did not respond within the allowed timeout.");
@@ -457,15 +701,38 @@ public class AiProviderGatewayService {
         }
     }
 
+    private static ApiException mapHttpFailure(int status) {
+        if (status == 401 || status == 403) {
+            return new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "AI_PROVIDER_AUTH_FAILED",
+                    "The provider rejected this API key (HTTP " + status + "). Check key validity and permissions.");
+        }
+        if (status == 429) {
+            return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_PROVIDER_RATE_LIMITED",
+                    "The provider rate limit or account quota was reached. Try again later.");
+        }
+        if (status >= 500) {
+            return new ApiException(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_UNAVAILABLE",
+                    "The AI provider returned HTTP " + status + " and is temporarily unavailable.");
+        }
+        return new ApiException(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_REQUEST_REJECTED",
+                "The AI provider rejected the request (HTTP " + status + "). Check the selected model and request settings.");
+    }
+
     private static boolean shouldRetryWithFallback(AiGatewayPolicyEntity policy, String primaryModel, Exception primaryEx) {
         if (policy == null || !policy.isAllowFallbackModels()
                 || !StringUtils.hasText(policy.getFallbackModel())
                 || policy.getFallbackModel().trim().equalsIgnoreCase(primaryModel)) {
             return false;
         }
-        return !(primaryEx instanceof RestClientResponseException rce)
-                || rce.getStatusCode().value() == 429
-                || rce.getStatusCode().value() >= 500;
+        if (primaryEx instanceof RestClientResponseException rce) {
+            return rce.getStatusCode().value() == 429 || rce.getStatusCode().value() >= 500;
+        }
+        if (primaryEx instanceof ApiException apiEx) {
+            return "AI_PROVIDER_RATE_LIMITED".equals(apiEx.getCode())
+                    || "AI_PROVIDER_UNAVAILABLE".equals(apiEx.getCode())
+                    || "AI_PROVIDER_TIMEOUT".equals(apiEx.getCode());
+        }
+        return primaryEx instanceof ResourceAccessException;
     }
 
     private JsonNode invokeDirectProvider(
@@ -483,8 +750,8 @@ public class AiProviderGatewayService {
     private JsonNode openAiCompatible(
             String customEndpoint, String model, String key, String prompt, int maxTokens) {
         boolean prodEnv = adminSystemHealthService != null && adminSystemHealthService.isProductionEnvironment();
-        URI validated = ExternalUrlSecurityValidator.validatePublicUrl(customEndpoint, prodEnv, true);
-        String base = validated.toString().replaceAll("/+$", "");
+        URI validatedUri = ExternalUrlSecurityValidator.validatePublicUrl(customEndpoint, prodEnv, false);
+        String base = validatedUri.toString().replaceAll("/+$", "");
         String targetUrl;
         if (base.endsWith("/chat/completions")) {
             targetUrl = base;
@@ -493,21 +760,69 @@ public class AiProviderGatewayService {
         } else {
             targetUrl = base + "/v1/chat/completions";
         }
-        return client.post().uri(URI.create(targetUrl))
-                .contentType(MediaType.APPLICATION_JSON)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + key)
-                .body(Map.of("model", model, "messages", List.of(Map.of("role", "user", "content", prompt)),
-                        "max_tokens", maxTokens))
-                .retrieve().body(JsonNode.class);
+
+        try {
+            ObjectMapper mapper = objectMapper != null ? objectMapper : new ObjectMapper();
+            byte[] payload = mapper.writeValueAsBytes(Map.of(
+                    "model", model,
+                    "messages", List.of(Map.of("role", "user", "content", prompt)),
+                    "max_tokens", maxTokens));
+            PinnedHttpResponse res = ExternalUrlSecurityValidator.executePinnedRequest(
+                    targetUrl,
+                    prodEnv,
+                    "POST",
+                    Map.of(
+                            HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE,
+                            HttpHeaders.AUTHORIZATION, "Bearer " + key),
+                    payload,
+                    5000,
+                    25_000,
+                    customEndpointDnsResolver);
+            if (res.statusCode() < 200 || res.statusCode() >= 300) {
+                throw mapHttpFailure(res.statusCode());
+            }
+            return mapper.readTree(res.body());
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (SocketTimeoutException ex) {
+            throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "AI_PROVIDER_TIMEOUT",
+                    "The AI provider did not respond within the allowed timeout.");
+        } catch (IOException ex) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_UNAVAILABLE",
+                    "Unable to reach custom AI provider endpoint safely.");
+        }
     }
 
-    private void enforceRateAndSpendLimits(UUID orgId, AiGatewayPolicyEntity policy) {
+    private void enforceRateAndSpendLimits(
+            UUID orgId,
+            AiGatewayPolicyEntity policy,
+            AiProviderCredentialEntity credential,
+            UUID actorUserId,
+            String requestId,
+            int maxTokens) {
+        if (policy == null) {
+            return;
+        }
         int maxRpm = Math.max(1, policy.getMaxRequestsPerMinute());
-        Long recentCount = jdbc.queryForObject("""
+        Long succeededRecent = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM ai_usage_events
-                WHERE organization_id = ? AND created_at >= NOW() - INTERVAL '1 minute'
+                WHERE organization_id = ?
+                  AND request_status = 'SUCCESS'
+                  AND created_at >= NOW() - INTERVAL '1 minute'
                 """, Long.class, orgId);
-        if (recentCount != null && recentCount >= maxRpm) {
+        Long inFlightCount = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ai_request_reservations
+                WHERE organization_id = ?
+                  AND status = 'IN_PROGRESS'
+                  AND expires_at > NOW()
+                """, Long.class, orgId);
+        long activeCount = (succeededRecent == null ? 0L : succeededRecent)
+                + (inFlightCount == null ? 0L : inFlightCount);
+        if (activeCount >= maxRpm) {
+            insertFailureDiagnostic(orgId, credential.getId(), actorUserId, requestId,
+                    credential.getProvider(), credential.getModelId(), "FAILED", "AI_GATEWAY_RATE_LIMITED",
+                    "Workspace AI gateway rate limit (" + maxRpm + " requests/min) exceeded.",
+                    resolveRoute(credential.getProvider(), policy), 0L);
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_RATE_LIMITED",
                     "Workspace AI gateway rate limit (" + maxRpm + " requests/min) exceeded.");
         }
@@ -515,6 +830,10 @@ public class AiProviderGatewayService {
         BigDecimal dailyBudget = policy.getDailyBudgetUsd();
         if (dailyBudget != null) {
             if (dailyBudget.signum() <= 0) {
+                insertFailureDiagnostic(orgId, credential.getId(), actorUserId, requestId,
+                        credential.getProvider(), credential.getModelId(), "FAILED", "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
+                        "Workspace AI daily spend limit is set to $0.00; requests are blocked by policy.",
+                        resolveRoute(credential.getProvider(), policy), 0L);
                 throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
                         "Workspace AI daily spend limit is set to $0.00; requests are blocked by policy.");
             }
@@ -524,14 +843,22 @@ public class AiProviderGatewayService {
                       AND request_status = 'SUCCESS'
                       AND created_at >= DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC')
                     """, BigDecimal.class, orgId);
-            if (spendToday != null && spendToday.compareTo(dailyBudget) >= 0) {
+            BigDecimal inFlightReserve = inFlightCount != null && inFlightCount > 0
+                    ? estimateCostUsd(0, maxTokens).multiply(BigDecimal.valueOf(inFlightCount))
+                    : BigDecimal.ZERO;
+            BigDecimal effectiveSpend = (spendToday == null ? BigDecimal.ZERO : spendToday).add(inFlightReserve);
+            if (effectiveSpend.compareTo(dailyBudget) >= 0) {
+                insertFailureDiagnostic(orgId, credential.getId(), actorUserId, requestId,
+                        credential.getProvider(), credential.getModelId(), "FAILED", "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
+                        "Workspace AI daily spend limit ($" + dailyBudget.toPlainString() + ") reached.",
+                        resolveRoute(credential.getProvider(), policy), 0L);
                 throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_GATEWAY_DAILY_BUDGET_EXCEEDED",
                         "Workspace AI daily spend limit ($" + dailyBudget.toPlainString() + ") reached.");
             }
         }
     }
 
-    private void recordUsageEvent(
+    private UUID recordSuccessUsageEvent(
             UUID orgId,
             UUID credentialId,
             String provider,
@@ -544,31 +871,52 @@ public class AiProviderGatewayService {
             String requestId,
             UUID workspaceId,
             UUID userId,
-            String requestStatus,
-            long latencyMs,
-            String errorCategory) {
-        boolean isSuccess = "SUCCESS".equals(requestStatus);
-        Integer inTok = !isSuccess || inputTokens < 0 ? null : inputTokens;
-        Integer outTok = !isSuccess || outputTokens < 0 ? null : outputTokens;
+            long latencyMs) {
+        Integer inTok = inputTokens < 0 ? null : inputTokens;
+        Integer outTok = outputTokens < 0 ? null : outputTokens;
         Integer totalTok = (inTok == null || outTok == null) ? null : inTok + outTok;
+        UUID eventId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO ai_usage_events
-                    (organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens,
+                    (id, organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens,
                      estimated_cost_usd, gateway_route, fallback_used, request_id, workspace_id, user_id,
                      request_status, latency_ms, error_category)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT (organization_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUCCESS', ?, NULL)
+                ON CONFLICT (organization_id, request_id)
+                WHERE request_id IS NOT NULL AND request_status = 'SUCCESS'
+                DO NOTHING
                 """,
-                orgId, credentialId, provider, model, inTok, outTok, totalTok,
-                isSuccess ? estimatedCostUsd : null, route, fallbackUsed,
-                requestId, workspaceId, userId, requestStatus, latencyMs, errorCategory);
+                eventId, orgId, credentialId, provider, model, inTok, outTok, totalTok,
+                estimatedCostUsd, route, fallbackUsed, requestId, workspaceId, userId, latencyMs);
+        return eventId;
+    }
+
+    private void insertFailureDiagnostic(
+            UUID orgId,
+            UUID credentialId,
+            UUID userId,
+            String requestId,
+            String provider,
+            String model,
+            String failureStatus,
+            String errorCategory,
+            String errorMessage,
+            String route,
+            long latencyMs) {
+        jdbc.update("""
+                INSERT INTO ai_usage_failures
+                    (organization_id, credential_id, user_id, request_id, provider, model_id,
+                     failure_status, error_category, error_message, gateway_route, latency_ms)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                orgId, credentialId, userId, requestId, provider, model,
+                failureStatus, errorCategory, truncateSafeError(errorMessage), route, latencyMs);
     }
 
     private static BigDecimal estimateCostUsd(int inputTokens, int outputTokens) {
         if (inputTokens < 0 || outputTokens < 0) {
             return null;
         }
-        // Conservative metered blended rate ($0.50 / 1M input, $2.00 / 1M output) for policy budget accounting.
         BigDecimal inCost = BigDecimal.valueOf(inputTokens).multiply(new BigDecimal("0.0000005"));
         BigDecimal outCost = BigDecimal.valueOf(outputTokens).multiply(new BigDecimal("0.0000020"));
         return inCost.add(outCost).setScale(6, java.math.RoundingMode.HALF_UP);
@@ -618,10 +966,6 @@ public class AiProviderGatewayService {
         };
     }
 
-    private record ProviderResult(
-            String text, int inputTokens, int outputTokens, String route, String effectiveModel,
-            boolean fallbackUsed, String traceId) {}
-
     @Transactional(readOnly = true)
     public Map<String, Object> getUsage(UUID userId) {
         return getUsage(userId, null, null, 0, 20);
@@ -638,9 +982,7 @@ public class AiProviderGatewayService {
     public Map<String, Object> getPlatformUsageForAdmin(
             UUID organizationIdFilter, Instant from, Instant to, int page, int size) {
         if (organizationIdFilter != null) {
-            jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
-            jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
-                    organizationIdFilter.toString());
+            bindOrgRls(organizationIdFilter);
         } else {
             jdbc.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
         }
@@ -669,33 +1011,60 @@ public class AiProviderGatewayService {
             params.add(toTs);
         }
         Object[] args = params.toArray();
+        // Bind same filter args twice (events UNION ALL failures).
+        List<Object> dualParams = new ArrayList<>(params);
+        dualParams.addAll(params);
+        Object[] dualArgs = dualParams.toArray();
 
-        Map<String, Object> totals = jdbc.queryForMap("""
-                SELECT COUNT(*) FILTER (WHERE u.request_status = 'SUCCESS')::bigint AS requests,
-                       COUNT(*) FILTER (WHERE u.request_status = 'FAILED')::bigint AS failed_requests,
-                       COUNT(u.total_tokens) FILTER (WHERE u.request_status = 'SUCCESS')::bigint AS measured_requests,
-                       COALESCE(SUM(u.input_tokens) FILTER (WHERE u.request_status = 'SUCCESS'), 0)::bigint AS input_tokens,
-                       COALESCE(SUM(u.output_tokens) FILTER (WHERE u.request_status = 'SUCCESS'), 0)::bigint AS output_tokens,
-                       COALESCE(SUM(u.total_tokens) FILTER (WHERE u.request_status = 'SUCCESS'), 0)::bigint AS total_tokens,
-                       COALESCE(SUM(u.estimated_cost_usd) FILTER (WHERE u.request_status = 'SUCCESS'), 0)::numeric(12,6) AS estimated_cost_usd
-                FROM ai_usage_events u
-                """ + where, args);
+        String combinedCte = """
+                WITH unified_ai_events AS (
+                    SELECT u.id, u.organization_id, u.workspace_id, u.user_id,
+                           u.provider, u.model_id, u.request_id, u.request_status,
+                           u.input_tokens, u.output_tokens, u.total_tokens,
+                           u.estimated_cost_usd, u.latency_ms, u.error_category,
+                           u.gateway_route, u.fallback_used, u.created_at
+                    FROM ai_usage_events u
+                    """ + where + """
+                    UNION ALL
+                    SELECT f.id, f.organization_id, NULL::uuid AS workspace_id, f.user_id,
+                           f.provider, f.model_id, f.request_id, f.failure_status AS request_status,
+                           NULL::bigint AS input_tokens, NULL::bigint AS output_tokens, NULL::bigint AS total_tokens,
+                           NULL::numeric AS estimated_cost_usd, f.latency_ms, f.error_category,
+                           f.gateway_route, FALSE AS fallback_used, f.created_at
+                    FROM ai_usage_failures f
+                    """ + where.toString().replace("u.", "f.") + """
+                )
+                """;
 
-        List<Map<String, Object>> byProvider = jdbc.queryForList("""
-                SELECT u.provider, u.model_id AS model,
-                       COUNT(*) FILTER (WHERE u.request_status = 'SUCCESS')::bigint AS requests,
-                       COUNT(*) FILTER (WHERE u.request_status = 'FAILED')::bigint AS failed_requests,
-                       COUNT(u.total_tokens) FILTER (WHERE u.request_status = 'SUCCESS')::bigint AS measured_requests,
-                       COALESCE(SUM(u.input_tokens) FILTER (WHERE u.request_status = 'SUCCESS'), 0)::bigint AS input_tokens,
-                       COALESCE(SUM(u.output_tokens) FILTER (WHERE u.request_status = 'SUCCESS'), 0)::bigint AS output_tokens,
-                       COALESCE(SUM(u.total_tokens) FILTER (WHERE u.request_status = 'SUCCESS'), 0)::bigint AS total_tokens
-                FROM ai_usage_events u
-                """ + where + " GROUP BY u.provider, u.model_id ORDER BY u.provider, u.model_id", args);
+        Map<String, Object> totals = jdbc.queryForMap(combinedCte + """
+                SELECT COUNT(*) FILTER (WHERE request_status = 'SUCCESS')::bigint AS requests,
+                       COUNT(*) FILTER (WHERE request_status IN ('FAILED', 'AMBIGUOUS_TIMEOUT'))::bigint AS failed_requests,
+                       COUNT(total_tokens) FILTER (WHERE request_status = 'SUCCESS')::bigint AS measured_requests,
+                       COALESCE(SUM(input_tokens) FILTER (WHERE request_status = 'SUCCESS'), 0)::bigint AS input_tokens,
+                       COALESCE(SUM(output_tokens) FILTER (WHERE request_status = 'SUCCESS'), 0)::bigint AS output_tokens,
+                       COALESCE(SUM(total_tokens) FILTER (WHERE request_status = 'SUCCESS'), 0)::bigint AS total_tokens,
+                       COALESCE(SUM(estimated_cost_usd) FILTER (WHERE request_status = 'SUCCESS'), 0)::numeric(12,6) AS estimated_cost_usd
+                FROM unified_ai_events
+                """, dualArgs);
+
+        List<Map<String, Object>> byProvider = jdbc.queryForList(combinedCte + """
+                SELECT provider, model_id AS model,
+                       COUNT(*) FILTER (WHERE request_status = 'SUCCESS')::bigint AS requests,
+                       COUNT(*) FILTER (WHERE request_status IN ('FAILED', 'AMBIGUOUS_TIMEOUT'))::bigint AS failed_requests,
+                       COUNT(total_tokens) FILTER (WHERE request_status = 'SUCCESS')::bigint AS measured_requests,
+                       COALESCE(SUM(input_tokens) FILTER (WHERE request_status = 'SUCCESS'), 0)::bigint AS input_tokens,
+                       COALESCE(SUM(output_tokens) FILTER (WHERE request_status = 'SUCCESS'), 0)::bigint AS output_tokens,
+                       COALESCE(SUM(total_tokens) FILTER (WHERE request_status = 'SUCCESS'), 0)::bigint AS total_tokens
+                FROM unified_ai_events
+                GROUP BY provider, model_id
+                ORDER BY provider, model_id
+                """, dualArgs);
 
         Long totalEvents = jdbc.queryForObject(
-                "SELECT COUNT(*)::bigint FROM ai_usage_events u " + where, Long.class, args);
+                combinedCte + " SELECT COUNT(*)::bigint FROM unified_ai_events ",
+                Long.class, dualArgs);
 
-        List<Object> pageParams = new ArrayList<>(params);
+        List<Object> pageParams = new ArrayList<>(dualParams);
         pageParams.add(safeSize);
         pageParams.add(safePage * safeSize);
 
@@ -703,17 +1072,17 @@ public class AiProviderGatewayService {
                 ? " o.name AS organization_name, "
                 : " '' AS organization_name, ";
         String joinOrg = includeOrgInfo
-                ? " LEFT JOIN organizations o ON o.id = u.organization_id "
+                ? " LEFT JOIN organizations o ON o.id = e.organization_id "
                 : " ";
 
-        List<Map<String, Object>> events = jdbc.queryForList("""
-                SELECT u.id, u.organization_id, u.workspace_id, u.user_id,
+        List<Map<String, Object>> events = jdbc.queryForList(combinedCte + """
+                SELECT e.id, e.organization_id, e.workspace_id, e.user_id,
                        """ + selectOrg + """
-                       u.provider, u.model_id AS model, u.request_id, u.request_status,
-                       u.input_tokens, u.output_tokens, u.total_tokens, u.latency_ms,
-                       u.error_category, u.gateway_route, u.fallback_used, u.created_at
-                FROM ai_usage_events u
-                """ + joinOrg + where + " ORDER BY u.created_at DESC LIMIT ? OFFSET ?",
+                       e.provider, e.model_id AS model, e.request_id, e.request_status,
+                       e.input_tokens, e.output_tokens, e.total_tokens, e.latency_ms,
+                       e.error_category, e.gateway_route, e.fallback_used, e.created_at
+                FROM unified_ai_events e
+                """ + joinOrg + " ORDER BY e.created_at DESC, e.id DESC LIMIT ? OFFSET ?",
                 pageParams.toArray());
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -724,6 +1093,20 @@ public class AiProviderGatewayService {
         result.put("page", safePage);
         result.put("size", safeSize);
         return result;
+    }
+
+    private void bindOrgRls(UUID orgId) {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgId.toString());
+    }
+
+    private <T> T inShortTx(Supplier<T> work) {
+        if (transactionManager == null) {
+            return work.get();
+        }
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return tx.execute(status -> work.get());
     }
 
     private static String normalizeRequestId(String raw) {
@@ -745,4 +1128,17 @@ public class AiProviderGatewayService {
         return new ApiException(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_INVALID_RESPONSE",
                 "The AI provider returned an empty or unsupported response.");
     }
+
+    private record VerifySnapshot(
+            UUID credentialId, UUID organizationId, String provider, String model,
+            String customEndpoint, String decryptedKey) {}
+
+    private record ExecutionPlan(
+            UUID reservationId, UUID organizationId, UUID credentialId, UUID actorUserId,
+            String requestId, String provider, String model, String customEndpoint,
+            String decryptedKey, AiGatewayPolicyEntity policy, String traceName) {}
+
+    private record ProviderResult(
+            String text, int inputTokens, int outputTokens, String route, String effectiveModel,
+            boolean fallbackUsed, String traceId) {}
 }

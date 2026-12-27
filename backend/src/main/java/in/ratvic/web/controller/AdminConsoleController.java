@@ -7,9 +7,19 @@ import in.ratvic.security.ClientIpResolver;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.*;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -479,6 +489,40 @@ public class AdminConsoleController {
                 q, eventType, outcome, severity, organizationId, actorEmail, fromDate, toDate, page, size));
     }
 
+    @GetMapping("/audit-ledger/export")
+    public ResponseEntity<?> exportAuditLedger(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String eventType,
+            @RequestParam(required = false) String outcome,
+            @RequestParam(required = false) String severity,
+            @RequestParam(required = false) UUID organizationId,
+            @RequestParam(required = false) String actorEmail,
+            @RequestParam(required = false) Instant fromDate,
+            @RequestParam(required = false) Instant toDate,
+            @RequestParam(defaultValue = "json") String format) {
+        var export = auditSecurityService.exportLedger(
+                q, eventType, outcome, severity, organizationId, actorEmail, fromDate, toDate);
+        if ("csv".equalsIgnoreCase(format)) {
+            String csv = auditSecurityService.renderExportCsv(export);
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"ratvic-audit-ledger-" + export.exportedCount() + ".csv\"")
+                    .header("X-Export-Total-Count", String.valueOf(export.totalCount()))
+                    .header("X-Export-Returned-Count", String.valueOf(export.exportedCount()))
+                    .header("X-Export-Limit", String.valueOf(export.exportLimit()))
+                    .header("X-Export-Truncated", String.valueOf(export.truncated()))
+                    .contentType(MediaType.parseMediaType("text/csv; charset=utf-8"))
+                    .body(csv);
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("items", export.items());
+        body.put("exportedCount", export.exportedCount());
+        body.put("totalCount", export.totalCount());
+        body.put("exportLimit", export.exportLimit());
+        body.put("truncated", export.truncated());
+        return ResponseEntity.ok(body);
+    }
+
     @PatchMapping("/security-alerts/{id}")
     public ResponseEntity<SecurityAlertEntity> updateSecurityAlert(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
@@ -523,6 +567,35 @@ public class AdminConsoleController {
 
     // ---------- Admin Platform & Organization AI Credentials & Usage ----------
 
+    public record AdminOrganizationRefRequest(@NotNull UUID organizationId) {}
+
+    public record AdminAiByokRequest(
+            @NotNull UUID organizationId,
+            @NotBlank @Size(max = 40) String provider,
+            @Size(max = 120) String model,
+            @Size(max = 4096) String apiKey,
+            @Size(max = 500) String customEndpoint,
+            List<@Size(max = 40) String> allowedFallbackProviders,
+            Boolean isDefault) {}
+
+    public record AdminAiPolicyRequest(
+            @NotNull UUID organizationId,
+            @Size(max = 32) String routingMode,
+            @Size(max = 120) String preferredModel,
+            @Size(max = 120) String fallbackModel,
+            @DecimalMin("0.00") BigDecimal dailyBudgetUsd,
+            @Min(1) @Max(5000) Integer maxRequestsPerMinute,
+            Boolean allowFallbackModels,
+            Boolean redactPiiInTraces) {}
+
+    public record AdminConfigUpdateRequest(
+            @NotBlank @Size(max = 480) String configValue,
+            @Size(max = 400) String reason) {}
+
+    public record AdminRollbackRequest(
+            UUID historyId,
+            @Size(max = 400) String reason) {}
+
     @GetMapping("/ai-settings")
     public ResponseEntity<Map<String, Object>> getAdminAiSettings(
             @RequestParam UUID organizationId) {
@@ -530,31 +603,27 @@ public class AdminConsoleController {
     }
 
     @PutMapping("/ai-settings/byok")
-    @SuppressWarnings("unchecked")
     public ResponseEntity<Map<String, Object>> saveAdminAiSettings(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @RequestBody Map<String, Object> body,
+            @Valid @RequestBody AdminAiByokRequest body,
             HttpServletRequest req) {
-        UUID orgId = UUID.fromString(String.valueOf(body.get("organizationId")));
-        String provider = body.get("provider") == null ? null : String.valueOf(body.get("provider"));
-        String model = body.get("model") == null ? null : String.valueOf(body.get("model"));
-        String apiKey = body.get("apiKey") == null ? null : String.valueOf(body.get("apiKey"));
-        String customEndpoint = body.get("customEndpoint") == null ? null : String.valueOf(body.get("customEndpoint"));
-        List<String> fallbacks = body.get("allowedFallbackProviders") instanceof List<?> list
-                ? list.stream().map(String::valueOf).toList()
-                : null;
-        Boolean isDefault = body.get("isDefault") == null ? null : Boolean.valueOf(String.valueOf(body.get("isDefault")));
         return ResponseEntity.ok(aiCredentialService.saveByokForOrganization(
-                orgId, principal.getUserId(), provider, model, apiKey, customEndpoint, fallbacks, isDefault,
+                body.organizationId(),
+                principal.getUserId(),
+                body.provider(),
+                body.model(),
+                body.apiKey(),
+                body.customEndpoint(),
+                body.allowedFallbackProviders(),
+                body.isDefault(),
                 ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/ai-settings/verify")
     public ResponseEntity<Map<String, Object>> verifyAdminAiSettings(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @RequestBody Map<String, Object> body) {
-        UUID orgId = UUID.fromString(String.valueOf(body.get("organizationId")));
-        return ResponseEntity.ok(aiGatewayService.verifyForOrganization(orgId, principal.getUserId()));
+            @Valid @RequestBody AdminOrganizationRefRequest body) {
+        return ResponseEntity.ok(aiGatewayService.verifyForOrganization(body.organizationId(), principal.getUserId()));
     }
 
     @DeleteMapping("/ai-settings")
@@ -574,9 +643,17 @@ public class AdminConsoleController {
     @PutMapping("/ai-settings/policy")
     public ResponseEntity<Map<String, Object>> updateAdminAiPolicy(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @RequestBody Map<String, Object> body) {
-        UUID orgId = UUID.fromString(String.valueOf(body.get("organizationId")));
-        return ResponseEntity.ok(aiGatewayService.updateGatewayPolicyForOrganization(orgId, principal.getUserId(), body));
+            @Valid @RequestBody AdminAiPolicyRequest body) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        if (body.routingMode() != null) payload.put("routingMode", body.routingMode());
+        if (body.preferredModel() != null) payload.put("preferredModel", body.preferredModel());
+        if (body.fallbackModel() != null) payload.put("fallbackModel", body.fallbackModel());
+        if (body.dailyBudgetUsd() != null) payload.put("dailyBudgetUsd", body.dailyBudgetUsd());
+        if (body.maxRequestsPerMinute() != null) payload.put("maxRequestsPerMinute", body.maxRequestsPerMinute());
+        if (body.allowFallbackModels() != null) payload.put("allowFallbackModels", body.allowFallbackModels());
+        if (body.redactPiiInTraces() != null) payload.put("redactPiiInTraces", body.redactPiiInTraces());
+        return ResponseEntity.ok(aiGatewayService.updateGatewayPolicyForOrganization(
+                body.organizationId(), principal.getUserId(), payload));
     }
 
     @GetMapping("/ai-usage")
@@ -593,23 +670,21 @@ public class AdminConsoleController {
     public ResponseEntity<Map<String, Object>> updateConfig(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable String configKey,
-            @RequestBody Map<String, Object> body,
+            @Valid @RequestBody AdminConfigUpdateRequest body,
             HttpServletRequest req) {
-        String newValue = String.valueOf(body.getOrDefault("configValue", ""));
-        String reason = body.get("reason") != null ? String.valueOf(body.get("reason")) : null;
         return ResponseEntity.ok(systemHealthService.updateConfig(
-                principal.getUserId(), principal.getEmail(), configKey, newValue, reason, ClientIpResolver.resolve(req)));
+                principal.getUserId(), principal.getEmail(), configKey, body.configValue(), body.reason(),
+                ClientIpResolver.resolve(req)));
     }
 
     @PostMapping("/system-config/{configKey}/rollback")
     public ResponseEntity<Map<String, Object>> rollbackConfig(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
             @PathVariable String configKey,
-            @RequestBody(required = false) Map<String, Object> body,
+            @Valid @RequestBody(required = false) AdminRollbackRequest body,
             HttpServletRequest req) {
-        UUID historyId = body != null && body.get("historyId") != null
-                ? UUID.fromString(String.valueOf(body.get("historyId"))) : null;
-        String reason = body != null && body.get("reason") != null ? String.valueOf(body.get("reason")) : null;
+        UUID historyId = body != null ? body.historyId() : null;
+        String reason = body != null ? body.reason() : null;
         return ResponseEntity.ok(systemHealthService.rollbackConfig(
                 principal.getUserId(), principal.getEmail(), configKey, historyId, reason, ClientIpResolver.resolve(req)));
     }

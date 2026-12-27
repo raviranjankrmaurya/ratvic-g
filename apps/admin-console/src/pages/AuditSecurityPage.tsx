@@ -28,6 +28,14 @@ export function AuditSecurityPage() {
   const [actorEmailFilter, setActorEmailFilter] = useState("");
   const [page, setPage] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<unknown>(null);
+  const [exportNotice, setExportNotice] = useState<{
+    exportedCount: number;
+    totalCount: number;
+    exportLimit: number;
+    truncated: boolean;
+    format: "JSON" | "CSV";
+  } | null>(null);
   const [inspectedLog, setInspectedLog] = useState<AuditLedgerRow | null>(null);
   const [alertTarget, setAlertTarget] = useState<{ alert: SecurityAlertItem; nextStatus: string } | null>(null);
 
@@ -73,23 +81,61 @@ export function AuditSecurityPage() {
   async function exportJson() {
     if (!data) return;
     setExporting(true);
+    setExportError(null);
     try {
-      const full = await apiClient.admin.queryAuditLedger({
+      const full = await apiClient.admin.exportAuditLedgerJson({
         q: search || undefined,
         eventType: eventTypeFilter.trim() || undefined,
         actorEmail: actorEmailFilter.trim() || undefined,
         severity: severityFilter || undefined,
         outcome: outcomeFilter || undefined,
-        page: 0,
-        size: 500,
       });
-      const blob = new Blob([JSON.stringify(full.items, null, 2)], { type: "application/json" });
+      const blob = new Blob([JSON.stringify(full, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `ratvic-audit-ledger-filtered-${full.items.length}.json`;
+      a.download = `ratvic-audit-ledger-filtered-${full.exportedCount}.json`;
       a.click();
       URL.revokeObjectURL(url);
+      setExportNotice({
+        exportedCount: full.exportedCount,
+        totalCount: full.totalCount,
+        exportLimit: full.exportLimit,
+        truncated: full.truncated,
+        format: "JSON",
+      });
+    } catch (err) {
+      setExportError(err);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function exportCsv() {
+    if (!data) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const sp = new URLSearchParams({ format: "csv" });
+      if (search) sp.set("q", search);
+      if (eventTypeFilter.trim()) sp.set("eventType", eventTypeFilter.trim());
+      if (actorEmailFilter.trim()) sp.set("actorEmail", actorEmailFilter.trim());
+      if (severityFilter) sp.set("severity", severityFilter);
+      if (outcomeFilter) sp.set("outcome", outcomeFilter);
+      const exportedCount = Math.min(data.totalCount, 500);
+      await apiClient.downloadFile(
+        `/api/v1/admin/audit-ledger/export?${sp.toString()}`,
+        `ratvic-audit-ledger-filtered-${exportedCount}.csv`
+      );
+      setExportNotice({
+        exportedCount,
+        totalCount: data.totalCount,
+        exportLimit: 500,
+        truncated: data.totalCount > 500,
+        format: "CSV",
+      });
+    } catch (err) {
+      setExportError(err);
     } finally {
       setExporting(false);
     }
@@ -188,11 +234,44 @@ export function AuditSecurityPage() {
               </div>
             }
             rightAction={
-              <SecondaryButton onClick={() => void exportJson()} disabled={exporting || !data || data.items.length === 0} className="px-3 py-1.5 text-xs">
-                <Download className="h-3.5 w-3.5" /> {exporting ? "Exporting..." : "Export Redacted JSON"}
-              </SecondaryButton>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[11px] text-[#94A3B8]">Max export: 500 rows</span>
+                <SecondaryButton
+                  onClick={() => void exportCsv()}
+                  disabled={exporting || !data || data.items.length === 0}
+                  className="px-3 py-1.5 text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export CSV
+                </SecondaryButton>
+                <SecondaryButton
+                  onClick={() => void exportJson()}
+                  disabled={exporting || !data || data.items.length === 0}
+                  className="px-3 py-1.5 text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" /> {exporting ? "Exporting..." : "Export Redacted JSON"}
+                </SecondaryButton>
+              </div>
             }
           />
+
+          {Boolean(exportError) && <QueryErrorBanner error={exportError} />}
+
+          {exportNotice && (
+            <div
+              role="status"
+              className={`rounded-2xl border px-4 py-2.5 text-xs ${
+                exportNotice.truncated
+                  ? "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]"
+                  : "border-[#22C55E]/30 bg-[#22C55E]/10 text-[#3DDC97]"
+              }`}
+            >
+              Exported <strong>{exportNotice.exportedCount}</strong> of{" "}
+              <strong>{exportNotice.totalCount}</strong> matching audit records ({exportNotice.format}).
+              {exportNotice.truncated
+                ? ` Results were truncated at the ${exportNotice.exportLimit}-record safety limit; narrow your date, severity, or event filters to export older records.`
+                : " Full matching filter set exported without truncation."}
+            </div>
+          )}
 
           {isLoading ? (
             <LoadingSkeleton rows={6} />

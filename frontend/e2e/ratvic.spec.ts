@@ -871,7 +871,7 @@ test.describe("RATVIC Platform E2E", () => {
       }
       if (url.includes("/api/v1/admin/ai-settings/policy")) {
         return route.fulfill({
-          json: { routingMode: "BYOK_ONLY", preferredModel: "gpt-4o-mini", fallbackModel: "", dailyBudgetUsd: 25, maxRequestsPerMinute: 30, allowFallbackModels: true, redactPiiInTraces: true },
+          json: { routingMode: "DIRECT", preferredModel: "gpt-4o-mini", fallbackModel: "", dailyBudgetUsd: 25, maxRequestsPerMinute: 30, allowFallbackModels: true, redactPiiInTraces: true },
         });
       }
       if (url.includes("/api/v1/admin/ai-settings")) {
@@ -891,9 +891,12 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(adminPage.getByRole("heading", { name: "System Configuration & Runtime Health" })).toBeVisible();
     await expect(adminPage.getByText("DOCLING_DOCUMENT_WORKER")).toBeVisible();
     await expect(adminPage.getByText("NOT_CONFIGURED").first()).toBeVisible();
+    await expect(adminPage.locator("#admin-preferred-model")).toBeVisible();
     const overflowConsole = await adminPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     expect(overflowConsole).toBe(false);
     await adminPage.getByRole("button", { name: /Check now/i }).first().click();
+    await adminPage.getByRole("button", { name: /Config & Docs/i }).first().click();
+    await expect(adminPage.getByRole("link", { name: /Document Intelligence|Deterministic Invoice|AI Governance/i })).toBeVisible();
     await adminCtx.close();
 
     // 2. Customer App Settings BYOK + OPENAI_COMPATIBLE mobile check
@@ -913,7 +916,11 @@ test.describe("RATVIC Platform E2E", () => {
         return route.fulfill({ json: { id: "org-1", name: "Acme Mfg", slug: "acme-mfg", memberRole: "OWNER", createdAt: "2026-12-01T00:00:00Z" } });
       }
       if (url.includes("/api/v1/app/ai-settings/policy")) {
-        return route.fulfill({ json: { routingMode: "BYOK_ONLY", preferredModel: "", fallbackModel: "", dailyBudgetUsd: 25, maxRequestsPerMinute: 30, allowFallbackModels: true, redactPiiInTraces: true, liteLlmEnabled: false, langfuseEnabled: false } });
+        if (route.request().method() === "PUT") {
+          const reqBody = route.request().postDataJSON() as Record<string, unknown>;
+          return route.fulfill({ json: { ...reqBody, liteLlmEnabled: false, langfuseEnabled: false } });
+        }
+        return route.fulfill({ json: { routingMode: "DIRECT", preferredModel: "", fallbackModel: "", dailyBudgetUsd: 25, maxRequestsPerMinute: 30, allowFallbackModels: true, redactPiiInTraces: true, liteLlmEnabled: false, langfuseEnabled: false } });
       }
       if (url.includes("/api/v1/app/ai-settings/usage")) {
         return route.fulfill({ json: { totals: { requests: 0, failed_requests: 0, input_tokens: 0, output_tokens: 0, total_tokens: 0 }, byProvider: [], events: [], totalEvents: 0 } });
@@ -933,6 +940,11 @@ test.describe("RATVIC Platform E2E", () => {
     await appPage.goto(`${appUrl}/settings`);
     await expect(appPage.getByRole("heading", { name: "Organization Settings" })).toBeVisible();
     await expect(appPage.getByText(/AI Provider Credentials/i)).toBeVisible();
+    const modeOptions = await appPage.locator("#pol-mode option").allInnerTexts();
+    expect(modeOptions.join("|")).toContain("DIRECT");
+    expect(modeOptions.join("|")).toContain("LITELLM_PROXY");
+    expect(modeOptions.join("|")).not.toContain("BYOK_ONLY");
+    expect(modeOptions.join("|")).not.toContain("FAILOVER");
     const overflowApp = await appPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     expect(overflowApp).toBe(false);
     await appCtx.close();

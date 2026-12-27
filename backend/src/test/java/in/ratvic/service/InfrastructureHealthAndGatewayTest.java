@@ -5,16 +5,24 @@ package in.ratvic.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import in.ratvic.config.AiStackStartupValidator;
 import in.ratvic.config.RatvicProperties;
+import in.ratvic.domain.InfrastructureHealthCheckEntity;
 import in.ratvic.domain.OrganizationMemberEntity;
+import in.ratvic.repository.ConfigurationChangeHistoryRepository;
+import in.ratvic.repository.InfrastructureHealthCheckRepository;
 import in.ratvic.repository.OrganizationMemberRepository;
+import in.ratvic.repository.SystemConfigurationRepository;
 import in.ratvic.security.CorrelationIdFilter;
 import in.ratvic.service.AiStackProbeSupport.ProbeSnapshot;
 import in.ratvic.service.AiStackProbeSupport.ServiceCircuitBreaker;
@@ -313,6 +321,48 @@ class InfrastructureHealthAndGatewayTest {
             MDC.remove(CorrelationIdFilter.MDC_KEY);
             server.stop(0);
         }
+    }
+
+    @Test
+    void runSingleHealthProbeExecutesOnlyTargetServiceAndSkipsUnrelatedProbes() {
+        SystemConfigurationRepository cfgRepo = mock(SystemConfigurationRepository.class);
+        ConfigurationChangeHistoryRepository histRepo = mock(ConfigurationChangeHistoryRepository.class);
+        InfrastructureHealthCheckRepository healthRepo = mock(InfrastructureHealthCheckRepository.class);
+        when(healthRepo.findById(anyString())).thenReturn(Optional.empty());
+        when(healthRepo.save(any(InfrastructureHealthCheckEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        RustEngineClient rustClient = mock(RustEngineClient.class);
+        DoclingClient doclingClient = mock(DoclingClient.class);
+        AgentOrchestratorClient orchClient = mock(AgentOrchestratorClient.class);
+        LiteLlmGatewayClient llmClient = mock(LiteLlmGatewayClient.class);
+        when(doclingClient.probeHealth(anyBoolean())).thenReturn(new ProbeSnapshot(
+                "DISABLED", false, false, "http://localhost:8091", 0L,
+                "DISABLED_BY_FLAG", "NOT_DEPLOYED_DISABLED", "Docling disabled.", Map.of()));
+
+        AdminSystemHealthService service = new AdminSystemHealthService(
+                cfgRepo,
+                histRepo,
+                healthRepo,
+                rustClient,
+                new RatvicProperties(),
+                Optional.empty(),
+                mock(JdbcTemplate.class),
+                mock(AuditService.class),
+                new ObjectMapper());
+        service.setAiStackClients(doclingClient, orchClient, llmClient);
+
+        Map<String, Object> result = service.runSingleHealthProbe("DOCLING_DOCUMENT_WORKER");
+        assertThat(result.get("serviceName")).isEqualTo("DOCLING_DOCUMENT_WORKER");
+        assertThat(result.get("status")).isEqualTo("DISABLED");
+
+        verify(doclingClient, times(1)).probeHealth(anyBoolean());
+        verify(orchClient, never()).probeHealth(anyBoolean());
+        verify(llmClient, never()).probeHealth(anyBoolean());
+        verify(rustClient, never()).probeHealth();
+
+        assertThatThrownBy(() -> service.runSingleHealthProbe("NON_EXISTENT_SERVICE"))
+                .isInstanceOf(ApiException.class)
+                .hasFieldOrPropertyWithValue("code", "SERVICE_PROBE_NOT_FOUND");
     }
 
     private static void writeJson(com.sun.net.httpserver.HttpExchange ex, int status, String body)

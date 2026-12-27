@@ -690,7 +690,7 @@ export function OrganizationSettingsPage() {
   const [removingKey, setRemovingKey] = useState(false);
   const [confirmDeleteAiKey, setConfirmDeleteAiKey] = useState(false);
   const [verifyingKey, setVerifyingKey] = useState(false);
-  const [routingMode, setRoutingMode] = useState("BYOK_ONLY");
+  const [routingMode, setRoutingMode] = useState<"DIRECT" | "LITELLM_PROXY">("DIRECT");
   const [preferredModel, setPreferredModel] = useState("");
   const [fallbackModel, setFallbackModel] = useState("");
   const [dailyBudgetUsd, setDailyBudgetUsd] = useState("25");
@@ -698,6 +698,7 @@ export function OrganizationSettingsPage() {
   const [allowFallbackModels, setAllowFallbackModels] = useState(true);
   const [redactPiiInTraces, setRedactPiiInTraces] = useState(true);
   const [savingPolicy, setSavingPolicy] = useState(false);
+  const [policyError, setPolicyError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   useEffect(() => {
@@ -747,7 +748,7 @@ export function OrganizationSettingsPage() {
 
   useEffect(() => {
     if (aiPolicy) {
-      setRoutingMode(String(aiPolicy.routingMode || "BYOK_ONLY"));
+      setRoutingMode(aiPolicy.routingMode === "LITELLM_PROXY" ? "LITELLM_PROXY" : "DIRECT");
       setPreferredModel(String(aiPolicy.preferredModel || ""));
       setFallbackModel(String(aiPolicy.fallbackModel || ""));
       setDailyBudgetUsd(String(aiPolicy.dailyBudgetUsd ?? 25));
@@ -1228,16 +1229,20 @@ export function OrganizationSettingsPage() {
                 </span>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-2">
-                <SelectField id="pol-mode" label="Routing Mode" value={routingMode} onChange={(e) => setRoutingMode(e.target.value)}>
-                  <option value="BYOK_ONLY">BYOK_ONLY</option>
-                  <option value="LITELLM_GATEWAY">LITELLM_GATEWAY</option>
-                  <option value="FAILOVER">FAILOVER</option>
+                <SelectField id="pol-mode" label="Routing Mode" value={routingMode} onChange={(e) => setRoutingMode(e.target.value === "LITELLM_PROXY" ? "LITELLM_PROXY" : "DIRECT")}>
+                  <option value="DIRECT">DIRECT (Backend HTTPS)</option>
+                  <option value="LITELLM_PROXY">LITELLM_PROXY</option>
                 </SelectField>
                 <TextInput id="pol-pref" label="Preferred Model" value={preferredModel} onChange={(e) => setPreferredModel(e.target.value)} placeholder="Optional override" />
                 <TextInput id="pol-fb" label="Fallback Model" value={fallbackModel} onChange={(e) => setFallbackModel(e.target.value)} placeholder="Optional fallback" />
                 <TextInput id="pol-budget" label="Daily Spend Cap (USD)" type="number" step="0.01" value={dailyBudgetUsd} onChange={(e) => setDailyBudgetUsd(e.target.value)} />
                 <TextInput id="pol-rpm" label="Max Requests / Min" type="number" value={maxRequestsPerMinute} onChange={(e) => setMaxRequestsPerMinute(e.target.value)} />
               </div>
+              {policyError && (
+                <p role="alert" className="rounded border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-2 text-xs text-[#EF4444]">
+                  {policyError}
+                </p>
+              )}
               <div className="flex flex-wrap gap-4">
                 <label className="flex items-center gap-1.5 text-[11px] text-[#E8EDF2]">
                   <input type="checkbox" checked={allowFallbackModels} onChange={(e) => setAllowFallbackModels(e.target.checked)} />
@@ -1254,6 +1259,7 @@ export function OrganizationSettingsPage() {
                 disabled={savingPolicy}
                 onClick={async () => {
                   setSavingPolicy(true);
+                  setPolicyError(null);
                   try {
                     await apiClient.app.updateAiGatewayPolicy({
                       routingMode,
@@ -1267,7 +1273,9 @@ export function OrganizationSettingsPage() {
                     await refetchAiPolicy();
                     setToast({ variant: "success", title: "AI Gateway policy updated." });
                   } catch (err) {
-                    setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Failed to save AI policy." });
+                    const msg = err instanceof ApiError ? err.message : "Failed to save AI policy.";
+                    setPolicyError(msg);
+                    setToast({ variant: "error", title: msg });
                   } finally {
                     setSavingPolicy(false);
                   }

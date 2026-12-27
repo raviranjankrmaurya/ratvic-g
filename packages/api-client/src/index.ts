@@ -18,6 +18,7 @@ import type {
   AgentWorkflowRunItem,
   ArticleItem,
   AudienceSegmentItem,
+  AuditLedgerExportResponse,
   AuditLedgerResponse,
   AuditLogRecord,
   AuthMessageResponse,
@@ -778,6 +779,8 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         severity?: string;
         organizationId?: string;
         actorEmail?: string;
+        fromDate?: string;
+        toDate?: string;
         page?: number;
         size?: number;
       }) => {
@@ -788,10 +791,33 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         if (params?.severity) sp.set("severity", params.severity);
         if (params?.organizationId) sp.set("organizationId", params.organizationId);
         if (params?.actorEmail) sp.set("actorEmail", params.actorEmail);
+        if (params?.fromDate) sp.set("fromDate", params.fromDate);
+        if (params?.toDate) sp.set("toDate", params.toDate);
         if (params?.page !== undefined) sp.set("page", String(params.page));
         if (params?.size !== undefined) sp.set("size", String(params.size));
         const qs = sp.toString();
         return request<AuditLedgerResponse>(`/api/v1/admin/audit-ledger${qs ? `?${qs}` : ""}`);
+      },
+      exportAuditLedgerJson: (params?: {
+        q?: string;
+        eventType?: string;
+        outcome?: string;
+        severity?: string;
+        organizationId?: string;
+        actorEmail?: string;
+        fromDate?: string;
+        toDate?: string;
+      }) => {
+        const sp = new URLSearchParams({ format: "json" });
+        if (params?.q) sp.set("q", params.q);
+        if (params?.eventType) sp.set("eventType", params.eventType);
+        if (params?.outcome) sp.set("outcome", params.outcome);
+        if (params?.severity) sp.set("severity", params.severity);
+        if (params?.organizationId) sp.set("organizationId", params.organizationId);
+        if (params?.actorEmail) sp.set("actorEmail", params.actorEmail);
+        if (params?.fromDate) sp.set("fromDate", params.fromDate);
+        if (params?.toDate) sp.set("toDate", params.toDate);
+        return request<AuditLedgerExportResponse>(`/api/v1/admin/audit-ledger/export?${sp.toString()}`);
       },
       updateSecurityAlert: (id: string, status: string, resolutionNote?: string) =>
         request<SecurityAlertItem>(`/api/v1/admin/security-alerts/${id}`, {

@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -357,11 +358,26 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
         assertThat(foundProj.get("computedHealth").asText()).isEqualTo("AT_RISK");
 
         // 7. Fail-closed webhook signature & SSRF/RBAC hardening
-        mockMvc.perform(post("/api/v1/webhooks/resend")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"email.delivered\"}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("INVALID_WEBHOOK_SIGNATURE"));
+        Long suppressionsBefore = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM email_suppressions", Long.class);
+        for (String webhookPath : List.of("/api/v1/webhooks/resend", "/api/v1/public/resend-webhook")) {
+            mockMvc.perform(post(webhookPath)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"type\":\"email.bounced\",\"data\":{\"email_id\":\"msg-unsigned\"}}"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_WEBHOOK_SIGNATURE"));
+
+            // Even with forged svix headers while RESEND_WEBHOOK_SECRET is blank -> fail closed
+            mockMvc.perform(post(webhookPath)
+                            .header("svix-id", "svix-forged-1")
+                            .header("svix-timestamp", String.valueOf(Instant.now().getEpochSecond()))
+                            .header("svix-signature", "v1,forgedsig")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"type\":\"email.complained\",\"data\":{\"email_id\":\"msg-forged\"}}"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_WEBHOOK_SIGNATURE"));
+        }
+        Long suppressionsAfter = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM email_suppressions", Long.class);
+        assertThat(suppressionsAfter).isEqualTo(suppressionsBefore);
 
         mockMvc.perform(get("/api/v1/admin/ai-usage").cookie(memberAccess))
                 .andExpect(status().isForbidden());
@@ -379,5 +395,251 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
                         .content("{\"provider\":\"SSRF ULA\",\"endpointUrl\":\"http://[fd00:ec2::254]/latest\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("UNSAFE_EXTERNAL_URL"));
+
+        // 8. Input validation returns HTTP 400 (never 500) on malformed UUID / body / query parameters
+        mockMvc.perform(post("/api/v1/admin/ai-settings/verify")
+                        .cookie(adminAccess)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"organizationId\":\"not-a-uuid\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/admin/ai-settings?organizationId=not-a-uuid")
+                        .cookie(adminAccess))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER_TYPE"));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/admin/ai-settings/byok")
+                        .cookie(adminAccess)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"provider\":\"OPENAI\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // 9. SQL-level audit ledger pagination, tie-broken deterministic ordering, org filter & export truncation metadata
+        UUID auditOrgA = UUID.randomUUID();
+        UUID auditOrgB = UUID.randomUUID();
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
+            jdbcTemplate.update(
+                    "INSERT INTO organizations (id, name, slug) VALUES (?, 'Audit Page Org A', ?)",
+                    auditOrgA, "audit-a-" + auditOrgA.toString().substring(0, 6));
+            jdbcTemplate.update(
+                    "INSERT INTO organizations (id, name, slug) VALUES (?, 'Audit Page Org B', ?)",
+                    auditOrgB, "audit-b-" + auditOrgB.toString().substring(0, 6));
+            Instant baseTs = Instant.parse("2026-12-20T00:00:00Z");
+            for (int i = 0; i < 25; i++) {
+                UUID targetOrg = (i % 2 == 0) ? auditOrgA : auditOrgB;
+                jdbcTemplate.update("""
+                        INSERT INTO audit_logs (id, organization_id, event_type, resource_type, resource_id, outcome, severity, actor_email, created_at)
+                        VALUES (?, ?, ?, 'RECONCILIATION', ?, 'SUCCESS', 'INFO', ?, ?)
+                        """,
+                        UUID.randomUUID(),
+                        targetOrg,
+                        "AUDIT_PAGE_EVENT_" + String.format("%02d", i),
+                        "res-" + i,
+                        "auditor@ratvic.example",
+                        java.sql.Timestamp.from(baseTs.plusSeconds(i / 2))); // Intentional timestamp ties to test tie-breaker
+            }
+        });
+
+        MvcResult page0Res = mockMvc.perform(get("/api/v1/admin/audit-ledger?eventType=AUDIT_PAGE_EVENT_&page=0&size=10")
+                        .cookie(adminAccess))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCount").value(25))
+                .andExpect(jsonPath("$.totalPages").value(3))
+                .andExpect(jsonPath("$.items.length()").value(10))
+                .andReturn();
+        MvcResult page1Res = mockMvc.perform(get("/api/v1/admin/audit-ledger?eventType=AUDIT_PAGE_EVENT_&page=1&size=10")
+                        .cookie(adminAccess))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(10))
+                .andReturn();
+        JsonNode p0Items = objectMapper.readTree(page0Res.getResponse().getContentAsString()).get("items");
+        JsonNode p1Items = objectMapper.readTree(page1Res.getResponse().getContentAsString()).get("items");
+        java.util.Set<String> seenIds = new java.util.HashSet<>();
+        for (JsonNode n : p0Items) seenIds.add(n.get("id").asText());
+        for (JsonNode n : p1Items) assertThat(seenIds.add(n.get("id").asText())).isTrue();
+
+        // Org filter isolates strictly to Org A (13 rows: i = 0,2,...,24)
+        mockMvc.perform(get("/api/v1/admin/audit-ledger?eventType=AUDIT_PAGE_EVENT_&organizationId=" + auditOrgA + "&page=0&size=50")
+                        .cookie(adminAccess))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCount").value(13))
+                .andExpect(jsonPath("$.items.length()").value(13));
+
+        // JSON & CSV export metadata reports exported count & truncation status
+        mockMvc.perform(get("/api/v1/admin/audit-ledger/export?format=json&eventType=AUDIT_PAGE_EVENT_")
+                        .cookie(adminAccess))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exportedCount").value(25))
+                .andExpect(jsonPath("$.totalCount").value(25))
+                .andExpect(jsonPath("$.exportLimit").value(500))
+                .andExpect(jsonPath("$.truncated").value(false));
+
+        mockMvc.perform(get("/api/v1/admin/audit-ledger/export?format=csv&eventType=AUDIT_PAGE_EVENT_")
+                        .cookie(adminAccess))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Export-Total-Count", "25"))
+                .andExpect(header().string("X-Export-Returned-Count", "25"))
+                .andExpect(header().string("X-Export-Limit", "500"))
+                .andExpect(header().string("X-Export-Truncated", "false"));
+    }
+
+    @Test
+    void v39AndV40TablesEnforceForceRlsUnderNonSuperuserRoleWithoutTransactionLeakage() {
+        List<String> targetTables = List.of(
+                "document_extraction_jobs",
+                "document_extraction_results",
+                "ai_provider_credentials",
+                "ai_usage_events",
+                "agent_workflow_resume_outbox",
+                "ai_request_reservations",
+                "ai_usage_failures");
+
+        for (String tbl : targetTables) {
+            Boolean rls = jdbcTemplate.queryForObject(
+                    "SELECT relrowsecurity FROM pg_class WHERE oid = ?::regclass", Boolean.class, tbl);
+            Boolean forced = jdbcTemplate.queryForObject(
+                    "SELECT relforcerowsecurity FROM pg_class WHERE oid = ?::regclass", Boolean.class, tbl);
+            assertThat(rls).as("RLS enabled on %s", tbl).isTrue();
+            assertThat(forced).as("FORCE RLS enabled on %s", tbl).isTrue();
+        }
+
+        UUID orgA = UUID.randomUUID();
+        UUID orgB = UUID.randomUUID();
+        UUID poA = UUID.randomUUID();
+        UUID invA = UUID.randomUUID();
+        UUID poB = UUID.randomUUID();
+        UUID invB = UUID.randomUUID();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
+            jdbcTemplate.update("INSERT INTO organizations (id, name, slug) VALUES (?, 'V39 RLS Org A', ?)",
+                    orgA, "v39-a-" + orgA.toString().substring(0, 6));
+            jdbcTemplate.update("INSERT INTO organizations (id, name, slug) VALUES (?, 'V39 RLS Org B', ?)",
+                    orgB, "v39-b-" + orgB.toString().substring(0, 6));
+
+            for (UUID[] pair : new UUID[][] { { orgA, poA, invA }, { orgB, poB, invB } }) {
+                UUID org = pair[0];
+                UUID poId = pair[1];
+                UUID invId = pair[2];
+                jdbcTemplate.update("""
+                        INSERT INTO documents (id, organization_id, document_type, document_number, vendor_name, currency, total_amount, storage_key, file_name, content_type, file_size_bytes)
+                        VALUES (?, ?, 'PURCHASE_ORDER', 'PO-RLS', 'Vendor', 'INR', 100.00, ?, 'po.pdf', 'application/pdf', 100)
+                        """, poId, org, "key-po-" + org);
+                jdbcTemplate.update("""
+                        INSERT INTO documents (id, organization_id, document_type, document_number, vendor_name, currency, total_amount, storage_key, file_name, content_type, file_size_bytes)
+                        VALUES (?, ?, 'VENDOR_INVOICE', 'INV-RLS', 'Vendor', 'INR', 100.00, ?, 'inv.pdf', 'application/pdf', 100)
+                        """, invId, org, "key-inv-" + org);
+                jdbcTemplate.update("""
+                        INSERT INTO document_extraction_jobs (organization_id, document_id, storage_key, status)
+                        VALUES (?, ?, ?, 'QUEUED')
+                        """, org, poId, "key-po-" + org);
+                jdbcTemplate.update("""
+                        INSERT INTO document_extraction_results (organization_id, document_id, storage_key, page_count, extracted_text, extraction_engine)
+                        VALUES (?, ?, ?, 1, 'sample text', 'PDFBOX_TEXT')
+                        """, org, poId, "key-po-" + org);
+                jdbcTemplate.update("""
+                        INSERT INTO ai_provider_credentials (organization_id, provider, model_id, encrypted_secret, key_fingerprint, status)
+                        VALUES (?, 'OPENAI', 'gpt-4.1-mini', 'v1.enc', 'fp-1234', 'ACTIVE')
+                        """, org);
+                jdbcTemplate.update("""
+                        INSERT INTO ai_usage_events (organization_id, provider, model_id, input_tokens, output_tokens, total_tokens, request_status)
+                        VALUES (?, 'OPENAI', 'gpt-4.1-mini', 10, 5, 15, 'SUCCESS')
+                        """, org);
+                jdbcTemplate.update("""
+                        INSERT INTO ai_request_reservations (organization_id, request_id, provider, model_id, status)
+                        VALUES (?, ?, 'OPENAI', 'gpt-4.1-mini', 'SUCCESS')
+                        """, org, "rls-req-" + org);
+                jdbcTemplate.update("""
+                        INSERT INTO ai_usage_failures (organization_id, provider, model_id, failure_status, error_category)
+                        VALUES (?, 'OPENAI', 'gpt-4.1-mini', 'FAILED', 'AI_PROVIDER_UNAVAILABLE')
+                        """, org);
+
+                UUID agentId = UUID.randomUUID();
+                UUID reconId = UUID.randomUUID();
+                UUID wfId = UUID.randomUUID();
+                jdbcTemplate.update("INSERT INTO ai_agents (id, organization_id, name, purpose) VALUES (?, ?, 'Agent', 'Purpose')",
+                        agentId, org);
+                jdbcTemplate.update("""
+                        INSERT INTO reconciliation_runs (id, organization_id, purchase_order_number, invoice_number, currency, po_grand_total, invoice_grand_total, total_variance, decision, approval_status)
+                        VALUES (?, ?, 'PO-RLS', 'INV-RLS', 'INR', 100, 100, 0, 'AUTO_APPROVE', 'APPROVED')
+                        """, reconId, org);
+                jdbcTemplate.update("""
+                        INSERT INTO agent_workflow_runs (id, organization_id, agent_id, purchase_order_document_id, invoice_document_id, reconciliation_run_id, idempotency_key)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """, wfId, org, agentId, poId, invId, reconId, "wf-" + org);
+                jdbcTemplate.update("""
+                        INSERT INTO agent_workflow_resume_outbox (organization_id, workflow_run_id, reconciliation_run_id, decision)
+                        VALUES (?, ?, ?, 'APPROVED')
+                        """, org, wfId, reconId);
+            }
+
+            jdbcTemplate.execute("""
+                    DO $$
+                    BEGIN
+                        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ratvic_rls_probe') THEN
+                            CREATE ROLE ratvic_rls_probe NOLOGIN NOBYPASSRLS;
+                        END IF;
+                    END $$;
+                    """);
+            jdbcTemplate.execute("GRANT USAGE ON SCHEMA public TO ratvic_rls_probe");
+            for (String tbl : targetTables) {
+                jdbcTemplate.execute("GRANT SELECT, INSERT, UPDATE ON " + tbl + " TO ratvic_rls_probe");
+            }
+        });
+
+        // 1. Unscoped query under NOBYPASSRLS MUST read 0 rows across all 7 tables
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
+            jdbcTemplate.queryForObject("SELECT set_config('app.current_org_id', '', true)", String.class);
+            jdbcTemplate.execute("SET LOCAL ROLE ratvic_rls_probe");
+            for (String tbl : targetTables) {
+                Integer cnt = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + tbl, Integer.class);
+                assertThat(cnt).as("Unscoped count on %s", tbl).isZero();
+            }
+        });
+
+        // 2. Scoped to Org A sees only Org A rows (1 per table) and cross-tenant write to Org B fails
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
+            jdbcTemplate.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgA.toString());
+            jdbcTemplate.execute("SET LOCAL ROLE ratvic_rls_probe");
+            for (String tbl : targetTables) {
+                Integer cnt = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + tbl, Integer.class);
+                assertThat(cnt).as("Org A scoped count on %s", tbl).isEqualTo(1);
+                Integer crossCnt = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM " + tbl + " WHERE organization_id = ?", Integer.class, orgB);
+                assertThat(crossCnt).as("Cross-tenant count on %s", tbl).isZero();
+            }
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbcTemplate.update("""
+                    INSERT INTO ai_usage_failures (organization_id, provider, model_id, failure_status, error_category)
+                    VALUES (?, 'OPENAI', 'gpt-4.1-mini', 'FAILED', 'CROSS_TENANT_TEST')
+                    """, orgB))
+                    .isInstanceOf(DataAccessException.class);
+        });
+
+        // 3. Explicit rollback with app.rls_bypass='true' MUST NOT leak bypass/orgId onto subsequent transactions
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                jdbcTemplate.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
+                jdbcTemplate.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgA.toString());
+                jdbcTemplate.execute("SET LOCAL ROLE ratvic_rls_probe");
+                Integer allEvents = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ai_usage_failures", Integer.class);
+                assertThat(allEvents).isGreaterThanOrEqualTo(2);
+                status.setRollbackOnly();
+            });
+        } catch (RuntimeException ignored) {
+            // Expected rollback path check
+        }
+
+        // Next transaction after rollback must have cleared app.rls_bypass & app.current_org_id
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.execute("SET LOCAL ROLE ratvic_rls_probe");
+            for (String tbl : targetTables) {
+                Integer cnt = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + tbl, Integer.class);
+                assertThat(cnt).as("Post-rollback unscoped count on %s", tbl).isZero();
+            }
+        });
     }
 }

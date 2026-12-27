@@ -6,9 +6,14 @@ import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.AiProviderCredentialService;
 import in.ratvic.service.AiProviderGatewayService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
@@ -38,6 +43,15 @@ public class AiProviderSettingsController {
             @NotBlank @Size(max = 12000) String prompt,
             Integer maxOutputTokens,
             @Size(max = 120) String requestId) {}
+
+    public record GatewayPolicyRequest(
+            @Size(max = 32) String routingMode,
+            @Size(max = 120) String preferredModel,
+            @Size(max = 120) String fallbackModel,
+            @DecimalMin("0.00") BigDecimal dailyBudgetUsd,
+            @Min(1) @Max(5000) Integer maxRequestsPerMinute,
+            Boolean allowFallbackModels,
+            Boolean redactPiiInTraces) {}
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> get(@AuthenticationPrincipal RatvicUserPrincipal principal) {
@@ -86,8 +100,17 @@ public class AiProviderSettingsController {
 
     @PutMapping("/policy")
     public ResponseEntity<Map<String, Object>> updatePolicy(
-            @AuthenticationPrincipal RatvicUserPrincipal principal, @RequestBody Map<String, Object> body) {
-        return ResponseEntity.ok(gateway.updateGatewayPolicy(principal.getUserId(), body));
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody GatewayPolicyRequest body) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        if (body.routingMode() != null) payload.put("routingMode", body.routingMode());
+        if (body.preferredModel() != null) payload.put("preferredModel", body.preferredModel());
+        if (body.fallbackModel() != null) payload.put("fallbackModel", body.fallbackModel());
+        if (body.dailyBudgetUsd() != null) payload.put("dailyBudgetUsd", body.dailyBudgetUsd());
+        if (body.maxRequestsPerMinute() != null) payload.put("maxRequestsPerMinute", body.maxRequestsPerMinute());
+        if (body.allowFallbackModels() != null) payload.put("allowFallbackModels", body.allowFallbackModels());
+        if (body.redactPiiInTraces() != null) payload.put("redactPiiInTraces", body.redactPiiInTraces());
+        return ResponseEntity.ok(gateway.updateGatewayPolicy(principal.getUserId(), payload));
     }
 
     @DeleteMapping

@@ -391,5 +391,61 @@ class CrmProductionRemediationIntegrationTest extends AbstractPostgresIntegratio
         assertThat(auditLogRepository.findAll())
                 .extracting("eventType")
                 .contains("CRM_LEADS_EXPORTED", "CRM_CONTACTS_EXPORTED", "CRM_REPORTS_EXPORTED", "CRM_COMPANIES_MERGED", "CRM_PROPOSAL_APPROVED");
+
+        // 9. Canonical and legacy Resend webhook routes both reject missing headers, invalid signatures, and expired timestamps without suppressing recipients
+        String forgedPayload = objectMapper.writeValueAsString(Map.of(
+                "type", "email.bounced",
+                "data", Map.of("email_id", providerMsgId)));
+        String freshTs = String.valueOf(Instant.now().getEpochSecond());
+        String expiredTs = String.valueOf(Instant.now().minusSeconds(600).getEpochSecond());
+
+        for (String webhookPath : List.of("/api/v1/webhooks/resend", "/api/v1/public/resend-webhook")) {
+            // Missing headers
+            mockMvc.perform(post(webhookPath)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(forgedPayload))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_WEBHOOK_SIGNATURE"));
+
+            // Invalid signature
+            mockMvc.perform(post(webhookPath)
+                            .header("svix-id", "svix-bad-1")
+                            .header("svix-timestamp", freshTs)
+                            .header("svix-signature", "v1,invalid-signature")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(forgedPayload))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_WEBHOOK_SIGNATURE"));
+
+            // Expired timestamp (> 300s) even with valid signature
+            mockMvc.perform(post(webhookPath)
+                            .header("svix-id", "svix-expired-1")
+                            .header("svix-timestamp", expiredTs)
+                            .header("svix-signature", signSvix("svix-expired-1", expiredTs, forgedPayload))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(forgedPayload))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_WEBHOOK_SIGNATURE"));
+        }
+
+        // Valid signed webhook on /api/v1/public/resend-webhook succeeds and duplicate svix-id is ignored
+        String validLegPayload = objectMapper.writeValueAsString(Map.of("type", "email.delivered", "data", Map.of("email_id", providerMsgId)));
+        mockMvc.perform(post("/api/v1/public/resend-webhook")
+                        .header("svix-id", "svix-legacy-valid-1")
+                        .header("svix-timestamp", freshTs)
+                        .header("svix-signature", signSvix("svix-legacy-valid-1", freshTs, validLegPayload))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validLegPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PROCESSED"));
+
+        mockMvc.perform(post("/api/v1/public/resend-webhook")
+                        .header("svix-id", "svix-legacy-valid-1")
+                        .header("svix-timestamp", freshTs)
+                        .header("svix-signature", signSvix("svix-legacy-valid-1", freshTs, validLegPayload))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validLegPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DUPLICATE_IGNORED"));
     }
 }

@@ -149,7 +149,10 @@ public final class CrmSupport {
         if (secret == null || secret.isBlank()) {
             return false;
         }
-        if (svixId == null || svixTimestamp == null || svixSignatureHeader == null || rawPayload == null) {
+        if (svixId == null || svixId.isBlank()
+                || svixTimestamp == null || svixTimestamp.isBlank()
+                || svixSignatureHeader == null || svixSignatureHeader.isBlank()
+                || rawPayload == null) {
             return false;
         }
         try {
