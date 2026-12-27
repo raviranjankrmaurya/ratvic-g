@@ -33,6 +33,21 @@ public class AiProviderCredentialEntity {
     @Column(nullable = false, length = 40)
     private String status = "STORED_UNVERIFIED";
 
+    @Column(name = "custom_endpoint", length = 500)
+    private String customEndpoint;
+
+    @Column(name = "last_verified_at")
+    private Instant lastVerifiedAt;
+
+    @Column(name = "last_verification_error", length = 500)
+    private String lastVerificationError;
+
+    @Column(name = "is_default", nullable = false)
+    private boolean isDefault = true;
+
+    @Column(name = "allowed_fallback_providers", nullable = false, length = 200)
+    private String allowedFallbackProviders = "";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -55,6 +70,18 @@ public class AiProviderCredentialEntity {
     public void setKeyFingerprint(String keyFingerprint) { this.keyFingerprint = keyFingerprint; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public String getCustomEndpoint() { return customEndpoint; }
+    public void setCustomEndpoint(String customEndpoint) { this.customEndpoint = customEndpoint; }
+    public Instant getLastVerifiedAt() { return lastVerifiedAt; }
+    public void setLastVerifiedAt(Instant lastVerifiedAt) { this.lastVerifiedAt = lastVerifiedAt; }
+    public String getLastVerificationError() { return lastVerificationError; }
+    public void setLastVerificationError(String lastVerificationError) { this.lastVerificationError = lastVerificationError; }
+    public boolean isDefault() { return isDefault; }
+    public void setDefault(boolean aDefault) { isDefault = aDefault; }
+    public String getAllowedFallbackProviders() { return allowedFallbackProviders; }
+    public void setAllowedFallbackProviders(String allowedFallbackProviders) {
+        this.allowedFallbackProviders = allowedFallbackProviders == null ? "" : allowedFallbackProviders;
+    }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, CheckCircle2, AlertTriangle, Info, ChevronDown, Inbox, X } from "lucide-react";
 
@@ -17,6 +17,15 @@ export function Modal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [open, onClose]);
+
   return (
     <AnimatePresence>
       {open && (
@@ -28,6 +37,9 @@ export function Modal({
           role="dialog"
           aria-modal="true"
           aria-label={title}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
         >
           <motion.div
@@ -35,9 +47,9 @@ export function Modal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 8 }}
             transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-            className="w-full max-w-lg overflow-hidden rounded-3xl border border-[#26313B] bg-[#141A20] shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-[#26313B] bg-[#141A20] shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b border-[#26313B] px-6 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-[#26313B] px-6 py-4">
               <h3 className="text-base font-semibold text-[#E8EDF2]">{title}</h3>
               <button
                 type="button"
@@ -48,7 +60,7 @@ export function Modal({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="p-6">{children}</div>
+            <div className="overflow-y-auto p-6">{children}</div>
           </motion.div>
         </motion.div>
       )}
@@ -67,6 +79,15 @@ export function Drawer({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [open, onClose]);
+
   return (
     <AnimatePresence>
       {open && (
@@ -78,6 +99,9 @@ export function Drawer({
           role="dialog"
           aria-modal="true"
           aria-label={title}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
           className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-xs"
         >
           <motion.div

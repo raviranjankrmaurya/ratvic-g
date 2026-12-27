@@ -18,6 +18,7 @@ import type {
   AgentWorkflowRunItem,
   ArticleItem,
   AudienceSegmentItem,
+  AuditLedgerExportResponse,
   AuditLedgerResponse,
   AuditLogRecord,
   AuthMessageResponse,
@@ -201,10 +202,47 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     return payload as T;
   }
 
+  async function downloadFile(path: string, fallbackFilename: string): Promise<void> {
+    const normalized = path.startsWith("http")
+      ? new URL(path).pathname + new URL(path).search
+      : path;
+    const execute = async () => {
+      const headers = new Headers();
+      if (activeOrganizationId && normalized.startsWith("/api/v1/app")) {
+        headers.set("X-Organization-Id", activeOrganizationId);
+      }
+      return fetchWithFallback(normalized, {
+        method: "GET",
+        headers,
+        credentials: "include",
+      });
+    };
+    let res = await execute();
+    if (res.status === 401) {
+      const refreshed = await attemptRefresh();
+      if (refreshed) {
+        res = await execute();
+      }
+    }
+    if (!res.ok) {
+      throw new ApiError(res.status, "DOWNLOAD_FAILED", `Download failed with HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fallbackFilename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
   return {
     setOrganizationId: (organizationId: string | null) => {
       activeOrganizationId = organizationId;
     },
+    downloadFile,
     getOAuthUrl: (provider: "google" | "linkedin") => `${activeBase}/oauth2/authorization/${provider}`,
     getMe: () => request<UserProfile>("/api/v1/auth/me"),
     updateMe: (body: { fullName: string; jobTitle?: string; avatarUrl?: string }) =>
@@ -317,10 +355,37 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     // Customer App (/api/v1/app/**)
     app: {
       getAiSettings: () => request<Record<string, unknown>>("/api/v1/app/ai-settings"),
-      verifyAiSettings: () => request<{ provider: string; model: string; status: string; verified: boolean }>("/api/v1/app/ai-settings/verify", { method: "POST" }),
-      getAiUsage: () => request<{ totals: Record<string, number>; byProvider: Array<Record<string, string | number>> }>("/api/v1/app/ai-settings/usage"),
-      saveByok: (body: { provider: "OPENAI" | "GEMINI" | "ANTHROPIC"; model?: string; apiKey: string }) =>
+      verifyAiSettings: () => request<Record<string, unknown> & { provider: string; model: string; status: string; verified: boolean }>("/api/v1/app/ai-settings/verify", { method: "POST" }),
+      getAiUsage: (params?: { from?: string; to?: string; page?: number; size?: number }) => {
+        const sp = new URLSearchParams();
+        if (params?.from) sp.set("from", params.from);
+        if (params?.to) sp.set("to", params.to);
+        if (params?.page !== undefined) sp.set("page", String(params.page));
+        if (params?.size !== undefined) sp.set("size", String(params.size));
+        const qs = sp.toString();
+        return request<{
+          totals: Record<string, number>;
+          byProvider: Array<Record<string, string | number>>;
+          events?: Array<Record<string, unknown>>;
+          totalEvents?: number;
+          page?: number;
+          size?: number;
+        }>(`/api/v1/app/ai-settings/usage${qs ? `?${qs}` : ""}`);
+      },
+      saveByok: (body: {
+        provider: "OPENAI" | "GEMINI" | "ANTHROPIC" | "OPENAI_COMPATIBLE";
+        model?: string;
+        apiKey?: string;
+        customEndpoint?: string;
+        allowedFallbackProviders?: string[];
+        isDefault?: boolean;
+      }) =>
         request<Record<string, unknown>>("/api/v1/app/ai-settings/byok", { method: "PUT", body: JSON.stringify(body) }),
+      completeAi: (body: { prompt: string; maxOutputTokens?: number; requestId?: string }) =>
+        request<Record<string, unknown>>("/api/v1/app/ai-settings/complete", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
       deleteAiSettings: () =>
         request<Record<string, unknown>>("/api/v1/app/ai-settings", { method: "DELETE" }),
       getOverview: (days?: number) =>
@@ -631,8 +696,10 @@ export function createRatvicApiClient(apiBaseUrl = "") {
           method: "PATCH",
           body: JSON.stringify({ status }),
         }),
-      verifyGlobalIntegration: (id: string) =>
-        request<AdminIntegrationItem>(`/api/v1/admin/integrations/${id}/verify`, { method: "POST" }),
+      verifyGlobalIntegration: (id: string, liveProbe = true) =>
+        request<AdminIntegrationItem>(`/api/v1/admin/integrations/${id}/verify?liveProbe=${liveProbe}`, {
+          method: "POST",
+        }),
       getProjects: () => request<AdminProjectItem[]>("/api/v1/admin/projects"),
       createProject: (body: Record<string, unknown>) =>
         request<AdminProjectItem>("/api/v1/admin/projects", { method: "POST", body: JSON.stringify(body) }),
@@ -712,6 +779,8 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         severity?: string;
         organizationId?: string;
         actorEmail?: string;
+        fromDate?: string;
+        toDate?: string;
         page?: number;
         size?: number;
       }) => {
@@ -722,10 +791,33 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         if (params?.severity) sp.set("severity", params.severity);
         if (params?.organizationId) sp.set("organizationId", params.organizationId);
         if (params?.actorEmail) sp.set("actorEmail", params.actorEmail);
+        if (params?.fromDate) sp.set("fromDate", params.fromDate);
+        if (params?.toDate) sp.set("toDate", params.toDate);
         if (params?.page !== undefined) sp.set("page", String(params.page));
         if (params?.size !== undefined) sp.set("size", String(params.size));
         const qs = sp.toString();
         return request<AuditLedgerResponse>(`/api/v1/admin/audit-ledger${qs ? `?${qs}` : ""}`);
+      },
+      exportAuditLedgerJson: (params?: {
+        q?: string;
+        eventType?: string;
+        outcome?: string;
+        severity?: string;
+        organizationId?: string;
+        actorEmail?: string;
+        fromDate?: string;
+        toDate?: string;
+      }) => {
+        const sp = new URLSearchParams({ format: "json" });
+        if (params?.q) sp.set("q", params.q);
+        if (params?.eventType) sp.set("eventType", params.eventType);
+        if (params?.outcome) sp.set("outcome", params.outcome);
+        if (params?.severity) sp.set("severity", params.severity);
+        if (params?.organizationId) sp.set("organizationId", params.organizationId);
+        if (params?.actorEmail) sp.set("actorEmail", params.actorEmail);
+        if (params?.fromDate) sp.set("fromDate", params.fromDate);
+        if (params?.toDate) sp.set("toDate", params.toDate);
+        return request<AuditLedgerExportResponse>(`/api/v1/admin/audit-ledger/export?${sp.toString()}`);
       },
       updateSecurityAlert: (id: string, status: string, resolutionNote?: string) =>
         request<SecurityAlertItem>(`/api/v1/admin/security-alerts/${id}`, {
@@ -741,6 +833,59 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       getSystemConfig: () => request<AdminSystemConfigSummary>("/api/v1/admin/system-config"),
       refreshHealthProbes: () =>
         request<InfrastructureHealthCheckItem[]>("/api/v1/admin/system-config/health-refresh", { method: "POST" }),
+      refreshSingleHealthProbe: (serviceName: string) =>
+        request<InfrastructureHealthCheckItem>(
+          `/api/v1/admin/system-config/health-refresh/${encodeURIComponent(serviceName)}`,
+          { method: "POST" }
+        ),
+      getAdminAiSettings: (organizationId: string) =>
+        request<Record<string, unknown>>(`/api/v1/admin/ai-settings?organizationId=${encodeURIComponent(organizationId)}`),
+      saveAdminAiSettings: (body: {
+        organizationId: string;
+        provider: "OPENAI" | "GEMINI" | "ANTHROPIC" | "OPENAI_COMPATIBLE";
+        model?: string;
+        apiKey?: string;
+        customEndpoint?: string;
+        allowedFallbackProviders?: string[];
+        isDefault?: boolean;
+      }) =>
+        request<Record<string, unknown>>("/api/v1/admin/ai-settings/byok", {
+          method: "PUT",
+          body: JSON.stringify(body),
+        }),
+      verifyAdminAiSettings: (organizationId: string) =>
+        request<Record<string, unknown>>("/api/v1/admin/ai-settings/verify", {
+          method: "POST",
+          body: JSON.stringify({ organizationId }),
+        }),
+      deleteAdminAiSettings: (organizationId: string) =>
+        request<Record<string, unknown>>(`/api/v1/admin/ai-settings?organizationId=${encodeURIComponent(organizationId)}`, {
+          method: "DELETE",
+        }),
+      getAdminAiPolicy: (organizationId: string) =>
+        request<Record<string, unknown>>(`/api/v1/admin/ai-settings/policy?organizationId=${encodeURIComponent(organizationId)}`),
+      updateAdminAiPolicy: (body: Record<string, unknown> & { organizationId: string }) =>
+        request<Record<string, unknown>>("/api/v1/admin/ai-settings/policy", {
+          method: "PUT",
+          body: JSON.stringify(body),
+        }),
+      getAdminAiUsage: (params?: { organizationId?: string; from?: string; to?: string; page?: number; size?: number }) => {
+        const sp = new URLSearchParams();
+        if (params?.organizationId) sp.set("organizationId", params.organizationId);
+        if (params?.from) sp.set("from", params.from);
+        if (params?.to) sp.set("to", params.to);
+        if (params?.page !== undefined) sp.set("page", String(params.page));
+        if (params?.size !== undefined) sp.set("size", String(params.size));
+        const qs = sp.toString();
+        return request<{
+          totals: Record<string, number>;
+          byProvider: Array<Record<string, string | number>>;
+          events?: Array<Record<string, unknown>>;
+          totalEvents?: number;
+          page?: number;
+          size?: number;
+        }>(`/api/v1/admin/ai-usage${qs ? `?${qs}` : ""}`);
+      },
       updateSystemConfig: (configKey: string, configValue: string, reason?: string) =>
         request<SystemConfigItem>(`/api/v1/admin/system-config/${encodeURIComponent(configKey)}`, {
           method: "PUT",

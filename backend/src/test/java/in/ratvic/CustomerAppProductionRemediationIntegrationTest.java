@@ -412,7 +412,7 @@ class CustomerAppProductionRemediationIntegrationTest extends AbstractPostgresIn
                                 "endpointUrl", "http://169.254.169.254/latest/meta-data",
                                 "secret", "super-secret-erp-key"))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("UNSAFE_ENDPOINT_HOST"));
+                .andExpect(jsonPath("$.code").value("UNSAFE_EXTERNAL_URL"));
 
         // Valid external HTTPS endpoint saves encrypted key fingerprint & verifies cleanly
         mockMvc.perform(put("/api/v1/app/integrations/" + intId + "/credentials")

@@ -108,6 +108,8 @@ class CrmDomainLogicUnitTest {
                 mac.doFinal((svixId + "." + svixTs + "." + body).getBytes(StandardCharsets.UTF_8)));
 
         assertThat(CrmSupport.verifySvixSignature(whsec, svixId, svixTs, sig, body)).isTrue();
+        assertThat(CrmSupport.verifySvixSignature("", svixId, svixTs, sig, body)).isFalse();
+        assertThat(CrmSupport.verifySvixSignature(null, svixId, svixTs, sig, body)).isFalse();
         assertThat(CrmSupport.verifySvixSignature(whsec, svixId, svixTs, sig, body + " ")).isFalse();
         assertThat(CrmSupport.verifySvixSignature(whsec, svixId, "100000", sig, body)).isFalse();
     }

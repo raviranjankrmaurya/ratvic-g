@@ -69,7 +69,7 @@ export function OrganizationSwitcher({
       {open && (
         <div
           role="listbox"
-          className="absolute left-0 top-12 z-50 w-72 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-1.5 shadow-2xl"
+          className="absolute left-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-1.5 shadow-2xl"
         >
           <div className="px-3 py-2">
             <p className="text-[11px] font-medium text-[#94A3B8]">

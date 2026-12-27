@@ -63,6 +63,7 @@ export function AppShell({
   const [newOrgCountry, setNewOrgCountry] = useState("India");
   const [orgToast, setOrgToast] = useState<string | null>(null);
   const [orgError, setOrgError] = useState<string | null>(null);
+  const [creatingOrg, setCreatingOrg] = useState(false);
 
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -190,7 +191,7 @@ export function AppShell({
         ],
       },
     ],
-    [exceptionsBadge, pendingApprovalsBadge, isViewerOnly]
+    [exceptionsBadge, pendingApprovalsBadge, isViewerOnly, persistedNotifications?.unreadCount]
   );
 
   const notifications = useMemo(() => {
@@ -229,15 +230,21 @@ export function AppShell({
       if (orgId) window.sessionStorage.setItem(ACTIVE_ORG_SESSION_KEY, orgId);
       else window.sessionStorage.removeItem(ACTIVE_ORG_SESSION_KEY);
     }
-    await qc.invalidateQueries({ queryKey: ["app"] });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["app"] }),
+      qc.invalidateQueries({ queryKey: ["customer-billing"] }),
+      qc.invalidateQueries({ queryKey: ["workspace-notifications"] }),
+    ]);
   };
 
   const handleCreateWorkspace = async () => {
+    if (creatingOrg) return;
     if (!newOrgName.trim()) {
       setOrgError("Workspace name is required.");
       return;
     }
     setOrgError(null);
+    setCreatingOrg(true);
     try {
       const created = await apiClient.app.createOrganization({
         name: newOrgName.trim(),
@@ -251,6 +258,8 @@ export function AppShell({
       setOrgToast(`Switched to organization ${created.name}`);
     } catch (err) {
       setOrgError(err instanceof ApiError ? err.message : "Could not create workspace.");
+    } finally {
+      setCreatingOrg(false);
     }
   };
 
@@ -381,7 +390,7 @@ export function AppShell({
         {children}
       </WorkspaceShell>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <CommandPalette open={paletteOpen} isViewerOnly={isViewerOnly} onClose={() => setPaletteOpen(false)} />
 
       <Modal open={createOpen} title="Create Organization Workspace" onClose={() => setCreateOpen(false)}>
         <div className="space-y-4">
@@ -411,11 +420,11 @@ export function AppShell({
             />
           </div>
           <div className="flex justify-end gap-3 pt-2">
-            <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>
+            <SecondaryButton type="button" disabled={creatingOrg} onClick={() => setCreateOpen(false)}>
               Cancel
             </SecondaryButton>
-            <PrimaryButton type="button" onClick={() => void handleCreateWorkspace()}>
-              Create Workspace
+            <PrimaryButton type="button" disabled={creatingOrg} onClick={() => void handleCreateWorkspace()}>
+              {creatingOrg ? "Creating..." : "Create Workspace"}
             </PrimaryButton>
           </div>
         </div>

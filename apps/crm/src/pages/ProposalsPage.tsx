@@ -254,12 +254,14 @@ export default function ProposalsPage() {
             {lineItems.map((li, idx) => (
               <div key={idx} className="grid gap-2 sm:grid-cols-12 items-center">
                 <input
+                  aria-label={`Proposal line ${idx + 1} description`}
                   value={li.description}
                   onChange={(e) => setLineItems((prev) => prev.map((x, i) => (i === idx ? { ...x, description: e.target.value } : x)))}
                   placeholder="Line item description..."
                   className="sm:col-span-6 rounded-lg border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
                 />
                 <input
+                  aria-label={`Proposal line ${idx + 1} quantity`}
                   type="number"
                   min="1"
                   value={li.quantity ?? 1}
@@ -268,6 +270,7 @@ export default function ProposalsPage() {
                   className="sm:col-span-2 rounded-lg border border-[#26313B] bg-[#141A20] px-2 py-1.5 text-xs text-[#E8EDF2]"
                 />
                 <input
+                  aria-label={`Proposal line ${idx + 1} unit price`}
                   type="number"
                   min="0"
                   value={li.unitPrice ?? li.unitPriceUsd ?? 0}
@@ -327,9 +330,13 @@ export default function ProposalsPage() {
                   <SecondaryButton
                     type="button"
                     onClick={async () => {
-                      await apiClient.crm.approveProposal(detail.proposal.id);
-                      await qc.invalidateQueries({ queryKey: ["crm"] });
-                      setToast({ variant: "success", title: "Proposal approved for client issue" });
+                      try {
+                        await apiClient.crm.approveProposal(detail.proposal.id);
+                        await qc.invalidateQueries({ queryKey: ["crm"] });
+                        setToast({ variant: "success", title: "Proposal approved for client issue" });
+                      } catch (err) {
+                        setToast({ variant: "error", title: "Approval failed", description: extractErrorMessage(err, "Check proposal status.") });
+                      }
                     }}
                   >
                     <CheckCircle2 className="mr-1 h-3.5 w-3.5 text-[#22C55E]" /> Approve SOW
@@ -338,19 +345,32 @@ export default function ProposalsPage() {
                 <SecondaryButton
                   type="button"
                   onClick={async () => {
-                    const res = await apiClient.crm.generateProposalShareLink(detail.proposal.id);
-                    setShareUrl(res.shareUrl);
-                    setToast({ variant: "info", title: "Secure external review link generated" });
+                    try {
+                      const res = await apiClient.crm.generateProposalShareLink(detail.proposal.id);
+                      setShareUrl(res.shareUrl);
+                      setToast({ variant: "info", title: "Secure external review link generated" });
+                    } catch (err) {
+                      setToast({ variant: "error", title: "Link generation failed", description: extractErrorMessage(err, "Try again.") });
+                    }
                   }}
                 >
                   <Link2 className="mr-1 h-3.5 w-3.5" /> Share Link
                 </SecondaryButton>
-                <a
-                  href={apiClient.crm.getProposalPdfUrl(detail.proposal.id)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
+                <SecondaryButton
+                  type="button"
+                  onClick={() => {
+                    void apiClient
+                      .downloadFile(
+                        `/api/v1/crm/proposals/${detail.proposal.id}/pdf`,
+                        `${detail.proposal.proposalNumber || "proposal"}.pdf`
+                      )
+                      .catch((err) =>
+                        setToast({ variant: "error", title: "PDF download failed", description: extractErrorMessage(err, "Unable to export PDF.") })
+                      );
+                  }}
                 >
-                  <Download className="h-3.5 w-3.5 text-[#3DDC97]" /> PDF
-                </a>
+                  <Download className="mr-1 h-3.5 w-3.5 text-[#3DDC97]" /> PDF
+                </SecondaryButton>
                 <SecondaryButton type="button" onClick={() => window.print()}>
                   <Printer className="mr-1 h-3.5 w-3.5" /> Print
                 </SecondaryButton>
@@ -444,15 +464,19 @@ export default function ProposalsPage() {
               <PrimaryButton
                 type="button"
                 onClick={async () => {
-                  await apiClient.crm.createProposalRevision(detail.proposal.id, {
-                    totalValueUsd: Number(revValue) || detail.proposal.totalValueUsd,
-                    taxRatePct: Number(revTaxPct) || 0,
-                    scopeSummary: revScope,
-                    deliverables: revDeliverables,
-                  });
-                  setReviseOpen(false);
-                  await qc.invalidateQueries({ queryKey: ["crm"] });
-                  setToast({ variant: "success", title: "Created new proposal revision" });
+                  try {
+                    await apiClient.crm.createProposalRevision(detail.proposal.id, {
+                      totalValueUsd: Number(revValue) || detail.proposal.totalValueUsd,
+                      taxRatePct: Number(revTaxPct) || 0,
+                      scopeSummary: revScope,
+                      deliverables: revDeliverables,
+                    });
+                    setReviseOpen(false);
+                    await qc.invalidateQueries({ queryKey: ["crm"] });
+                    setToast({ variant: "success", title: "Created new proposal revision" });
+                  } catch (err) {
+                    setToast({ variant: "error", title: "Revision failed", description: extractErrorMessage(err, "Check revision values.") });
+                  }
                 }}
               >
                 Save Revision

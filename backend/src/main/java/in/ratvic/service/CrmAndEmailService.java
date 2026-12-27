@@ -748,10 +748,13 @@ public class CrmAndEmailService {
                 continue;
             }
             String unsubscribeUrl = buildUnsubscribeUrl(d.getRecipientEmail());
+            String unsubscribeFooter = "<p style='font-size:11px;color:#94A3B8;margin-top:24px;border-top:1px solid #26313B;padding-top:12px;'>"
+                    + "Sent by RATVIC AI Operations • <a href='" + unsubscribeUrl
+                    + "' style='color:#3DDC97;'>Unsubscribe from marketing updates</a></p>";
             String providerId = emailService.sendMarketingEmail(
                     d.getRecipientEmail(),
                     campaign.getSubject(),
-                    sanitizeEmailHtml(campaign.getHtmlBody()),
+                    sanitizeEmailHtml(campaign.getHtmlBody()) + unsubscribeFooter,
                     campaign.getPlainTextBody(),
                     campaign.getReplyTo(),
                     campaign.getFromName(),
@@ -853,42 +856,13 @@ public class CrmAndEmailService {
     }
 
     @Transactional
-    @SuppressWarnings("unchecked")
     public Map<String, Object> handleResendWebhookLegacyOrVerified(
             String rawPayload,
             String svixId,
             String svixTimestamp,
             String svixSignature) {
-        String webhookSecret = properties.getResend().getWebhookSecret();
-        if (webhookSecret != null && !webhookSecret.isBlank()) {
-            Map<String, String> verified = handleResendWebhookRaw(rawPayload, svixId, svixTimestamp, svixSignature);
-            return new LinkedHashMap<>(verified);
-        }
-        try {
-            Map<String, Object> payload = objectMapper.readValue(rawPayload, Map.class);
-            handleResendWebhook(payload);
-            return Map.of("status", "PROCESSED");
-        } catch (ApiException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_WEBHOOK_PAYLOAD", "Malformed webhook JSON payload.");
-        }
-    }
-
-    @Transactional
-    @SuppressWarnings("unchecked")
-    public void handleResendWebhook(Map<String, Object> payload) {
-        if (payload == null) return;
-        String eventType = str(payload.get("type")).toLowerCase();
-        Map<String, Object> data = payload.get("data") instanceof Map<?, ?> d ? (Map<String, Object>) d : Map.of();
-        String msgId = nullableStr(data.get("email_id"));
-        EmailDeliveryEventEntity evt = new EmailDeliveryEventEntity();
-        evt.setProviderMessageId(msgId);
-        evt.setEventType(eventType.isEmpty() ? "unknown" : eventType);
-        evt.setPayloadJson(payload);
-        deliveryEventRepo.save(evt);
-
-        applyResendEvent(eventType, msgId, data);
+        // Both legacy and canonical routes enforce the same fail-closed Svix HMAC-SHA256 verification.
+        return new LinkedHashMap<>(handleResendWebhookRaw(rawPayload, svixId, svixTimestamp, svixSignature));
     }
 
     private void applyResendEvent(String eventType, String msgId, Map<String, Object> data) {

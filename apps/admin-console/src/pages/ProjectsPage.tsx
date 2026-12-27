@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderKanban, Plus } from "lucide-react";
-import { Drawer, LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, TextInput } from "../../../../packages/ui/src";
+import { Drawer, LoadingSkeleton, Modal, PrimaryButton, SecondaryButton, TextAreaField, TextInput } from "../../../../packages/ui/src";
 import { apiClient } from "../lib/api";
 import type { AdminProjectItem } from "../../../../packages/types/src";
 import {
@@ -119,6 +119,10 @@ export function ProjectsPage() {
         }
       />
 
+      {(updateProject.isError || addMilestone.isError || toggleMilestone.isError) && (
+        <QueryErrorBanner error={updateProject.error || addMilestone.error || toggleMilestone.error} />
+      )}
+
       {isLoading ? (
         <LoadingSkeleton rows={4} />
       ) : isError ? (
@@ -198,7 +202,42 @@ export function ProjectsPage() {
             <TextInput id="proj-name" label="Project Name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <TextInput id="proj-owner" label="Owner Email" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
             <TextInput id="proj-date" label="Target Completion Date" type="date" value={form.targetDate} onChange={(e) => setForm({ ...form, targetDate: e.target.value })} />
+            <div>
+              <label htmlFor="proj-phase" className="block text-xs font-medium text-[#E8EDF2]">Initial Phase</label>
+              <select
+                id="proj-phase"
+                value={form.phase}
+                onChange={(e) => setForm({ ...form, phase: e.target.value })}
+                className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
+              >
+                {["DISCOVERY", "ARCHITECTURE", "IMPLEMENTATION", "INTEGRATION", "TESTING", "DEPLOYMENT", "HANDOVER", "COMPLETED"].map((ph) => (
+                  <option key={ph} value={ph}>{ph}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="proj-status" className="block text-xs font-medium text-[#E8EDF2]">Health Status</label>
+              <select
+                id="proj-status"
+                value={form.status}
+                onChange={(e) => setForm({ ...form, status: e.target.value })}
+                className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
+              >
+                <option value="ON_TRACK">ON_TRACK</option>
+                <option value="AT_RISK">AT_RISK</option>
+                <option value="BLOCKED">BLOCKED</option>
+                <option value="COMPLETED">COMPLETED</option>
+              </select>
+            </div>
           </div>
+          <TextAreaField
+            id="proj-summary"
+            label="Delivery Scope Summary"
+            rows={3}
+            value={form.summary}
+            onChange={(e) => setForm({ ...form, summary: e.target.value })}
+            placeholder="Key deliverables, integration boundaries, and rollout targets..."
+          />
           <div className="flex justify-end gap-2 pt-2">
             <SecondaryButton onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
             <PrimaryButton disabled={!form.name.trim() || !form.organizationName.trim() || create.isPending} onClick={() => create.mutate()}>
@@ -218,6 +257,12 @@ export function ProjectsPage() {
               </div>
               <p className="text-[#94A3B8]">Current Phase: <span className="font-mono text-[#E8EDF2]">{activeSelected.phase}</span></p>
               <p className="text-[#94A3B8]">Lead: <span className="text-[#E8EDF2]">{activeSelected.ownerEmail}</span></p>
+              {activeSelected.targetDate && (
+                <p className="text-[#94A3B8]">Target Date: <span className="font-mono text-[#E8EDF2]">{activeSelected.targetDate}</span></p>
+              )}
+              {activeSelected.summary && (
+                <p className="text-[#94A3B8]">Scope: <span className="text-[#E8EDF2]">{activeSelected.summary}</span></p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -225,6 +270,7 @@ export function ProjectsPage() {
               <div className="flex gap-2">
                 <input
                   type="text"
+                  aria-label="Add delivery milestone"
                   value={milestoneTitle}
                   onChange={(e) => setMilestoneTitle(e.target.value)}
                   placeholder="Add delivery milestone..."

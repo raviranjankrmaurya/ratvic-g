@@ -119,7 +119,8 @@ public class StructuredDocumentReviewService {
         if (!currency.matches("[A-Z]{3}")) throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURRENCY", "Currency must be a three-letter ISO code.");
         BigDecimal total;
         try {
-            total = new BigDecimal(String.valueOf(fields.get("totalAmount"))).setScale(2, RoundingMode.UNNECESSARY);
+            String rawTotal = sanitizeNumericString(fields.get("totalAmount"));
+            total = new BigDecimal(rawTotal).setScale(2, RoundingMode.UNNECESSARY);
             if (total.signum() < 0 || total.precision() > 16) throw new NumberFormatException();
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOTAL_AMOUNT", "Enter a non-negative amount with at most two decimal places.");
@@ -131,7 +132,7 @@ public class StructuredDocumentReviewService {
         }
         BigDecimal taxAmount;
         try {
-            taxAmount = new BigDecimal(String.valueOf(rawTax).trim())
+            taxAmount = new BigDecimal(sanitizeNumericString(rawTax))
                     .setScale(2, RoundingMode.UNNECESSARY);
             if (taxAmount.signum() < 0 || taxAmount.precision() > 16) throw new NumberFormatException();
         } catch (Exception ex) {
@@ -209,22 +210,30 @@ public class StructuredDocumentReviewService {
                     "Provide between 1 and 100 reviewed line items.");
         }
         List<LineItemDto> normalized = new ArrayList<>();
+        int index = 0;
         for (Object item : items) {
+            index++;
             if (!(item instanceof Map<?, ?> map)) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS", "Each line item must be an object.");
             }
             String sku = map.get("sku") == null ? "" : String.valueOf(map.get("sku")).trim();
             String description = map.get("description") == null ? "" : String.valueOf(map.get("description")).trim();
+            if (sku.isBlank() && !description.isBlank()) {
+                sku = "ITEM-" + index;
+            }
+            if (description.isBlank() && !sku.isBlank()) {
+                description = sku;
+            }
             if (sku.isBlank() || sku.length() > 120 || description.isBlank() || description.length() > 500) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LINE_ITEMS",
                         "Every line item needs a SKU (max 120) and description (max 500).");
             }
             try {
-                BigDecimal quantity = new BigDecimal(String.valueOf(map.get("quantity")));
-                BigDecimal unitPrice = new BigDecimal(String.valueOf(map.get("unitPrice")));
+                BigDecimal quantity = new BigDecimal(sanitizeNumericString(map.get("quantity")));
+                BigDecimal unitPrice = new BigDecimal(sanitizeNumericString(map.get("unitPrice")));
                 Object rawTax = map.get("taxRatePct");
                 BigDecimal taxRate = rawTax == null || String.valueOf(rawTax).isBlank()
-                        ? null : new BigDecimal(String.valueOf(rawTax));
+                        ? null : new BigDecimal(sanitizeNumericString(rawTax));
                 if (quantity.signum() <= 0 || quantity.precision() > 16 || quantity.scale() > 4
                         || unitPrice.signum() < 0 || unitPrice.precision() > 16 || unitPrice.scale() > 4
                         || (taxRate != null && (taxRate.signum() < 0 || taxRate.compareTo(new BigDecimal("100")) > 0))) {
@@ -264,9 +273,14 @@ public class StructuredDocumentReviewService {
         return value.length() > max ? value.substring(0, max) : value;
     }
 
+    private static String sanitizeNumericString(Object raw) {
+        if (raw == null) return "";
+        return String.valueOf(raw).replace(",", "").trim();
+    }
+
     private static BigDecimal parseOptionalDecimal(Object raw, String code) {
         if (raw == null) return null;
-        String s = String.valueOf(raw).trim();
+        String s = sanitizeNumericString(raw);
         if (s.isBlank()) return null;
         try {
             BigDecimal val = new BigDecimal(s).setScale(2, RoundingMode.HALF_UP);

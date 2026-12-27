@@ -139,7 +139,7 @@ public final class CrmSupport {
         return rows;
     }
 
-    /** Verifies Resend / Svix HMAC-SHA256 webhook signatures when webhookSecret is configured. */
+    /** Verifies Resend / Svix HMAC-SHA256 webhook signatures strictly fail-closed. */
     public static boolean verifySvixSignature(
             String secret,
             String svixId,
@@ -147,9 +147,12 @@ public final class CrmSupport {
             String svixSignatureHeader,
             String rawPayload) {
         if (secret == null || secret.isBlank()) {
-            return true;
+            return false;
         }
-        if (svixId == null || svixTimestamp == null || svixSignatureHeader == null || rawPayload == null) {
+        if (svixId == null || svixId.isBlank()
+                || svixTimestamp == null || svixTimestamp.isBlank()
+                || svixSignatureHeader == null || svixSignatureHeader.isBlank()
+                || rawPayload == null) {
             return false;
         }
         try {
