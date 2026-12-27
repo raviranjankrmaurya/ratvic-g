@@ -642,7 +642,7 @@ public class AiProviderGatewayService {
     private ProviderResult invoke(
             String provider, String model, String customEndpoint, String key, String prompt, int maxTokens) {
         ExecutionPlan verifyPlan = new ExecutionPlan(
-                null, null, null, null, null, provider, model, customEndpoint, key, null, "ratvic.ai.verify");
+                null, null, null, null, null, provider, model, customEndpoint, key, null, "ratvic.ai.verify", null);
         return invokeWithPlan(verifyPlan, prompt, maxTokens);
     }
 
