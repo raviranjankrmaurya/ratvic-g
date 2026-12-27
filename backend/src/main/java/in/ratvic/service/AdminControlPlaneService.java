@@ -8,6 +8,8 @@ import in.ratvic.security.ExternalUrlSecurityValidator;
 import in.ratvic.security.ExternalUrlSecurityValidator.PinnedHttpResponse;
 import in.ratvic.security.RlsContextHelper;
 import in.ratvic.web.exception.ApiException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.InetAddress;
@@ -66,6 +68,8 @@ public class AdminControlPlaneService {
     private DoclingClient doclingClient;
     private AgentOrchestratorClient orchestratorClient;
     private PlatformTransactionManager transactionManager;
+    @PersistenceContext
+    private EntityManager entityManager;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public AdminControlPlaneService(
@@ -995,70 +999,95 @@ public class AdminControlPlaneService {
         return verifyIntegration(actorUserId, id, false, ip);
     }
 
-    @Transactional
     public IntegrationEntity verifyIntegration(UUID actorUserId, UUID id, boolean liveProbe, String ip) {
-        bypassRls();
-        IntegrationEntity conn = integrationRepo.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
-        boolean hasEndpoint = StringUtils.hasText(conn.getEndpointUrl())
-                && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
-        boolean hasSecret = StringUtils.hasText(conn.getSecretRef());
-        Instant now = Instant.now();
-        String failureReason = null;
         boolean prodEnv = systemHealthService != null && systemHealthService.isProductionEnvironment();
-        if (!hasEndpoint || !hasSecret) {
-            failureReason = !hasEndpoint
-                    ? "Valid HTTP/HTTPS endpointUrl is missing."
-                    : "Encrypted secretRef / vault credential reference is missing.";
-        } else {
+        String endpointUrl = inTx(true, () -> {
+            bypassRls();
+            IntegrationEntity conn = integrationRepo.findById(id)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
+            return conn.getEndpointUrl();
+        });
+
+        String precomputedFailure = null;
+        if (liveProbe && StringUtils.hasText(endpointUrl) && endpointUrl.matches("^https?://[^\\s]{3,500}$")) {
             try {
-                if (liveProbe) {
-                    PinnedHttpResponse probeRes = ExternalUrlSecurityValidator.executePinnedRequest(
-                            conn.getEndpointUrl(),
-                            prodEnv,
-                            "HEAD",
-                            Map.of(),
-                            null,
-                            4000,
-                            5000,
-                            InetAddress::getAllByName);
-                    if (probeRes.statusCode() >= 500 || probeRes.statusCode() == 401 || probeRes.statusCode() == 403) {
-                        failureReason = "Remote endpoint returned HTTP " + probeRes.statusCode() + ".";
-                    }
-                } else {
-                    ExternalUrlSecurityValidator.validatePublicUrl(conn.getEndpointUrl(), prodEnv, false);
+                PinnedHttpResponse probeRes = ExternalUrlSecurityValidator.executePinnedRequest(
+                        endpointUrl,
+                        prodEnv,
+                        "HEAD",
+                        Map.of(),
+                        null,
+                        4000,
+                        5000,
+                        InetAddress::getAllByName);
+                if (probeRes.statusCode() >= 500 || probeRes.statusCode() == 401 || probeRes.statusCode() == 403) {
+                    precomputedFailure = "Remote endpoint returned HTTP " + probeRes.statusCode() + ".";
                 }
             } catch (ApiException ssrfEx) {
-                failureReason = ssrfEx.getMessage();
+                precomputedFailure = ssrfEx.getMessage();
             } catch (Exception netEx) {
-                failureReason = "Endpoint unreachable: " + netEx.getClass().getSimpleName();
+                precomputedFailure = "Endpoint unreachable: " + netEx.getClass().getSimpleName();
             }
         }
+        final String probedFailure = precomputedFailure;
 
-        if (failureReason != null) {
-            int nextRetry = conn.getRetryCount() + 1;
-            conn.setRetryCount(nextRetry);
-            conn.setVerificationStatus("FAILED");
-            conn.setStatus("ERROR");
-            conn.setLastErrorMessage(failureReason);
-            conn.setDlqStatus(nextRetry >= 3 ? "DEAD_LETTER" : "RETRY_PENDING");
-            long delayMinutes = Math.min(360L, 15L * (1L << Math.min(nextRetry - 1, 5)));
-            conn.setNextRetryAt(now.plus(Duration.ofMinutes(delayMinutes)));
-        } else {
-            conn.setVerificationStatus("VERIFIED");
-            conn.setStatus("CONNECTED");
-            conn.setLastVerifiedAt(now);
-            conn.setLastErrorMessage(null);
-            conn.setRetryCount(0);
-            conn.setDlqStatus(null);
-            conn.setNextRetryAt(null);
+        return inTx(false, () -> {
+            bypassRls();
+            IntegrationEntity conn = integrationRepo.findById(id)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
+            boolean hasEndpoint = StringUtils.hasText(conn.getEndpointUrl())
+                    && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
+            boolean hasSecret = StringUtils.hasText(conn.getSecretRef());
+            Instant now = Instant.now();
+            String failureReason = null;
+            if (!hasEndpoint || !hasSecret) {
+                failureReason = !hasEndpoint
+                        ? "Valid HTTP/HTTPS endpointUrl is missing."
+                        : "Encrypted secretRef / vault credential reference is missing.";
+            } else if (liveProbe) {
+                failureReason = probedFailure;
+            } else {
+                try {
+                    ExternalUrlSecurityValidator.validatePublicUrl(conn.getEndpointUrl(), prodEnv, false);
+                } catch (ApiException ssrfEx) {
+                    failureReason = ssrfEx.getMessage();
+                }
+            }
+
+            if (failureReason != null) {
+                int nextRetry = conn.getRetryCount() + 1;
+                conn.setRetryCount(nextRetry);
+                conn.setVerificationStatus("FAILED");
+                conn.setStatus("ERROR");
+                conn.setLastErrorMessage(failureReason);
+                conn.setDlqStatus(nextRetry >= 3 ? "DEAD_LETTER" : "RETRY_PENDING");
+                long delayMinutes = Math.min(360L, 15L * (1L << Math.min(nextRetry - 1, 5)));
+                conn.setNextRetryAt(now.plus(Duration.ofMinutes(delayMinutes)));
+            } else {
+                conn.setVerificationStatus("VERIFIED");
+                conn.setStatus("CONNECTED");
+                conn.setLastVerifiedAt(now);
+                conn.setLastErrorMessage(null);
+                conn.setRetryCount(0);
+                conn.setDlqStatus(null);
+                conn.setNextRetryAt(null);
+            }
+            conn.setUpdatedAt(now);
+            conn = integrationRepo.save(conn);
+            auditService.record(conn.getOrganizationId(), actorUserId, "ADMIN_INTEGRATION_VERIFIED",
+                    "INTEGRATION", id.toString(), conn.getVerificationStatus(), ip,
+                    Map.of("provider", conn.getProvider(), "liveProbe", liveProbe, "retryCount", conn.getRetryCount()));
+            return sanitizeIntegrationForReturn(conn);
+        });
+    }
+
+    private <T> T inTx(boolean readOnly, java.util.function.Supplier<T> work) {
+        if (transactionManager == null) {
+            return work.get();
         }
-        conn.setUpdatedAt(now);
-        conn = integrationRepo.save(conn);
-        auditService.record(conn.getOrganizationId(), actorUserId, "ADMIN_INTEGRATION_VERIFIED",
-                "INTEGRATION", id.toString(), conn.getVerificationStatus(), ip,
-                Map.of("provider", conn.getProvider(), "liveProbe", liveProbe, "retryCount", conn.getRetryCount()));
-        return sanitizeIntegrationForReturn(conn);
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setReadOnly(readOnly);
+        return tx.execute(status -> work.get());
     }
 
     // ---------- Delivery Projects ----------
@@ -1542,7 +1571,10 @@ public class AdminControlPlaneService {
     }
 
     private IntegrationEntity sanitizeIntegrationForReturn(IntegrationEntity i) {
-        if (i.getSecretRef() != null && !i.getSecretRef().isBlank() && !i.getSecretRef().startsWith("vault://")) {
+        if (entityManager != null && i != null) {
+            entityManager.detach(i);
+        }
+        if (i != null && i.getSecretRef() != null && !i.getSecretRef().isBlank() && !i.getSecretRef().startsWith("vault://")) {
             i.setSecretRef("vault://masked/" + i.getProvider().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-"));
         }
         return i;

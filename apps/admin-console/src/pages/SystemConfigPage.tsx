@@ -53,21 +53,21 @@ const SERVICE_REMEDIATION: Record<
   { envVars: string[]; docsNote: string; docTitle: string; docUrl: string }
 > = {
   SPRING_BACKEND_API: {
-    envVars: ["SPRING_DATASOURCE_URL", "JWT_SECRET", "AI_CREDENTIAL_ENCRYPTION_KEY", "PUBLIC_API_URL"],
+    envVars: ["DATABASE_URL", "JWT_SECRET", "RATVIC_CREDENTIAL_ENCRYPTION_KEY", "API_PUBLIC_URL"],
     docsNote:
       "Primary Java 21 + Spring Boot control plane enforcing session cookies, RBAC, tenant scoping, SSRF validation, and audit logging.",
     docTitle: "Control Plane & Software Engineering",
     docUrl: "https://ratvic.in/services/software-engineering",
   },
   POSTGRES_DATABASE: {
-    envVars: ["SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD"],
+    envVars: ["DATABASE_URL", "DATABASE_USERNAME", "DATABASE_PASSWORD"],
     docsNote:
       "Primary PostgreSQL persistence backing Flyway-migrated tenant ledgers, workflow checkpoints, and immutable audit history.",
     docTitle: "Database & Durable Persistence Architecture",
     docUrl: "https://ratvic.in/services/software-engineering",
   },
   POSTGRES_RLS: {
-    envVars: ["RATVIC_DB_APP_ROLE", "SPRING_DATASOURCE_USERNAME"],
+    envVars: ["DATABASE_USERNAME", "POSTGRES_HOST"],
     docsNote:
       "Row-Level Security (`FORCE ROW LEVEL SECURITY`) isolating multi-tenant operational tables under transaction-local `app.organization_id`.",
     docTitle: "Tenant Isolation & PostgreSQL RLS Governance",
@@ -203,6 +203,13 @@ export function SystemConfigPage() {
   useEffect(() => {
     const s = aiSettingsQuery.data;
     if (!s) return;
+    if (!s.configured) {
+      setProvider("");
+      setModel("");
+      setCustomEndpoint("");
+      setAllowedFallbacks([]);
+      return;
+    }
     if (s.provider && typeof s.provider === "string") {
       setProvider(s.provider as AiProviderKey);
     }
@@ -1225,7 +1232,7 @@ export function SystemConfigPage() {
         title={`Revert ${rollbackTarget?.configKey} to "${rollbackTarget?.previousValue}"`}
         description="Rolling back restores the previous value and writes a new entry in configuration change history and audit logs."
         confirmLabel="Execute Rollback"
-        onCancel={() => setRollbackTarget(null)}
+        onCancel={() => { if (!rollback.isPending) setRollbackTarget(null); }}
         onConfirm={(reason) => {
           if (rollbackTarget) {
             rollback.mutate({ configKey: rollbackTarget.configKey, historyId: rollbackTarget.id, reason });
@@ -1241,7 +1248,7 @@ export function SystemConfigPage() {
         title={`Reset ${resetDefaultTarget?.configKey} to default "${resetDefaultTarget?.defaultValue}"`}
         description="Restores the baseline default parameter value and records an entry in configuration change history."
         confirmLabel="Reset to Default"
-        onCancel={() => setResetDefaultTarget(null)}
+        onCancel={() => { if (!rollback.isPending) setResetDefaultTarget(null); }}
         onConfirm={(reason) => {
           if (resetDefaultTarget) {
             rollback.mutate({ configKey: resetDefaultTarget.configKey, reason });
@@ -1256,7 +1263,7 @@ export function SystemConfigPage() {
         title="Delete Organization AI Provider Credential?"
         description="Removing the encrypted credential immediately disables AI execution for this workspace until a new key is saved and verified."
         confirmLabel={deleteAiCreds.isPending ? "Removing..." : "Delete Credential"}
-        onCancel={() => setConfirmDeleteCred(false)}
+        onCancel={() => { if (!deleteAiCreds.isPending) setConfirmDeleteCred(false); }}
         onConfirm={() => deleteAiCreds.mutate()}
       />
     </div>

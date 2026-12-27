@@ -339,7 +339,8 @@ export function AgentsPage() {
         title={`Emergency Disable: ${emergencyTarget?.name}`}
         description="Immediately blocks backend policy evaluation for this AI agent across the customer tenant until explicitly reactivated by an administrator."
         confirmLabel="Execute Emergency Stop"
-        onCancel={() => setEmergencyTarget(null)}
+        disabled={emergencyDisable.isPending}
+        onCancel={() => { if (!emergencyDisable.isPending) setEmergencyTarget(null); }}
         onConfirm={(reason) => {
           if (emergencyTarget) {
             emergencyDisable.mutate({ id: emergencyTarget.id, reason });
@@ -353,7 +354,8 @@ export function AgentsPage() {
         title={`${pendingStatusToggle?.nextStatus === "PAUSED" ? "Pause" : "Activate"} Agent: ${pendingStatusToggle?.agent.name}`}
         description="Changing agent execution status alters automated policy evaluation availability immediately."
         confirmLabel={pendingStatusToggle?.nextStatus === "PAUSED" ? "Pause Agent" : "Activate Agent"}
-        onCancel={() => setPendingStatusToggle(null)}
+        disabled={updateStatus.isPending}
+        onCancel={() => { if (!updateStatus.isPending) setPendingStatusToggle(null); }}
         onConfirm={() => {
           if (pendingStatusToggle) {
             updateStatus.mutate({ id: pendingStatusToggle.agent.id, status: pendingStatusToggle.nextStatus });

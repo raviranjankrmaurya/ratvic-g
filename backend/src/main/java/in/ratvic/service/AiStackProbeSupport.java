@@ -108,6 +108,10 @@ public final class AiStackProbeSupport {
             state.set(State.CLOSED);
         }
 
+        public void releaseHalfOpenProbe() {
+            halfOpenProbeInFlight.set(false);
+        }
+
         public void recordFailure() {
             int failures = consecutiveFailures.incrementAndGet();
             if (state.get() == State.HALF_OPEN || failures >= failureThreshold) {

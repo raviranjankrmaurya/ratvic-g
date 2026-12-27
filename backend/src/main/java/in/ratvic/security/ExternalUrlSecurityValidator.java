@@ -45,6 +45,10 @@ import org.springframework.util.StringUtils;
  */
 public final class ExternalUrlSecurityValidator {
 
+    static {
+        System.setProperty("sun.net.http.allowRestrictedHeaders", "true");
+    }
+
     private static final Pattern CANONICAL_IPV4 = Pattern.compile(
             "^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$");
     private static final Pattern NON_CANONICAL_NUMERIC_HOST = Pattern.compile(
@@ -178,7 +182,15 @@ public final class ExternalUrlSecurityValidator {
         }
         URI original = endpoint.uri();
         String scheme = original.getScheme().toLowerCase(Locale.ROOT);
-        String originalHost = original.getHost();
+        String rawOriginalHost = original.getHost();
+        String originalHost = rawOriginalHost;
+        while (originalHost.endsWith(".")) {
+            originalHost = originalHost.substring(0, originalHost.length() - 1);
+        }
+        if (originalHost.startsWith("[") && originalHost.endsWith("]")) {
+            originalHost = originalHost.substring(1, originalHost.length() - 1);
+        }
+        final String verifyHost = originalHost;
         int port = original.getPort() > 0 ? original.getPort() : ("https".equals(scheme) ? 443 : 80);
 
         String ipLiteral = pinned.getAddress().length == 16
@@ -195,9 +207,10 @@ public final class ExternalUrlSecurityValidator {
         conn.setRequestMethod(method);
 
         int defaultPort = "https".equals(scheme) ? 443 : 80;
+        String hostHeaderHost = originalHost.contains(":") ? "[" + originalHost + "]" : originalHost;
         String hostHeader = (original.getPort() > 0 && original.getPort() != defaultPort)
-                ? originalHost + ":" + original.getPort()
-                : originalHost;
+                ? hostHeaderHost + ":" + original.getPort()
+                : hostHeaderHost;
         conn.setRequestProperty("Host", hostHeader);
 
         if (headers != null) {
@@ -209,7 +222,7 @@ public final class ExternalUrlSecurityValidator {
             https.setSSLSocketFactory(new PinnedHostSniSocketFactory(defaultFactory, originalHost));
             // Verify certificate chain via JVM default X509TrustManager AND hostname strictly against originalHost.
             https.setHostnameVerifier((_ipHost, session) ->
-                    HttpsURLConnection.getDefaultHostnameVerifier().verify(originalHost, session));
+                    HttpsURLConnection.getDefaultHostnameVerifier().verify(verifyHost, session));
         }
 
         if (body != null && body.length > 0) {
@@ -506,7 +519,8 @@ public final class ExternalUrlSecurityValidator {
         }
 
         private java.net.Socket configureSni(java.net.Socket socket) {
-            if (socket instanceof SSLSocket ssl) {
+            if (socket instanceof SSLSocket ssl && sniHost != null && !sniHost.isEmpty()
+                    && !sniHost.contains(":") && !sniHost.matches("^\\d{1,3}(?:\\.\\d{1,3}){3}$")) {
                 SSLParameters params = ssl.getSSLParameters();
                 params.setServerNames(List.of(new SNIHostName(sniHost)));
                 ssl.setSSLParameters(params);

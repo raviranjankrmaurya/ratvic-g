@@ -79,6 +79,9 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @Autowired
+    private in.ratvic.service.CustomerWorkspaceOperationsService workspaceOperationsService;
+
     private UserEntity ensureActiveUser(String email, String role) {
         return userRepository.findByEmailIgnoreCase(email).orElseGet(() -> {
             UserEntity u = new UserEntity();
@@ -664,6 +667,31 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
                 Integer cnt = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + tbl, Integer.class);
                 assertThat(cnt).as("Post-rollback unscoped count on %s", tbl).isZero();
             }
+        });
+
+        // 4. Invitation lookup & acceptance MUST succeed under NOBYPASSRLS role (V37 FORCE ROW LEVEL SECURITY)
+        UserEntity invitee = ensureActiveUser("rls-invitee@ratvic-remediation.example", "MEMBER");
+        UUID invOrgId = UUID.randomUUID();
+        String rawInviteToken = "rls-invite-token-" + UUID.randomUUID();
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
+            jdbcTemplate.update("INSERT INTO organizations (id, name, slug) VALUES (?, 'Invite RLS Org', ?)",
+                    invOrgId, "inv-rls-" + invOrgId.toString().substring(0, 6));
+            jdbcTemplate.update("""
+                    INSERT INTO organization_invitations (organization_id, email, member_role, token_hash, status, expires_at)
+                    VALUES (?, ?, 'OPERATOR', ?, 'PENDING', NOW() + INTERVAL '1 day')
+                    """, invOrgId, invitee.getEmail(), JwtService.sha256Hex(rawInviteToken));
+            jdbcTemplate.execute("GRANT SELECT, INSERT, UPDATE ON organization_invitations, organization_members, audit_logs, users TO ratvic_rls_probe");
+            jdbcTemplate.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ratvic_rls_probe");
+        });
+
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.execute("SET LOCAL ROLE ratvic_rls_probe");
+            Map<String, Object> acceptRes = workspaceOperationsService.acceptInvitation(
+                    invitee.getId(), rawInviteToken, "198.51.100.77");
+            assertThat(acceptRes.get("status")).isEqualTo("ACCEPTED");
+            assertThat(acceptRes.get("organizationId")).isEqualTo(invOrgId);
+            assertThat(acceptRes.get("role")).isEqualTo("OPERATOR");
         });
     }
 

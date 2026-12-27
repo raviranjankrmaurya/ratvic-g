@@ -52,6 +52,11 @@ import org.springframework.web.client.RestClientResponseException;
  */
 @Service
 public class AiProviderGatewayService {
+
+    static {
+        // Ensure HttpURLConnection does not strip Host headers if validated directly
+        System.setProperty("sun.net.http.allowRestrictedHeaders", "true");
+    }
     private static final Logger log = LoggerFactory.getLogger(AiProviderGatewayService.class);
     private static final int MAX_PROMPT_CHARS = 12_000;
     private static final int MAX_OUTPUT_TOKENS = 1_024;
@@ -409,13 +414,19 @@ public class AiProviderGatewayService {
             ProviderResult result = invokeWithPlan(plan, prompt, maxTokens);
             long latencyMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
             BigDecimal estimatedCostUsd = estimateCostUsd(result.inputTokens(), result.outputTokens());
+            if (estimatedCostUsd == null) {
+                int estIn = Math.max(1, prompt.length() / 4);
+                int estOut = Math.max(1, Math.min(maxTokens, result.text().length() / 4));
+                estimatedCostUsd = estimateCostUsd(estIn, estOut);
+            }
+            final BigDecimal billedEstimate = estimatedCostUsd;
 
             inShortTx(() -> {
                 bindOrgRls(plan.organizationId());
                 UUID eventId = recordSuccessUsageEvent(
                         plan.organizationId(), plan.credentialId(), plan.provider(),
                         result.effectiveModel(), result.inputTokens(), result.outputTokens(),
-                        estimatedCostUsd, result.route(), result.fallbackUsed(),
+                        billedEstimate, result.route(), result.fallbackUsed(),
                         plan.requestId(), null, plan.actorUserId(), latencyMs);
                 jdbc.update("""
                         UPDATE ai_request_reservations
@@ -490,6 +501,15 @@ public class AiProviderGatewayService {
                 insertFailureDiagnostic(
                         plan.organizationId(), plan.credentialId(), plan.actorUserId(), plan.requestId(),
                         plan.provider(), plan.model(), nextState, ex.getCode(), safeErr, expectedRoute, latencyMs);
+                if ("AI_PROVIDER_AUTH_FAILED".equals(ex.getCode())) {
+                    jdbc.update("""
+                            UPDATE ai_provider_credentials
+                            SET status = 'INVALID',
+                                last_verification_error = ?,
+                                updated_at = NOW()
+                            WHERE id = ?
+                            """, safeErr, plan.credentialId());
+                }
                 if (userFacing) {
                     auditService.record(plan.organizationId(), plan.actorUserId(), "AI_REQUEST_FAILED",
                             "AI_PROVIDER_CREDENTIAL", plan.credentialId().toString(), "FAILURE", null,
@@ -708,8 +728,9 @@ public class AiProviderGatewayService {
                 case "ANTHROPIC" -> response.path("usage").path("output_tokens").asInt(-1);
                 default -> -1;
             };
+            boolean redactPii = policy == null || policy.isRedactPiiInTraces();
             String traceId = langfuse.recordAiSpan(
-                    orgId, plan.traceName(), provider, effectiveModel, inputTokens, outputTokens, true,
+                    orgId, plan.traceName(), provider, effectiveModel, inputTokens, outputTokens, true, redactPii,
                     Map.of("gatewayRoute", route, "fallbackUsed", fallbackUsed));
             return new ProviderResult(text.length() > 60_000 ? text.substring(0, 60_000) : text,
                     inputTokens, outputTokens, route, effectiveModel, fallbackUsed, traceId);
@@ -869,6 +890,11 @@ public class AiProviderGatewayService {
                   AND request_status = 'SUCCESS'
                   AND created_at >= NOW() - INTERVAL '1 minute'
                 """, Long.class, orgId);
+        Long failedRecent = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ai_usage_failures
+                WHERE organization_id = ?
+                  AND created_at >= NOW() - INTERVAL '1 minute'
+                """, Long.class, orgId);
         Long inFlightCount = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM ai_request_reservations
                 WHERE organization_id = ?
@@ -876,6 +902,7 @@ public class AiProviderGatewayService {
                   AND expires_at > NOW()
                 """, Long.class, orgId);
         long activeCount = (succeededRecent == null ? 0L : succeededRecent)
+                + (failedRecent == null ? 0L : failedRecent)
                 + (inFlightCount == null ? 0L : inFlightCount);
         if (activeCount >= maxRpm) {
             insertFailureDiagnostic(orgId, credential.getId(), actorUserId, requestId,
@@ -902,9 +929,9 @@ public class AiProviderGatewayService {
                       AND request_status = 'SUCCESS'
                       AND created_at >= DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC')
                     """, BigDecimal.class, orgId);
-            BigDecimal inFlightReserve = inFlightCount != null && inFlightCount > 0
-                    ? estimateCostUsd(0, maxTokens).multiply(BigDecimal.valueOf(inFlightCount))
-                    : BigDecimal.ZERO;
+            BigDecimal perInFlightEst = estimateCostUsd(Math.max(128, maxTokens / 2), maxTokens);
+            long reserveSlots = 1L + (inFlightCount == null ? 0L : inFlightCount);
+            BigDecimal inFlightReserve = perInFlightEst.multiply(BigDecimal.valueOf(reserveSlots));
             BigDecimal effectiveSpend = (spendToday == null ? BigDecimal.ZERO : spendToday).add(inFlightReserve);
             if (effectiveSpend.compareTo(dailyBudget) >= 0) {
                 insertFailureDiagnostic(orgId, credential.getId(), actorUserId, requestId,
@@ -936,7 +963,7 @@ public class AiProviderGatewayService {
         Integer outTok = outputTokens < 0 ? null : outputTokens;
         Integer totalTok = (inTok == null || outTok == null) ? null : inTok + outTok;
         UUID eventId = UUID.randomUUID();
-        jdbc.update("""
+        int inserted = jdbc.update("""
                 INSERT INTO ai_usage_events
                     (id, organization_id, credential_id, provider, model_id, input_tokens, output_tokens, total_tokens,
                      estimated_cost_usd, gateway_route, fallback_used, request_id, workspace_id, user_id,
@@ -948,6 +975,16 @@ public class AiProviderGatewayService {
                 """,
                 eventId, orgId, credentialId, provider, model, inTok, outTok, totalTok,
                 estimatedCostUsd, route, fallbackUsed, requestId, workspaceId, userId, latencyMs);
+        if (inserted == 0 && requestId != null) {
+            UUID existingId = jdbc.queryForObject("""
+                    SELECT id FROM ai_usage_events
+                    WHERE organization_id = ? AND request_id = ? AND request_status = 'SUCCESS'
+                    LIMIT 1
+                    """, UUID.class, orgId, requestId);
+            if (existingId != null) {
+                return existingId;
+            }
+        }
         return eventId;
     }
 

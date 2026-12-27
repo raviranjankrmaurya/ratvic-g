@@ -276,7 +276,7 @@ function CrmShell() {
           role: user.role,
           avatarUrl: user.avatarUrl,
         }}
-        onLogout={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
+        onLogout={() => void apiClient.logout().catch(() => undefined).finally(() => qc.setQueryData(["auth", "me"], null))}
         footerCredit="RATVIC CRM"
         collapsedStorageKey="ratvic_crm_sidebar"
         rightActions={

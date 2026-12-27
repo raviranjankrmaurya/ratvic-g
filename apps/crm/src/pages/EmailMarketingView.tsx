@@ -642,7 +642,7 @@ export default function EmailMarketingView() {
         }
         confirmLabel="Dispatch Campaign Now"
         busy={confirmBusy}
-        onCancel={() => setConfirmSendCampaign(null)}
+        onCancel={() => { if (!confirmBusy) setConfirmSendCampaign(null); }}
         onConfirm={async () => {
           if (!confirmSendCampaign) return;
           setConfirmBusy(true);
@@ -674,7 +674,7 @@ export default function EmailMarketingView() {
         confirmLabel="Suppress Address"
         destructive
         busy={confirmBusy}
-        onCancel={() => setConfirmSuppressEmail(null)}
+        onCancel={() => { if (!confirmBusy) setConfirmSuppressEmail(null); }}
         onConfirm={async () => {
           if (!confirmSuppressEmail) return;
           setConfirmBusy(true);

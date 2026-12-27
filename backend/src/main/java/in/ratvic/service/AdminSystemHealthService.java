@@ -270,19 +270,31 @@ public class AdminSystemHealthService {
             case "REDIS_CACHE" -> probeRedisCache();
             case "EMAIL_PROVIDER_RESEND" -> probeResend();
             case "DOCLING_DOCUMENT_WORKER" -> {
-                if (doclingClient == null) yield null;
+                if (doclingClient == null) {
+                    yield new ProbeInput("DOCLING_DOCUMENT_WORKER", "DISABLED", 0L, "unwired",
+                            "Docling document worker client is not enabled in this runtime.",
+                            "DISABLED_BY_CONFIG", "NOT_DEPLOYED_DISABLED", Map.of());
+                }
                 AiStackProbeSupport.ProbeSnapshot s = doclingClient.probeHealth(isProductionEnvironment());
                 yield new ProbeInput("DOCLING_DOCUMENT_WORKER", s.status(), s.latencyMs(), s.endpoint(),
                         s.reason(), s.configurationStatus(), s.deploymentMode(), s.details());
             }
             case "LANGGRAPH_AGENT_ORCHESTRATOR" -> {
-                if (orchestratorClient == null) yield null;
+                if (orchestratorClient == null) {
+                    yield new ProbeInput("LANGGRAPH_AGENT_ORCHESTRATOR", "DISABLED", 0L, "unwired",
+                            "LangGraph agent orchestrator client is not enabled in this runtime.",
+                            "DISABLED_BY_CONFIG", "NOT_DEPLOYED_DISABLED", Map.of());
+                }
                 AiStackProbeSupport.ProbeSnapshot s = orchestratorClient.probeHealth(isProductionEnvironment());
                 yield new ProbeInput("LANGGRAPH_AGENT_ORCHESTRATOR", s.status(), s.latencyMs(), s.endpoint(),
                         s.reason(), s.configurationStatus(), s.deploymentMode(), s.details());
             }
             case "LITELLM_AI_GATEWAY" -> {
-                if (liteLlmClient == null) yield null;
+                if (liteLlmClient == null) {
+                    yield new ProbeInput("LITELLM_AI_GATEWAY", "DISABLED", 0L, "unwired",
+                            "LiteLLM AI gateway client is not enabled in this runtime.",
+                            "DISABLED_BY_CONFIG", "NOT_DEPLOYED_DISABLED", Map.of());
+                }
                 AiStackProbeSupport.ProbeSnapshot s = liteLlmClient.probeHealth(isProductionEnvironment());
                 yield new ProbeInput("LITELLM_AI_GATEWAY", s.status(), s.latencyMs(), s.endpoint(),
                         s.reason(), s.configurationStatus(), s.deploymentMode(), s.details());

@@ -61,6 +61,9 @@ public class CustomerWorkspaceOperationsService {
     @Autowired(required = false)
     private AdminSystemHealthService adminSystemHealthService;
 
+    @Autowired(required = false)
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     private volatile ExternalUrlSecurityValidator.DnsResolver probeDnsResolver = InetAddress::getAllByName;
 
     public void setProbeDnsResolver(ExternalUrlSecurityValidator.DnsResolver probeDnsResolver) {
@@ -290,8 +293,16 @@ public class CustomerWorkspaceOperationsService {
         UserEntity user = userRepo.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
         String hash = JwtService.sha256Hex(rawToken.trim());
-        OrganizationInvitationEntity inv = invitationRepo.findByTokenHash(hash)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVITATION_NOT_FOUND", "Invalid invitation token."));
+        // Bind fail-closed bypass ONLY to look up the invitation by opaque token hash, then scope strictly to the invited org
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
+        OrganizationInvitationEntity inv;
+        try {
+            inv = invitationRepo.findByTokenHash(hash)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVITATION_NOT_FOUND", "Invalid invitation token."));
+        } finally {
+            jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
+        }
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, inv.getOrganizationId().toString());
         if (!"PENDING".equals(inv.getStatus())) {
             throw new ApiException(HttpStatus.CONFLICT, "INVITATION_ALREADY_PROCESSED", "Invitation is no longer active.");
         }
@@ -304,8 +315,6 @@ public class CustomerWorkspaceOperationsService {
             throw new ApiException(HttpStatus.FORBIDDEN, "INVITATION_EMAIL_MISMATCH",
                     "This invitation was issued to a different email address.");
         }
-        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
-        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, inv.getOrganizationId().toString());
         if (memberRepo.findByOrganizationIdAndUserId(inv.getOrganizationId(), userId).isEmpty()) {
             OrganizationMemberEntity member = new OrganizationMemberEntity();
             member.setOrganizationId(inv.getOrganizationId());
@@ -637,35 +646,25 @@ public class CustomerWorkspaceOperationsService {
         return conn;
     }
 
-    @Transactional
     public IntegrationEntity verifyWithConnectivityProbe(UUID userId, UUID integrationId, boolean liveProbe, String ip) {
-        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        tenantContext.requireOrgAdminOrOwner(orgId, userId);
-        IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(integrationId, orgId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
-
-        boolean hasEndpoint = conn.getEndpointUrl() != null && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
-        boolean hasSecret = (conn.getSecretRef() != null && !conn.getSecretRef().isBlank())
-                || (conn.getEncryptedCredentials() != null && !conn.getEncryptedCredentials().isBlank());
-        Instant now = Instant.now();
-
-        if (!hasEndpoint || !hasSecret) {
-            return recordVerifyFailure(orgId, userId, conn, null, null,
-                    !hasEndpoint ? "Valid endpointUrl is required before verification." : "Encrypted credential or secretRef is missing.",
-                    ip);
-        }
         boolean prodEnv = adminSystemHealthService != null && adminSystemHealthService.isProductionEnvironment();
-        try {
-            ExternalUrlSecurityValidator.validatePublicUrl(conn.getEndpointUrl(), prodEnv, liveProbe);
-        } catch (ApiException ssrfEx) {
-            return recordVerifyFailure(orgId, userId, conn, null, null, ssrfEx.getMessage(), ip);
-        }
+        String endpointUrl = inTx(true, () -> {
+            UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+            tenantContext.requireOrgAdminOrOwner(orgId, userId);
+            IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(integrationId, orgId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
+            return conn.getEndpointUrl();
+        });
 
-        if (liveProbe) {
+        Integer probedHttpStatus = null;
+        Integer probedLatencyMs = null;
+        String probedFailure = null;
+        if (liveProbe && endpointUrl != null && endpointUrl.matches("^https?://[^\\s]{3,500}$")) {
             long startMs = System.currentTimeMillis();
             try {
+                ExternalUrlSecurityValidator.validatePublicUrl(endpointUrl, prodEnv, true);
                 PinnedHttpResponse res = ExternalUrlSecurityValidator.executePinnedRequest(
-                        conn.getEndpointUrl(),
+                        endpointUrl,
                         prodEnv,
                         "HEAD",
                         Map.of(),
@@ -673,36 +672,76 @@ public class CustomerWorkspaceOperationsService {
                         4000,
                         5000,
                         probeDnsResolver);
-                int latency = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - startMs);
+                probedLatencyMs = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - startMs);
+                probedHttpStatus = res.statusCode();
                 if (res.statusCode() >= 500 || res.statusCode() == 401 || res.statusCode() == 403) {
-                    return recordVerifyFailure(orgId, userId, conn, res.statusCode(), latency,
-                            "Remote endpoint returned HTTP " + res.statusCode(), ip);
+                    probedFailure = "Remote endpoint returned HTTP " + res.statusCode();
                 }
-                return recordVerifySuccess(orgId, userId, conn, res.statusCode(), latency,
-                        "Live connectivity probe succeeded (HTTP " + res.statusCode() + ")", ip);
             } catch (ApiException ssrfEx) {
-                int latency = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - startMs);
-                return recordVerifyFailure(orgId, userId, conn, null, latency, ssrfEx.getMessage(), ip);
+                probedLatencyMs = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - startMs);
+                probedFailure = ssrfEx.getMessage();
             } catch (Exception ex) {
-                int latency = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - startMs);
-                return recordVerifyFailure(orgId, userId, conn, null, latency,
-                        "Endpoint unreachable: " + ex.getClass().getSimpleName(), ip);
+                probedLatencyMs = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - startMs);
+                probedFailure = "Endpoint unreachable: " + ex.getClass().getSimpleName();
             }
         }
 
-        conn.setVerificationStatus("VERIFIED");
-        conn.setStatus("CONNECTED");
-        conn.setLastVerifiedAt(now);
-        conn.setLastErrorMessage(null);
-        conn.setRetryCount(0);
-        conn.setDlqStatus(null);
-        conn.setNextRetryAt(null);
-        conn.setUpdatedAt(now);
-        conn = integrationRepo.save(conn);
-        logIntegrationEvent(orgId, conn.getId(), "VERIFY", "VERIFIED", null, 0, "Structural credential and endpoint verification passed", null);
-        auditService.record(orgId, userId, "INTEGRATION_VERIFIED", "INTEGRATION", conn.getId().toString(),
-                "VERIFIED", ip, Map.of("provider", conn.getProvider()));
-        return conn;
+        final Integer finalStatus = probedHttpStatus;
+        final Integer finalLatency = probedLatencyMs;
+        final String finalFailure = probedFailure;
+
+        return inTx(false, () -> {
+            UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+            tenantContext.requireOrgAdminOrOwner(orgId, userId);
+            IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(integrationId, orgId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
+
+            boolean hasEndpoint = conn.getEndpointUrl() != null && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
+            boolean hasSecret = (conn.getSecretRef() != null && !conn.getSecretRef().isBlank())
+                    || (conn.getEncryptedCredentials() != null && !conn.getEncryptedCredentials().isBlank());
+            Instant now = Instant.now();
+
+            if (!hasEndpoint || !hasSecret) {
+                return recordVerifyFailure(orgId, userId, conn, null, null,
+                        !hasEndpoint ? "Valid endpointUrl is required before verification." : "Encrypted credential or secretRef is missing.",
+                        ip);
+            }
+            if (liveProbe) {
+                if (finalFailure != null) {
+                    return recordVerifyFailure(orgId, userId, conn, finalStatus, finalLatency, finalFailure, ip);
+                }
+                return recordVerifySuccess(orgId, userId, conn, finalStatus, finalLatency,
+                        "Live connectivity probe succeeded (HTTP " + finalStatus + ")", ip);
+            }
+            try {
+                ExternalUrlSecurityValidator.validatePublicUrl(conn.getEndpointUrl(), prodEnv, false);
+            } catch (ApiException ssrfEx) {
+                return recordVerifyFailure(orgId, userId, conn, null, null, ssrfEx.getMessage(), ip);
+            }
+
+            conn.setVerificationStatus("VERIFIED");
+            conn.setStatus("CONNECTED");
+            conn.setLastVerifiedAt(now);
+            conn.setLastErrorMessage(null);
+            conn.setRetryCount(0);
+            conn.setDlqStatus(null);
+            conn.setNextRetryAt(null);
+            conn.setUpdatedAt(now);
+            conn = integrationRepo.save(conn);
+            logIntegrationEvent(orgId, conn.getId(), "VERIFY", "VERIFIED", null, 0, "Structural credential and endpoint verification passed", null);
+            auditService.record(orgId, userId, "INTEGRATION_VERIFIED", "INTEGRATION", conn.getId().toString(),
+                    "VERIFIED", ip, Map.of("provider", conn.getProvider()));
+            return conn;
+        });
+    }
+
+    private <T> T inTx(boolean readOnly, java.util.function.Supplier<T> work) {
+        if (transactionManager == null) {
+            return work.get();
+        }
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        tx.setReadOnly(readOnly);
+        return tx.execute(status -> work.get());
     }
 
     @Transactional(readOnly = true)

@@ -218,11 +218,13 @@ public class CustomerAppService {
                 org.setWebsite(null);
             } else {
                 String cleanSite = rawWebsite.trim();
-                if (!cleanSite.matches("^https?://[^\\s]{3,250}$")) {
+                boolean prodEnv = systemConfigService != null && systemConfigService.isProductionEnvironment();
+                String validatedUrl = ExternalUrlSecurityValidator.validatePublicUrl(cleanSite, prodEnv, false).toString();
+                if (validatedUrl.length() > 255) {
                     throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_WEBSITE_URL",
-                            "Website must start with http:// or https:// and contain no spaces.");
+                            "Website URL exceeds maximum length.");
                 }
-                org.setWebsite(cleanSite);
+                org.setWebsite(validatedUrl);
             }
         }
         if (body.containsKey("primaryContact")) org.setPrimaryContact(body.get("primaryContact"));
@@ -368,6 +370,7 @@ public class CustomerAppService {
     @Transactional
     public AiAgentEntity createAgent(UUID userId, Map<String, Object> body, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
         AiAgentEntity agent = new AiAgentEntity();
         agent.setOrganizationId(orgId);
         agent.setName(String.valueOf(body.getOrDefault("name", "Enterprise Agent")));
@@ -413,6 +416,7 @@ public class CustomerAppService {
     @Transactional
     public AiAgentEntity updateAgentStatus(UUID userId, UUID agentId, String status, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
         AiAgentEntity agent = agentRepo.findByIdAndOrganizationId(agentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND", "Agent not found in organization."));
         agent.setStatus(status);
@@ -424,6 +428,7 @@ public class CustomerAppService {
     @Transactional
     public Map<String, Object> emergencyDisableAllAgents(UUID userId, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
         List<AiAgentEntity> agents = agentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
         int count = 0;
         for (AiAgentEntity a : agents) {
@@ -441,6 +446,7 @@ public class CustomerAppService {
     @Transactional
     public Map<String, Object> evaluateAgentPolicy(UUID userId, UUID agentId, Map<String, Object> body, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireWriteRole(orgId, userId, "evaluate AI agent policies");
         AiAgentEntity agent = agentRepo.findByIdAndOrganizationId(agentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND", "Agent not found in organization."));
 
@@ -555,6 +561,7 @@ public class CustomerAppService {
     @Transactional
     public AutomationEntity createAutomation(UUID userId, Map<String, Object> body) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "create workspace automations");
         AutomationEntity a = new AutomationEntity();
         a.setOrganizationId(orgId);
         a.setName(String.valueOf(body.getOrDefault("name", "Automated Workflow")));
@@ -579,6 +586,7 @@ public class CustomerAppService {
     @Transactional
     public AutomationEntity toggleAutomation(UUID userId, UUID id) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "toggle workspace automations");
         AutomationEntity a = automationRepo.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AUTOMATION_NOT_FOUND", "Automation not found."));
         a.setEnabled(!a.isEnabled());
@@ -621,6 +629,7 @@ public class CustomerAppService {
     @Transactional
     public IntegrationEntity verifyIntegration(UUID userId, UUID id) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
         IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
         boolean hasEndpoint = conn.getEndpointUrl() != null && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
@@ -668,6 +677,7 @@ public class CustomerAppService {
     @Transactional
     public IntegrationEntity syncIntegration(UUID userId, UUID id) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "synchronize workspace integrations");
         IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
         if ("PAUSED".equalsIgnoreCase(conn.getStatus()) || "DISABLED".equalsIgnoreCase(conn.getStatus())) {
@@ -1266,6 +1276,7 @@ public class CustomerAppService {
     @Transactional
     public ReconciliationRunEntity runAndPersistReconciliation(UUID userId, ReconcileRequestDto req, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "run invoice reconciliations");
         ReconcileResponseDto res = reconciliationService.reconcilePreview(req);
 
         ReconciliationRunEntity run = new ReconciliationRunEntity();
@@ -1305,6 +1316,7 @@ public class CustomerAppService {
     public ReconciliationRunEntity runDocumentBackedReconciliation(
             UUID userId, DocumentReconciliationRequestDto request, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "run document-backed reconciliations");
         if (request.idempotencyKey() != null && !request.idempotencyKey().isBlank()) {
             Optional<ReconciliationRunEntity> existing = reconciliationRepo
                     .findByOrganizationIdAndIdempotencyKey(orgId, request.idempotencyKey().trim());

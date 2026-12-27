@@ -10,21 +10,23 @@ export function Modal({
   open,
   title,
   onClose,
+  preventClose = false,
   children,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
+  preventClose?: boolean;
   children: React.ReactNode;
 }) {
   useEffect(() => {
-    if (!open) return;
+    if (!open || preventClose) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
+  }, [open, preventClose, onClose]);
 
   return (
     <AnimatePresence>
@@ -38,7 +40,7 @@ export function Modal({
           aria-modal="true"
           aria-label={title}
           onClick={(e) => {
-            if (e.target === e.currentTarget) onClose();
+            if (!preventClose && e.target === e.currentTarget) onClose();
           }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
         >
@@ -53,9 +55,10 @@ export function Modal({
               <h3 className="text-base font-semibold text-[#E8EDF2]">{title}</h3>
               <button
                 type="button"
-                onClick={onClose}
+                disabled={preventClose}
+                onClick={() => { if (!preventClose) onClose(); }}
                 aria-label="Close modal"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2] disabled:opacity-40"
               >
                 <X className="h-4 w-4" />
               </button>

@@ -2,6 +2,7 @@
 
 package in.ratvic.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
@@ -24,6 +25,7 @@ public class AiProviderCredentialEntity {
     @Column(name = "model_id", nullable = false, length = 120)
     private String modelId;
 
+    @JsonIgnore
     @Column(name = "encrypted_secret", nullable = false, columnDefinition = "text")
     private String encryptedSecret;
 

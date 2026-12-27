@@ -162,6 +162,8 @@ public class LiteLlmGatewayClient {
                     "CONFIGURED", deploymentMode,
                     "LiteLLM gateway unreachable at " + baseUrl + " (" + ex.getClass().getSimpleName() + ").",
                     Map.of("errorType", ex.getClass().getSimpleName(), "circuitBreaker", circuitBreaker.stateName()));
+        } finally {
+            circuitBreaker.releaseHalfOpenProbe();
         }
     }
 
@@ -195,17 +197,15 @@ public class LiteLlmGatewayClient {
                     "LiteLLM gateway circuit breaker OPEN; cooldown " + circuitBreaker.remainingCooldownSeconds() + "s.");
         }
         try {
-            JsonNode result = AiStackProbeSupport.executeWithBoundedRetry(
-                    properties.getLiteLlm().getMaxRetries(),
-                    150L,
-                    () -> restClient.post()
-                            .uri(properties.getLiteLlm().getBaseUrl() + "/v1/chat/completions")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + masterKey.trim())
-                            .headers(AiStackProbeSupport::applyCorrelationHeader)
-                            .body(body)
-                            .retrieve()
-                            .body(JsonNode.class));
+            // Single attempt only so read timeouts surface directly as AMBIGUOUS_TIMEOUT without duplicate upstream billing
+            JsonNode result = restClient.post()
+                    .uri(properties.getLiteLlm().getBaseUrl() + "/v1/chat/completions")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + masterKey.trim())
+                    .headers(AiStackProbeSupport::applyCorrelationHeader)
+                    .body(body)
+                    .retrieve()
+                    .body(JsonNode.class);
             circuitBreaker.recordSuccess();
             return result;
         } catch (RuntimeException ex) {
@@ -213,6 +213,8 @@ public class LiteLlmGatewayClient {
                 circuitBreaker.recordFailure();
             }
             throw ex;
+        } finally {
+            circuitBreaker.releaseHalfOpenProbe();
         }
     }
 

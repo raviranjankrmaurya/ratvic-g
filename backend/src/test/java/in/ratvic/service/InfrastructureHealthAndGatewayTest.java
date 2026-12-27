@@ -413,6 +413,92 @@ class InfrastructureHealthAndGatewayTest {
         Map<String, Object> resendResult = service.runSingleHealthProbe("EMAIL_PROVIDER_RESEND");
         assertThat(resendResult.get("status")).isEqualTo("DEGRADED");
         assertThat(resendResult.get("configurationStatus")).isEqualTo("MISSING_WEBHOOK_SECRET");
+
+        // Unwired optional AI client returns DISABLED cleanly (never 404 SERVICE_PROBE_NOT_FOUND)
+        Map<String, Object> unwiredDocling = service.runSingleHealthProbe("DOCLING_DOCUMENT_WORKER");
+        assertThat(unwiredDocling.get("status")).isEqualTo("DISABLED");
+        assertThat(unwiredDocling.get("deploymentMode")).isEqualTo("NOT_DEPLOYED_DISABLED");
+    }
+
+    @Test
+    void halfOpenProbeReleasesOnNon5xxOrDegradedAndLiteLlmCompleteDoesNotRetryReadTimeoutAndLangfuseRequiresPublicKey()
+            throws Exception {
+        // 1. Docling 401/DEGRADED during HALF_OPEN must NOT permanently wedge circuit breaker
+        AtomicInteger healthStep = new AtomicInteger(0);
+        HttpServer doclingSrv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        doclingSrv.createContext("/health", ex -> {
+            int step = healthStep.incrementAndGet();
+            if (step <= 2) {
+                writeJson(ex, 503, "{\"status\":\"DOWN\"}");
+            } else if (step == 3) {
+                writeJson(ex, 401, "{\"status\":\"UNAUTHORIZED\"}");
+            } else {
+                writeJson(ex, 200, "{\"status\":\"UP\",\"doclingReady\":true,\"authConfigured\":true}");
+            }
+        });
+        doclingSrv.start();
+        try {
+            RatvicProperties p = new RatvicProperties();
+            p.getDocling().setEnabled(true);
+            p.getDocling().setBaseUrl("http://127.0.0.1:" + doclingSrv.getAddress().getPort());
+            p.getDocling().setInternalSecret("sec");
+            p.getDocling().setMaxRetries(0);
+            DoclingClient client = new DoclingClient(p);
+
+            // Trip circuit breaker CLOSED -> OPEN
+            assertThat(client.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_UNAVAILABLE);
+            assertThat(client.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_UNAVAILABLE);
+            // Force cooldown elapsed -> OPEN -> HALF_OPEN -> step 3 returns 401 MISCONFIGURED -> must release probe lock
+            Object cb = org.springframework.test.util.ReflectionTestUtils.getField(client, "circuitBreaker");
+            org.springframework.test.util.ReflectionTestUtils.setField(cb, "openedAtEpochMs", System.currentTimeMillis() - 35_000L);
+            assertThat(client.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_MISCONFIGURED);
+            // Next call step 4 MUST proceed and recover to HEALTHY (not wedged in HALF_OPEN)
+            assertThat(client.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_HEALTHY);
+        } finally {
+            doclingSrv.stop(0);
+        }
+
+        // 2. LiteLLM complete() executes a single POST attempt (does not retry read timeouts even with maxRetries=2)
+        AtomicInteger completionAttempts = new AtomicInteger(0);
+        HttpServer slowLlm = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        slowLlm.createContext("/v1/chat/completions", ex -> {
+            completionAttempts.incrementAndGet();
+            try {
+                Thread.sleep(600L);
+            } catch (InterruptedException ignored) {
+            }
+            writeJson(ex, 200, "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}");
+        });
+        slowLlm.start();
+        try {
+            RatvicProperties lp = new RatvicProperties();
+            lp.getLiteLlm().setEnabled(true);
+            lp.getLiteLlm().setBaseUrl("http://127.0.0.1:" + slowLlm.getAddress().getPort());
+            lp.getLiteLlm().setMasterKey("sk-master");
+            lp.getLiteLlm().setTimeoutMs(150);
+            lp.getLiteLlm().setMaxRetries(2);
+            LiteLlmGatewayClient llm = new LiteLlmGatewayClient(lp);
+            assertThatThrownBy(() -> llm.complete("OPENAI", "gpt-4o-mini", "sk-tenant", "hi", 16))
+                    .isInstanceOf(RuntimeException.class);
+            assertThat(completionAttempts.get()).isEqualTo(1);
+        } finally {
+            slowLlm.stop(0);
+        }
+
+        // 3. AiStackStartupValidator rejects enabled Langfuse missing LANGFUSE_PUBLIC_KEY in prod
+        RatvicProperties badLangfuse = new RatvicProperties();
+        badLangfuse.getCookies().setSecure(true);
+        badLangfuse.getJwt().setSecret("prod-strong-jwt-secret-minimum-32-chars-ok");
+        badLangfuse.getAi().setCredentialEncryptionKey("12345678901234567890123456789012");
+        badLangfuse.getLangfuse().setEnabled(true);
+        badLangfuse.getLangfuse().setBaseUrl("https://cloud.langfuse.com");
+        badLangfuse.getLangfuse().setSecretKey("sk-lf-secret");
+        badLangfuse.getLangfuse().setPublicKey("");
+        MockEnvironment prodEnv = new MockEnvironment();
+        prodEnv.setActiveProfiles("prod");
+        assertThatThrownBy(() -> new AiStackStartupValidator(badLangfuse, prodEnv).afterSingletonsInstantiated())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("LANGFUSE_PUBLIC_KEY");
     }
 
     private static void writeJson(com.sun.net.httpserver.HttpExchange ex, int status, String body)

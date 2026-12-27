@@ -79,7 +79,16 @@ public class AiStackStartupValidator implements SmartInitializingSingleton {
                         "RATVIC_LANGFUSE_ENABLED",
                         "LANGFUSE_HOST",
                         "LANGFUSE_SECRET_KEY",
-                        prodEnv).orElseGet(() -> configuredSnapshot("Langfuse", properties.getLangfuse().getBaseUrl()))
+                        prodEnv).orElseGet(() -> configuredSnapshot("Langfuse", properties.getLangfuse().getBaseUrl())),
+                AiStackProbeSupport.validateServiceConfiguration(
+                        "Langfuse public key",
+                        properties.getLangfuse().isEnabled(),
+                        properties.getLangfuse().getBaseUrl(),
+                        properties.getLangfuse().getPublicKey(),
+                        "RATVIC_LANGFUSE_ENABLED",
+                        "LANGFUSE_HOST",
+                        "LANGFUSE_PUBLIC_KEY",
+                        prodEnv).orElseGet(() -> configuredSnapshot("Langfuse public key", properties.getLangfuse().getBaseUrl()))
         );
 
         for (ProbeSnapshot check : checks) {

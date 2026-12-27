@@ -311,12 +311,13 @@ export function ConfirmDialog({
   }, [open]);
 
   const handleClose = () => {
+    if (disabled) return;
     setReason("");
     onCancel();
   };
 
   return (
-    <Modal open={open} title={title} onClose={handleClose}>
+    <Modal open={open} title={title} onClose={handleClose} preventClose={disabled}>
       <div className="space-y-4">
         <div className="flex items-start gap-3 rounded-2xl border border-[#26313B] bg-[#0B0F14] p-3.5 text-xs text-[#94A3B8]">
           <ShieldAlert className={`mt-0.5 h-4 w-4 shrink-0 ${danger ? "text-[#EF4444]" : "text-[#F59E0B]"}`} />

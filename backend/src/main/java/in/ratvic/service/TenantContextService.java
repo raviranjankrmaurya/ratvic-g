@@ -65,13 +65,24 @@ public class TenantContextService {
             ensureWorkspaceActive(orgId);
             bindPostgresOrgContext(orgId);
         } else {
-            orgId = memberRepository.findByUserIdOrderByCreatedAtAsc(userId).stream()
-                    .map(OrganizationMemberEntity::getOrganizationId)
-                    .filter(id -> organizationRepository.findById(id)
+            List<OrganizationMemberEntity> memberships = memberRepository.findByUserIdOrderByCreatedAtAsc(userId);
+            List<OrganizationMemberEntity> nonArchived = memberships.stream()
+                    .filter(m -> organizationRepository.findById(m.getOrganizationId())
                             .map(org -> !"ARCHIVED".equalsIgnoreCase(org.getStatus()))
                             .orElse(false))
-                    .findFirst()
-                    .orElseGet(() -> provisionDefaultOrganization(userId));
+                    .toList();
+            Optional<UUID> activeOrgId = nonArchived.stream()
+                    .filter(m -> !"DEACTIVATED".equalsIgnoreCase(m.getMemberStatus()))
+                    .map(OrganizationMemberEntity::getOrganizationId)
+                    .findFirst();
+            if (activeOrgId.isPresent()) {
+                orgId = activeOrgId.get();
+            } else if (!nonArchived.isEmpty()) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "MEMBER_DEACTIVATED",
+                        "Your access to this workspace has been deactivated by an administrator.");
+            } else {
+                orgId = provisionDefaultOrganization(userId);
+            }
             bindPostgresOrgContext(orgId);
         }
         return orgId;

@@ -740,7 +740,8 @@ export function OrganizationSettingsPage() {
     };
   }, [avatarPreviewUrl]);
   useEffect(() => {
-    if (aiSettings?.configured && aiSettings?.provider) {
+    if (!aiSettings) return;
+    if (aiSettings.configured && aiSettings.provider) {
       setProvider(aiSettings.provider as "OPENAI" | "GEMINI" | "ANTHROPIC" | "OPENAI_COMPATIBLE");
       setModel(String(aiSettings.model || ""));
       setCustomEndpoint(String(aiSettings.customEndpoint || ""));
@@ -750,6 +751,12 @@ export function OrganizationSettingsPage() {
           : []
       );
       setIsDefaultCred(aiSettings.isDefault !== false);
+    } else if (!aiSettings.configured) {
+      setProvider("");
+      setModel("");
+      setCustomEndpoint("");
+      setAllowedFallbacks([]);
+      setIsDefaultCred(true);
     }
   }, [aiSettings]);
 
@@ -1108,7 +1115,7 @@ export function OrganizationSettingsPage() {
                     } else if (!model.trim()) {
                       if (next === "OPENAI") setModel("gpt-4o-mini");
                       else if (next === "GEMINI") setModel("gemini-2.5-flash");
-                      else if (next === "ANTHROPIC") setModel("claude-sonnet-4-5");
+                      else if (next === "ANTHROPIC") setModel("claude-3-7-sonnet-latest");
                     }
                   }}
                   className="mt-1 min-h-10 w-full rounded border border-[#26313B] bg-[#0B0F14] px-3 text-sm text-[#E8EDF2]"
@@ -1236,7 +1243,9 @@ export function OrganizationSettingsPage() {
                 ? "text-[#3DDC97]"
                 : ["VERIFICATION_FAILED", "INVALID", "EXPIRED"].includes(credState)
                   ? "text-[#EF4444]"
-                  : "text-[#F59E0B]";
+                  : credState === "NOT_CONFIGURED"
+                    ? "text-[#94A3B8]"
+                    : "text-[#F59E0B]";
               return (
                 <div className="rounded border border-[#26313B] bg-[#0B0F14] p-3 text-xs space-y-1">
                   <div className="flex flex-wrap justify-between gap-2">
