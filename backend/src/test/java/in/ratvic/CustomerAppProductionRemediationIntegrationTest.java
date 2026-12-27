@@ -508,7 +508,7 @@ class CustomerAppProductionRemediationIntegrationTest extends AbstractPostgresIn
                         .content(objectMapper.writeValueAsString(Map.of("name", "Blocked Agent", "purpose", "Unauthorized"))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("INSUFFICIENT_ORG_ROLE"));
-        mockMvc.perform(post("/api/v1/app/agents/emergency-disable")
+        mockMvc.perform(post("/api/v1/app/agents/emergency-disable-all")
                         .cookie(viewerCookie)
                         .header("X-Organization-Id", orgId))
                 .andExpect(status().isForbidden())

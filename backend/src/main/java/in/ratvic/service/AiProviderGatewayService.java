@@ -894,7 +894,7 @@ public class AiProviderGatewayService {
                 SELECT COUNT(*) FROM ai_usage_failures
                 WHERE organization_id = ?
                   AND created_at >= NOW() - INTERVAL '1 minute'
-                  AND COALESCE(error_code, '') NOT IN (
+                  AND COALESCE(error_category, '') NOT IN (
                         'AI_GATEWAY_RATE_LIMITED',
                         'AI_GATEWAY_DAILY_BUDGET_EXCEEDED',
                         'AI_RESERVATION_EXPIRED')
