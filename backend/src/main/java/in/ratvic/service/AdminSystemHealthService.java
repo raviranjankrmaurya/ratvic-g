@@ -350,6 +350,23 @@ public class AdminSystemHealthService {
             return new ProbeInput("REDIS_CACHE", "DISABLED", 0L, "not-wired",
                     "RedisConnectionFactory bean unavailable.", "DISABLED_BY_CONFIG", "NOT_CONFIGURED", Map.of());
         }
+        if (isProductionEnvironment()) {
+            String rawRedisEnv = springEnvironment != null ? springEnvironment.getProperty("REDIS_URL") : null;
+            String springRedisUrl = springEnvironment != null ? springEnvironment.getProperty("spring.data.redis.url") : null;
+            boolean pointsToLocalhost = !StringUtils.hasText(rawRedisEnv)
+                    || (StringUtils.hasText(springRedisUrl) && AiStackProbeSupport.isLoopbackHost(springRedisUrl));
+            if (pointsToLocalhost) {
+                return new ProbeInput(
+                        "REDIS_CACHE",
+                        "DISABLED",
+                        0L,
+                        "in-memory-fallback",
+                        "REDIS_URL is not configured for production; distributed rate limiting falls back to per-instance Bucket4j.",
+                        "NOT_CONFIGURED",
+                        "IN_MEMORY_FALLBACK",
+                        Map.of());
+            }
+        }
         long redisStart = System.nanoTime();
         try (var conn = redisConnectionFactory.get().getConnection()) {
             String pong = conn.ping();
@@ -369,9 +386,10 @@ public class AdminSystemHealthService {
         String resendKey = properties.getResend().getApiKey();
         boolean resendReady = StringUtils.hasText(resendKey) && !resendKey.startsWith("re_test_placeholder");
         boolean webhookReady = StringUtils.hasText(properties.getResend().getWebhookSecret());
+        String status = (resendReady && webhookReady) ? "HEALTHY" : "DEGRADED";
         return new ProbeInput(
                 "EMAIL_PROVIDER_RESEND",
-                resendReady ? "HEALTHY" : "DEGRADED",
+                status,
                 0L,
                 properties.getResend().getBaseUrl(),
                 resendReady

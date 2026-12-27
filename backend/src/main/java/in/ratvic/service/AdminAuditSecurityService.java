@@ -10,6 +10,7 @@ import in.ratvic.repository.AuditLogRepository;
 import in.ratvic.repository.SecurityAlertRepository;
 import in.ratvic.security.RlsContextHelper;
 import in.ratvic.web.exception.ApiException;
+import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
@@ -29,6 +30,8 @@ import org.springframework.util.StringUtils;
 public class AdminAuditSecurityService {
 
     public static final int DEFAULT_EXPORT_LIMIT = 500;
+    public static final int DEFAULT_ALERT_PAGE_SIZE = 25;
+    public static final int MAX_ALERT_PAGE_SIZE = 50;
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
     private final AuditLogRepository auditRepo;
@@ -37,6 +40,9 @@ public class AdminAuditSecurityService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private RlsContextHelper rlsContext;
+
+    @Autowired(required = false)
+    private EntityManager entityManager;
 
     public AdminAuditSecurityService(
             AuditLogRepository auditRepo,
@@ -82,9 +88,31 @@ public class AdminAuditSecurityService {
             Instant toDate,
             int page,
             int size) {
+        return queryLedger(
+                q, eventType, outcome, severity, organizationId, actorEmail, fromDate, toDate,
+                page, size, 0, DEFAULT_ALERT_PAGE_SIZE, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> queryLedger(
+            String q,
+            String eventType,
+            String outcome,
+            String severity,
+            UUID organizationId,
+            String actorEmail,
+            Instant fromDate,
+            Instant toDate,
+            int page,
+            int size,
+            int alertPage,
+            int alertSize,
+            String alertStatus) {
         enableAdminBypass();
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(100, size));
+        int safeAlertPage = Math.max(0, alertPage);
+        int safeAlertSize = Math.max(1, Math.min(MAX_ALERT_PAGE_SIZE, alertSize));
 
         SqlFilter filter = buildSqlFilter(q, eventType, outcome, severity, organizationId, actorEmail, fromDate, toDate);
         Object[] args = filter.params().toArray();
@@ -104,8 +132,48 @@ public class AdminAuditSecurityService {
 
         List<Map<String, Object>> pageItems = queryAuditRows(filter, safeSize, (long) safePage * safeSize);
 
-        List<SecurityAlertEntity> alerts = alertRepo.findAllByOrderByCreatedAtDesc();
-        long openAlerts = alerts.stream().filter(a -> "OPEN".equals(a.getStatus())).count();
+        StringBuilder alertScopeWhere = new StringBuilder(" WHERE 1=1 ");
+        List<Object> alertCountParams = new ArrayList<>();
+        if (organizationId != null) {
+            alertScopeWhere.append(" AND sa.organization_id = ? ");
+            alertCountParams.add(organizationId);
+        }
+
+        String normalizedAlertStatus = StringUtils.hasText(alertStatus)
+                ? alertStatus.trim().toUpperCase(Locale.ROOT)
+                : null;
+        if (normalizedAlertStatus != null
+                && !Set.of("OPEN", "ACKNOWLEDGED", "INVESTIGATING", "RESOLVED").contains(normalizedAlertStatus)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ALERT_STATUS",
+                    "alertStatus must be OPEN, ACKNOWLEDGED, INVESTIGATING, or RESOLVED.");
+        }
+
+        String filteredCountExpr = normalizedAlertStatus != null
+                ? "COUNT(*) FILTER (WHERE UPPER(sa.status) = ?)::bigint AS filtered_alerts_count"
+                : "COUNT(*)::bigint AS filtered_alerts_count";
+        List<Object> aggregateParams = new ArrayList<>();
+        if (normalizedAlertStatus != null) {
+            aggregateParams.add(normalizedAlertStatus);
+        }
+        aggregateParams.addAll(alertCountParams);
+
+        Map<String, Object> alertCounts = jdbcTemplate.queryForMap("""
+                SELECT COUNT(*)::bigint AS total_alerts_count,
+                       COUNT(*) FILTER (WHERE UPPER(sa.status) = 'OPEN')::bigint AS open_alerts_count,
+                       COUNT(*) FILTER (WHERE UPPER(COALESCE(NULLIF(sa.severity, ''), 'MEDIUM')) = 'CRITICAL')::bigint AS critical_alerts_count,
+                       COUNT(*) FILTER (WHERE UPPER(sa.status) = 'OPEN' AND UPPER(COALESCE(NULLIF(sa.severity, ''), 'MEDIUM')) = 'CRITICAL')::bigint AS open_critical_alerts_count,
+                       """ + filteredCountExpr + """
+                FROM security_alerts sa
+                """ + alertScopeWhere, aggregateParams.toArray());
+
+        long alertsTotalCount = ((Number) alertCounts.get("total_alerts_count")).longValue();
+        long openAlerts = ((Number) alertCounts.get("open_alerts_count")).longValue();
+        long criticalAlerts = ((Number) alertCounts.get("critical_alerts_count")).longValue();
+        long openCriticalAlerts = ((Number) alertCounts.get("open_critical_alerts_count")).longValue();
+        long alertsFilteredCount = ((Number) alertCounts.get("filtered_alerts_count")).longValue();
+
+        List<Map<String, Object>> alerts = queryBoundedSecurityAlerts(
+                organizationId, normalizedAlertStatus, safeAlertSize, (long) safeAlertPage * safeAlertSize);
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("items", pageItems);
@@ -114,11 +182,96 @@ public class AdminAuditSecurityService {
         response.put("size", safeSize);
         response.put("totalPages", totalCount == 0 ? 0 : (long) Math.ceil((double) totalCount / safeSize));
         response.put("openAlertsCount", openAlerts);
+        response.put("criticalAlertsCount", criticalAlerts);
+        response.put("openCriticalAlertsCount", openCriticalAlerts);
+        response.put("alertsTotalCount", alertsTotalCount);
+        response.put("alertsFilteredCount", alertsFilteredCount);
+        response.put("alertPage", safeAlertPage);
+        response.put("alertSize", safeAlertSize);
+        response.put("alertTotalPages", alertsFilteredCount == 0 ? 0 : (long) Math.ceil((double) alertsFilteredCount / safeAlertSize));
+        response.put("maxAlertPageSize", MAX_ALERT_PAGE_SIZE);
         response.put("criticalEventsCount", criticalCount);
         response.put("highSeverityEventsCount", highCount);
         response.put("ledgerGuaranteeNote", "PostgreSQL append-only operational audit ledger (non-destructive; no cryptographic notarization claimed).");
         response.put("alerts", alerts);
         return response;
+    }
+
+    private List<Map<String, Object>> queryBoundedSecurityAlerts(
+            UUID organizationId,
+            String alertStatus,
+            int limit,
+            long offset) {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        List<Object> params = new ArrayList<>();
+        if (organizationId != null) {
+            where.append(" AND sa.organization_id = ? ");
+            params.add(organizationId);
+        }
+        if (alertStatus != null) {
+            where.append(" AND UPPER(sa.status) = ? ");
+            params.add(alertStatus);
+        }
+        params.add(limit);
+        params.add(offset);
+
+        String sql = """
+                SELECT sa.id,
+                       sa.audit_log_id,
+                       sa.alert_type,
+                       COALESCE(NULLIF(sa.severity, ''), 'MEDIUM') AS severity,
+                       sa.status,
+                       sa.organization_id,
+                       sa.actor_email,
+                       sa.summary,
+                       sa.details_json::text AS details_json_text,
+                       sa.acknowledged_by_email,
+                       sa.acknowledged_at,
+                       sa.resolved_by_email,
+                       sa.resolved_at,
+                       sa.resolution_note,
+                       sa.dedup_key,
+                       sa.occurrence_count,
+                       sa.first_seen_at,
+                       sa.last_seen_at,
+                       sa.created_at,
+                       sa.updated_at
+                FROM security_alerts sa
+                """ + where + """
+                ORDER BY sa.created_at DESC, sa.id DESC
+                LIMIT ? OFFSET ?
+                """;
+
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+            Map<String, Object> alert = new LinkedHashMap<>();
+            alert.put("id", rs.getObject("id", UUID.class));
+            alert.put("auditLogId", rs.getObject("audit_log_id", UUID.class));
+            alert.put("alertType", rs.getString("alert_type"));
+            alert.put("severity", rs.getString("severity"));
+            alert.put("status", rs.getString("status"));
+            alert.put("organizationId", rs.getObject("organization_id", UUID.class));
+            alert.put("actorEmail", rs.getString("actor_email"));
+            alert.put("summary", rs.getString("summary"));
+            alert.put("detailsJson", AuditService.redactMetadata(parseMetadataJson(rs.getString("details_json_text"))));
+            alert.put("acknowledgedByEmail", rs.getString("acknowledged_by_email"));
+            Timestamp ackAt = rs.getTimestamp("acknowledged_at");
+            alert.put("acknowledgedAt", ackAt != null ? ackAt.toInstant() : null);
+            alert.put("resolvedByEmail", rs.getString("resolved_by_email"));
+            Timestamp resAt = rs.getTimestamp("resolved_at");
+            alert.put("resolvedAt", resAt != null ? resAt.toInstant() : null);
+            alert.put("resolutionNote", rs.getString("resolution_note"));
+            alert.put("dedupKey", rs.getString("dedup_key"));
+            alert.put("occurrenceCount", rs.getInt("occurrence_count"));
+            Timestamp firstSeen = rs.getTimestamp("first_seen_at");
+            alert.put("firstSeenAt", firstSeen != null ? firstSeen.toInstant() : null);
+            Timestamp lastSeen = rs.getTimestamp("last_seen_at");
+            alert.put("lastSeenAt", lastSeen != null ? lastSeen.toInstant() : null);
+            Timestamp created = rs.getTimestamp("created_at");
+            alert.put("createdAt", created != null ? created.toInstant() : null);
+            Timestamp updated = rs.getTimestamp("updated_at");
+            alert.put("updatedAt", updated != null ? updated.toInstant() : null);
+            return alert;
+        }, params.toArray());
     }
 
     @Transactional(readOnly = true)
@@ -319,6 +472,10 @@ public class AdminAuditSecurityService {
 
         auditService.record(actorUserId, "SECURITY_ALERT_" + normalized, "SECURITY_ALERT", alert.getId().toString(),
                 "SUCCESS", ip, Map.of("alertType", alert.getAlertType(), "status", normalized));
+        if (entityManager != null) {
+            entityManager.detach(alert);
+        }
+        alert.setDetailsJson(AuditService.redactMetadata(alert.getDetailsJson()));
         return alert;
     }
 

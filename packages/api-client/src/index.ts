@@ -202,7 +202,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     return payload as T;
   }
 
-  async function downloadFile(path: string, fallbackFilename: string): Promise<void> {
+  async function downloadFileWithHeaders(path: string, fallbackFilename: string): Promise<{ headers: Headers }> {
     const normalized = path.startsWith("http")
       ? new URL(path).pathname + new URL(path).search
       : path;
@@ -236,6 +236,11 @@ export function createRatvicApiClient(apiBaseUrl = "") {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return { headers: res.headers };
+  }
+
+  async function downloadFile(path: string, fallbackFilename: string): Promise<void> {
+    await downloadFileWithHeaders(path, fallbackFilename);
   }
 
   return {
@@ -243,6 +248,7 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       activeOrganizationId = organizationId;
     },
     downloadFile,
+    downloadFileWithHeaders,
     getOAuthUrl: (provider: "google" | "linkedin") => `${activeBase}/oauth2/authorization/${provider}`,
     getMe: () => request<UserProfile>("/api/v1/auth/me"),
     updateMe: (body: { fullName: string; jobTitle?: string; avatarUrl?: string }) =>
@@ -783,6 +789,9 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         toDate?: string;
         page?: number;
         size?: number;
+        alertPage?: number;
+        alertSize?: number;
+        alertStatus?: string;
       }) => {
         const sp = new URLSearchParams();
         if (params?.q) sp.set("q", params.q);
@@ -795,6 +804,9 @@ export function createRatvicApiClient(apiBaseUrl = "") {
         if (params?.toDate) sp.set("toDate", params.toDate);
         if (params?.page !== undefined) sp.set("page", String(params.page));
         if (params?.size !== undefined) sp.set("size", String(params.size));
+        if (params?.alertPage !== undefined) sp.set("alertPage", String(params.alertPage));
+        if (params?.alertSize !== undefined) sp.set("alertSize", String(params.alertSize));
+        if (params?.alertStatus) sp.set("alertStatus", params.alertStatus);
         const qs = sp.toString();
         return request<AuditLedgerResponse>(`/api/v1/admin/audit-ledger${qs ? `?${qs}` : ""}`);
       },

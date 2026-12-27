@@ -46,6 +46,12 @@ export function AgentsPage() {
     "flag_exception",
   ]);
   const [confirmEmergency, setConfirmEmergency] = useState(false);
+  const [creatingAgent, setCreatingAgent] = useState(false);
+  const [togglingAgentId, setTogglingAgentId] = useState<string | null>(null);
+  const [emergencyStopping, setEmergencyStopping] = useState(false);
+  const [savingAgentVersion, setSavingAgentVersion] = useState(false);
+  const [rollingBackVersion, setRollingBackVersion] = useState<number | null>(null);
+  const [retryingWfId, setRetryingWfId] = useState<string | null>(null);
   const [editingAgent, setEditingAgent] = useState<AgentConfigItem | null>(null);
   const [versionsAgent, setVersionsAgent] = useState<AgentConfigItem | null>(null);
   const [editName, setEditName] = useState("");
@@ -136,30 +142,37 @@ export function AgentsPage() {
       return;
     }
     try {
-      await apiClient.app.createAgent({
-        name: name.trim(),
-        purpose: purpose.trim(),
-        operationalRole: operationalRole.trim() || "RECONCILIATION_ANALYST",
-        modelProvider,
-        requireHumanApproval: true,
-        allowedTools: selectedTools.length > 0 ? selectedTools : ["erp_read_po"],
-        maxSpendPerRunUsd: Number(maxSpend) || 25,
-        timeoutMs: Number(timeoutMs) || 15000,
-        maxRetries: Number(maxRetries) || 2,
-      });
-      setName("");
-      setPurpose("");
-      await qc.invalidateQueries({ queryKey: ["app", "agents"] });
-      setToast({ variant: "success", title: "AI agent enabled for your organization" });
-    } catch (err) {
-      setToast({
-        variant: "error",
-        title: err instanceof ApiError ? err.message : "Failed to register agent",
-      });
-    }
-  };
+      if (creatingAgent) return;
+      setCreatingAgent(true);
+      try {
+        await apiClient.app.createAgent({
+          name: name.trim(),
+          purpose: purpose.trim(),
+          operationalRole: operationalRole.trim() || "RECONCILIATION_ANALYST",
+          modelProvider,
+          requireHumanApproval: true,
+          allowedTools: selectedTools.length > 0 ? selectedTools : ["erp_read_po"],
+          maxSpendPerRunUsd: Number(maxSpend) || 25,
+          timeoutMs: Number(timeoutMs) || 15000,
+          maxRetries: Number(maxRetries) || 2,
+        });
+        setName("");
+        setPurpose("");
+        await qc.invalidateQueries({ queryKey: ["app", "agents"] });
+        setToast({ variant: "success", title: "AI agent enabled for your organization" });
+      } catch (err) {
+        setToast({
+          variant: "error",
+          title: err instanceof ApiError ? err.message : "Failed to register agent",
+        });
+      } finally {
+        setCreatingAgent(false);
+      }
+    };
 
   const handleEmergencyStop = async () => {
+    if (emergencyStopping) return;
+    setEmergencyStopping(true);
     try {
       await apiClient.app.emergencyDisableAllAgents();
       setConfirmEmergency(false);
@@ -170,6 +183,8 @@ export function AgentsPage() {
         variant: "error",
         title: err instanceof ApiError ? err.message : "Could not pause agents",
       });
+    } finally {
+      setEmergencyStopping(false);
     }
   };
 
@@ -265,8 +280,8 @@ export function AgentsPage() {
               </label>
             ))}
           </div>
-          <PrimaryButton type="button" onClick={() => void handleCreate()} className="py-2 text-xs">
-            <Plus className="h-3.5 w-3.5" /> Add AI Agent
+          <PrimaryButton type="button" disabled={creatingAgent} onClick={() => void handleCreate()} className="py-2 text-xs">
+            <Plus className="h-3.5 w-3.5" /> {creatingAgent ? "Adding..." : "Add AI Agent"}
           </PrimaryButton>
         </div>
       </div>
@@ -342,7 +357,10 @@ export function AgentsPage() {
                   <SecondaryButton
                     type="button"
                     className="py-1.5 text-xs"
+                    disabled={togglingAgentId === a.id}
                     onClick={async () => {
+                      if (togglingAgentId === a.id) return;
+                      setTogglingAgentId(a.id);
                       try {
                         await apiClient.app.toggleAgentStatus(
                           a.id,
@@ -355,10 +373,12 @@ export function AgentsPage() {
                           variant: "error",
                           title: err instanceof ApiError ? err.message : "Update failed",
                         });
+                      } finally {
+                        setTogglingAgentId(null);
                       }
                     }}
                   >
-                    {a.status === "ACTIVE" ? "Pause Agent" : "Activate Agent"}
+                    {togglingAgentId === a.id ? "Updating..." : a.status === "ACTIVE" ? "Pause Agent" : "Activate Agent"}
                   </SecondaryButton>
                 </div>
               </div>
@@ -447,7 +467,10 @@ export function AgentsPage() {
                     <SecondaryButton
                       type="button"
                       className="py-1 text-[11px]"
+                      disabled={retryingWfId === wf.id}
                       onClick={async () => {
+                        if (retryingWfId === wf.id) return;
+                        setRetryingWfId(wf.id);
                         try {
                           await apiClient.app.retryAgentWorkflowResume(wf.id);
                           await qc.invalidateQueries({ queryKey: ["app"] });
@@ -458,10 +481,12 @@ export function AgentsPage() {
                             variant: "error",
                             title: err instanceof ApiError ? err.message : "Resume retry failed",
                           });
+                        } finally {
+                          setRetryingWfId(null);
                         }
                       }}
                     >
-                      Retry Resume
+                      {retryingWfId === wf.id ? "Retrying..." : "Retry Resume"}
                     </SecondaryButton>
                   )}
                   <span className="font-mono text-[11px] text-[#94A3B8]">
@@ -478,10 +503,14 @@ export function AgentsPage() {
         open={confirmEmergency}
         title="Pause All Organization AI Agents"
         description="This immediately pauses every active AI agent in your organization and records the action in your audit log."
-        confirmLabel="Pause All Agents"
+        confirmLabel={emergencyStopping ? "Pausing..." : "Pause All Agents"}
         danger
-        onConfirm={() => void handleEmergencyStop()}
-        onCancel={() => setConfirmEmergency(false)}
+        onConfirm={() => {
+          if (!emergencyStopping) void handleEmergencyStop();
+        }}
+        onCancel={() => {
+          if (!emergencyStopping) setConfirmEmergency(false);
+        }}
       />
 
       {editingAgent && (
@@ -503,10 +532,13 @@ export function AgentsPage() {
               <TextInput id="edit-ag-retries" label="Max Retries" type="number" value={editRetries} onChange={(e) => setEditRetries(e.target.value)} />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <SecondaryButton type="button" onClick={() => setEditingAgent(null)}>Cancel</SecondaryButton>
+              <SecondaryButton type="button" disabled={savingAgentVersion} onClick={() => setEditingAgent(null)}>Cancel</SecondaryButton>
               <PrimaryButton
                 type="button"
+                disabled={savingAgentVersion}
                 onClick={async () => {
+                  if (savingAgentVersion) return;
+                  setSavingAgentVersion(true);
                   try {
                     await apiClient.app.updateAgent(editingAgent.id, {
                       name: editName.trim(),
@@ -525,10 +557,12 @@ export function AgentsPage() {
                       variant: "error",
                       title: err instanceof ApiError ? err.message : "Could not update agent",
                     });
+                  } finally {
+                    setSavingAgentVersion(false);
                   }
                 }}
               >
-                Save New Version
+                {savingAgentVersion ? "Saving..." : "Save New Version"}
               </PrimaryButton>
             </div>
           </div>
@@ -556,7 +590,10 @@ export function AgentsPage() {
                       <SecondaryButton
                         type="button"
                         className="py-1 text-[11px]"
+                        disabled={rollingBackVersion !== null}
                         onClick={async () => {
+                          if (rollingBackVersion !== null) return;
+                          setRollingBackVersion(ver.version);
                           try {
                             await apiClient.app.rollbackAgent(versionsAgent.id, ver.version);
                             setVersionsAgent(null);
@@ -567,10 +604,12 @@ export function AgentsPage() {
                               variant: "error",
                               title: err instanceof ApiError ? err.message : "Rollback failed",
                             });
+                          } finally {
+                            setRollingBackVersion(null);
                           }
                         }}
                       >
-                        Rollback to v{ver.version}
+                        {rollingBackVersion === ver.version ? "Rolling back..." : `Rollback to v${ver.version}`}
                       </SecondaryButton>
                     )}
                   </div>
@@ -597,6 +636,10 @@ export function AutomationsPage() {
   const [timeoutMs, setTimeoutMs] = useState("15000");
   const [maxRetries, setMaxRetries] = useState("3");
   const [execDrawerAutoId, setExecDrawerAutoId] = useState<string | null>(null);
+  const [creatingAuto, setCreatingAuto] = useState(false);
+  const [runningAutoId, setRunningAutoId] = useState<string | null>(null);
+  const [togglingAutoId, setTogglingAutoId] = useState<string | null>(null);
+  const [retryingExecId, setRetryingExecId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   const { data: items = [], isLoading, error, refetch } = useQuery({
@@ -669,11 +712,14 @@ export function AutomationsPage() {
           <PrimaryButton
             type="button"
             className="w-full py-2 text-xs"
+            disabled={creatingAuto}
             onClick={async () => {
+              if (creatingAuto) return;
               if (!name.trim()) {
                 setToast({ variant: "error", title: "Workflow name is required." });
                 return;
               }
+              setCreatingAuto(true);
               try {
                 await apiClient.app.createAutomation({
                   name: name.trim(),
@@ -692,10 +738,12 @@ export function AutomationsPage() {
                   variant: "error",
                   title: err instanceof ApiError ? err.message : "Failed to create workflow",
                 });
+              } finally {
+                setCreatingAuto(false);
               }
             }}
           >
-            <Plus className="h-3.5 w-3.5" /> Add Workflow
+            <Plus className="h-3.5 w-3.5" /> {creatingAuto ? "Adding..." : "Add Workflow"}
           </PrimaryButton>
         </div>
       </div>
@@ -731,8 +779,10 @@ export function AutomationsPage() {
                 <SecondaryButton
                   type="button"
                   className="py-1.5 text-xs"
-                  disabled={!w.enabled}
+                  disabled={!w.enabled || runningAutoId === w.id}
                   onClick={async () => {
+                    if (runningAutoId === w.id) return;
+                    setRunningAutoId(w.id);
                     try {
                       const exec = await apiClient.app.executeAutomation(w.id, { triggerEvent: w.triggerType });
                       await qc.invalidateQueries({ queryKey: ["app", "automations"] });
@@ -746,10 +796,12 @@ export function AutomationsPage() {
                         variant: "error",
                         title: err instanceof ApiError ? err.message : "Execution failed",
                       });
+                    } finally {
+                      setRunningAutoId(null);
                     }
                   }}
                 >
-                  Run Now
+                  {runningAutoId === w.id ? "Running..." : "Run Now"}
                 </SecondaryButton>
                 <SecondaryButton
                   type="button"
@@ -761,7 +813,10 @@ export function AutomationsPage() {
                 <SecondaryButton
                   type="button"
                   className="py-1.5 text-xs"
+                  disabled={togglingAutoId === w.id}
                   onClick={async () => {
+                    if (togglingAutoId === w.id) return;
+                    setTogglingAutoId(w.id);
                     try {
                       await apiClient.app.toggleAutomation(w.id);
                       await qc.invalidateQueries({ queryKey: ["app"] });
@@ -771,10 +826,12 @@ export function AutomationsPage() {
                         variant: "error",
                         title: err instanceof ApiError ? err.message : "Toggle failed",
                       });
+                    } finally {
+                      setTogglingAutoId(null);
                     }
                   }}
                 >
-                  {w.enabled ? "Pause" : "Enable"}
+                  {togglingAutoId === w.id ? "Updating..." : w.enabled ? "Pause" : "Enable"}
                 </SecondaryButton>
               </div>
             </div>
@@ -807,7 +864,10 @@ export function AutomationsPage() {
                     <SecondaryButton
                       type="button"
                       className="py-1 text-[11px]"
+                      disabled={retryingExecId === ex.id}
                       onClick={async () => {
+                        if (retryingExecId === ex.id) return;
+                        setRetryingExecId(ex.id);
                         try {
                           await apiClient.app.retryAutomationExecution(ex.id);
                           await refetchExecutions();
@@ -818,10 +878,12 @@ export function AutomationsPage() {
                             variant: "error",
                             title: err instanceof ApiError ? err.message : "Retry failed",
                           });
+                        } finally {
+                          setRetryingExecId(null);
                         }
                       }}
                     >
-                      Retry Execution
+                      {retryingExecId === ex.id ? "Retrying..." : "Retry Execution"}
                     </SecondaryButton>
                   )}
                 </div>
@@ -844,6 +906,10 @@ export function IntegrationsPage() {
   const [credSecret, setCredSecret] = useState("");
   const [credUrl, setCredUrl] = useState("");
   const [logsTarget, setLogsTarget] = useState<IntegrationConnectorItem | null>(null);
+  const [creatingInteg, setCreatingInteg] = useState(false);
+  const [verifyingIntegId, setVerifyingIntegId] = useState<string | null>(null);
+  const [syncingIntegId, setSyncingIntegId] = useState<string | null>(null);
+  const [savingCreds, setSavingCreds] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   const { data: items = [], isLoading, error, refetch } = useQuery({
@@ -894,11 +960,14 @@ export function IntegrationsPage() {
           <PrimaryButton
             type="button"
             className="w-full py-2 text-xs"
+            disabled={creatingInteg}
             onClick={async () => {
+              if (creatingInteg) return;
               if (!provider.trim()) {
                 setToast({ variant: "error", title: "System name is required." });
                 return;
               }
+              setCreatingInteg(true);
               try {
                 await apiClient.app.createIntegration({
                   provider: provider.trim(),
@@ -913,10 +982,12 @@ export function IntegrationsPage() {
                   variant: "error",
                   title: err instanceof ApiError ? err.message : "Connection failed",
                 });
+              } finally {
+                setCreatingInteg(false);
               }
             }}
           >
-            Connect System
+            {creatingInteg ? "Connecting..." : "Connect System"}
           </PrimaryButton>
         </div>
       </div>
@@ -979,7 +1050,10 @@ export function IntegrationsPage() {
                 <SecondaryButton
                   type="button"
                   className="py-1.5 text-xs"
+                  disabled={verifyingIntegId === c.id}
                   onClick={async () => {
+                    if (verifyingIntegId === c.id) return;
+                    setVerifyingIntegId(c.id);
                     try {
                       const updated = await apiClient.app.verifyIntegration(c.id, true);
                       await qc.invalidateQueries({ queryKey: ["app"] });
@@ -995,10 +1069,12 @@ export function IntegrationsPage() {
                         variant: "error",
                         title: err instanceof ApiError ? err.message : "Verification failed",
                       });
+                    } finally {
+                      setVerifyingIntegId(null);
                     }
                   }}
                 >
-                  Test Connection
+                  {verifyingIntegId === c.id ? "Testing..." : "Test Connection"}
                 </SecondaryButton>
                 <SecondaryButton
                   type="button"
@@ -1010,7 +1086,10 @@ export function IntegrationsPage() {
                 <SecondaryButton
                   type="button"
                   className="py-1.5 text-xs"
+                  disabled={syncingIntegId === c.id}
                   onClick={async () => {
+                    if (syncingIntegId === c.id) return;
+                    setSyncingIntegId(c.id);
                     try {
                       await apiClient.app.syncIntegration(c.id);
                       await qc.invalidateQueries({ queryKey: ["app"] });
@@ -1020,10 +1099,13 @@ export function IntegrationsPage() {
                         variant: "error",
                         title: err instanceof ApiError ? err.message : "Sync failed",
                       });
+                    } finally {
+                      setSyncingIntegId(null);
                     }
                   }}
                 >
-                  <RefreshCw className="h-3.5 w-3.5" /> Sync
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncingIntegId === c.id ? "animate-spin" : ""}`} />{" "}
+                  {syncingIntegId === c.id ? "Syncing..." : "Sync"}
                 </SecondaryButton>
               </div>
             </div>
@@ -1064,10 +1146,13 @@ export function IntegrationsPage() {
               placeholder={credTarget.keyFingerprint ? "Leave blank to keep existing key" : "Paste secret"}
             />
             <div className="flex justify-end gap-2 pt-2">
-              <SecondaryButton type="button" onClick={() => setCredTarget(null)}>Cancel</SecondaryButton>
+              <SecondaryButton type="button" disabled={savingCreds} onClick={() => setCredTarget(null)}>Cancel</SecondaryButton>
               <PrimaryButton
                 type="button"
+                disabled={savingCreds}
                 onClick={async () => {
+                  if (savingCreds) return;
+                  setSavingCreds(true);
                   try {
                     await apiClient.app.updateIntegrationCredentials(credTarget.id, {
                       authType: credAuthType,
@@ -1083,10 +1168,12 @@ export function IntegrationsPage() {
                       variant: "error",
                       title: err instanceof ApiError ? err.message : "Failed to store credentials",
                     });
+                  } finally {
+                    setSavingCreds(false);
                   }
                 }}
               >
-                Save Credentials
+                {savingCreds ? "Saving..." : "Save Credentials"}
               </PrimaryButton>
             </div>
           </div>

@@ -649,7 +649,7 @@ public class AiProviderGatewayService {
     private String resolveRoute(String provider, AiGatewayPolicyEntity policy) {
         boolean useLiteLlm = liteLlmClient.isEnabled()
                 && List.of("OPENAI", "GEMINI", "ANTHROPIC").contains(provider)
-                && (policy == null || "LITELLM_PROXY".equalsIgnoreCase(policy.getRoutingMode()));
+                && (policy != null && "LITELLM_PROXY".equalsIgnoreCase(policy.getRoutingMode()));
         return useLiteLlm ? "LITELLM_PROXY" : "DIRECT_PROVIDER";
     }
 
@@ -840,8 +840,12 @@ public class AiProviderGatewayService {
         } catch (ApiException ex) {
             throw ex;
         } catch (SocketTimeoutException ex) {
-            throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "AI_PROVIDER_TIMEOUT",
-                    "The AI provider did not respond within the allowed timeout.");
+            if (isAmbiguousTimeout(ex)) {
+                throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "AI_PROVIDER_TIMEOUT",
+                        "The AI provider did not respond within the allowed timeout.");
+            }
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_UNAVAILABLE",
+                    "Unable to reach custom AI provider endpoint safely.");
         } catch (IOException ex) {
             throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_UNAVAILABLE",
                     "Unable to reach custom AI provider endpoint safely.");

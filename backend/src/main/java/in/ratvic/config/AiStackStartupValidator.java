@@ -70,7 +70,16 @@ public class AiStackStartupValidator implements SmartInitializingSingleton {
                         "RATVIC_LITELLM_ENABLED",
                         "RATVIC_LITELLM_URL",
                         "RATVIC_LITELLM_MASTER_KEY / LITELLM_MASTER_KEY",
-                        prodEnv).orElseGet(() -> configuredSnapshot("LiteLLM", properties.getLiteLlm().getBaseUrl()))
+                        prodEnv).orElseGet(() -> configuredSnapshot("LiteLLM", properties.getLiteLlm().getBaseUrl())),
+                AiStackProbeSupport.validateServiceConfiguration(
+                        "Langfuse telemetry",
+                        properties.getLangfuse().isEnabled(),
+                        properties.getLangfuse().getBaseUrl(),
+                        properties.getLangfuse().getSecretKey(),
+                        "RATVIC_LANGFUSE_ENABLED",
+                        "LANGFUSE_HOST",
+                        "LANGFUSE_SECRET_KEY",
+                        prodEnv).orElseGet(() -> configuredSnapshot("Langfuse", properties.getLangfuse().getBaseUrl()))
         );
 
         for (ProbeSnapshot check : checks) {

@@ -35,6 +35,7 @@ export default function CompanyDetailPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
   const [editOpen, setEditOpen] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const [relStatus, setRelStatus] = useState("PROSPECT");
   const [ownerEmail, setOwnerEmail] = useState("");
@@ -255,10 +256,13 @@ export default function CompanyDetailPage() {
           <TextInput id="eco-tax" label="Tax ID" value={taxId} onChange={(e) => setTaxId(e.target.value)} />
           <TextAreaField id="eco-desc" label="Description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
           <div className="flex justify-end gap-2 pt-2">
-            <SecondaryButton type="button" onClick={() => setEditOpen(false)}>Cancel</SecondaryButton>
+            <SecondaryButton type="button" disabled={savingEdit} onClick={() => setEditOpen(false)}>Cancel</SecondaryButton>
             <PrimaryButton
               type="button"
+              disabled={savingEdit}
               onClick={async () => {
+                if (savingEdit) return;
+                setSavingEdit(true);
                 try {
                   await apiClient.crm.updateCompany(company.id, {
                     relationshipStatus: relStatus,
@@ -272,10 +276,12 @@ export default function CompanyDetailPage() {
                   setToast({ variant: "success", title: "Company updated" });
                 } catch (err) {
                   setToast({ variant: "error", title: "Update failed", description: extractErrorMessage(err, "Check account values.") });
+                } finally {
+                  setSavingEdit(false);
                 }
               }}
             >
-              Save Changes
+              {savingEdit ? "Saving..." : "Save Changes"}
             </PrimaryButton>
           </div>
         </div>

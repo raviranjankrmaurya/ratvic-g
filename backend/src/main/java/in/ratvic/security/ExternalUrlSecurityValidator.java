@@ -247,6 +247,12 @@ public final class ExternalUrlSecurityValidator {
         String unwrapped = lowerHost.startsWith("[") && lowerHost.endsWith("]")
                 ? lowerHost.substring(1, lowerHost.length() - 1)
                 : lowerHost;
+        while (unwrapped.endsWith(".")) {
+            unwrapped = unwrapped.substring(0, unwrapped.length() - 1);
+        }
+        if (!StringUtils.hasText(unwrapped)) {
+            return true;
+        }
         // Strip IPv6 zone ID if present (e.g. fe80::1%en0)
         int zoneIdx = unwrapped.indexOf('%');
         if (zoneIdx >= 0) {
@@ -312,6 +318,7 @@ public final class ExternalUrlSecurityValidator {
                     || (b0 == 169 && b1 == 254)                  // 169.254.0.0/16 link-local & cloud metadata
                     || (b0 == 172 && b1 >= 16 && b1 <= 31)       // 172.16.0.0/12 RFC 1918
                     || (b0 == 192 && b1 == 0 && b2 == 0)         // 192.0.0.0/24 IETF protocol assignments
+                    || (b0 == 192 && b1 == 88 && b2 == 99)       // 192.88.99.0/24 deprecated 6to4 anycast
                     || (b0 == 192 && b1 == 168)                  // 192.168.0.0/16 RFC 1918
                     || (b0 == 198 && (b1 == 18 || b1 == 19))     // 198.18.0.0/15 benchmarking
                     || b0 >= 224) {                              // 224.0.0.0/4 multicast + 240.0.0.0/4 reserved/broadcast
@@ -384,8 +391,8 @@ public final class ExternalUrlSecurityValidator {
             if ((b0 & 0xFE) == 0xFC) {
                 return true;
             }
-            // Link-Local (fe80::/10)
-            if (b0 == 0xFE && (b1 & 0xC0) == 0x80) {
+            // Link-Local (fe80::/10) & Deprecated Site-Local (fec0::/10)
+            if (b0 == 0xFE && ((b1 & 0xC0) == 0x80 || (b1 & 0xC0) == 0xC0)) {
                 return true;
             }
             // Multicast (ff00::/8)

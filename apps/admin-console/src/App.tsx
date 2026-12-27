@@ -114,8 +114,11 @@ function ConsoleShell() {
   }
 
   async function handleLogout() {
-    await apiClient.logout();
-    qc.clear();
+    try {
+      await apiClient.logout();
+    } finally {
+      qc.clear();
+    }
   }
 
   const openAlerts = overviewBadgeQuery.data?.openSecurityAlerts ?? 0;

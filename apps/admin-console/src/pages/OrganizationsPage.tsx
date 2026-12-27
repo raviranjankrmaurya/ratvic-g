@@ -494,7 +494,8 @@ export function OrganizationsPage() {
             : "Reactivating restores workspace AI agent execution permissions."
         }
         confirmLabel={(confirmSuspend?.status || "ACTIVE") === "ACTIVE" ? "Suspend Tenant" : "Reactivate Tenant"}
-        onCancel={() => setConfirmSuspend(null)}
+        disabled={toggleStatus.isPending}
+        onCancel={() => { if (!toggleStatus.isPending) setConfirmSuspend(null); }}
         onConfirm={() => {
           if (confirmSuspend) {
             toggleStatus.mutate({

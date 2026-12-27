@@ -533,12 +533,12 @@ export default function ReconciliationWorkbenchPage() {
               </button>
             </div>
             {poLines.map((line, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+              <div key={idx} className="grid grid-cols-1 gap-2 items-center sm:grid-cols-12">
                 <input
                   aria-label={`PO SKU ${idx + 1}`}
                   value={line.sku}
                   onChange={(e) => updateLine(setPoLines, idx, "sku", e.target.value)}
-                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-4"
                   placeholder="SKU"
                 />
                 <input
@@ -546,7 +546,7 @@ export default function ReconciliationWorkbenchPage() {
                   type="number"
                   value={line.quantity}
                   onChange={(e) => updateLine(setPoLines, idx, "quantity", e.target.value)}
-                  className="col-span-3 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-3"
                   placeholder="Qty"
                 />
                 <input
@@ -555,7 +555,7 @@ export default function ReconciliationWorkbenchPage() {
                   step="0.01"
                   value={line.unitPrice}
                   onChange={(e) => updateLine(setPoLines, idx, "unitPrice", e.target.value)}
-                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-4"
                   placeholder="Unit Price"
                 />
                 <button
@@ -563,7 +563,7 @@ export default function ReconciliationWorkbenchPage() {
                   disabled={poLines.length <= 1}
                   onClick={() => setPoLines((p) => p.filter((_, i) => i !== idx))}
                   aria-label="Remove PO line"
-                  className="col-span-1 flex justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30"
+                  className="flex justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30 sm:col-span-1"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -590,12 +590,12 @@ export default function ReconciliationWorkbenchPage() {
               </button>
             </div>
             {invoiceLines.map((line, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+              <div key={idx} className="grid grid-cols-1 gap-2 items-center sm:grid-cols-12">
                 <input
                   aria-label={`Invoice SKU ${idx + 1}`}
                   value={line.sku}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "sku", e.target.value)}
-                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-4"
                   placeholder="SKU"
                 />
                 <input
@@ -603,7 +603,7 @@ export default function ReconciliationWorkbenchPage() {
                   type="number"
                   value={line.quantity}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "quantity", e.target.value)}
-                  className="col-span-3 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-3"
                   placeholder="Qty"
                 />
                 <input
@@ -612,7 +612,7 @@ export default function ReconciliationWorkbenchPage() {
                   step="0.01"
                   value={line.unitPrice}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "unitPrice", e.target.value)}
-                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-4"
                   placeholder="Unit Price"
                 />
                 <button
@@ -620,7 +620,7 @@ export default function ReconciliationWorkbenchPage() {
                   disabled={invoiceLines.length <= 1}
                   onClick={() => setInvoiceLines((p) => p.filter((_, i) => i !== idx))}
                   aria-label="Remove Invoice line"
-                  className="col-span-1 flex justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30"
+                  className="flex justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30 sm:col-span-1"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

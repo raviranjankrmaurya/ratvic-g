@@ -292,9 +292,11 @@ export function PurchaseOrdersPage() {
           title="No purchase orders recorded"
           description="Create your first purchase order or upload one in Documents to start matching."
           action={
-            <PrimaryButton type="button" className="py-2 text-xs" onClick={() => setCreateOpen(true)}>
-              <Plus className="h-3.5 w-3.5" /> Create Purchase Order
-            </PrimaryButton>
+            !isViewer ? (
+              <PrimaryButton type="button" className="py-2 text-xs" onClick={() => setCreateOpen(true)}>
+                <Plus className="h-3.5 w-3.5" /> Create Purchase Order
+              </PrimaryButton>
+            ) : undefined
           }
         />
       ) : (
@@ -337,7 +339,7 @@ export function PurchaseOrdersPage() {
             </div>
             <div className="max-h-56 space-y-2 overflow-y-auto">
               {poLines.map((li, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                <div key={idx} className="grid grid-cols-1 gap-2 items-center sm:grid-cols-12">
                   <input
                     aria-label={`PO line SKU ${idx + 1}`}
                     value={li.sku}
@@ -345,7 +347,7 @@ export function PurchaseOrdersPage() {
                       setPoLines((prev) => prev.map((it, i) => (i === idx ? { ...it, sku: e.target.value } : it)))
                     }
                     placeholder="SKU"
-                    className="col-span-3 rounded border border-[#26313B] bg-[#0B0F14] px-2 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                    className="rounded border border-[#26313B] bg-[#0B0F14] px-2 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-3"
                   />
                   <input
                     aria-label={`PO line description ${idx + 1}`}
@@ -354,7 +356,7 @@ export function PurchaseOrdersPage() {
                       setPoLines((prev) => prev.map((it, i) => (i === idx ? { ...it, description: e.target.value } : it)))
                     }
                     placeholder="Description"
-                    className="col-span-4 rounded border border-[#26313B] bg-[#0B0F14] px-2 py-1.5 text-xs text-[#E8EDF2]"
+                    className="rounded border border-[#26313B] bg-[#0B0F14] px-2 py-1.5 text-xs text-[#E8EDF2] sm:col-span-4"
                   />
                   <input
                     aria-label={`PO line quantity ${idx + 1}`}
@@ -364,7 +366,7 @@ export function PurchaseOrdersPage() {
                       setPoLines((prev) => prev.map((it, i) => (i === idx ? { ...it, quantity: Number(e.target.value) || 0 } : it)))
                     }
                     placeholder="Qty"
-                    className="col-span-2 rounded border border-[#26313B] bg-[#0B0F14] px-2 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                    className="rounded border border-[#26313B] bg-[#0B0F14] px-2 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-2"
                   />
                   <input
                     aria-label={`PO line unit price ${idx + 1}`}
@@ -375,14 +377,14 @@ export function PurchaseOrdersPage() {
                       setPoLines((prev) => prev.map((it, i) => (i === idx ? { ...it, unitPrice: Number(e.target.value) || 0 } : it)))
                     }
                     placeholder="Price"
-                    className="col-span-2 rounded border border-[#26313B] bg-[#0B0F14] px-2 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                    className="rounded border border-[#26313B] bg-[#0B0F14] px-2 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-2"
                   />
                   <button
                     type="button"
                     aria-label={`Remove PO line ${idx + 1}`}
                     disabled={poLines.length <= 1}
                     onClick={() => setPoLines((prev) => prev.filter((_, i) => i !== idx))}
-                    className="col-span-1 text-xs text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30"
+                    className="text-xs text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30 sm:col-span-1"
                   >
                     ×
                   </button>
@@ -560,9 +562,11 @@ export function GoodsReceiptsPage() {
           title="No goods receipts logged"
           description="Record warehouse receiving confirmations to prepare shipments for 3-way verification."
           action={
-            <PrimaryButton type="button" className="py-2 text-xs" onClick={() => setCreateOpen(true)}>
-              <Plus className="h-3.5 w-3.5" /> Record First GRN
-            </PrimaryButton>
+            !isViewer ? (
+              <PrimaryButton type="button" className="py-2 text-xs" onClick={() => setCreateOpen(true)}>
+                <Plus className="h-3.5 w-3.5" /> Record First GRN
+              </PrimaryButton>
+            ) : undefined
           }
         />
       ) : (

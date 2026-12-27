@@ -18,7 +18,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +42,9 @@ public class CrmAndEmailService {
     private final AuditService auditService;
     private final RatvicProperties properties;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private JdbcTemplate jdbcTemplate;
 
     public CrmAndEmailService(
             CrmCoreService coreService,
@@ -838,13 +843,32 @@ public class CrmAndEmailService {
             Map<String, Object> data = payload.get("data") instanceof Map<?, ?> m
                     ? (Map<String, Object>) m : Map.of();
             String msgId = nullableStr(data.get("email_id"));
+            String normalizedType = eventType.isEmpty() ? "unknown" : eventType;
+            String normalizedSvixId = nullableStr(svixId);
 
-            EmailDeliveryEventEntity evt = new EmailDeliveryEventEntity();
-            evt.setSvixId(nullableStr(svixId));
-            evt.setProviderMessageId(msgId);
-            evt.setEventType(eventType.isEmpty() ? "unknown" : eventType);
-            evt.setPayloadJson(payload);
-            deliveryEventRepo.save(evt);
+            if (jdbcTemplate != null && normalizedSvixId != null) {
+                int inserted = jdbcTemplate.update("""
+                        INSERT INTO email_delivery_events
+                            (id, svix_id, provider_message_id, event_type, payload_json, processed_at)
+                        VALUES (?, ?, ?, ?, CAST(? AS jsonb), NOW())
+                        ON CONFLICT (svix_id) DO NOTHING
+                        """,
+                        UUID.randomUUID(),
+                        normalizedSvixId,
+                        msgId,
+                        normalizedType,
+                        objectMapper.writeValueAsString(payload));
+                if (inserted == 0) {
+                    return Map.of("status", "DUPLICATE_IGNORED");
+                }
+            } else {
+                EmailDeliveryEventEntity evt = new EmailDeliveryEventEntity();
+                evt.setSvixId(normalizedSvixId);
+                evt.setProviderMessageId(msgId);
+                evt.setEventType(normalizedType);
+                evt.setPayloadJson(payload);
+                deliveryEventRepo.save(evt);
+            }
 
             applyResendEvent(eventType, msgId, data);
             return Map.of("status", "PROCESSED", "eventType", eventType);

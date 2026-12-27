@@ -21,12 +21,19 @@ import in.ratvic.repository.OrganizationRepository;
 import in.ratvic.repository.SecurityAlertRepository;
 import in.ratvic.repository.UserRepository;
 import in.ratvic.security.JwtService;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.http.Cookie;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -68,6 +75,9 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private UserEntity ensureActiveUser(String email, String role) {
         return userRepository.findByEmailIgnoreCase(email).orElseGet(() -> {
@@ -122,7 +132,10 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("REFRESH_TOKEN_REUSED"));
 
-        List<SecurityAlertEntity> reuseAlerts = securityAlertRepository.findAllByOrderByCreatedAtDesc().stream()
+        List<SecurityAlertEntity> reuseAlerts = securityAlertRepository
+                .findAllByOrderByCreatedAtDescIdDesc(org.springframework.data.domain.PageRequest.of(0, 50))
+                .getContent()
+                .stream()
                 .filter(a -> "REFRESH_TOKEN_REUSE_DETECTED".equals(a.getAlertType())
                         && email.equalsIgnoreCase(a.getActorEmail()))
                 .toList();
@@ -494,7 +507,10 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
                 "ai_usage_events",
                 "agent_workflow_resume_outbox",
                 "ai_request_reservations",
-                "ai_usage_failures");
+                "ai_usage_failures",
+                "ai_gateway_policies",
+                "agent_workflow_runs",
+                "agent_workflow_steps");
 
         for (String tbl : targetTables) {
             Boolean rls = jdbcTemplate.queryForObject(
@@ -570,6 +586,14 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
                         VALUES (?, ?, ?, ?, ?, ?, ?)
                         """, wfId, org, agentId, poId, invId, reconId, "wf-" + org);
                 jdbcTemplate.update("""
+                        INSERT INTO agent_workflow_steps (organization_id, workflow_run_id, step_order, stage_name, status)
+                        VALUES (?, ?, 0, 'DOCUMENT_EXTRACTION', 'SUCCEEDED')
+                        """, org, wfId);
+                jdbcTemplate.update("""
+                        INSERT INTO ai_gateway_policies (organization_id, routing_mode)
+                        VALUES (?, 'DIRECT')
+                        """, org);
+                jdbcTemplate.update("""
                         INSERT INTO agent_workflow_resume_outbox (organization_id, workflow_run_id, reconciliation_run_id, decision)
                         VALUES (?, ?, ?, 'APPROVED')
                         """, org, wfId, reconId);
@@ -641,5 +665,170 @@ class PlatformSecurityRemediationIntegrationTest extends AbstractPostgresIntegra
                 assertThat(cnt).as("Post-rollback unscoped count on %s", tbl).isZero();
             }
         });
+    }
+
+    @Test
+    void boundedSecurityAlertLedgerPaginatesTieBreaksFiltersIsolatesByOrgAndEnforcesRbac() throws Exception {
+        UserEntity admin = ensureActiveUser("alerts-admin@ratvic-remediation.example", "ADMIN");
+        UserEntity member = ensureActiveUser("alerts-member@ratvic-remediation.example", "MEMBER");
+        UserEntity crmMgr = ensureActiveUser("alerts-crm@ratvic-remediation.example", "CRM_MANAGER");
+        Cookie adminAccess = new Cookie("ratvic_access", jwtService.generateAccessToken(admin));
+        Cookie memberAccess = new Cookie("ratvic_access", jwtService.generateAccessToken(member));
+        Cookie crmAccess = new Cookie("ratvic_access", jwtService.generateAccessToken(crmMgr));
+
+        OrganizationEntity orgA = new OrganizationEntity();
+        orgA.setName("Alerts Isolation Org A");
+        orgA.setSlug("alerts-org-a-" + UUID.randomUUID().toString().substring(0, 8));
+        orgA = organizationRepository.save(orgA);
+
+        OrganizationEntity orgB = new OrganizationEntity();
+        orgB.setName("Alerts Isolation Org B");
+        orgB.setSlug("alerts-org-b-" + UUID.randomUUID().toString().substring(0, 8));
+        orgB = organizationRepository.save(orgB);
+
+        UUID orgAId = orgA.getId();
+        UUID orgBId = orgB.getId();
+        Instant tieInstant = Instant.parse("2026-12-27T12:00:00Z");
+
+        for (int i = 0; i < 62; i++) {
+            UUID alertId = UUID.randomUUID();
+            UUID orgId = (i % 2 == 0) ? orgAId : orgBId;
+            String severity = (i % 2 == 0) ? "CRITICAL" : "HIGH";
+            String status = (i % 3 == 0) ? "RESOLVED" : "OPEN";
+            Instant ts = (i < 16) ? tieInstant : tieInstant.minusSeconds(i * 15L);
+            jdbcTemplate.update("""
+                    INSERT INTO security_alerts
+                      (id, alert_type, severity, status, organization_id, actor_email, summary, details_json, occurrence_count, first_seen_at, last_seen_at, created_at, updated_at)
+                    VALUES
+                      (?, 'BOUNDED_TEST_ALERT', ?, ?, ?, ?, ?, ?::jsonb, 1, ?, ?, ?, ?)
+                    """,
+                    alertId,
+                    severity,
+                    status,
+                    orgId,
+                    "actor-" + i + "@ratvic.example",
+                    "Bounded alert summary #" + i,
+                    "{\"apiKey\":\"sk_live_alert_secret_1234\",\"idx\":" + i + "}",
+                    Timestamp.from(ts),
+                    Timestamp.from(ts),
+                    Timestamp.from(ts),
+                    Timestamp.from(ts));
+        }
+
+        // Non-admin roles must receive 403
+        for (Cookie nonAdmin : List.of(memberAccess, crmAccess)) {
+            mockMvc.perform(get("/api/v1/admin/audit-ledger").cookie(nonAdmin))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/admin/audit-ledger/export").cookie(nonAdmin))
+                    .andExpect(status().isForbidden());
+        }
+
+        // Verify zero JPA SecurityAlertEntity/AuditLogEntity full-table hydration and redacted detailsJson
+        SessionFactory sessionFactory = entityManagerFactory.unwrap(SessionFactory.class);
+        Statistics stats = sessionFactory.getStatistics();
+        stats.setStatisticsEnabled(true);
+        stats.clear();
+
+        MvcResult page0Res = mockMvc.perform(get("/api/v1/admin/audit-ledger")
+                        .cookie(adminAccess)
+                        .param("alertPage", "0")
+                        .param("alertSize", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxAlertPageSize").value(50))
+                .andExpect(jsonPath("$.alertPage").value(0))
+                .andExpect(jsonPath("$.alertSize").value(20))
+                .andReturn();
+
+        assertThat(stats.getEntityStatistics(SecurityAlertEntity.class.getName()).getLoadCount()).isZero();
+        assertThat(stats.getEntityStatistics(SecurityAlertEntity.class.getName()).getFetchCount()).isZero();
+
+        JsonNode page0Json = objectMapper.readTree(page0Res.getResponse().getContentAsString());
+        assertThat(page0Json.path("alerts").size()).isEqualTo(20);
+        assertThat(page0Json.path("alertsTotalCount").asLong()).isGreaterThanOrEqualTo(62L);
+        assertThat(page0Json.path("openAlertsCount").asLong()).isGreaterThanOrEqualTo(41L);
+        assertThat(page0Json.path("criticalAlertsCount").asLong()).isGreaterThanOrEqualTo(31L);
+        assertThat(page0Json.path("openCriticalAlertsCount").asLong()).isGreaterThanOrEqualTo(20L);
+        assertThat(page0Json.path("alerts").toString()).doesNotContain("sk_live_alert_secret_1234");
+
+        // Excessive alertSize=500 clamps strictly to 50 and pagination with tie-breaking yields disjoint pages
+        MvcResult capped0Res = mockMvc.perform(get("/api/v1/admin/audit-ledger")
+                        .cookie(adminAccess)
+                        .param("alertPage", "0")
+                        .param("alertSize", "500"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alertSize").value(50))
+                .andReturn();
+        MvcResult capped1Res = mockMvc.perform(get("/api/v1/admin/audit-ledger")
+                        .cookie(adminAccess)
+                        .param("alertPage", "1")
+                        .param("alertSize", "500"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alertSize").value(50))
+                .andReturn();
+
+        JsonNode capped0 = objectMapper.readTree(capped0Res.getResponse().getContentAsString()).path("alerts");
+        JsonNode capped1 = objectMapper.readTree(capped1Res.getResponse().getContentAsString()).path("alerts");
+        assertThat(capped0.size()).isEqualTo(50);
+        assertThat(capped1.size()).isGreaterThanOrEqualTo(12);
+
+        List<String> page0Ids = new ArrayList<>();
+        Set<String> seenIds = new HashSet<>();
+        for (JsonNode n : capped0) {
+            String id = n.path("id").asText();
+            page0Ids.add(id);
+            assertThat(seenIds.add(id)).isTrue();
+        }
+        for (JsonNode n : capped1) {
+            assertThat(seenIds.add(n.path("id").asText())).isTrue();
+        }
+
+        // Verify deterministic tie-broken order (createdAt DESC, id DESC) across first 16 tie rows
+        for (int i = 1; i < capped0.size(); i++) {
+            Instant prevTs = Instant.parse(capped0.get(i - 1).path("createdAt").asText());
+            Instant curTs = Instant.parse(capped0.get(i).path("createdAt").asText());
+            assertThat(prevTs).isAfterOrEqualTo(curTs);
+            if (prevTs.equals(curTs)) {
+                assertThat(capped0.get(i - 1).path("id").asText())
+                        .isGreaterThan(capped0.get(i).path("id").asText());
+            }
+        }
+
+        // Organization & status filtering isolates results and rejects invalid alertStatus
+        MvcResult orgFiltered = mockMvc.perform(get("/api/v1/admin/audit-ledger")
+                        .cookie(adminAccess)
+                        .param("organizationId", orgAId.toString())
+                        .param("alertStatus", "RESOLVED")
+                        .param("alertSize", "50"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode orgFilteredNode = objectMapper.readTree(orgFiltered.getResponse().getContentAsString());
+        assertThat(orgFilteredNode.path("filteredAlertsCount").asLong()).isEqualTo(11L);
+        for (JsonNode alert : orgFilteredNode.path("alerts")) {
+            assertThat(alert.path("organizationId").asText()).isEqualTo(orgAId.toString());
+            assertThat(alert.path("status").asText()).isEqualTo("RESOLVED");
+        }
+
+        mockMvc.perform(get("/api/v1/admin/audit-ledger")
+                        .cookie(adminAccess)
+                        .param("alertStatus", "NOT_A_REAL_STATUS"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ALERT_STATUS"));
+
+        // Seed >500 audit rows to confirm bounded CSV export headers report truncation accurately
+        for (int i = 0; i < 505; i++) {
+            jdbcTemplate.update("""
+                    INSERT INTO audit_logs (id, event_type, outcome, metadata_json, created_at)
+                    VALUES (?, 'BULK_TRUNCATION_TEST', 'SUCCESS', '{}'::jsonb, NOW())
+                    """, UUID.randomUUID());
+        }
+        mockMvc.perform(get("/api/v1/admin/audit-ledger/export")
+                        .cookie(adminAccess)
+                        .param("eventType", "BULK_TRUNCATION_TEST")
+                        .param("format", "csv"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Export-Total-Count", "505"))
+                .andExpect(header().string("X-Export-Returned-Count", "500"))
+                .andExpect(header().string("X-Export-Limit", "500"))
+                .andExpect(header().string("X-Export-Truncated", "true"));
     }
 }

@@ -292,8 +292,9 @@ export function ProjectsPage() {
                   </div>
                   <button
                     type="button"
+                    disabled={toggleMilestone.isPending}
                     onClick={() => toggleMilestone.mutate(m.id)}
-                    className="cursor-pointer"
+                    className="cursor-pointer disabled:opacity-50"
                   >
                     <StatusBadge status={m.status} />
                   </button>
@@ -323,8 +324,11 @@ export function ProjectsPage() {
         reasonLabel="Transition Note"
         title={`Update Project ${pendingProjectUpdate?.name}: ${pendingProjectUpdate?.label}`}
         description="Confirming writes an immutable phase/status transition entry into project history and audit logs."
-        confirmLabel="Confirm Transition"
-        onCancel={() => setPendingProjectUpdate(null)}
+        confirmLabel={updateProject.isPending ? "Saving..." : "Confirm Transition"}
+        disabled={updateProject.isPending}
+        onCancel={() => {
+          if (!updateProject.isPending) setPendingProjectUpdate(null);
+        }}
         onConfirm={(note) => {
           if (pendingProjectUpdate) {
             updateProject.mutate({

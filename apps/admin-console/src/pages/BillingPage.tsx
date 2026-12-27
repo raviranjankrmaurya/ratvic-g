@@ -279,7 +279,8 @@ export function BillingPage() {
         title={`Update Subscription Status: ${pendingSubChange?.organizationName} → ${pendingSubChange?.billingStatus}`}
         description="Changing subscription status alters active MRR calculations and customer billing standing."
         confirmLabel="Update Subscription"
-        onCancel={() => setPendingSubChange(null)}
+        disabled={updateSub.isPending}
+        onCancel={() => { if (!updateSub.isPending) setPendingSubChange(null); }}
         onConfirm={() => {
           if (pendingSubChange) {
             updateSub.mutate({ id: pendingSubChange.id, billingStatus: pendingSubChange.billingStatus });
@@ -302,7 +303,8 @@ export function BillingPage() {
             : "Marking this invoice PAID updates collected revenue balances in the billing ledger and records an audit event."
         }
         confirmLabel={pendingInvoiceAction?.action === "CREDIT" ? "Apply Credit Adjustment" : "Confirm Invoice Paid"}
-        onCancel={() => setPendingInvoiceAction(null)}
+        disabled={invoiceAction.isPending}
+        onCancel={() => { if (!pendingInvoiceAction || !invoiceAction.isPending) setPendingInvoiceAction(null); }}
         onConfirm={(reason) => {
           if (pendingInvoiceAction) {
             invoiceAction.mutate({

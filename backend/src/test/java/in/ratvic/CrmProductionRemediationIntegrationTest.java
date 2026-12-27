@@ -447,5 +447,16 @@ class CrmProductionRemediationIntegrationTest extends AbstractPostgresIntegratio
                         .content(validLegPayload))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DUPLICATE_IGNORED"));
+
+        // Malformed signed webhook JSON returns 400 INVALID_WEBHOOK_PAYLOAD cleanly instead of 500
+        String badJson = "{not-valid-json";
+        mockMvc.perform(post("/api/v1/webhooks/resend")
+                        .header("svix-id", "svix-malformed-1")
+                        .header("svix-timestamp", freshTs)
+                        .header("svix-signature", signSvix("svix-malformed-1", freshTs, badJson))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(badJson))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_WEBHOOK_PAYLOAD"));
     }
 }

@@ -98,8 +98,11 @@ public final class CrmSupport {
 
     public static String csvCell(Object val) {
         String s = val == null ? "" : String.valueOf(val);
-        // Mitigate CSV formula injection in spreadsheet tools
-        if (!s.isEmpty() && (s.startsWith("=") || s.startsWith("+") || s.startsWith("-") || s.startsWith("@"))) {
+        String trimmed = s.trim();
+        // Mitigate CSV/spreadsheet formula injection including leading tab, CR, or whitespace bypasses
+        if (!s.isEmpty() && (s.startsWith("\t") || s.startsWith("\r")
+                || s.startsWith("=") || s.startsWith("+") || s.startsWith("-") || s.startsWith("@")
+                || trimmed.startsWith("=") || trimmed.startsWith("+") || trimmed.startsWith("-") || trimmed.startsWith("@"))) {
             s = "'" + s;
         }
         if (s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r")) {

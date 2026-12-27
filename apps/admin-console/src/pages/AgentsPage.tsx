@@ -433,7 +433,8 @@ export function AgentsPage() {
         title={`Revoke Tool Permission: ${pendingToolRevoke?.tool}`}
         description={`Removing "${pendingToolRevoke?.tool}" prevents agent "${pendingToolRevoke?.agent.name}" from invoking this tool in automated policy evaluations.`}
         confirmLabel="Revoke Tool"
-        onCancel={() => setPendingToolRevoke(null)}
+        disabled={revokeTool.isPending}
+        onCancel={() => { if (!revokeTool.isPending) setPendingToolRevoke(null); }}
         onConfirm={() => {
           if (pendingToolRevoke) {
             revokeTool.mutate({ agent: pendingToolRevoke.agent, toolToRemove: pendingToolRevoke.tool });

@@ -324,8 +324,9 @@ export function ConfirmDialog({
         </div>
         {requireReason && (
           <div>
-            <label className="block text-xs font-medium text-[#E8EDF2]">{reasonLabel}</label>
+            <label htmlFor="confirm-dialog-reason" className="block text-xs font-medium text-[#E8EDF2]">{reasonLabel}</label>
             <input
+              id="confirm-dialog-reason"
               type="text"
               value={reason}
               onChange={(e) => setReason(e.target.value)}

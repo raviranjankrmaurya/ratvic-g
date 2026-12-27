@@ -1007,6 +1007,14 @@ export interface AuditLedgerResponse {
   size: number;
   totalPages?: number;
   openAlertsCount: number;
+  criticalAlertsCount?: number;
+  openCriticalAlertsCount?: number;
+  alertsTotalCount?: number;
+  alertsFilteredCount?: number;
+  alertPage?: number;
+  alertSize?: number;
+  alertTotalPages?: number;
+  maxAlertPageSize?: number;
   criticalEventsCount: number;
   highSeverityEventsCount: number;
   ledgerGuaranteeNote: string;

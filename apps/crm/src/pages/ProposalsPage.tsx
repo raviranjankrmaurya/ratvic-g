@@ -48,6 +48,7 @@ export default function ProposalsPage() {
   const [reviseOpen, setReviseOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(searchParams.get("focus"));
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
+  const [submittingAction, setSubmittingAction] = useState<string | null>(null);
 
   // Create form
   const [title, setTitle] = useState("");
@@ -193,6 +194,8 @@ export default function ProposalsPage() {
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (submittingAction) return;
+            setSubmittingAction("create");
             try {
               const validLines = lineItems
                 .filter((l) => l.description.trim().length > 0)
@@ -223,6 +226,8 @@ export default function ProposalsPage() {
               setToast({ variant: "success", title: "Proposal drafted" });
             } catch (err) {
               setToast({ variant: "error", title: "Could not create proposal", description: extractErrorMessage(err, "Check proposal inputs.") });
+            } finally {
+              setSubmittingAction(null);
             }
           }}
         >
@@ -298,8 +303,10 @@ export default function ProposalsPage() {
           <TextAreaField id="pr-del" label="Deliverables & Milestones" rows={3} value={deliverables} onChange={(e) => setDeliverables(e.target.value)} />
           <TextInput id="pr-pay" label="Payment Terms" value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} />
           <div className="flex justify-end gap-2 pt-2">
-            <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
-            <PrimaryButton type="submit">Create Proposal</PrimaryButton>
+            <SecondaryButton type="button" disabled={submittingAction === "create"} onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
+            <PrimaryButton type="submit" disabled={submittingAction === "create"}>
+              {submittingAction === "create" ? "Creating..." : "Create Proposal"}
+            </PrimaryButton>
           </div>
         </form>
       </ModalShell>
@@ -460,10 +467,13 @@ export default function ProposalsPage() {
             <TextAreaField id="rv-scp" label="Updated Scope Summary" rows={3} value={revScope} onChange={(e) => setRevScope(e.target.value)} />
             <TextAreaField id="rv-del" label="Updated Deliverables" rows={3} value={revDeliverables} onChange={(e) => setRevDeliverables(e.target.value)} />
             <div className="flex justify-end gap-2">
-              <SecondaryButton type="button" onClick={() => setReviseOpen(false)}>Cancel</SecondaryButton>
+              <SecondaryButton type="button" disabled={submittingAction === "revise"} onClick={() => setReviseOpen(false)}>Cancel</SecondaryButton>
               <PrimaryButton
                 type="button"
+                disabled={submittingAction === "revise"}
                 onClick={async () => {
+                  if (submittingAction) return;
+                  setSubmittingAction("revise");
                   try {
                     await apiClient.crm.createProposalRevision(detail.proposal.id, {
                       totalValueUsd: Number(revValue) || detail.proposal.totalValueUsd,
@@ -476,10 +486,12 @@ export default function ProposalsPage() {
                     setToast({ variant: "success", title: "Created new proposal revision" });
                   } catch (err) {
                     setToast({ variant: "error", title: "Revision failed", description: extractErrorMessage(err, "Check revision values.") });
+                  } finally {
+                    setSubmittingAction(null);
                   }
                 }}
               >
-                Save Revision
+                {submittingAction === "revise" ? "Saving..." : "Save Revision"}
               </PrimaryButton>
             </div>
           </div>
@@ -496,9 +508,11 @@ export default function ProposalsPage() {
         }
         confirmLabel="Confirm Status Change"
         destructive
-        onCancel={() => setConfirmStatusChange(null)}
+        busy={submittingAction === "status"}
+        onCancel={() => { if (submittingAction !== "status") setConfirmStatusChange(null); }}
         onConfirm={async () => {
-          if (!confirmStatusChange) return;
+          if (!confirmStatusChange || submittingAction) return;
+          setSubmittingAction("status");
           try {
             await apiClient.crm.updateProposalStatus(
               confirmStatusChange.proposal.id,
@@ -510,6 +524,8 @@ export default function ProposalsPage() {
             setToast({ variant: "info", title: `Proposal ${formatLabel(confirmStatusChange.nextStatus)}` });
           } catch (err) {
             setToast({ variant: "error", title: "Update failed", description: extractErrorMessage(err, "Check proposal state.") });
+          } finally {
+            setSubmittingAction(null);
           }
         }}
       >

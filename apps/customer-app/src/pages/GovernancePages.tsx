@@ -670,10 +670,17 @@ export function OrganizationSettingsPage() {
   const [defaultCurrency, setDefaultCurrency] = useState("INR");
   const [timezone, setTimezone] = useState("Asia/Kolkata");
   const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
+  const [savingOrg, setSavingOrg] = useState(false);
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
   const [archiveConfirmInput, setArchiveConfirmInput] = useState("");
+  const [archivingOrg, setArchivingOrg] = useState(false);
   const [profileName, setProfileName] = useState("");
   const [jobTitle, setJobTitle] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [sessionConfirmTarget, setSessionConfirmTarget] = useState<
+    null | { mode: "OTHER" } | { mode: "ALL" } | { mode: "SINGLE"; id: string; label: string }
+  >(null);
+  const [sessionActionPending, setSessionActionPending] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -820,12 +827,15 @@ export function OrganizationSettingsPage() {
           <PrimaryButton
             type="button"
             className="py-2 text-xs"
+            disabled={savingOrg}
             onClick={async () => {
+              if (savingOrg) return;
               const hasExistingProfile = Boolean(org.businessEmail || org.gstin || org.billingAddress);
               if (hasExistingProfile) {
                 setConfirmOverwriteOpen(true);
                 return;
               }
+              setSavingOrg(true);
               try {
                 await apiClient.app.updateOrganization({ name, industry, companySize, country, website, primaryContact, businessEmail, gstin, billingAddress, defaultCurrency, timezone });
                 await qc.invalidateQueries({ queryKey: ["app"] });
@@ -835,10 +845,12 @@ export function OrganizationSettingsPage() {
                   variant: "error",
                   title: err instanceof ApiError ? err.message : "Permission denied or save failed.",
                 });
+              } finally {
+                setSavingOrg(false);
               }
             }}
           >
-            Save Workspace Settings
+            {savingOrg ? "Saving..." : "Save Workspace Settings"}
           </PrimaryButton>
         ) : (
           <p className="text-xs text-[#94A3B8]">
@@ -851,11 +863,13 @@ export function OrganizationSettingsPage() {
         open={confirmOverwriteOpen}
         title="Confirm Organization Profile Update"
         description="Saving changes updates your saved tax, billing, currency, and timezone metadata and records a workspace audit entry."
-        confirmLabel="Confirm Save"
+        confirmLabel={savingOrg ? "Saving..." : "Confirm Save"}
         onConfirm={async () => {
-          setConfirmOverwriteOpen(false);
+          if (savingOrg) return;
+          setSavingOrg(true);
           try {
             await apiClient.app.updateOrganization({ name, industry, companySize, country, website, primaryContact, businessEmail, gstin, billingAddress, defaultCurrency, timezone });
+            setConfirmOverwriteOpen(false);
             await qc.invalidateQueries({ queryKey: ["app"] });
             setToast({ variant: "success", title: "Organization settings updated." });
           } catch (err) {
@@ -863,9 +877,13 @@ export function OrganizationSettingsPage() {
               variant: "error",
               title: err instanceof ApiError ? err.message : "Permission denied or save failed.",
             });
+          } finally {
+            setSavingOrg(false);
           }
         }}
-        onCancel={() => setConfirmOverwriteOpen(false)}
+        onCancel={() => {
+          if (!savingOrg) setConfirmOverwriteOpen(false);
+        }}
       />
 
       {canManageOrg && (org.memberRole || "").toUpperCase() === "OWNER" && (
@@ -885,7 +903,9 @@ export function OrganizationSettingsPage() {
           <Modal
             open={archiveModalOpen}
             title="Confirm Workspace Archival"
-            onClose={() => setArchiveModalOpen(false)}
+            onClose={() => {
+              if (!archivingOrg) setArchiveModalOpen(false);
+            }}
           >
             <div className="space-y-4 text-xs text-[#94A3B8]">
               <p>
@@ -900,11 +920,13 @@ export function OrganizationSettingsPage() {
                 placeholder={org.name}
               />
               <div className="flex justify-end gap-2">
-                <SecondaryButton type="button" onClick={() => setArchiveModalOpen(false)}>Cancel</SecondaryButton>
+                <SecondaryButton type="button" disabled={archivingOrg} onClick={() => setArchiveModalOpen(false)}>Cancel</SecondaryButton>
                 <PrimaryButton
                   type="button"
-                  disabled={archiveConfirmInput.trim() !== org.name.trim()}
+                  disabled={archivingOrg || archiveConfirmInput.trim() !== org.name.trim()}
                   onClick={async () => {
+                    if (archivingOrg) return;
+                    setArchivingOrg(true);
                     try {
                       await apiClient.app.archiveOrganization(archiveConfirmInput.trim());
                       setArchiveModalOpen(false);
@@ -912,10 +934,12 @@ export function OrganizationSettingsPage() {
                       setToast({ variant: "success", title: "Workspace archived. Switch to another active workspace." });
                     } catch (err) {
                       setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Workspace archive failed." });
+                    } finally {
+                      setArchivingOrg(false);
                     }
                   }}
                 >
-                  Confirm Archive
+                  {archivingOrg ? "Archiving..." : "Confirm Archive"}
                 </PrimaryButton>
               </div>
             </div>
@@ -1044,10 +1068,26 @@ export function OrganizationSettingsPage() {
             }}
             placeholder={avatarUrl.startsWith("/api/v1/auth/avatar/") ? "Using uploaded account photo (paste HTTPS URL to override)" : "https://..."}
           />
-          <PrimaryButton type="button" className="py-2 text-xs" disabled={!profileName.trim() || uploadingAvatar || removingAvatar} onClick={async () => {
-            try { await apiClient.updateMe({ fullName: profileName.trim(), jobTitle, avatarUrl }); await qc.invalidateQueries({ queryKey: ["auth", "me"] }); setToast({ variant: "success", title: "Profile updated. Email remains unchanged." }); }
-            catch (err) { setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Profile update failed." }); }
-          }}>Save Personal Profile</PrimaryButton>
+          <PrimaryButton
+            type="button"
+            className="py-2 text-xs"
+            disabled={savingProfile || !profileName.trim() || uploadingAvatar || removingAvatar}
+            onClick={async () => {
+              if (savingProfile) return;
+              setSavingProfile(true);
+              try {
+                await apiClient.updateMe({ fullName: profileName.trim(), jobTitle, avatarUrl });
+                await qc.invalidateQueries({ queryKey: ["auth", "me"] });
+                setToast({ variant: "success", title: "Profile updated. Email remains unchanged." });
+              } catch (err) {
+                setToast({ variant: "error", title: err instanceof ApiError ? err.message : "Profile update failed." });
+              } finally {
+                setSavingProfile(false);
+              }
+            }}
+          >
+            {savingProfile ? "Saving Profile..." : "Save Personal Profile"}
+          </PrimaryButton>
         </section>
         <section className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
           <div className="border-b border-[#26313B] pb-3">
@@ -1258,6 +1298,18 @@ export function OrganizationSettingsPage() {
                 className="py-1.5 text-xs"
                 disabled={savingPolicy}
                 onClick={async () => {
+                  const trimmedBudget = dailyBudgetUsd.trim();
+                  const parsedBudget = Number(trimmedBudget);
+                  if (!trimmedBudget || Number.isNaN(parsedBudget) || parsedBudget < 0) {
+                    setPolicyError("Daily spend budget must be a non-negative USD number.");
+                    return;
+                  }
+                  const trimmedRpm = maxRequestsPerMinute.trim();
+                  const parsedRpm = Number(trimmedRpm);
+                  if (!trimmedRpm || !Number.isInteger(parsedRpm) || parsedRpm < 1 || parsedRpm > 5000) {
+                    setPolicyError("Requests per minute must be an integer between 1 and 5000.");
+                    return;
+                  }
                   setSavingPolicy(true);
                   setPolicyError(null);
                   try {
@@ -1265,8 +1317,8 @@ export function OrganizationSettingsPage() {
                       routingMode,
                       preferredModel: preferredModel.trim(),
                       fallbackModel: fallbackModel.trim(),
-                      dailyBudgetUsd: Number(dailyBudgetUsd || "25"),
-                      maxRequestsPerMinute: Number(maxRequestsPerMinute || "30"),
+                      dailyBudgetUsd: parsedBudget,
+                      maxRequestsPerMinute: parsedRpm,
                       allowFallbackModels,
                       redactPiiInTraces,
                     });
@@ -1421,23 +1473,16 @@ export function OrganizationSettingsPage() {
             <SecondaryButton
               type="button"
               className="py-2 text-xs"
-              disabled={sessions.length <= 1}
-              onClick={async () => {
-                const res = await apiClient.revokeOtherSessions();
-                await qc.invalidateQueries({ queryKey: ["auth"] });
-                setToast({ variant: "success", title: `Revoked ${res.revokedCount} other session(s). Current session preserved.` });
-              }}
+              disabled={sessions.length <= 1 || sessionActionPending}
+              onClick={() => setSessionConfirmTarget({ mode: "OTHER" })}
             >
               Revoke Other Sessions
             </SecondaryButton>
             <SecondaryButton
               type="button"
               className="py-2 text-xs"
-              onClick={async () => {
-                await apiClient.revokeAllSessions();
-                await qc.invalidateQueries({ queryKey: ["auth"] });
-                setToast({ variant: "success", title: "All active sessions revoked." });
-              }}
+              disabled={sessions.length === 0 || sessionActionPending}
+              onClick={() => setSessionConfirmTarget({ mode: "ALL" })}
             >
               Revoke All Sessions
             </SecondaryButton>
@@ -1466,12 +1511,15 @@ export function OrganizationSettingsPage() {
               {!s.current && (
                 <button
                   type="button"
-                  onClick={async () => {
-                    await apiClient.revokeSession(s.id);
-                    await qc.invalidateQueries({ queryKey: ["auth"] });
-                    setToast({ variant: "success", title: "Session revoked." });
-                  }}
-                  className="rounded border border-[#EF4444]/60 px-2.5 py-1 text-xs text-[#EF4444] hover:bg-[#EF4444]/10"
+                  disabled={sessionActionPending}
+                  onClick={() =>
+                    setSessionConfirmTarget({
+                      mode: "SINGLE",
+                      id: s.id,
+                      label: s.userAgent || s.ipAddress || "this device",
+                    })
+                  }
+                  className="rounded border border-[#EF4444]/60 px-2.5 py-1 text-xs text-[#EF4444] hover:bg-[#EF4444]/10 disabled:opacity-50"
                 >
                   Revoke
                 </button>
@@ -1479,6 +1527,53 @@ export function OrganizationSettingsPage() {
             </div>
           ))}
         </div>
+        <ConfirmationDialog
+          open={sessionConfirmTarget !== null}
+          title={
+            sessionConfirmTarget?.mode === "ALL"
+              ? "Revoke All Active Sessions?"
+              : sessionConfirmTarget?.mode === "OTHER"
+                ? "Revoke Other Active Sessions?"
+                : "Revoke Device Session?"
+          }
+          description={
+            sessionConfirmTarget?.mode === "ALL"
+              ? "This signs out every device immediately, including your current browser session."
+              : sessionConfirmTarget?.mode === "OTHER"
+                ? "All other devices will be signed out while preserving your current browser session."
+                : `Sign out ${sessionConfirmTarget?.mode === "SINGLE" ? sessionConfirmTarget.label : "this session"} immediately?`
+          }
+          confirmLabel={sessionActionPending ? "Revoking..." : "Confirm Revoke"}
+          danger
+          onCancel={() => {
+            if (!sessionActionPending) setSessionConfirmTarget(null);
+          }}
+          onConfirm={async () => {
+            if (!sessionConfirmTarget || sessionActionPending) return;
+            setSessionActionPending(true);
+            try {
+              if (sessionConfirmTarget.mode === "OTHER") {
+                const res = await apiClient.revokeOtherSessions();
+                setToast({ variant: "success", title: `Revoked ${res.revokedCount} other session(s). Current session preserved.` });
+              } else if (sessionConfirmTarget.mode === "ALL") {
+                await apiClient.revokeAllSessions();
+                setToast({ variant: "success", title: "All active sessions revoked." });
+              } else {
+                await apiClient.revokeSession(sessionConfirmTarget.id);
+                setToast({ variant: "success", title: "Session revoked." });
+              }
+              setSessionConfirmTarget(null);
+              await qc.invalidateQueries({ queryKey: ["auth"] });
+            } catch (err) {
+              setToast({
+                variant: "error",
+                title: err instanceof ApiError ? err.message : "Failed to revoke session(s).",
+              });
+            } finally {
+              setSessionActionPending(false);
+            }
+          }}
+        />
       </div>
     </div>
   );
@@ -1486,10 +1581,19 @@ export function OrganizationSettingsPage() {
 
 export function UserManagementPage() {
   const qc = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("MEMBER");
   const [pendingToken, setPendingToken] = useState<string | null>(null);
+  const [acceptInviteToken, setAcceptInviteToken] = useState(() => searchParams.get("inviteToken") || "");
+  const [acceptingInvite, setAcceptingInvite] = useState(false);
+  const [invitingMember, setInvitingMember] = useState(false);
+  const [addingMember, setAddingMember] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<OrganizationMemberItem | null>(null);
+  const [removingMember, setRemovingMember] = useState(false);
+  const [confirmRevokeInvite, setConfirmRevokeInvite] = useState<{ id: string; email: string } | null>(null);
+  const [confirmToggleMember, setConfirmToggleMember] = useState<{ userId: string; email: string; nextStatus: string } | null>(null);
+  const [memberActionPending, setMemberActionPending] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string } | null>(null);
 
   const { data: org } = useQuery({
@@ -1512,6 +1616,61 @@ export function UserManagementPage() {
     enabled: Boolean(org) && !isViewer,
   });
 
+  const handleAcceptInvitation = async () => {
+    const cleanToken = acceptInviteToken.trim();
+    if (!cleanToken || acceptingInvite) return;
+    setAcceptingInvite(true);
+    try {
+      await apiClient.app.acceptInvitation(cleanToken);
+      setAcceptInviteToken("");
+      if (searchParams.has("inviteToken")) {
+        const next = new URLSearchParams(searchParams);
+        next.delete("inviteToken");
+        setSearchParams(next);
+      }
+      await qc.invalidateQueries({ queryKey: ["app"] });
+      await qc.invalidateQueries({ queryKey: ["auth"] });
+      setToast({ variant: "success", title: "Invitation accepted. Workspace access is now active." });
+    } catch (err) {
+      setToast({
+        variant: "error",
+        title: err instanceof ApiError ? err.message : "Could not accept invitation token.",
+      });
+    } finally {
+      setAcceptingInvite(false);
+    }
+  };
+
+  const acceptInvitationPanel = (
+    <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-4 space-y-3">
+      <div>
+        <h3 className="text-sm font-semibold text-[#E8EDF2]">Accept Workspace Invitation</h3>
+        <p className="mt-0.5 text-xs text-[#94A3B8]">
+          Paste a one-time invitation token shared by a workspace owner or admin to join their organization.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-[220px] flex-1">
+          <TextInput
+            id="accept-invite-token"
+            label="Invitation Token"
+            value={acceptInviteToken}
+            onChange={(e) => setAcceptInviteToken(e.target.value)}
+            placeholder="Paste invitation token..."
+          />
+        </div>
+        <PrimaryButton
+          type="button"
+          className="py-2 text-xs"
+          disabled={acceptingInvite || !acceptInviteToken.trim()}
+          onClick={() => void handleAcceptInvitation()}
+        >
+          {acceptingInvite ? "Accepting..." : "Accept Invitation"}
+        </PrimaryButton>
+      </div>
+    </div>
+  );
+
   if (org && isViewer) {
     return (
       <div className="space-y-6">
@@ -1520,6 +1679,8 @@ export function UserManagementPage() {
           title="Team Members"
           description="Invite verified users and manage workspace roles across your organization."
         />
+        {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
+        {acceptInvitationPanel}
         <div className="rounded-2xl border border-[#EF4444]/40 bg-[#141A20] p-6 text-xs text-[#94A3B8]">
           <p className="font-mono text-[#EF4444]">403 · PERMISSION DENIED</p>
           <p className="mt-1 text-sm font-semibold text-[#E8EDF2]">Member directory restricted</p>
@@ -1537,6 +1698,7 @@ export function UserManagementPage() {
         description="Invite verified users and manage workspace roles across your organization."
       />
       {toast && <Toast variant={toast.variant} title={toast.title} onDismiss={() => setToast(null)} />}
+      {acceptInvitationPanel}
 
       {canManageMembers && (
       <div className="grid gap-3 rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-3">
@@ -1563,11 +1725,14 @@ export function UserManagementPage() {
           <PrimaryButton
             type="button"
             className="flex-1 py-2 text-xs"
+            disabled={invitingMember || addingMember}
             onClick={async () => {
+              if (invitingMember) return;
               if (!inviteEmail.trim()) {
                 setToast({ variant: "error", title: "Email address is required." });
                 return;
               }
+              setInvitingMember(true);
               try {
                 const res = await apiClient.app.createInvitation({ email: inviteEmail.trim(), role: inviteRole });
                 setInviteEmail("");
@@ -1579,19 +1744,24 @@ export function UserManagementPage() {
                   variant: "error",
                   title: err instanceof ApiError ? err.message : "Invitation failed",
                 });
+              } finally {
+                setInvitingMember(false);
               }
             }}
           >
-            Send Invitation
+            {invitingMember ? "Sending..." : "Send Invitation"}
           </PrimaryButton>
           <SecondaryButton
             type="button"
             className="py-2 text-xs"
+            disabled={invitingMember || addingMember}
             onClick={async () => {
+              if (addingMember) return;
               if (!inviteEmail.trim()) {
                 setToast({ variant: "error", title: "Email address is required." });
                 return;
               }
+              setAddingMember(true);
               try {
                 await apiClient.app.inviteMember({ email: inviteEmail.trim(), role: inviteRole });
                 setInviteEmail("");
@@ -1602,10 +1772,12 @@ export function UserManagementPage() {
                   variant: "error",
                   title: err instanceof ApiError ? err.message : "Direct add failed (try Send Invitation)",
                 });
+              } finally {
+                setAddingMember(false);
               }
             }}
           >
-            Add Existing User
+            {addingMember ? "Adding..." : "Add Existing User"}
           </SecondaryButton>
         </div>
       </div>
@@ -1649,18 +1821,8 @@ export function UserManagementPage() {
                     <SecondaryButton
                       type="button"
                       className="py-1 text-[11px]"
-                      onClick={async () => {
-                        try {
-                          await apiClient.app.revokeInvitation(inv.id);
-                          await qc.invalidateQueries({ queryKey: ["app", "invitations"] });
-                          setToast({ variant: "success", title: `Revoked invitation for ${inv.email}` });
-                        } catch (err) {
-                          setToast({
-                            variant: "error",
-                            title: err instanceof ApiError ? err.message : "Revoke failed",
-                          });
-                        }
-                      }}
+                      disabled={memberActionPending}
+                      onClick={() => setConfirmRevokeInvite({ id: inv.id, email: inv.email })}
                     >
                       Revoke
                     </SecondaryButton>
@@ -1700,18 +1862,10 @@ export function UserManagementPage() {
                   <SecondaryButton
                     type="button"
                     className="py-1.5 text-xs"
-                    onClick={async () => {
-                      const next = m.memberStatus === "DEACTIVATED" ? "ACTIVE" : "DEACTIVATED";
-                      try {
-                        await apiClient.app.updateMemberStatus(m.userId, next);
-                        await qc.invalidateQueries({ queryKey: ["app", "members"] });
-                        setToast({ variant: "success", title: `${m.email} marked ${next}` });
-                      } catch (err) {
-                        setToast({
-                          variant: "error",
-                          title: err instanceof ApiError ? err.message : "Status update failed",
-                        });
-                      }
+                    disabled={memberActionPending}
+                    onClick={() => {
+                      const nextStatus = m.memberStatus === "DEACTIVATED" ? "ACTIVE" : "DEACTIVATED";
+                      setConfirmToggleMember({ userId: m.userId, email: m.email, nextStatus });
                     }}
                   >
                     {m.memberStatus === "DEACTIVATED" ? "Reactivate" : "Deactivate"}
@@ -1765,10 +1919,11 @@ export function UserManagementPage() {
             ? `Revoke workspace access for ${confirmRemove.email}? This action takes effect immediately.`
             : ""
         }
-        confirmLabel="Remove Member"
+        confirmLabel={removingMember ? "Removing..." : "Remove Member"}
         danger
         onConfirm={async () => {
-          if (!confirmRemove) return;
+          if (!confirmRemove || removingMember) return;
+          setRemovingMember(true);
           try {
             await apiClient.app.removeMember(confirmRemove.userId);
             setConfirmRemove(null);
@@ -1780,9 +1935,85 @@ export function UserManagementPage() {
               variant: "error",
               title: err instanceof ApiError ? err.message : "Removal blocked",
             });
+          } finally {
+            setRemovingMember(false);
           }
         }}
-        onCancel={() => setConfirmRemove(null)}
+        onCancel={() => {
+          if (!removingMember) setConfirmRemove(null);
+        }}
+      />
+
+      <ConfirmationDialog
+        open={confirmRevokeInvite !== null}
+        title="Revoke Pending Invitation"
+        description={
+          confirmRevokeInvite
+            ? `Revoke invitation for ${confirmRevokeInvite.email}? Its one-time token will stop working immediately.`
+            : ""
+        }
+        confirmLabel={memberActionPending ? "Revoking..." : "Revoke Invitation"}
+        danger
+        onConfirm={async () => {
+          if (!confirmRevokeInvite || memberActionPending) return;
+          setMemberActionPending(true);
+          try {
+            await apiClient.app.revokeInvitation(confirmRevokeInvite.id);
+            setConfirmRevokeInvite(null);
+            await qc.invalidateQueries({ queryKey: ["app", "invitations"] });
+            setToast({ variant: "success", title: `Revoked invitation for ${confirmRevokeInvite.email}` });
+          } catch (err) {
+            setConfirmRevokeInvite(null);
+            setToast({
+              variant: "error",
+              title: err instanceof ApiError ? err.message : "Revoke failed",
+            });
+          } finally {
+            setMemberActionPending(false);
+          }
+        }}
+        onCancel={() => {
+          if (!memberActionPending) setConfirmRevokeInvite(null);
+        }}
+      />
+
+      <ConfirmationDialog
+        open={confirmToggleMember !== null}
+        title={confirmToggleMember?.nextStatus === "DEACTIVATED" ? "Deactivate Member Access?" : "Reactivate Member Access?"}
+        description={
+          confirmToggleMember
+            ? `${confirmToggleMember.nextStatus === "DEACTIVATED" ? "Suspend" : "Restore"} workspace access for ${confirmToggleMember.email}.`
+            : ""
+        }
+        confirmLabel={
+          memberActionPending
+            ? "Updating..."
+            : confirmToggleMember?.nextStatus === "DEACTIVATED"
+              ? "Deactivate"
+              : "Reactivate"
+        }
+        danger={confirmToggleMember?.nextStatus === "DEACTIVATED"}
+        onConfirm={async () => {
+          if (!confirmToggleMember || memberActionPending) return;
+          setMemberActionPending(true);
+          try {
+            await apiClient.app.updateMemberStatus(confirmToggleMember.userId, confirmToggleMember.nextStatus);
+            setConfirmToggleMember(null);
+            await qc.invalidateQueries({ queryKey: ["app", "members"] });
+            setToast({ variant: "success", title: `${confirmToggleMember.email} marked ${confirmToggleMember.nextStatus}` });
+          } catch (err) {
+            setConfirmToggleMember(null);
+            setToast({
+              variant: "error",
+              title: err instanceof ApiError ? err.message : "Status update failed",
+            });
+          } finally {
+            setMemberActionPending(false);
+          }
+        }}
+        onCancel={() => {
+          if (!memberActionPending) setConfirmToggleMember(null);
+        }}
       />
     </div>
   );

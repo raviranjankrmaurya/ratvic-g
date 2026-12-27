@@ -427,15 +427,15 @@ export function WorkspaceShell({
           {/* Mailflare Search Pill */}
           <div className="flex min-w-0 flex-1 justify-center">
             {onSearchChange !== undefined ? (
-              <div className="ratvic-search-pill flex h-11 w-full max-w-xl items-center gap-2.5 rounded-full px-4 focus-within:ring-2 focus-within:ring-[#007A74]/40 transition-shadow">
-                <MagnifyingGlassIcon size={18} className="shrink-0 text-[#94A3B8]" />
+              <div className="ratvic-search-pill flex h-9 w-full max-w-xl items-center gap-1.5 rounded-full px-2.5 transition-shadow focus-within:ring-2 focus-within:ring-[#007A74]/40 sm:h-11 sm:gap-2.5 sm:px-4">
+                <MagnifyingGlassIcon size={16} className="shrink-0 text-[#94A3B8] sm:h-[18px] sm:w-[18px]" />
                 <input
                   type="search"
                   value={searchValue ?? ""}
                   onChange={(e) => onSearchChange(e.target.value)}
                   aria-label={searchPlaceholder}
                   placeholder={searchPlaceholder}
-                  className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#E8EDF2] outline-none placeholder:text-[#94A3B8]"
+                  className="h-full min-w-0 flex-1 bg-transparent text-xs text-[#E8EDF2] outline-none placeholder:text-[#94A3B8] sm:text-sm"
                 />
                 {searchValue && (
                   <button

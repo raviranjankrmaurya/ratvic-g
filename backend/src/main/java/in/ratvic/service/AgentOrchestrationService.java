@@ -278,6 +278,7 @@ public class AgentOrchestrationService {
             String decision,
             String notes,
             String ip) {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
         jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgId.toString());
         List<AgentWorkflowRunEntity> runs = workflowRunRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId).stream()
                 .filter(r -> reconciliationRunId.equals(r.getReconciliationRunId())

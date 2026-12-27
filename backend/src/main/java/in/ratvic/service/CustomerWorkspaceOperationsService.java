@@ -304,6 +304,7 @@ public class CustomerWorkspaceOperationsService {
             throw new ApiException(HttpStatus.FORBIDDEN, "INVITATION_EMAIL_MISMATCH",
                     "This invitation was issued to a different email address.");
         }
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
         jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, inv.getOrganizationId().toString());
         if (memberRepo.findByOrganizationIdAndUserId(inv.getOrganizationId(), userId).isEmpty()) {
             OrganizationMemberEntity member = new OrganizationMemberEntity();

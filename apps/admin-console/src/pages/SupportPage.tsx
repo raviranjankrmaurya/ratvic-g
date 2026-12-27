@@ -203,8 +203,9 @@ export function SupportPage() {
             <TextInput id="tck-req" label="Requester Email *" value={form.requesterEmail} onChange={(e) => setForm({ ...form, requesterEmail: e.target.value })} />
             <TextInput id="tck-eng" label="Assigned Engineer" value={form.assignedEngineer} onChange={(e) => setForm({ ...form, assignedEngineer: e.target.value })} />
             <div>
-              <label className="block text-xs font-medium text-[#E8EDF2]">Priority</label>
+              <label htmlFor="tck-priority" className="block text-xs font-medium text-[#E8EDF2]">Priority</label>
               <select
+                id="tck-priority"
                 value={form.priority}
                 onChange={(e) => setForm({ ...form, priority: e.target.value })}
                 className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
@@ -318,7 +319,8 @@ export function SupportPage() {
         title={`Update Support Ticket ${pendingTicketStatus?.code} → ${pendingTicketStatus?.status}`}
         description="Transitioning ticket workflow state records an operational audit entry and notifies SLA tracking."
         confirmLabel="Update Ticket Status"
-        onCancel={() => setPendingTicketStatus(null)}
+        disabled={updateTicket.isPending}
+        onCancel={() => { if (!updateTicket.isPending) setPendingTicketStatus(null); }}
         onConfirm={() => {
           if (pendingTicketStatus) {
             updateTicket.mutate({ id: pendingTicketStatus.id, body: { status: pendingTicketStatus.status } });

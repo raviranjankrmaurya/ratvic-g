@@ -55,6 +55,7 @@ export default function EmailMarketingView() {
   const [confirmSuppressEmail, setConfirmSuppressEmail] = useState<string | null>(null);
   const [confirmBounceTarget, setConfirmBounceTarget] = useState<{ delivery: EmailDeliveryRecord; complaint: boolean } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const { data: templates = [] } = useQuery({ queryKey: ["crm", "templates"], queryFn: apiClient.crm.getTemplates });
@@ -169,6 +170,8 @@ export default function EmailMarketingView() {
                 if (segCountry.trim()) criteriaJson.country = segCountry.trim();
                 if (segIndustry.trim()) criteriaJson.industry = segIndustry.trim();
                 if (segLifecycle) criteriaJson.lifecycleStage = segLifecycle;
+                if (busyAction) return;
+                setBusyAction("segment");
                 try {
                   await apiClient.crm.createSegment({
                     name: segName.trim(),
@@ -183,10 +186,13 @@ export default function EmailMarketingView() {
                   setToast({ variant: "success", title: "Audience segment saved", description: "Evaluates consented & non-suppressed contacts." });
                 } catch (err) {
                   setToast({ variant: "error", title: "Segment failed", description: extractErrorMessage(err, "Check segment fields.") });
+                } finally {
+                  setBusyAction(null);
                 }
               }}
+              disabled={busyAction === "segment"}
             >
-              Add Segment
+              {busyAction === "segment" ? "Saving..." : "Add Segment"}
             </PrimaryButton>
           </div>
           <div className="sm:col-span-6">
@@ -240,8 +246,10 @@ export default function EmailMarketingView() {
               />
               <SecondaryButton
                 type="button"
+                disabled={busyAction === "template"}
                 onClick={async () => {
-                  if (!tplName.trim() || !subject.trim()) return;
+                  if (!tplName.trim() || !subject.trim() || busyAction) return;
+                  setBusyAction("template");
                   try {
                     await apiClient.crm.createTemplate({
                       name: tplName.trim(),
@@ -255,10 +263,12 @@ export default function EmailMarketingView() {
                     setToast({ variant: "success", title: "Template saved", description: "Sanitized HTML and plain text stored." });
                   } catch (err) {
                     setToast({ variant: "error", title: "Template save failed", description: extractErrorMessage(err, "Check template fields.") });
+                  } finally {
+                    setBusyAction(null);
                   }
                 }}
               >
-                Save Template
+                {busyAction === "template" ? "Saving..." : "Save Template"}
               </SecondaryButton>
             </div>
           </div>
@@ -307,11 +317,14 @@ export default function EmailMarketingView() {
             </div>
             <PrimaryButton
               type="button"
+              disabled={busyAction === "campaign"}
               onClick={async () => {
                 if (!name.trim() || !subject.trim()) {
                   setToast({ variant: "error", title: "Missing fields", description: "Campaign name and subject are required." });
                   return;
                 }
+                if (busyAction) return;
+                setBusyAction("campaign");
                 try {
                   await apiClient.crm.createCampaign({
                     name: name.trim(),
@@ -330,10 +343,12 @@ export default function EmailMarketingView() {
                   setToast({ variant: "success", title: "Campaign saved", description: "Ready for test send, scheduling, or dispatch." });
                 } catch (err) {
                   setToast({ variant: "error", title: "Create failed", description: extractErrorMessage(err, "Could not create campaign.") });
+                } finally {
+                  setBusyAction(null);
                 }
               }}
             >
-              Create Campaign
+              {busyAction === "campaign" ? "Saving..." : "Create Campaign"}
             </PrimaryButton>
           </div>
         </div>
@@ -392,28 +407,38 @@ export default function EmailMarketingView() {
                 {testEmail.trim() && (
                   <SecondaryButton
                     type="button"
+                    disabled={busyAction === `test-${c.id}`}
                     onClick={async () => {
+                      if (busyAction) return;
+                      setBusyAction(`test-${c.id}`);
                       try {
                         await apiClient.crm.sendTestCampaign(c.id, testEmail.trim());
                         setToast({ variant: "success", title: "Test email dispatched", description: `Sent [TEST] to ${testEmail.trim()}.` });
                       } catch (err) {
                         setToast({ variant: "error", title: "Test failed", description: extractErrorMessage(err, "Check email address.") });
+                      } finally {
+                        setBusyAction(null);
                       }
                     }}
                   >
-                    Send Test
+                    {busyAction === `test-${c.id}` ? "Sending..." : "Send Test"}
                   </SecondaryButton>
                 )}
                 {(c.failedCount ?? c.bouncedCount) > 0 && (
                   <SecondaryButton
                     type="button"
+                    disabled={busyAction === `retry-${c.id}`}
                     onClick={async () => {
+                      if (busyAction) return;
+                      setBusyAction(`retry-${c.id}`);
                       try {
                         await apiClient.crm.retryFailedDeliveries(c.id);
                         await qc.invalidateQueries({ queryKey: ["crm"] });
                         setToast({ variant: "success", title: "Retry dispatched" });
                       } catch (err) {
                         setToast({ variant: "error", title: "Retry failed", description: extractErrorMessage(err, "Try again.") });
+                      } finally {
+                        setBusyAction(null);
                       }
                     }}
                   >
@@ -423,7 +448,10 @@ export default function EmailMarketingView() {
                 {c.status === "DRAFT" && (
                   <SecondaryButton
                     type="button"
+                    disabled={busyAction === `sched-${c.id}`}
                     onClick={async () => {
+                      if (busyAction) return;
+                      setBusyAction(`sched-${c.id}`);
                       try {
                         const inOneHour = new Date(Date.now() + 3600_000).toISOString();
                         await apiClient.crm.scheduleCampaign(c.id, inOneHour);
@@ -431,6 +459,8 @@ export default function EmailMarketingView() {
                         setToast({ variant: "info", title: "Campaign scheduled (+1h)" });
                       } catch (err) {
                         setToast({ variant: "error", title: "Schedule failed", description: extractErrorMessage(err, "Try again.") });
+                      } finally {
+                        setBusyAction(null);
                       }
                     }}
                   >
@@ -440,13 +470,18 @@ export default function EmailMarketingView() {
                 {c.status === "SCHEDULED" && (
                   <SecondaryButton
                     type="button"
+                    disabled={busyAction === `pause-${c.id}`}
                     onClick={async () => {
+                      if (busyAction) return;
+                      setBusyAction(`pause-${c.id}`);
                       try {
                         await apiClient.crm.pauseCampaign(c.id);
                         await qc.invalidateQueries({ queryKey: ["crm"] });
                         setToast({ variant: "info", title: "Campaign paused" });
                       } catch (err) {
                         setToast({ variant: "error", title: "Pause failed", description: extractErrorMessage(err, "Try again.") });
+                      } finally {
+                        setBusyAction(null);
                       }
                     }}
                   >

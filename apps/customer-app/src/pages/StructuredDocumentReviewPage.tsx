@@ -38,6 +38,7 @@ export default function StructuredDocumentReviewPage() {
   const [dueDate, setDueDate] = useState("");
   const [lineItemsJson, setLineItemsJson] = useState("[]");
   const [fileUrl, setFileUrl] = useState("");
+  const [fileMime, setFileMime] = useState("");
   const [fileError, setFileError] = useState("");
   const [error, setError] = useState("");
 
@@ -76,8 +77,12 @@ export default function StructuredDocumentReviewPage() {
     let objectUrl = "";
     apiClient.app.fetchDocumentFileBlob(id).then((result) => {
       objectUrl = result.blobUrl;
-      if (active) setFileUrl(objectUrl);
-      else URL.revokeObjectURL(objectUrl);
+      if (active) {
+        setFileUrl(objectUrl);
+        setFileMime((result.mime || "").toLowerCase());
+      } else {
+        URL.revokeObjectURL(objectUrl);
+      }
     }).catch((err) => {
       if (active) setFileError(err instanceof ApiError ? err.message : "Original file preview is unavailable.");
     });
@@ -173,8 +178,15 @@ export default function StructuredDocumentReviewPage() {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
         <section className="min-h-[620px] overflow-hidden border border-[#26313B] bg-[#10161D]">
           <div className="flex items-center gap-2 border-b border-[#26313B] px-4 py-3 text-sm font-medium text-[#E8EDF2]"><FileText size={15}/> Original source document</div>
-          {fileUrl ? <iframe title="Original document" src={fileUrl} className="h-[620px] w-full bg-white" /> :
-            <div className="p-6 text-sm text-[#94A3B8]">{fileError || "Loading original file…"}</div>}
+          {fileUrl ? (
+            fileMime.startsWith("image/") ? (
+              <img src={fileUrl} alt="Original source document" className="max-h-[620px] w-full object-contain bg-[#0B0F14]" />
+            ) : (
+              <iframe title="Original document" src={fileUrl} className="h-[620px] w-full bg-white" />
+            )
+          ) : (
+            <div className="p-6 text-sm text-[#94A3B8]">{fileError || "Loading original file…"}</div>
+          )}
         </section>
 
         <section className="space-y-5 border border-[#26313B] bg-[#10161D] p-5">

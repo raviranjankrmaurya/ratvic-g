@@ -27,6 +27,7 @@ export default function OverviewDashboard() {
   const qc = useQueryClient();
   const [rangeDays, setRangeDays] = useState<number>(30);
   const [ownerFilter, setOwnerFilter] = useState<string>("");
+  const [togglingTaskId, setTogglingTaskId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
@@ -250,16 +251,20 @@ export default function OverviewDashboard() {
                   </div>
                   <button
                     type="button"
+                    disabled={togglingTaskId === t.id}
                     onClick={async () => {
+                      setTogglingTaskId(t.id);
                       try {
                         await apiClient.crm.toggleTask(t.id);
                         await qc.invalidateQueries({ queryKey: ["crm"] });
                         setToast({ variant: "success", title: "Task updated" });
                       } catch (err) {
                         setToast({ variant: "error", title: "Task update failed", description: extractErrorMessage(err, "Try again.") });
+                      } finally {
+                        setTogglingTaskId(null);
                       }
                     }}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#26313B] px-3 py-1 font-mono text-[10px] text-[#007A74] transition-colors hover:border-[#007A74]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#26313B] px-3 py-1 font-mono text-[10px] text-[#007A74] transition-colors hover:border-[#007A74] disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-3 w-3" /> Complete
                   </button>

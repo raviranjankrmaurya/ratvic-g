@@ -365,6 +365,54 @@ class InfrastructureHealthAndGatewayTest {
                 .hasFieldOrPropertyWithValue("code", "SERVICE_PROBE_NOT_FOUND");
     }
 
+    @Test
+    void circuitBreakerAllowsOnlyOneHalfOpenProbeAndProdDiagnosticsAvoidLocalhostRedis() throws Exception {
+        // Half-open circuit breaker lets only one caller probe after cooldown
+        ServiceCircuitBreaker cb = new ServiceCircuitBreaker("HALF_OPEN_TEST", 1, 10L);
+        cb.recordFailure();
+        assertThat(cb.isOpen()).isTrue();
+        Thread.sleep(20L);
+        assertThat(cb.allowExecution()).isTrue();
+        assertThat(cb.allowExecution()).isFalse();
+        cb.recordSuccess();
+        assertThat(cb.isOpen()).isFalse();
+        assertThat(cb.allowExecution()).isTrue();
+
+        SystemConfigurationRepository cfgRepo = mock(SystemConfigurationRepository.class);
+        ConfigurationChangeHistoryRepository histRepo = mock(ConfigurationChangeHistoryRepository.class);
+        InfrastructureHealthCheckRepository healthRepo = mock(InfrastructureHealthCheckRepository.class);
+        when(healthRepo.findById(anyString())).thenReturn(Optional.empty());
+        when(healthRepo.save(any(InfrastructureHealthCheckEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var redisFactory = mock(org.springframework.data.redis.connection.RedisConnectionFactory.class);
+        RatvicProperties props = new RatvicProperties();
+        props.getResend().setApiKey("re_live_configured_only");
+        props.getResend().setWebhookSecret("");
+
+        AdminSystemHealthService service = new AdminSystemHealthService(
+                cfgRepo,
+                histRepo,
+                healthRepo,
+                mock(RustEngineClient.class),
+                props,
+                Optional.of(redisFactory),
+                mock(JdbcTemplate.class),
+                mock(AuditService.class),
+                new ObjectMapper());
+        MockEnvironment prodEnv = new MockEnvironment().withProperty("spring.data.redis.url", "redis://localhost:6379");
+        prodEnv.setActiveProfiles("prod");
+        service.setSpringEnvironment(prodEnv);
+
+        Map<String, Object> redisResult = service.runSingleHealthProbe("REDIS_CACHE");
+        assertThat(redisResult.get("status")).isEqualTo("DISABLED");
+        assertThat(redisResult.get("deploymentMode")).isEqualTo("IN_MEMORY_FALLBACK");
+        verify(redisFactory, never()).getConnection();
+
+        Map<String, Object> resendResult = service.runSingleHealthProbe("EMAIL_PROVIDER_RESEND");
+        assertThat(resendResult.get("status")).isEqualTo("DEGRADED");
+        assertThat(resendResult.get("configurationStatus")).isEqualTo("MISSING_WEBHOOK_SECRET");
+    }
+
     private static void writeJson(com.sun.net.httpserver.HttpExchange ex, int status, String body)
             throws java.io.IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);

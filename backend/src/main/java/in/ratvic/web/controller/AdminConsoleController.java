@@ -484,9 +484,13 @@ public class AdminConsoleController {
             @RequestParam(required = false) Instant fromDate,
             @RequestParam(required = false) Instant toDate,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "25") int size) {
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(defaultValue = "0") int alertPage,
+            @RequestParam(defaultValue = "25") int alertSize,
+            @RequestParam(required = false) String alertStatus) {
         return ResponseEntity.ok(auditSecurityService.queryLedger(
-                q, eventType, outcome, severity, organizationId, actorEmail, fromDate, toDate, page, size));
+                q, eventType, outcome, severity, organizationId, actorEmail, fromDate, toDate,
+                page, size, alertPage, alertSize, alertStatus));
     }
 
     @GetMapping("/audit-ledger/export")

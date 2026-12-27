@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -223,7 +224,33 @@ public class AdminControlPlaneService {
             out.put("subscriptionBreakdown", subscriptionBreakdown);
             out.put("projectHealthBreakdown", projectHealthBreakdown);
             out.put("recentAdminActivity", recentEvents);
-            out.put("securityAlerts", alertRepo.findAllByOrderByCreatedAtDesc().stream().limit(6).toList());
+            out.put("securityAlerts", alertRepo.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(0, 6)).getContent()
+                    .stream()
+                    .map(a -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", a.getId());
+                        m.put("auditLogId", a.getAuditLogId());
+                        m.put("alertType", a.getAlertType());
+                        m.put("severity", a.getSeverity());
+                        m.put("status", a.getStatus());
+                        m.put("organizationId", a.getOrganizationId());
+                        m.put("actorEmail", a.getActorEmail());
+                        m.put("summary", a.getSummary());
+                        m.put("detailsJson", AuditService.redactMetadata(a.getDetailsJson()));
+                        m.put("acknowledgedByEmail", a.getAcknowledgedByEmail());
+                        m.put("acknowledgedAt", a.getAcknowledgedAt());
+                        m.put("resolvedByEmail", a.getResolvedByEmail());
+                        m.put("resolvedAt", a.getResolvedAt());
+                        m.put("resolutionNote", a.getResolutionNote());
+                        m.put("dedupKey", a.getDedupKey());
+                        m.put("occurrenceCount", a.getOccurrenceCount());
+                        m.put("firstSeenAt", a.getFirstSeenAt());
+                        m.put("lastSeenAt", a.getLastSeenAt());
+                        m.put("createdAt", a.getCreatedAt());
+                        m.put("updatedAt", a.getUpdatedAt());
+                        return m;
+                    })
+                    .toList());
             out.put("runtimeHealth", healthChecks);
             return out;
         };
@@ -778,68 +805,76 @@ public class AdminControlPlaneService {
 
     // ---------- Global Agents & Integrations ----------
 
-    @Transactional(readOnly = true)
     public List<Map<String, Object>> listAgents() {
-        bypassRls();
-        Map<UUID, String> orgNames = orgNameMap();
-        Map<UUID, String> orgStatuses = new HashMap<>();
-        orgRepo.findAll().forEach(o -> orgStatuses.put(o.getId(), o.getStatus() != null ? o.getStatus() : "ACTIVE"));
         boolean rustHealthy = rustEngineClient == null || rustEngineClient.probeHealth().healthy();
         boolean doclingHealthy = doclingClient == null || !doclingClient.isEnabled()
                 || isHealthy(doclingClient.health().get("status"));
         boolean orchestratorHealthy = orchestratorClient == null || !orchestratorClient.isEnabled()
                 || isHealthy(orchestratorClient.health().get("status"));
 
-        return agentRepo.findAll().stream()
-                .sorted(Comparator.comparing(AiAgentEntity::getUpdatedAt).reversed())
-                .map(a -> {
-                    String orgStatus = orgStatuses.getOrDefault(a.getOrganizationId(), "ACTIVE");
-                    List<String> reasons = new ArrayList<>();
-                    String readiness;
-                    if ("DISABLED_EMERGENCY".equalsIgnoreCase(a.getStatus())) {
-                        readiness = "DISABLED";
-                        reasons.add("Emergency disabled by administrator.");
-                    } else if (!"ACTIVE".equalsIgnoreCase(a.getStatus())) {
-                        readiness = "DISABLED";
-                        reasons.add("Agent status is " + a.getStatus() + ".");
-                    } else if ("SUSPENDED".equalsIgnoreCase(orgStatus) || "ARCHIVED".equalsIgnoreCase(orgStatus)) {
-                        readiness = "ERROR";
-                        reasons.add("Organization workspace is " + orgStatus + ".");
-                    } else if (a.getAllowedTools() == null || a.getAllowedTools().isEmpty()) {
-                        readiness = "ERROR";
-                        reasons.add("No allowed tools configured.");
-                    } else if (!rustHealthy || !doclingHealthy || !orchestratorHealthy) {
-                        readiness = "DEGRADED";
-                        if (!rustHealthy) reasons.add("Rust engine unreachable.");
-                        if (!doclingHealthy) reasons.add("Docling worker unreachable.");
-                        if (!orchestratorHealthy) reasons.add("LangGraph orchestrator unreachable.");
-                    } else {
-                        readiness = "READY";
-                        reasons.add("All configured runtime dependencies verified.");
-                    }
+        java.util.function.Supplier<List<Map<String, Object>>> dbWork = () -> {
+            bypassRls();
+            Map<UUID, String> orgNames = orgNameMap();
+            Map<UUID, String> orgStatuses = new HashMap<>();
+            orgRepo.findAll().forEach(o -> orgStatuses.put(o.getId(), o.getStatus() != null ? o.getStatus() : "ACTIVE"));
 
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("id", a.getId());
-                    m.put("organizationId", a.getOrganizationId());
-                    m.put("organizationName", orgNames.getOrDefault(a.getOrganizationId(), "Unknown Org"));
-                    m.put("name", a.getName());
-                    m.put("purpose", a.getPurpose());
-                    m.put("modelProvider", a.getModelProvider());
-                    m.put("status", a.getStatus());
-                    m.put("operationalReadiness", readiness);
-                    m.put("readinessReasons", reasons);
-                    m.put("requireHumanApproval", a.isRequireHumanApproval());
-                    m.put("allowedTools", a.getAllowedTools());
-                    m.put("maxSpendPerRunUsd", a.getMaxSpendPerRunUsd());
-                    m.put("monthlyBudgetUsd", a.getMonthlyBudgetUsd());
-                    m.put("disabledReason", a.getDisabledReason());
-                    m.put("disabledByEmail", a.getDisabledByEmail());
-                    m.put("disabledAt", a.getDisabledAt());
-                    m.put("lastRunAt", a.getLastRunAt());
-                    m.put("createdAt", a.getCreatedAt());
-                    m.put("updatedAt", a.getUpdatedAt());
-                    return m;
-                }).toList();
+            return agentRepo.findAll().stream()
+                    .sorted(Comparator.comparing(AiAgentEntity::getUpdatedAt).reversed())
+                    .map(a -> {
+                        String orgStatus = orgStatuses.getOrDefault(a.getOrganizationId(), "ACTIVE");
+                        List<String> reasons = new ArrayList<>();
+                        String readiness;
+                        if ("DISABLED_EMERGENCY".equalsIgnoreCase(a.getStatus())) {
+                            readiness = "DISABLED";
+                            reasons.add("Emergency disabled by administrator.");
+                        } else if (!"ACTIVE".equalsIgnoreCase(a.getStatus())) {
+                            readiness = "DISABLED";
+                            reasons.add("Agent status is " + a.getStatus() + ".");
+                        } else if ("SUSPENDED".equalsIgnoreCase(orgStatus) || "ARCHIVED".equalsIgnoreCase(orgStatus)) {
+                            readiness = "ERROR";
+                            reasons.add("Organization workspace is " + orgStatus + ".");
+                        } else if (a.getAllowedTools() == null || a.getAllowedTools().isEmpty()) {
+                            readiness = "ERROR";
+                            reasons.add("No allowed tools configured.");
+                        } else if (!rustHealthy || !doclingHealthy || !orchestratorHealthy) {
+                            readiness = "DEGRADED";
+                            if (!rustHealthy) reasons.add("Rust engine unreachable.");
+                            if (!doclingHealthy) reasons.add("Docling worker unreachable.");
+                            if (!orchestratorHealthy) reasons.add("LangGraph orchestrator unreachable.");
+                        } else {
+                            readiness = "READY";
+                            reasons.add("All configured runtime dependencies verified.");
+                        }
+
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", a.getId());
+                        m.put("organizationId", a.getOrganizationId());
+                        m.put("organizationName", orgNames.getOrDefault(a.getOrganizationId(), "Unknown Org"));
+                        m.put("name", a.getName());
+                        m.put("purpose", a.getPurpose());
+                        m.put("modelProvider", a.getModelProvider());
+                        m.put("status", a.getStatus());
+                        m.put("operationalReadiness", readiness);
+                        m.put("readinessReasons", reasons);
+                        m.put("requireHumanApproval", a.isRequireHumanApproval());
+                        m.put("allowedTools", a.getAllowedTools());
+                        m.put("maxSpendPerRunUsd", a.getMaxSpendPerRunUsd());
+                        m.put("monthlyBudgetUsd", a.getMonthlyBudgetUsd());
+                        m.put("disabledReason", a.getDisabledReason());
+                        m.put("disabledByEmail", a.getDisabledByEmail());
+                        m.put("disabledAt", a.getDisabledAt());
+                        m.put("lastRunAt", a.getLastRunAt());
+                        m.put("createdAt", a.getCreatedAt());
+                        m.put("updatedAt", a.getUpdatedAt());
+                        return m;
+                    }).toList();
+        };
+        if (transactionManager == null) {
+            return dbWork.get();
+        }
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setReadOnly(true);
+        return tx.execute(status -> dbWork.get());
     }
 
     @Transactional
@@ -940,6 +975,8 @@ public class AdminControlPlaneService {
                 throw new ApiException(HttpStatus.CONFLICT, "INTEGRATION_NOT_VERIFIED",
                         "Cannot mark integration CONNECTED without configured endpointUrl and vault secretRef.");
             }
+            boolean prodEnv = systemHealthService != null && systemHealthService.isProductionEnvironment();
+            ExternalUrlSecurityValidator.validatePublicUrl(conn.getEndpointUrl(), prodEnv, false);
             conn.setVerificationStatus("VERIFIED");
             conn.setLastVerifiedAt(Instant.now());
             conn.setLastErrorMessage(null);

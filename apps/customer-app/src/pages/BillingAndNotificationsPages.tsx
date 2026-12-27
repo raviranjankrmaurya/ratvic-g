@@ -364,6 +364,13 @@ export function NotificationsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] });
     },
+    onError: (err) => {
+      setToast({
+        variant: "error",
+        title: "Failed to update notification",
+        desc: err instanceof ApiError ? err.message : "Could not mark notification as read.",
+      });
+    },
   });
 
   const markAllMutation = useMutation({
@@ -371,6 +378,13 @@ export function NotificationsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] });
       setToast({ variant: "success", title: "All notifications marked as read" });
+    },
+    onError: (err) => {
+      setToast({
+        variant: "error",
+        title: "Failed to mark all read",
+        desc: err instanceof ApiError ? err.message : "Could not update notifications.",
+      });
     },
   });
 
@@ -380,6 +394,13 @@ export function NotificationsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] });
       setToast({ variant: "success", title: "Notification preferences saved" });
+    },
+    onError: (err) => {
+      setToast({
+        variant: "error",
+        title: "Failed to save notification preferences",
+        desc: err instanceof ApiError ? err.message : "Could not save preferences.",
+      });
     },
   });
 

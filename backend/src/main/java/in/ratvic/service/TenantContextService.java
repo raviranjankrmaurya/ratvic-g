@@ -237,6 +237,7 @@ public class TenantContextService {
     }
 
     private void bindPostgresOrgContext(UUID orgId) {
+        entityManager.createNativeQuery("SELECT set_config('app.rls_bypass', '', true)").getSingleResult();
         entityManager.createNativeQuery("SELECT set_config('app.current_org_id', :orgId, true)")
                 .setParameter("orgId", orgId.toString())
                 .getSingleResult();

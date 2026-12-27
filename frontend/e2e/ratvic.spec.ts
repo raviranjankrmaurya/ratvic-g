@@ -949,4 +949,117 @@ test.describe("RATVIC Platform E2E", () => {
     expect(overflowApp).toBe(false);
     await appCtx.close();
   });
+
+  test("Console Audit alert pagination and Customer App Documents RBAC & Archived tab work cleanly", async ({
+    browser,
+    baseURL,
+  }) => {
+    const resolvedBase = baseURL || "http://localhost:5173";
+    const consoleUrl = resolvedBase.replace("://localhost", "://console.localhost").replace("://127.0.0.1", "://console.localhost");
+    const appUrl = resolvedBase.replace("://localhost", "://app.localhost").replace("://127.0.0.1", "://app.localhost");
+
+    const consoleCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const consolePage = await consoleCtx.newPage();
+    await consolePage.route("**/api/v1/**", async (route) => {
+      const url = route.request().url();
+      if (url.includes("/api/v1/auth/me")) {
+        return route.fulfill({
+          json: { id: "u-admin", fullName: "Platform Admin", email: "admin@ratvic.in", role: "ADMIN", emailVerified: true, onboardingCompleted: true },
+        });
+      }
+      if (url.includes("/api/v1/admin/overview")) {
+        return route.fulfill({ json: { openSecurityAlerts: 62, securityAlerts: [], runtimeHealth: [] } });
+      }
+      if (url.includes("/api/v1/admin/audit-ledger")) {
+        const parsed = new URL(url);
+        const alertPage = Number(parsed.searchParams.get("alertPage") || "0");
+        return route.fulfill({
+          json: {
+            items: [],
+            totalCount: 0,
+            page: 0,
+            size: 20,
+            alertsTotalCount: 62,
+            filteredAlertsCount: 62,
+            openAlertsCount: 41,
+            criticalAlertsCount: 31,
+            openCriticalAlertsCount: 20,
+            alertPage,
+            alertSize: 25,
+            maxAlertPageSize: 50,
+            alerts: [
+              {
+                id: `alert-${alertPage}-1`,
+                alertType: "REFRESH_TOKEN_REUSE_DETECTED",
+                severity: "CRITICAL",
+                status: "OPEN",
+                summary: `Alert page ${alertPage} entry`,
+                occurrenceCount: 2,
+                createdAt: "2026-12-27T12:00:00Z",
+                detailsJson: { masked: "***REDACTED***" },
+              },
+            ],
+          },
+        });
+      }
+      return route.fulfill({ json: [] });
+    });
+
+    await consolePage.goto(`${consoleUrl}/audit-security`);
+    await expect(consolePage.getByRole("heading", { name: "Audit & Security Operations" })).toBeVisible();
+    await expect(consolePage.getByText("41 Open")).toBeVisible();
+    await consolePage.getByRole("button", { name: /Security Alerts/i }).click();
+    await expect(consolePage.getByText("Alert page 0 entry")).toBeVisible();
+    const consoleOverflow = await consolePage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(consoleOverflow).toBe(false);
+    await consoleCtx.close();
+
+    const appCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const appPage = await appCtx.newPage();
+    await appPage.route("**/api/v1/**", async (route) => {
+      const url = route.request().url();
+      if (url.includes("/api/v1/auth/me")) {
+        return route.fulfill({
+          json: { id: "u-viewer", fullName: "Audit Viewer", email: "viewer@acme.in", role: "MEMBER", organizationId: "org-1", organizationName: "Acme Mfg", emailVerified: true, onboardingCompleted: true },
+        });
+      }
+      if (url.includes("/api/v1/app/organizations")) {
+        return route.fulfill({ json: [{ id: "org-1", name: "Acme Mfg", slug: "acme-mfg", memberRole: "VIEWER", createdAt: "2026-12-01T00:00:00Z" }] });
+      }
+      if (url.includes("/api/v1/app/organization")) {
+        return route.fulfill({ json: { id: "org-1", name: "Acme Mfg", slug: "acme-mfg", memberRole: "VIEWER", createdAt: "2026-12-01T00:00:00Z" } });
+      }
+      if (url.includes("/api/v1/app/documents")) {
+        return route.fulfill({
+          json: [
+            {
+              id: "doc-arch-1",
+              documentType: "VENDOR_INVOICE",
+              documentNumber: "INV-2026-ARCH-01",
+              vendorName: "Acme Steel Pvt Ltd",
+              currency: "INR",
+              totalAmount: 14500,
+              status: "ARCHIVED",
+              lineItems: [],
+              createdAt: "2026-12-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.includes("/api/v1/app/notifications")) {
+        return route.fulfill({ json: { items: [], unreadCount: 0 } });
+      }
+      return route.fulfill({ json: [] });
+    });
+
+    await appPage.goto(`${appUrl}/documents`);
+    await expect(appPage.getByRole("heading", { name: "Documents" })).toBeVisible();
+    await expect(appPage.getByRole("button", { name: /Upload Document/i })).toHaveCount(0);
+    await expect(appPage.getByRole("link", { name: /AI Review/i })).toHaveCount(0);
+    await appPage.getByRole("button", { name: /^Archived/i }).click();
+    await expect(appPage.getByText("INV-2026-ARCH-01")).toBeVisible();
+    const docsOverflow = await appPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(docsOverflow).toBe(false);
+    await appCtx.close();
+  });
 });

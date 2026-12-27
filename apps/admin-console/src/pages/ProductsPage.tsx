@@ -290,7 +290,8 @@ export function ProductsPage() {
         title={`Archive Product SKU: ${pendingArchive?.name}`}
         description="Deprecating marks this SKU inactive for new tenant subscriptions while preserving existing billing history."
         confirmLabel="Archive SKU"
-        onCancel={() => setPendingArchive(null)}
+        disabled={updateProduct.isPending}
+        onCancel={() => { if (!updateProduct.isPending) setPendingArchive(null); }}
         onConfirm={(reason) => {
           if (pendingArchive) {
             updateProduct.mutate({

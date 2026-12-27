@@ -27,6 +27,8 @@ export function AuditSecurityPage() {
   const [eventTypeFilter, setEventTypeFilter] = useState("");
   const [actorEmailFilter, setActorEmailFilter] = useState("");
   const [page, setPage] = useState(0);
+  const [alertPage, setAlertPage] = useState(0);
+  const [alertStatusFilter, setAlertStatusFilter] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<unknown>(null);
   const [exportNotice, setExportNotice] = useState<{
@@ -40,9 +42,10 @@ export function AuditSecurityPage() {
   const [alertTarget, setAlertTarget] = useState<{ alert: SecurityAlertItem; nextStatus: string } | null>(null);
 
   const pageSize = 20;
+  const alertPageSize = 25;
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["admin-audit-ledger", search, severityFilter, outcomeFilter, eventTypeFilter, actorEmailFilter, page],
+    queryKey: ["admin-audit-ledger", search, severityFilter, outcomeFilter, eventTypeFilter, actorEmailFilter, page, alertPage, alertStatusFilter],
     queryFn: () =>
       apiClient.admin.queryAuditLedger({
         q: search || undefined,
@@ -52,6 +55,9 @@ export function AuditSecurityPage() {
         outcome: outcomeFilter || undefined,
         page,
         size: pageSize,
+        alertPage,
+        alertSize: alertPageSize,
+        alertStatus: alertStatusFilter || undefined,
       }),
   });
 
@@ -122,16 +128,24 @@ export function AuditSecurityPage() {
       if (actorEmailFilter.trim()) sp.set("actorEmail", actorEmailFilter.trim());
       if (severityFilter) sp.set("severity", severityFilter);
       if (outcomeFilter) sp.set("outcome", outcomeFilter);
-      const exportedCount = Math.min(data.totalCount, 500);
-      await apiClient.downloadFile(
+      const expectedCount = Math.min(data.totalCount, 500);
+      const { headers } = await apiClient.downloadFileWithHeaders(
         `/api/v1/admin/audit-ledger/export?${sp.toString()}`,
-        `ratvic-audit-ledger-filtered-${exportedCount}.csv`
+        `ratvic-audit-ledger-filtered-${expectedCount}.csv`
       );
+      const returnedHdr = Number(headers.get("X-Export-Returned-Count") ?? "");
+      const totalHdr = Number(headers.get("X-Export-Total-Count") ?? "");
+      const limitHdr = Number(headers.get("X-Export-Limit") ?? "");
+      const truncatedHdr = headers.get("X-Export-Truncated");
+      const exportedCount = Number.isFinite(returnedHdr) && returnedHdr >= 0 ? returnedHdr : expectedCount;
+      const totalCount = Number.isFinite(totalHdr) && totalHdr >= 0 ? totalHdr : data.totalCount;
+      const exportLimit = Number.isFinite(limitHdr) && limitHdr > 0 ? limitHdr : 500;
+      const truncated = truncatedHdr !== null ? truncatedHdr === "true" : totalCount > exportLimit;
       setExportNotice({
         exportedCount,
-        totalCount: data.totalCount,
-        exportLimit: 500,
-        truncated: data.totalCount > 500,
+        totalCount,
+        exportLimit,
+        truncated,
         format: "CSV",
       });
     } catch (err) {
@@ -324,11 +338,34 @@ export function AuditSecurityPage() {
 
       {subTab === "alerts" && data && (
         <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#26313B] bg-[#141A20] px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-3 text-[#94A3B8]">
+              <span>
+                Showing bounded alert page ({data.alerts.length} of {data.alertsFilteredCount ?? data.alerts.length} matching · {data.criticalAlertsCount ?? 0} total critical)
+              </span>
+            </div>
+            <select
+              aria-label="Filter security alerts by status"
+              value={alertStatusFilter}
+              onChange={(e) => {
+                setAlertStatusFilter(e.target.value);
+                setAlertPage(0);
+              }}
+              className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
+            >
+              <option value="">All Alert Statuses</option>
+              <option value="OPEN">OPEN</option>
+              <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
+              <option value="INVESTIGATING">INVESTIGATING</option>
+              <option value="RESOLVED">RESOLVED</option>
+            </select>
+          </div>
           {updateAlert.isError && <QueryErrorBanner error={updateAlert.error} />}
           {data.alerts.length === 0 ? (
             <EmptyStateBox title="No security alerts flagged" description="High-severity authentication, role escalation, or policy-block events automatically open alerts here." />
           ) : (
-            data.alerts.map((alert) => (
+            <>
+            {data.alerts.map((alert) => (
               <div key={alert.id} className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 text-xs">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -376,7 +413,18 @@ export function AuditSecurityPage() {
                   )}
                 </div>
               </div>
-            ))
+            ))}
+            {(data.alertsFilteredCount ?? data.alerts.length) > (data.alertSize ?? alertPageSize) && (
+              <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
+                <PaginationBar
+                  page={data.alertPage ?? alertPage}
+                  pageSize={data.alertSize ?? alertPageSize}
+                  total={data.alertsFilteredCount ?? data.alerts.length}
+                  onPageChange={setAlertPage}
+                />
+              </div>
+            )}
+            </>
           )}
         </div>
       )}
@@ -498,7 +546,8 @@ export function AuditSecurityPage() {
         title={`Update Security Alert → ${alertTarget?.nextStatus}`}
         description="Triaging this alert updates the alert workflow record only. The original underlying audit_logs event remains completely untouched."
         confirmLabel={alertTarget?.nextStatus === "RESOLVED" ? "Mark Resolved" : "Acknowledge Alert"}
-        onCancel={() => setAlertTarget(null)}
+        disabled={updateAlert.isPending}
+        onCancel={() => { if (!updateAlert.isPending) setAlertTarget(null); }}
         onConfirm={(reason) => {
           if (alertTarget) {
             updateAlert.mutate({

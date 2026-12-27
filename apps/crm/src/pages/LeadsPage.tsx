@@ -44,6 +44,7 @@ export default function LeadsPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [convertTarget, setConvertTarget] = useState<CrmLeadItem | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
+  const [submittingAction, setSubmittingAction] = useState<string | null>(null);
 
   // Create Lead form
   const [fullName, setFullName] = useState("");
@@ -334,6 +335,8 @@ export default function LeadsPage() {
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (submittingAction) return;
+            setSubmittingAction("create");
             try {
               await apiClient.crm.createLead({
                 fullName,
@@ -361,6 +364,8 @@ export default function LeadsPage() {
               setToast({ variant: "success", title: "Lead created", description: "Logged to CRM pipeline and audit history." });
             } catch (err) {
               setToast({ variant: "error", title: "Could not create lead", description: extractErrorMessage(err, "Check required fields.") });
+            } finally {
+              setSubmittingAction(null);
             }
           }}
         >
@@ -383,8 +388,10 @@ export default function LeadsPage() {
           <TextInput id="nl-val" label="Estimated Value (USD)" type="number" value={estimatedValueUsd} onChange={(e) => setEstimatedValueUsd(e.target.value)} />
           <TextAreaField id="nl-notes" label="Notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
           <div className="flex justify-end gap-2 pt-2">
-            <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
-            <PrimaryButton type="submit">Create Lead</PrimaryButton>
+            <SecondaryButton type="button" disabled={submittingAction === "create"} onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
+            <PrimaryButton type="submit" disabled={submittingAction === "create"}>
+              {submittingAction === "create" ? "Creating..." : "Create Lead"}
+            </PrimaryButton>
           </div>
         </form>
       </ModalShell>
@@ -397,10 +404,13 @@ export default function LeadsPage() {
           </p>
           <TextAreaField id="csv-leads" label="CSV Payload" rows={6} value={csvText} onChange={(e) => setCsvText(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <SecondaryButton type="button" onClick={() => setImportOpen(false)}>Cancel</SecondaryButton>
+            <SecondaryButton type="button" disabled={submittingAction === "import"} onClick={() => setImportOpen(false)}>Cancel</SecondaryButton>
             <PrimaryButton
               type="button"
+              disabled={submittingAction === "import"}
               onClick={async () => {
+                if (submittingAction) return;
+                setSubmittingAction("import");
                 try {
                   const res = await apiClient.crm.importLeadsCsv(csvText);
                   setImportOpen(false);
@@ -412,10 +422,12 @@ export default function LeadsPage() {
                   });
                 } catch (err) {
                   setToast({ variant: "error", title: "Import failed", description: extractErrorMessage(err, "Check CSV formatting.") });
+                } finally {
+                  setSubmittingAction(null);
                 }
               }}
             >
-              Import Leads
+              {submittingAction === "import" ? "Importing..." : "Import Leads"}
             </PrimaryButton>
           </div>
         </div>
@@ -443,10 +455,13 @@ export default function LeadsPage() {
               <span>Record explicit marketing email opt-in consent (only check if lead explicitly opted in)</span>
             </label>
             <div className="flex justify-end gap-2">
-              <SecondaryButton type="button" onClick={() => setConvertTarget(null)}>Cancel</SecondaryButton>
+              <SecondaryButton type="button" disabled={submittingAction === "convert"} onClick={() => setConvertTarget(null)}>Cancel</SecondaryButton>
               <PrimaryButton
                 type="button"
+                disabled={submittingAction === "convert"}
                 onClick={async () => {
+                  if (submittingAction) return;
+                  setSubmittingAction("convert");
                   try {
                     await apiClient.crm.convertLead(convertTarget.id, {
                       createOrLinkCompany: true,
@@ -462,10 +477,12 @@ export default function LeadsPage() {
                     setToast({ variant: "success", title: "Lead converted", description: `${convertTarget.fullName} added to Contacts${createDeal ? " & Pipeline" : ""}.` });
                   } catch (err) {
                     setToast({ variant: "error", title: "Conversion failed", description: extractErrorMessage(err, "Unable to convert lead.") });
+                  } finally {
+                    setSubmittingAction(null);
                   }
                 }}
               >
-                Confirm Conversion
+                {submittingAction === "convert" ? "Converting..." : "Confirm Conversion"}
               </PrimaryButton>
             </div>
           </div>
@@ -519,7 +536,10 @@ export default function LeadsPage() {
               <PrimaryButton
                 type="button"
                 className="w-full"
+                disabled={submittingAction === "update"}
                 onClick={async () => {
+                  if (submittingAction) return;
+                  setSubmittingAction("update");
                   try {
                     await apiClient.crm.updateLead(leadDetail.lead.id, {
                       qualificationStage: leadDetail.lead.qualificationStage === "CONVERTED" ? undefined : editStage,
@@ -531,10 +551,12 @@ export default function LeadsPage() {
                     setToast({ variant: "success", title: "Lead updated" });
                   } catch (err) {
                     setToast({ variant: "error", title: "Update failed", description: extractErrorMessage(err, "Check lead state.") });
+                  } finally {
+                    setSubmittingAction(null);
                   }
                 }}
               >
-                Save Lead Changes
+                {submittingAction === "update" ? "Saving..." : "Save Lead Changes"}
               </PrimaryButton>
             </div>
 

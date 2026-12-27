@@ -137,11 +137,14 @@ public class LiteLlmGatewayClient {
                             "LiteLLM master key rejected by gateway (HTTP " + code + "). Check RATVIC_LITELLM_MASTER_KEY / LITELLM_MASTER_KEY.",
                             Map.of("httpStatus", code));
                 }
+                if (code >= 500) {
+                    circuitBreaker.recordFailure();
+                }
                 return new ProbeSnapshot(
                         AiStackProbeSupport.STATUS_DEGRADED, true, false, baseUrl + "/v1/models", latencyMs,
                         "CONFIGURED", deploymentMode,
                         "LiteLLM liveliness responded, but /v1/models returned HTTP " + code + ".",
-                        Map.of("httpStatus", code));
+                        Map.of("httpStatus", code, "circuitBreaker", circuitBreaker.stateName()));
             }
         } catch (RestClientResponseException ex) {
             long latencyMs = (System.nanoTime() - start) / 1_000_000L;

@@ -194,7 +194,8 @@ export function IntegrationsPage() {
             : "Enabling requires verified endpoint URL and encrypted secret configuration."
         }
         confirmLabel={pendingToggle?.nextStatus === "PAUSED" ? "Pause Connector" : "Mark Connected"}
-        onCancel={() => setPendingToggle(null)}
+        disabled={update.isPending}
+        onCancel={() => { if (!update.isPending) setPendingToggle(null); }}
         onConfirm={() => {
           if (pendingToggle) {
             update.mutate({ id: pendingToggle.conn.id, status: pendingToggle.nextStatus });

@@ -10,6 +10,7 @@ import {
   Loader2,
   PencilLine,
   Plus,
+  RotateCcw,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -82,6 +83,7 @@ export default function DocumentsPage() {
   const [search, setSearch] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<DocumentRecordItem | null>(null);
   const [deletingDocument, setDeletingDocument] = useState(false);
+  const [restoringDocId, setRestoringDocId] = useState<string | null>(null);
 
   // Multi-file upload queue
   const [uploadQueue, setUploadQueue] = useState<UploadQueueItem[]>([]);
@@ -118,11 +120,19 @@ export default function DocumentsPage() {
     queryKey: ["app", "organization"],
     queryFn: apiClient.app.getOrganization,
   });
-  const isViewer = (org?.memberRole || "").toUpperCase() === "VIEWER";
+  const memberRoleUpper = (org?.memberRole || "").toUpperCase();
+  const isViewer = memberRoleUpper === "VIEWER";
+  const canStructuredReview = ["OWNER", "ADMIN", "OPERATOR"].includes(memberRoleUpper);
 
   const { data: docs = [], isLoading, error, refetch } = useQuery({
     queryKey: ["app", "documents"],
     queryFn: apiClient.app.getDocuments,
+  });
+
+  const { data: archivedDocs = [], isLoading: archivedLoading, error: archivedError, refetch: refetchArchived } = useQuery({
+    queryKey: ["app", "documents", "archived"],
+    queryFn: apiClient.app.getArchivedDocuments,
+    enabled: typeFilter === "ARCHIVED",
   });
 
   const cachedUrlsRef = useRef(cachedFileUrls);
@@ -388,6 +398,28 @@ export default function DocumentsPage() {
     });
   }, [dateFilteredDocs, typeFilter, statusFilter, search, sortBy]);
 
+  const restoreDocument = async (doc: DocumentRecordItem) => {
+    if (restoringDocId) return;
+    setRestoringDocId(doc.id);
+    try {
+      await apiClient.app.restoreDocument(doc.id);
+      await qc.invalidateQueries({ queryKey: ["app"] });
+      setToast({
+        variant: "success",
+        title: "Document restored",
+        description: `${doc.documentNumber} is active again in your document workspace.`,
+      });
+    } catch (err) {
+      setToast({
+        variant: "error",
+        title: "Restore failed",
+        description: err instanceof ApiError ? err.message : "Could not restore archived document.",
+      });
+    } finally {
+      setRestoringDocId(null);
+    }
+  };
+
   const columns: DataColumn<DocumentRecordItem>[] = [
     {
       key: "documentNumber",
@@ -473,7 +505,8 @@ export default function DocumentsPage() {
       align: "right",
       render: (d) => (
         <div className="inline-flex items-center gap-2">
-          {(d.extractionStatus || "").includes("TEXT") || (d.extractionStatus || "").includes("STRUCTURED") ? (
+          {canStructuredReview &&
+          ((d.extractionStatus || "").includes("TEXT") || (d.extractionStatus || "").includes("STRUCTURED")) ? (
             <button
               type="button"
               onClick={(e) => {
@@ -594,6 +627,7 @@ export default function DocumentsPage() {
           { id: "VENDOR_INVOICE", label: `Vendor Invoices (${counts.VENDOR_INVOICE})` },
           { id: "GOODS_RECEIPT", label: `Goods Receipts (${counts.GOODS_RECEIPT})` },
           { id: "PACKING_LIST", label: `Packing Lists (${counts.PACKING_LIST})` },
+          { id: "ARCHIVED", label: "Archived" },
         ]}
         activeId={typeFilter}
         onChange={setTypeFilter}
@@ -654,7 +688,49 @@ export default function DocumentsPage() {
       </FilterBar>
 
       {/* Documents Table */}
-      {isLoading ? (
+      {typeFilter === "ARCHIVED" ? (
+        archivedLoading ? (
+          <LoadingSkeleton rows={4} />
+        ) : archivedError ? (
+          <ErrorState
+            title="Unable to load archived documents"
+            description="There was a problem loading archived documents for your workspace."
+            onRetry={() => void refetchArchived()}
+          />
+        ) : archivedDocs.length === 0 ? (
+          <EmptyState
+            title="No archived documents"
+            description="Soft-deleted documents appear here for compliance review and one-click restoration."
+          />
+        ) : (
+          <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
+            {archivedDocs.map((doc) => (
+              <div key={doc.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
+                <div className="min-w-0">
+                  <p className="font-mono font-medium text-[#E8EDF2]">
+                    {doc.documentNumber} · {formatDocTypeLabel(doc.documentType)}
+                  </p>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    {doc.vendorName} · {doc.currency} {doc.totalAmount.toFixed(2)}
+                    {doc.fileName ? ` · ${doc.fileName}` : ""}
+                  </p>
+                </div>
+                {!isViewer && (
+                  <SecondaryButton
+                    type="button"
+                    disabled={restoringDocId === doc.id}
+                    onClick={() => void restoreDocument(doc)}
+                    className="py-1.5 text-xs"
+                  >
+                    <RotateCcw className={`h-3.5 w-3.5 ${restoringDocId === doc.id ? "animate-spin" : ""}`} />
+                    {restoringDocId === doc.id ? "Restoring..." : "Restore"}
+                  </SecondaryButton>
+                )}
+              </div>
+            ))}
+          </div>
+        )
+      ) : isLoading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
         <ErrorState
@@ -691,17 +767,15 @@ export default function DocumentsPage() {
                 >
                   Clear All Filters
                 </SecondaryButton>
-              ) : (
-                <>
-                  <PrimaryButton
-                    type="button"
-                    className="py-2 text-xs"
-                    onClick={() => quickFileRef.current?.click()}
-                  >
-                    <Upload className="h-3.5 w-3.5" /> Upload Document
-                  </PrimaryButton>
-                </>
-              )}
+              ) : !isViewer ? (
+                <PrimaryButton
+                  type="button"
+                  className="py-2 text-xs"
+                  onClick={() => quickFileRef.current?.click()}
+                >
+                  <Upload className="h-3.5 w-3.5" /> Upload Document
+                </PrimaryButton>
+              ) : null}
             </div>
           }
         />
@@ -1023,7 +1097,7 @@ export default function DocumentsPage() {
                       {editLines.map((li, idx) => (
                         <div
                           key={idx}
-                          className="grid grid-cols-12 gap-2 rounded border border-[#26313B] bg-[#0B0F14] p-2.5"
+                          className="grid grid-cols-1 gap-2 rounded border border-[#26313B] bg-[#0B0F14] p-2.5 sm:grid-cols-12"
                         >
                           <input
                             aria-label={`SKU ${idx + 1}`}
@@ -1036,7 +1110,7 @@ export default function DocumentsPage() {
                               )
                             }
                             placeholder="SKU"
-                            className="col-span-3 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
+                            className="rounded-xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2] sm:col-span-3"
                           />
                           <input
                             aria-label={`Description ${idx + 1}`}
@@ -1049,7 +1123,7 @@ export default function DocumentsPage() {
                               )
                             }
                             placeholder="Description"
-                            className="col-span-4 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 text-xs text-[#E8EDF2]"
+                            className="rounded-xl border border-[#26313B] bg-[#141A20] px-2 py-1 text-xs text-[#E8EDF2] sm:col-span-4"
                           />
                           <input
                             aria-label={`Quantity ${idx + 1}`}
@@ -1065,7 +1139,7 @@ export default function DocumentsPage() {
                               )
                             }
                             placeholder="Qty"
-                            className="col-span-2 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
+                            className="rounded-xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2] sm:col-span-2"
                           />
                           <input
                             aria-label={`Unit Price ${idx + 1}`}
@@ -1082,7 +1156,7 @@ export default function DocumentsPage() {
                               )
                             }
                             placeholder="Price"
-                            className="col-span-2 rounded overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
+                            className="rounded-xl border border-[#26313B] bg-[#141A20] px-2 py-1 font-mono text-xs text-[#E8EDF2] sm:col-span-2"
                           />
                           <button
                             type="button"
@@ -1091,7 +1165,7 @@ export default function DocumentsPage() {
                               setEditLines((prev) => prev.filter((_, i) => i !== idx))
                             }
                             aria-label="Remove line item"
-                            className="col-span-1 flex items-center justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30"
+                            className="flex items-center justify-center py-1 text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30 sm:col-span-1"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -1138,7 +1212,10 @@ export default function DocumentsPage() {
                             .reduce((s, l) => s + l.quantity * l.unitPrice, 0)
                             .toFixed(2)
                         );
-                        const tax = Number((inspectDoc.totalAmount - sub).toFixed(2));
+                        const discount = Number((inspectDoc.discountTotal ?? 0).toFixed(2));
+                        const tax = inspectDoc.taxTotal !== undefined && inspectDoc.taxTotal !== null
+                          ? Number(inspectDoc.taxTotal.toFixed(2))
+                          : Number(Math.max(0, inspectDoc.totalAmount - sub + discount).toFixed(2));
                         const chk = await apiClient.verifyDocumentChecksum({
                           documentNumber: inspectDoc.documentNumber,
                           documentType: inspectDoc.documentType,

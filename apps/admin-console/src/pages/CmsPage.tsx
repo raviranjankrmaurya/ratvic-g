@@ -363,8 +363,9 @@ export function CmsPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput id="faq-cat" label="Category" value={faqForm.category} onChange={(e) => setFaqForm({ ...faqForm, category: e.target.value })} />
               <div>
-                <label className="block text-xs font-medium text-[#E8EDF2]">Status</label>
+                <label htmlFor="faq-status" className="block text-xs font-medium text-[#E8EDF2]">Status</label>
                 <select
+                  id="faq-status"
                   value={faqForm.status}
                   onChange={(e) => setFaqForm({ ...faqForm, status: e.target.value })}
                   className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
@@ -409,8 +410,9 @@ export function CmsPage() {
             <TextInput id="med-url" label="CDN / Storage Path" value={mediaForm.storageUrl} onChange={(e) => setMediaForm({ ...mediaForm, storageUrl: e.target.value })} />
             <TextInput id="med-alt" label="Alt Text (Accessibility)" value={mediaForm.altText} onChange={(e) => setMediaForm({ ...mediaForm, altText: e.target.value })} />
             <div>
-              <label className="block text-xs font-medium text-[#E8EDF2]">Validated MIME Type</label>
+              <label htmlFor="med-mime-type" className="block text-xs font-medium text-[#E8EDF2]">Validated MIME Type</label>
               <select
+                id="med-mime-type"
                 value={mediaForm.contentType}
                 onChange={(e) => setMediaForm({ ...mediaForm, contentType: e.target.value })}
                 className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
@@ -481,8 +483,9 @@ export function CmsPage() {
             <TextInput id="art-slug" label="Slug (optional)" value={articleForm.slug} onChange={(e) => setArticleForm({ ...articleForm, slug: e.target.value })} />
             <TextInput id="art-cat" label="Category" value={articleForm.category} onChange={(e) => setArticleForm({ ...articleForm, category: e.target.value })} />
             <div>
-              <label className="block text-xs font-medium text-[#E8EDF2]">Lifecycle State</label>
+              <label htmlFor="art-lifecycle-state" className="block text-xs font-medium text-[#E8EDF2]">Lifecycle State</label>
               <select
+                id="art-lifecycle-state"
                 value={articleForm.status}
                 onChange={(e) => setArticleForm({ ...articleForm, status: e.target.value })}
                 className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
@@ -574,8 +577,8 @@ export function CmsPage() {
               >
                 Save Revision
               </PrimaryButton>
-              <SecondaryButton onClick={() => previewMd.mutate(editingArticle.bodyMarkdown)} className="px-3 py-1.5 text-xs">
-                <Eye className="h-3.5 w-3.5" /> Sanitized Preview
+              <SecondaryButton disabled={previewMd.isPending} onClick={() => previewMd.mutate(editingArticle.bodyMarkdown)} className="px-3 py-1.5 text-xs">
+                <Eye className="h-3.5 w-3.5" /> {previewMd.isPending ? "Rendering..." : "Sanitized Preview"}
               </SecondaryButton>
             </div>
             <div className="flex flex-wrap items-end gap-2 rounded-xl border border-[#26313B] bg-[#0B0F14] p-3">
@@ -671,8 +674,9 @@ export function CmsPage() {
               onChange={(e) => setCatalogModal({ ...catalogModal, seoDescription: e.target.value })}
             />
             <div>
-              <label className="block text-xs font-medium text-[#E8EDF2]">Publishing Visibility</label>
+              <label htmlFor="cat-visibility" className="block text-xs font-medium text-[#E8EDF2]">Publishing Visibility</label>
               <select
+                id="cat-visibility"
                 value={catalogModal.status}
                 onChange={(e) => setCatalogModal({ ...catalogModal, status: e.target.value })}
                 className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
@@ -698,7 +702,8 @@ export function CmsPage() {
         title={`Transition Article → ${pendingArticleStatus?.status}`}
         description={`Confirm publication workflow transition for "${pendingArticleStatus?.title}". Public API visibility updates immediately for PUBLISHED articles.`}
         confirmLabel={`Mark ${pendingArticleStatus?.status || "Updated"}`}
-        onCancel={() => setPendingArticleStatus(null)}
+        disabled={transitionStatus.isPending}
+        onCancel={() => { if (!transitionStatus.isPending) setPendingArticleStatus(null); }}
         onConfirm={() => {
           if (pendingArticleStatus) {
             transitionStatus.mutate({ id: pendingArticleStatus.id, status: pendingArticleStatus.status });
@@ -711,7 +716,8 @@ export function CmsPage() {
         title={`Set FAQ Visibility → ${pendingFaqToggle?.status}`}
         description={`Toggle public website visibility for "${pendingFaqToggle?.question}".`}
         confirmLabel={`Set ${pendingFaqToggle?.status || "Status"}`}
-        onCancel={() => setPendingFaqToggle(null)}
+        disabled={toggleFaqStatus.isPending}
+        onCancel={() => { if (!toggleFaqToggle.isPending) setPendingFaqToggle(null); }}
         onConfirm={() => {
           if (pendingFaqToggle) {
             toggleFaqStatus.mutate({ id: pendingFaqToggle.id, status: pendingFaqToggle.status });

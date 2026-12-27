@@ -22,9 +22,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -55,6 +57,9 @@ public class CustomerAppService {
     private AgentOrchestratorClient orchestratorClient;
     private WorkspaceNotificationService notificationService;
     private AiAgentVersionRepository agentVersionRepo;
+
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     public CustomerAppService(
             TenantContextService tenantContext,
@@ -207,7 +212,19 @@ public class CustomerAppService {
         if (body.containsKey("industry")) org.setIndustry(body.get("industry"));
         if (body.containsKey("companySize")) org.setCompanySize(body.get("companySize"));
         if (body.containsKey("country")) org.setCountry(body.get("country"));
-        if (body.containsKey("website")) org.setWebsite(body.get("website"));
+        if (body.containsKey("website")) {
+            String rawWebsite = body.get("website");
+            if (rawWebsite == null || rawWebsite.isBlank()) {
+                org.setWebsite(null);
+            } else {
+                String cleanSite = rawWebsite.trim();
+                if (!cleanSite.matches("^https?://[^\\s]{3,250}$")) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_WEBSITE_URL",
+                            "Website must start with http:// or https:// and contain no spaces.");
+                }
+                org.setWebsite(cleanSite);
+            }
+        }
         if (body.containsKey("primaryContact")) org.setPrimaryContact(body.get("primaryContact"));
         if (body.containsKey("businessEmail")) {
             String businessEmail = body.get("businessEmail");
@@ -287,20 +304,28 @@ public class CustomerAppService {
         return Map.of("id", orgId, "status", "ARCHIVED", "message", "Workspace archived. Records and audit history are retained.");
     }
 
-    @Transactional
     public List<AiAgentEntity> listAgents(UUID userId) {
-        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        OrganizationEntity org = orgRepo.findById(orgId).orElse(null);
         boolean rustHealthy = rustEngineClient.probeHealth().healthy();
         boolean doclingHealthy = doclingClient == null || !doclingClient.isEnabled()
                 || isHealthyStatus(doclingClient.health().get("status"));
         boolean orchestratorHealthy = orchestratorClient == null || !orchestratorClient.isEnabled()
                 || isHealthyStatus(orchestratorClient.health().get("status"));
-        List<AiAgentEntity> agents = agentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
-        for (AiAgentEntity a : agents) {
-            populateAgentReadiness(a, org, rustHealthy, doclingHealthy, orchestratorHealthy);
+
+        java.util.function.Supplier<List<AiAgentEntity>> dbWork = () -> {
+            UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+            OrganizationEntity org = orgRepo.findById(orgId).orElse(null);
+            List<AiAgentEntity> agents = agentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+            for (AiAgentEntity a : agents) {
+                populateAgentReadiness(a, org, rustHealthy, doclingHealthy, orchestratorHealthy);
+            }
+            return agents;
+        };
+        if (transactionManager == null) {
+            return dbWork.get();
         }
-        return agents;
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setReadOnly(true);
+        return tx.execute(status -> dbWork.get());
     }
 
     private boolean isHealthyStatus(Object raw) {
@@ -600,15 +625,27 @@ public class CustomerAppService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
         boolean hasEndpoint = conn.getEndpointUrl() != null && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
         boolean hasSecret = conn.getSecretRef() != null && !conn.getSecretRef().isBlank();
+        String urlValidationError = null;
+        if (hasEndpoint) {
+            try {
+                boolean prodEnv = systemConfigService != null && systemConfigService.isProductionEnvironment();
+                ExternalUrlSecurityValidator.validatePublicUrl(conn.getEndpointUrl(), prodEnv, false);
+            } catch (ApiException ssrfEx) {
+                hasEndpoint = false;
+                urlValidationError = ssrfEx.getMessage();
+            }
+        }
         Instant now = Instant.now();
         if (!hasEndpoint || !hasSecret) {
             int nextRetry = conn.getRetryCount() + 1;
             conn.setRetryCount(nextRetry);
             conn.setVerificationStatus("FAILED");
             conn.setStatus("ERROR");
-            conn.setLastErrorMessage(!hasEndpoint
-                    ? "Valid endpointUrl is required before verification."
-                    : "Vault secretRef / connector credential is not configured.");
+            conn.setLastErrorMessage(urlValidationError != null
+                    ? urlValidationError
+                    : (!hasEndpoint
+                        ? "Valid endpointUrl is required before verification."
+                        : "Vault secretRef / connector credential is not configured."));
             conn.setDlqStatus(nextRetry >= 3 ? "DEAD_LETTER" : "RETRY_PENDING");
             long delayMinutes = Math.min(360L, 15L * (1L << Math.min(nextRetry - 1, 5)));
             conn.setNextRetryAt(now.plus(Duration.ofMinutes(delayMinutes)));

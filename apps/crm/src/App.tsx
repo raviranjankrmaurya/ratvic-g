@@ -250,7 +250,7 @@ function CrmShell() {
         <ErrorState
           title="CRM Access Restricted"
           description={`Signed in as ${user.email} (${user.role}). Access requires a commercial role (ADMIN, CRM_MANAGER, SALES_REP, MARKETING_MANAGER, or VIEWER).`}
-          onRetry={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
+          onRetry={() => void apiClient.logout().catch(() => undefined).finally(() => qc.setQueryData(["auth", "me"], null))}
         />
       </div>
     );
