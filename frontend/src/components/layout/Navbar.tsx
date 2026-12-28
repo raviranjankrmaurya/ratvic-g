@@ -71,7 +71,7 @@ const MEGA_MENU_CONFIG = {
     items: [
       { to: "/services/ai-agent-development", title: "AI Agent Development", desc: "Task-bounded agents with typed tool schemas", icon: CpuIcon },
       { to: "/services/document-intelligence", title: "Document Intelligence", desc: "Commercial invoice & manifest extraction", icon: FileTextIcon },
-      { to: "/services/ai-integration", title: "AI Integration & Adapters", desc: "Resilient SAP, NetSuite & REST connectors", icon: PlugsConnectedIcon },
+      { to: "/services/ai-integration", title: "AI Integration & Adapters", desc: "Custom ERP, webhook & REST adapters", icon: PlugsConnectedIcon },
       { to: "/services/business-process-automation", title: "Process Automation", desc: "Event-driven PostgreSQL outbox workflows", icon: GitBranchIcon },
       { to: "/services/software-engineering", title: "Enterprise Engineering", desc: "Java 21, Rust Axum, PostgreSQL & React", icon: CodeIcon },
       { to: "/services/ai-governance-operations", title: "AI Governance & Operations", desc: "Policy enforcement, SHA-256 digests & telemetry", icon: ShieldCheckIcon },
@@ -86,7 +86,7 @@ const MEGA_MENU_CONFIG = {
       { to: "/insights", title: "Engineering Insights", desc: "Briefs from RATVIC systems engineering teams", icon: FileTextIcon },
       { to: "/about", title: "About RATVIC", desc: "Engineering-first principles and auditability", icon: ShieldCheckIcon },
       { to: "/contact", title: "Contact Engineers", desc: "Scope an ERP adapter or workflow audit", icon: PackageIcon },
-      { to: "/book-consultation", title: "Book a Technical Demo", desc: "Schedule a live architectural walkthrough", icon: ArrowRightIcon },
+      { to: "/book-consultation", title: "Book a Consultation", desc: "Schedule a scoping review with engineers", icon: ArrowRightIcon },
     ],
   },
 } as const;

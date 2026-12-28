@@ -94,18 +94,11 @@ export function Footer() {
                 <li><Link to="/insights" className={LINK_CLS}>Insights</Link></li>
                 <li><Link to="/about" className={LINK_CLS}>About RATVIC</Link></li>
                 <li><Link to="/contact" className={LINK_CLS}>Contact</Link></li>
-                <li><Link to="/book-consultation" className={LINK_CLS}>Book Technical Demo</Link></li>
+                <li><Link to="/book-consultation" className={LINK_CLS}>Book a Consultation</Link></li>
                 <li><a href={DASHBOARD_URL} target="_blank" rel="nofollow noopener noreferrer" className={LINK_CLS}>Customer Workspace</a></li>
               </ul>
             </div>
           </div>
-        </div>
-
-        {/* Oversized Editorial Footer Wordmark (Antigravity-inspired centerpiece) */}
-        <div aria-hidden="true" className="mt-16 overflow-hidden select-none pt-4">
-          <p className="font-heading text-[20vw] font-semibold leading-[0.86] text-[#E8EDF2] sm:text-[18vw] lg:text-[13.5rem]">
-            RATVIC
-          </p>
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-[#26313B]/60 pt-6 text-xs text-[#94A3B8] sm:flex-row sm:items-center">

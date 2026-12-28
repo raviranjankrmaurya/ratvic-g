@@ -69,103 +69,54 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
     {
       path: "/",
       outFile: "index.html",
-      title: "RATVIC AgentOS | Governed AI Agents for Enterprise Operations",
+      title: "Enterprise AI & Automation | RATVIC",
       description:
-        "RATVIC AgentOS automates enterprise workflows across finance, procurement, manufacturing, logistics and supply chains with AI agents and human approval.",
-      heading: "Governed AI Agents for Enterprise Operations.",
+        "RATVIC builds governed AI agents, document intelligence systems and enterprise workflow automation for finance, procurement and operations.",
+      heading: "Enterprise AI & Automation",
       summary:
-        "RATVIC helps enterprises automate complex business workflows across finance, procurement, manufacturing, logistics and supply chains with intelligent AI agents, deterministic execution and human oversight.",
-      lastmod: "2026-12-26",
+        "RATVIC builds governed AI agents, document intelligence systems and enterprise workflow automation that help businesses streamline finance, procurement and operations.",
+      lastmod: "2026-12-28",
       changefreq: "weekly",
       priority: "1.0",
       image: "/assets/images/hero-operations-facility.webp",
-      imageAlt: "RATVIC AgentOS governed enterprise AI operations platform",
+      imageAlt: "RATVIC AgentOS enterprise AI and workflow automation platform",
       sections: [
         {
-          heading: "What is RATVIC AgentOS?",
-          body: "RATVIC AgentOS is one governed AI platform built for enterprise operations across finance, procurement, manufacturing, export supply chains, logistics, and professional services. Unstructured vendor PDFs and operator requests normalize into strict JSON schemas, while every calculation, policy evaluation, and variance verdict runs deterministically in fixed-point Rust (rust_decimal) with PostgreSQL Row-Level Security and SHA-256 audit digests.",
+          heading: "Invoice & PO Reconciliation",
+          body: "Automate invoice and purchase-order verification with deterministic matching, exception detection and human approval powered by RATVIC AgentOS.",
           items: [
-            "Reusable AI Agents: Task-bounded enterprise agents operating under typed tool schemas and cost budgets.",
-            "Workflow Orchestration: Transactional Java 21 Spring Boot + LangGraph state machines with idempotency keys and dead-letter recovery.",
-            "Document Intelligence: Schema-bounded extraction for invoices, purchase orders, packing lists, certificates, and GST records.",
-            "Deterministic Validation: Fixed-point rust_decimal math executing calculations outside language model inference.",
-            "Governance & Auditability: Mandatory HOLD_FOR_HUMAN_APPROVAL exception queues, tenant RLS, HttpOnly cookie sessions, and SHA-256 digests.",
-            "ERP & API Connectors: Resilient adapters per engagement for SAP S/4HANA, Oracle NetSuite, Zoho Books, TallyPrime, and custom REST ledgers.",
+            "Invoice and purchase-order PDF extraction into typed JSON schemas.",
+            "Two-way (PO and invoice) and three-way matching (with goods receipts where supported).",
+            "Unit-price, quantity, surcharge, and tax variance detection.",
+            "Deterministic fixed-point calculation inside isolated Rust services.",
+            "Role-based human approval queues for flagged exceptions.",
           ],
         },
         {
-          heading: "Featured Use Case: Invoice & PO Reconciliation",
-          body: "AI invoice matching and three-way reconciliation pairs schema-bounded document extraction with deterministic fixed-point validation against purchase orders and goods receipts before finance sign-off.",
+          heading: "How It Works",
           items: [
-            "Invoice & PO Ingestion: Multi-line vendor invoice PDFs and PO/GRN baselines scoped per tenant via PostgreSQL RLS.",
-            "Deterministic Financial Matching: Exact rust_decimal calculation detects unit price, quantity, surcharge, and tax discrepancies.",
-            "Human Approval Queue: Blocks autonomous ERP posting on threshold breaches with HOLD_FOR_HUMAN_APPROVAL line comparisons.",
-            "Audit Trail Generation: Commits canonical comparison records and SHA-256 fingerprints in immutable PostgreSQL ledgers.",
+            "Upload business documents through the workspace or REST API.",
+            "Extract structured information into validated JSON fields.",
+            "Match and validate records using deterministic Rust checks.",
+            "Identify price, quantity, surcharge, and tax discrepancies.",
+            "Route exceptions for human review with SHA-256 audit digests.",
           ],
         },
         {
-          heading: "Core Engineering Practices & Applied Solutions",
+          heading: "Core Capabilities",
           items: [
-            ...FALLBACK_SERVICES.map((s) => `${s.title}: ${s.summary}`),
-            ...SOLUTION_DETAILS.map((sol) => `${sol.title}: ${sol.overview}`),
+            "AI & Agent Engineering: Artificial Intelligence, AI Agent Development, and AI Governance & Operations.",
+            "Document Intelligence & Reconciliation: Document Intelligence, Document Processing, and Invoice & PO Reconciliation.",
+            "Workflow Automation & Software Engineering: Business Process Automation, Software Engineering, and Approval Workflows.",
           ],
         },
         {
-          heading: "Industries Served Across Global Operations",
-          items: FALLBACK_INDUSTRIES.map((i) => `${i.title}: ${i.summary} (${i.operationalContext})`),
+          heading: "Industries",
+          items: FALLBACK_INDUSTRIES.map((i) => `${i.title}: ${i.summary}`),
         },
         {
-          heading: "Product Demonstrations & Reference Blueprints",
-          items: FALLBACK_CASE_STUDIES.map(
-            (cs) => `[${cs.classificationLabel}] ${cs.title}: ${cs.summary} Outcomes: ${cs.outcomes.join("; ")}.`
-          ),
-        },
-        {
-          heading: "Production Architecture Stack",
-          items: [
-            "Java 21 & Spring Boot: Transactional core orchestrating document APIs, RBAC, and workflow state.",
-            "Rust & Axum: Isolated fixed-point rust_decimal verification engine and SHA-256 digests.",
-            "PostgreSQL & RLS: Row-Level Security policies binding app.current_org_id per authenticated tenant.",
-            "React & TypeScript: Accessible approval queues and Zod-validated enterprise workspaces.",
-            "Human Approval Gates: Dual-control operator sign-off and HttpOnly rotating refresh token sessions.",
-          ],
-        },
-      ],
-      faqs: [
-        {
-          question: "How is AI extraction separated from financial verification?",
-          answer:
-            "AI parsers only extract unstructured text from vendor PDFs, packing lists, and receipts into strict typed JSON schemas. Every unit-price multiplication, tax tolerance check, and variance verdict runs deterministically in fixed-point decimal Rust code (rust_decimal), never inside a language model.",
-        },
-        {
-          question: "How does human approval work in automated workflows?",
-          answer:
-            "When any line item misses a PO reference, exceeds configured price or quantity tolerances, or breaks a tax threshold, the engine sets HOLD_FOR_HUMAN_APPROVAL. Exceptions route exclusively to role-authorized controllers who inspect line comparisons before approving or rejecting release.",
-        },
-        {
-          question: "How is customer data isolated across organizations?",
-          answer:
-            "Authenticated requests resolve the user's verified organization membership server-side and bind app.current_org_id on PostgreSQL transactions governed by Row-Level Security policies, preventing cross-tenant access at the database query layer.",
-        },
-        {
-          question: "Which ERP systems can RATVIC integrate with?",
-          answer:
-            "RATVIC builds custom integration adapters per engagement for SAP S/4HANA, Oracle NetSuite, Zoho Books, TallyPrime, and custom internal REST or PostgreSQL ledgers, decoupled through versioned schema contracts.",
-        },
-        {
-          question: "How are workflows and services deployed?",
-          answer:
-            "The core stack runs containerized Java 21 Spring Boot services, standalone Rust Axum verification microservices, and isolated PostgreSQL and Redis infrastructure tailored to each organization's integration topology.",
-        },
-        {
-          question: "How do execution audit trails work?",
-          answer:
-            "Every verification evaluation records normalized inputs, tolerance thresholds, engine runtime version, decision code, actor identity, timestamp, and a canonical SHA-256 digest persisted in PostgreSQL for audit inspection.",
-        },
-        {
-          question: "How does a technical pilot start?",
-          answer:
-            "An initial engagement begins with a technical discovery session around your current documents and approval policies, followed by a bounded pilot testing real sample PO and invoice packets before full ERP integration.",
+          heading: "Enterprise REST, API & ERP Integration",
+          body: "Document upload and REST API ingestion work out of the box. Custom integrations available based on project requirements for SAP S/4HANA, Oracle NetSuite, Zoho Books, TallyPrime, or internal ERP ledgers.",
         },
       ],
       jsonLdGraph: [
@@ -173,9 +124,9 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
         {
           "@type": "WebPage",
           "@id": `${siteUrl}/#webpage`,
-          name: "RATVIC AgentOS | Governed AI Agents for Enterprise Operations",
+          name: "Enterprise AI & Automation | RATVIC",
           description:
-            "RATVIC AgentOS automates enterprise workflows across finance, procurement, manufacturing, logistics and supply chains with AI agents and human approval.",
+            "RATVIC builds governed AI agents, document intelligence systems and enterprise workflow automation for finance, procurement and operations.",
           url: `${siteUrl}/`,
           inLanguage: "en",
           isPartOf: { "@id": `${siteUrl}/#website` },
@@ -190,7 +141,7 @@ export function buildStaticRouteSnapshots(rawSiteUrl = "https://ratvic.in"): Sta
           url: `${siteUrl}/`,
           provider: { "@id": `${siteUrl}/#organization` },
           description:
-            "Enterprise AI agent platform automating complex workflows across finance, procurement, manufacturing, logistics, and supply chains with deterministic validation and human oversight.",
+            "Enterprise AI and workflow automation platform by RATVIC featuring Invoice & PO Reconciliation, document intelligence, and human approval governance.",
         },
       ],
       links: [

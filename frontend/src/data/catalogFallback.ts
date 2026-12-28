@@ -110,7 +110,7 @@ export const FALLBACK_SERVICES: ServiceItem[] = [
     architectureNotes:
       "Adapters decouple internal ERP schemas (custom-engineered per engagement for SAP, Oracle, NetSuite, or REST APIs) from external model providers through versioned contracts and circuit breakers.",
     capabilities: [
-      "ERP and WMS bidirectional connectors",
+      "Custom-scoped ERP and REST API adapters (per engagement)",
       "Provider-agnostic LLM gateway with failover",
       "Structured data extraction into canonical schemas",
       "Webhook and batch synchronization pipelines",
@@ -206,7 +206,7 @@ export const FALLBACK_SERVICES: ServiceItem[] = [
       "Incident kill-switches and rollback procedures",
     ],
     governanceControls: [
-      "SOC2 and ISO-aligned audit evidence export",
+      "Structured audit and compliance evidence export (JSON/CSV)",
       "Prompt injection and data exfiltration guards",
       "Model version pinning and canary promotion",
       "Quarterly red-team and policy review",
@@ -243,7 +243,12 @@ export const FALLBACK_SOLUTIONS: SolutionItem[] = [
       "Automatic HOLD_FOR_HUMAN_APPROVAL on unbilled or mismatched lines",
       "Cryptographic SHA-256 digest attached to every reconciliation record",
     ],
-    integrations: ["SAP S/4HANA", "Oracle NetSuite", "Zoho Books", "TallyPrime", "PostgreSQL Ledger"],
+    integrations: [
+      "REST & Document Upload (Live)",
+      "PostgreSQL Ledger",
+      "Custom SAP / NetSuite (Scoped)",
+      "Custom Zoho / Tally (Scoped)",
+    ],
     imagePath: "/assets/images/solution-reconciliation-photo.webp",
     displayOrder: 1,
   },
@@ -319,11 +324,11 @@ export const FALLBACK_SOLUTIONS: SolutionItem[] = [
   {
     id: "sol-5",
     slug: "export-compliance-copilot",
-    title: "Export Documentation & Compliance Gate",
-    summary: "Cross-checks commercial invoices, packing lists, and shipping bills against destination trade rules before customs filing.",
-    domain: "Trade & Logistics",
+    title: "Export Documentation & Compliance Gate (Concept)",
+    summary: "Reference workflow architecture for cross-checking commercial invoices, packing lists, and shipping bills before customs filing.",
+    domain: "Concept Architecture · Trade & Logistics",
     architectureOverview:
-      "Extracts multi-document shipment packets, validates HS codes, container weights, and Incoterms consistency, and flags discrepancies before customs broker submission.",
+      "Concept blueprint showing how shipment packets could be extracted, checked for weight and tariff parity, and flagged prior to broker review (scoped per engagement rather than a turnkey product).",
     workflowSteps: [
       { step: "01", title: "Packet Assembly", detail: "Group commercial invoice, packing list, and bill of lading drafts." },
       { step: "02", title: "Cross-Document Audit", detail: "Verify gross/net weights, HS codes, and currency totals across files." },
@@ -336,7 +341,7 @@ export const FALLBACK_SOLUTIONS: SolutionItem[] = [
       "Immutable pre-filing verification log",
       "Broker sign-off required on any warning flag",
     ],
-    integrations: ["ICEGATE EDI", "CargoWise", "SAP TM", "Custom Freight APIs"],
+    integrations: ["Custom Broker / EDI Adapters (Concept Scope)"],
     imagePath: "/assets/images/industry-supply-chain-photo.webp",
     displayOrder: 2,
   },
