@@ -259,13 +259,13 @@ export default function HomePage() {
       {/* Section 2 — Flagship Solution: Invoice & PO Reconciliation */}
       <section className="bg-[#141A20] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="grid items-start gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-5">
+          <div className="grid items-center gap-10 lg:grid-cols-12">
+            <div className="lg:col-span-7">
               <p className="text-xs font-medium text-[#007A74]">Flagship Offering · RATVIC AgentOS</p>
               <h2 className="mt-2 text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">
                 {copy.sections.workbenchTitle}
               </h2>
-              <p className="mt-3 text-base leading-relaxed text-[#94A3B8]">
+              <p className="mt-3 max-w-2xl text-base leading-relaxed text-[#94A3B8]">
                 {copy.sections.workbenchSubtitle}
               </p>
 
@@ -301,19 +301,33 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="min-w-0 lg:col-span-7">
+            <div className="lg:col-span-5">
               <div className="overflow-hidden rounded-xl border border-[#26313B] bg-[#0B0F14]">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] px-5 py-3">
-                  <span className="text-xs font-semibold text-[#E8EDF2]">
-                    Interactive Demo — Sandbox Sample Data
-                  </span>
-                  <span className="text-xs text-[#94A3B8]">
-                    Uses synthetic fixtures (PO-2026-1041 / 1042 / 1043), not live customer data
-                  </span>
-                </div>
-                <ReconciliationPreview />
+                <img
+                  src="/assets/images/solution-reconciliation-photo.webp"
+                  srcSet="/assets/images/solution-reconciliation-photo-400.webp 400w, /assets/images/solution-reconciliation-photo.webp 800w"
+                  sizes="(max-width: 1023px) 92vw, 38vw"
+                  alt="Invoice and purchase order reconciliation desk and deterministic audit flow"
+                  width={800}
+                  height={450}
+                  loading="lazy"
+                  decoding="async"
+                  className="aspect-[16/10] h-auto w-full object-cover"
+                />
               </div>
             </div>
+          </div>
+
+          <div className="mt-10 overflow-hidden rounded-xl border border-[#26313B] bg-[#0B0F14]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] px-5 py-3">
+              <span className="text-xs font-semibold text-[#E8EDF2]">
+                Interactive Demo — Sandbox Sample Data
+              </span>
+              <span className="text-xs text-[#94A3B8]">
+                Uses synthetic fixtures (PO-2026-1041 / 1042 / 1043), not live customer data
+              </span>
+            </div>
+            <ReconciliationPreview />
           </div>
         </div>
       </section>
