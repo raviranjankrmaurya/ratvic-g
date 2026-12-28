@@ -85,8 +85,8 @@ export function Navbar({
       ref={containerRef}
       className="sticky top-0 z-40 border-b border-[#26313B]/50 bg-[#0B0F14]/90 backdrop-blur-md"
     >
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex items-center gap-7">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:gap-3 xl:gap-4">
+        <div className="flex min-w-0 items-center gap-3 lg:gap-4 xl:gap-7">
           {brandSlot}
           {navSlot}
         </div>

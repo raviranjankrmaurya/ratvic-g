@@ -165,7 +165,7 @@ export default function HomePage() {
       {/* Section 1 — Hero */}
       <section className="bg-[#0B0F14] py-14 sm:py-20 lg:py-24">
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-12">
-          <div className="lg:col-span-6">
+          <div className="min-w-0 lg:col-span-6">
             <p className="text-xs font-medium text-[#007A74]">
               RATVIC · Enterprise AI &amp; Automation Company
             </p>
@@ -217,7 +217,7 @@ export default function HomePage() {
           </div>
 
           {/* Meaningful Product / Operations Visual */}
-          <div className="lg:col-span-6">
+          <div className="min-w-0 lg:col-span-6">
             <div className="overflow-hidden rounded-xl border border-[#26313B] bg-[#141A20]">
               <img
                 src="/assets/images/hero-operations-facility.webp"
@@ -260,7 +260,7 @@ export default function HomePage() {
       <section className="bg-[#141A20] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="grid items-center gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-7">
+            <div className="min-w-0 lg:col-span-7">
               <p className="text-xs font-medium text-[#007A74]">Flagship Offering · RATVIC AgentOS</p>
               <h2 className="mt-2 text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">
                 {copy.sections.workbenchTitle}
@@ -301,7 +301,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="lg:col-span-5">
+            <div className="min-w-0 lg:col-span-5">
               <div className="overflow-hidden rounded-xl border border-[#26313B] bg-[#0B0F14]">
                 <img
                   src="/assets/images/solution-reconciliation-photo.webp"
@@ -464,7 +464,7 @@ export default function HomePage() {
       <section className="bg-[#141A20] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="grid items-center gap-10 rounded-xl border border-[#26313B] bg-[#0B0F14] p-7 sm:p-10 lg:grid-cols-12">
-            <div className="lg:col-span-7">
+            <div className="min-w-0 lg:col-span-7">
               <div className="flex items-center gap-2 text-xs font-medium text-[#007A74]">
                 <ShieldCheckIcon size={16} weight="duotone" />
                 <span>Integration Architecture</span>
