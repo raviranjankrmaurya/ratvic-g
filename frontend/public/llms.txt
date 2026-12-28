@@ -1,20 +1,20 @@
-# RATVIC AgentOS — Governed AI Agents for Enterprise Operations
+# RATVIC — Enterprise AI & Automation (RATVIC AgentOS)
 
-> Build. Integrate. Automate. Govern.
+> Enterprise AI & Automation Company · Platform: RATVIC AgentOS
 > Canonical website: https://ratvic.in
 > Sitemap: https://ratvic.in/sitemap.xml
 > Contact engineers: https://ratvic.in/contact
-> Architecture demos: https://ratvic.in/book-consultation
+> Consultations: https://ratvic.in/book-consultation
 
 ## Overview
-RATVIC AgentOS is an enterprise AI agent platform automating complex business workflows across finance, procurement, manufacturing, export and supply chains, logistics, and professional services. RATVIC separates probabilistic document extraction from fixed-point deterministic computation: unstructured PDFs and requests normalize into strict JSON schemas, while financial arithmetic, line-item tolerances, and policy rules execute deterministically in Rust (`rust_decimal`) with SHA-256 audit digests and mandatory human approval gates for exceptions.
+RATVIC builds governed AI agents, document intelligence systems and enterprise workflow automation that help businesses streamline finance, procurement and operations. Its flagship offering, Invoice & PO Reconciliation on RATVIC AgentOS, separates probabilistic document extraction from fixed-point deterministic computation: unstructured PDFs and requests normalize into strict JSON schemas, while financial arithmetic, line-item tolerances, and policy rules execute deterministically in Rust (`rust_decimal`) with SHA-256 audit digests and mandatory human approval gates for exceptions.
 
 ## Architecture Invariants
 - Backend control plane: Java 21 + Spring Boot transactional REST APIs with PostgreSQL Row-Level Security (`app.current_org_id`) per organization.
 - Deterministic verification: Isolated Rust Axum service using fixed-point `rust_decimal` arithmetic (zero floating-point drift; AI models never own final monetary totals).
 - Authentication & isolation: HttpOnly, Secure, SameSite session cookies with SHA-256 hashed rotating refresh token families (zero `localStorage` tokens).
 - Human-in-the-loop governance: Variances, unapproved charges, or policy breaches emit `HOLD_FOR_HUMAN_APPROVAL` and route to authorized controller queues.
-- Integration scope: Implemented today via REST APIs and customer workspace ingestion; ERP connectors (SAP S/4HANA, Oracle NetSuite, Zoho Books, TallyPrime) are engineered per engagement behind canonical schemas.
+- Integration scope: Implemented today via document upload and REST APIs in the customer workspace. Custom integrations (such as SAP S/4HANA, Oracle NetSuite, Zoho Books, TallyPrime, or internal ERP adapters) are available based on project requirements rather than sold as pre-certified turnkey connectors.
 
 ## Core Engineering Services
 - [Services Overview](https://ratvic.in/services)

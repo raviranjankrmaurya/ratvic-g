@@ -55,7 +55,12 @@ export default function SolutionsPage() {
   });
 
   const apiBySlug = new Map(apiSolutions.map((s) => [s.slug, s]));
-  const solutions = FALLBACK_SOLUTIONS.map((fb) => apiBySlug.get(fb.slug) ?? fb);
+  const solutions = FALLBACK_SOLUTIONS.map((fb) => {
+    if (fb.slug === "export-compliance-copilot") {
+      return fb;
+    }
+    return apiBySlug.get(fb.slug) ?? fb;
+  });
 
   return (
     <PublicLayout>
@@ -98,7 +103,7 @@ export default function SolutionsPage() {
                         ? "Inspect Interactive Workflow"
                         : hasDetailRoute
                           ? "Explore Solution Architecture"
-                          : "Explore Supply Chain Architecture"
+                          : "View Concept Architecture"
                     }
                   />
                 </Link>

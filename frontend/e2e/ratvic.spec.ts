@@ -153,18 +153,11 @@ test.describe("RATVIC Platform E2E", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
-      "Governed AI Agents for Enterprise Operations."
+      "Enterprise AI & Automation"
     );
-    const canvasFrameA = await page.evaluate(() => document.querySelector("canvas")?.toDataURL() || "");
-    await page.mouse.move(480, 320);
-    await page.waitForTimeout(400);
-    const canvasFrameB = await page.evaluate(() => document.querySelector("canvas")?.toDataURL() || "");
-    expect(canvasFrameA.length).toBeGreaterThan(100);
-    expect(canvasFrameB).not.toBe(canvasFrameA);
-    await expect(page.getByRole("link", { name: "Explore the Platform" }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Book a Demo" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Book a Consultation" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Explore Solutions" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Sign In" }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Book a Demo" }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Solutions/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Industries/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Platform/ })).toBeVisible();
@@ -179,16 +172,17 @@ test.describe("RATVIC Platform E2E", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "RATVIC AI Search" })).toBeHidden();
 
-    for (const solutionHeading of [
-      "Invoice and PO Reconciliation",
-      "Document Intelligence",
-      "Approval Workflows",
-      "Enterprise Workflow Automation",
-      "AI Agent Development",
-      "AI Governance and Operations",
+    for (const groupHeading of [
+      "Invoice & PO Reconciliation",
+      "AI & Agent Engineering",
+      "Document Intelligence & Reconciliation",
+      "Workflow Automation & Software Engineering",
     ]) {
-      await expect(page.getByRole("heading", { name: solutionHeading }).first()).toBeVisible();
+      await expect(page.getByRole("heading", { name: groupHeading }).first()).toBeVisible();
     }
+
+    await expect(page.getByText("Interactive Demo — Sandbox Sample Data")).toBeVisible();
+    await expect(page.getByText(/Custom integrations available based on project requirements/i)).toBeVisible();
 
     for (const industryHeading of [
       "Manufacturing",
@@ -199,12 +193,6 @@ test.describe("RATVIC Platform E2E", () => {
     ]) {
       await expect(page.getByRole("heading", { name: industryHeading, exact: true })).toBeVisible();
     }
-
-    // Verify interactive workflow & delivery tabs
-    await page.getByRole("tab", { name: /4\. Exception & Variance Detection/i }).click();
-    await expect(page.getByText("PRICE_VARIANCE_EXCEEDED (+5.14%)")).toBeVisible();
-    await page.getByRole("tab", { name: /Pilot/i }).click();
-    await expect(page.getByText(/Verified Pilot Evaluation Report/i)).toBeVisible();
 
     // Verify Dark/Light toggle (no System option) & Antigravity Language selector
     const themeToggle = page.getByRole("button", { name: /Theme:/i }).first();
@@ -222,16 +210,31 @@ test.describe("RATVIC Platform E2E", () => {
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByText("Artificial Intelligence").first()).toBeVisible();
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
-      );
-      expect(overflow, `Unexpected horizontal overflow at ${width}px`).toBe(false);
+      const overflowInfo = await page.evaluate(() => {
+        const sw = document.documentElement.scrollWidth;
+        const iw = window.innerWidth;
+        const offenders =
+          sw > iw
+            ? Array.from(document.querySelectorAll("*"))
+                .filter((el) => el.getBoundingClientRect().right > iw + 0.5)
+                .slice(0, 6)
+                .map(
+                  (el) =>
+                    `${el.tagName}#${el.id}.${String(el.className).slice(0, 35)}=${Math.round(el.getBoundingClientRect().right)}`,
+                )
+            : [];
+        return { overflow: sw > iw, sw, iw, offenders };
+      });
+      expect(
+        overflowInfo.overflow,
+        `Unexpected horizontal overflow at ${width}px (${JSON.stringify(overflowInfo)})`,
+      ).toBe(false);
     }
 
     const skipLink = page.getByRole("link", { name: "Skip to main content" });
     await expect(skipLink).toHaveAttribute("href", "#main-content");
     const homeLd = await page.locator("#ratvic-route-jsonld").textContent();
-    expect(homeLd || "").toContain("FAQPage");
+    expect(homeLd || "").toContain("SoftwareApplication");
 
     await page.goto("/solutions/invoice-po-reconciliation");
     const solLd = await page.locator("#ratvic-route-jsonld").textContent();
@@ -745,17 +748,18 @@ test.describe("RATVIC Platform E2E", () => {
     expect(await llmsRes.text()).toContain("Sitemap: https://ratvic.in/sitemap.xml");
 
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "What is RATVIC AgentOS?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "How it works" })).toBeVisible();
     await expect(page.locator("footer").getByText("console.ratvic.in")).toHaveCount(0);
     await expect(page.locator("footer").getByText("crm.ratvic.in")).toHaveCount(0);
 
     const rawHomeRes = await request.get("/");
     expect(rawHomeRes.status()).toBe(200);
     const rawHomeHtml = await rawHomeRes.text();
-    expect(rawHomeHtml).toContain("Governed AI Agents for Enterprise Operations.");
+    expect(rawHomeHtml).toContain("Enterprise AI &amp; Automation");
     expect(rawHomeHtml).toContain("RATVIC AgentOS");
-    expect(rawHomeHtml).toContain("Featured Use Case: Invoice &amp; PO Reconciliation");
-    expect(rawHomeHtml).toContain("Frequently Asked Questions");
+    expect(rawHomeHtml).toContain("Invoice &amp; PO Reconciliation");
+    expect(rawHomeHtml).toContain("How It Works");
+    expect(rawHomeHtml).toContain("Custom integrations available based on project requirements");
     expect(rawHomeHtml).toContain("SoftwareApplication");
     expect(rawHomeHtml).not.toContain("/theme-init.js");
     expect(rawHomeHtml).not.toContain("@ratvic.in");

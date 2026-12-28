@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
 import { Link } from "react-router-dom";
-import { Breadcrumb, CTASection, ImageReveal, SectionHeading, TestimonialCard } from "../../../packages/ui/src";
+import { Breadcrumb, CTASection, ImageReveal, SectionHeading } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { ProtectedEmail } from "../components/interactive/ProtectedEmail";
 import { buildBreadcrumbList, PUBLISHER_ORGANIZATION, SITE_URL, useSeo, WEBSITE_ID } from "../lib/seo";
@@ -97,18 +97,24 @@ export default function AboutPage() {
           </div>
 
           <div className="mt-10 grid gap-6 md:grid-cols-2">
-            <TestimonialCard
-              label="Engineering Standard"
-              quote="Probabilistic extraction never touches final ledger math—every unit price and tax delta passes through fixed-point Rust verification with a SHA-256 fingerprint."
-              author="RATVIC Systems Practice"
-              role="Deterministic Engineering"
-            />
-            <TestimonialCard
-              label="Governance Standard"
-              quote="Every autonomous workflow ships with tool allowlists, spend budgets, PostgreSQL tenant isolation, and an emergency kill-switch accessible to operations leads."
-              author="RATVIC Security Architecture"
-              role="Platform Governance"
-            />
+            <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6">
+              <p className="text-xs font-semibold text-[#007A74]">Engineering Standard</p>
+              <p className="mt-3 text-sm leading-relaxed text-[#E8EDF2]">
+                Probabilistic extraction never touches final ledger math—every unit price and tax delta passes through fixed-point Rust verification with a SHA-256 fingerprint.
+              </p>
+              <p className="mt-4 text-xs text-[#94A3B8]">
+                RATVIC Systems Practice · Deterministic Engineering
+              </p>
+            </div>
+            <div className="rounded-md border border-[#26313B] bg-[#141A20] p-6">
+              <p className="text-xs font-semibold text-[#007A74]">Governance Standard</p>
+              <p className="mt-3 text-sm leading-relaxed text-[#E8EDF2]">
+                Every autonomous workflow ships with tool allowlists, spend budgets, PostgreSQL tenant isolation, and an emergency kill-switch accessible to operations leads.
+              </p>
+              <p className="mt-4 text-xs text-[#94A3B8]">
+                RATVIC Security Architecture · Platform Governance
+              </p>
+            </div>
           </div>
         </div>
       </section>

@@ -71,7 +71,7 @@ const MEGA_MENU_CONFIG = {
     items: [
       { to: "/services/ai-agent-development", title: "AI Agent Development", desc: "Task-bounded agents with typed tool schemas", icon: CpuIcon },
       { to: "/services/document-intelligence", title: "Document Intelligence", desc: "Commercial invoice & manifest extraction", icon: FileTextIcon },
-      { to: "/services/ai-integration", title: "AI Integration & Adapters", desc: "Resilient SAP, NetSuite & REST connectors", icon: PlugsConnectedIcon },
+      { to: "/services/ai-integration", title: "AI Integration & Adapters", desc: "Custom ERP, webhook & REST adapters", icon: PlugsConnectedIcon },
       { to: "/services/business-process-automation", title: "Process Automation", desc: "Event-driven PostgreSQL outbox workflows", icon: GitBranchIcon },
       { to: "/services/software-engineering", title: "Enterprise Engineering", desc: "Java 21, Rust Axum, PostgreSQL & React", icon: CodeIcon },
       { to: "/services/ai-governance-operations", title: "AI Governance & Operations", desc: "Policy enforcement, SHA-256 digests & telemetry", icon: ShieldCheckIcon },
@@ -86,7 +86,7 @@ const MEGA_MENU_CONFIG = {
       { to: "/insights", title: "Engineering Insights", desc: "Briefs from RATVIC systems engineering teams", icon: FileTextIcon },
       { to: "/about", title: "About RATVIC", desc: "Engineering-first principles and auditability", icon: ShieldCheckIcon },
       { to: "/contact", title: "Contact Engineers", desc: "Scope an ERP adapter or workflow audit", icon: PackageIcon },
-      { to: "/book-consultation", title: "Book a Technical Demo", desc: "Schedule a live architectural walkthrough", icon: ArrowRightIcon },
+      { to: "/book-consultation", title: "Book a Consultation", desc: "Schedule a scoping review with engineers", icon: ArrowRightIcon },
     ],
   },
 } as const;
@@ -198,7 +198,7 @@ export function Navbar() {
           </Link>
         }
         navSlot={
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary Navigation">
+          <nav className="hidden items-center gap-0.5 lg:flex xl:gap-1" aria-label="Primary Navigation">
             {navTriggers.map(({ key, label }) => {
               const active = openMenu === key;
               const currentSection = isGroupActive(key);
@@ -212,7 +212,7 @@ export function Navbar() {
                   onClick={() => setOpenMenu(active ? null : key)}
                   aria-expanded={active}
                   aria-current={currentSection ? "true" : undefined}
-                  className={`relative flex min-h-[38px] items-center gap-1 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+                  className={`relative flex min-h-[38px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] xl:px-3.5 xl:text-sm ${
                     active || currentSection
                       ? "bg-[#141A20] text-[#E8EDF2]"
                       : "text-[#94A3B8] hover:bg-[#141A20]/60 hover:text-[#E8EDF2]"
@@ -229,7 +229,7 @@ export function Navbar() {
           </nav>
         }
         actionsSlot={
-          <div className="hidden items-center gap-2 lg:flex">
+          <div className="hidden shrink-0 items-center gap-1.5 lg:flex xl:gap-2">
             <ThemeSwitcher compact />
 
             {isAuthenticated && user ? (
@@ -294,7 +294,7 @@ export function Navbar() {
               <>
                 <Link
                   to="/login"
-                  className="inline-flex min-h-[38px] items-center justify-center rounded-full border border-[#26313B] bg-[#141A20] px-4 py-1.5 text-sm font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  className="inline-flex min-h-[38px] items-center justify-center whitespace-nowrap rounded-full border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] xl:px-4 xl:text-sm"
                 >
                   {copy.nav.signIn}
                 </Link>
@@ -306,7 +306,7 @@ export function Navbar() {
                       target: "/book-consultation",
                     })
                   }
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#007A74] px-5 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-full bg-[#007A74] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] xl:px-5 xl:text-sm"
                 >
                   {copy.nav.bookDemo} <ArrowRightIcon size={14} />
                 </Link>
