@@ -230,11 +230,13 @@ export function ModalShell({
   open,
   title,
   onClose,
+  closeDisabled = false,
   children,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
+  closeDisabled?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -260,9 +262,10 @@ export function ModalShell({
               <h2 className="text-base font-semibold text-[#E8EDF2]">{title}</h2>
               <button
                 type="button"
-                onClick={onClose}
+                disabled={closeDisabled}
+                onClick={() => { if (!closeDisabled) onClose(); }}
                 aria-label="Close modal"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2]"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[#94A3B8] hover:bg-[#1B232B] hover:text-[#E8EDF2] disabled:opacity-40"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -297,7 +300,7 @@ export function CrmConfirmDialog({
   children?: ReactNode;
 }) {
   return (
-    <ModalShell open={open} title={title} onClose={onCancel}>
+    <ModalShell open={open} title={title} onClose={() => { if (!busy) onCancel(); }} closeDisabled={busy}>
       <div className="space-y-4 text-xs">
         <p className="leading-relaxed text-[#94A3B8]">{description}</p>
         {children}

@@ -412,7 +412,7 @@ class CustomerAppProductionRemediationIntegrationTest extends AbstractPostgresIn
                                 "endpointUrl", "http://169.254.169.254/latest/meta-data",
                                 "secret", "super-secret-erp-key"))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("UNSAFE_ENDPOINT_HOST"));
+                .andExpect(jsonPath("$.code").value("UNSAFE_EXTERNAL_URL"));
 
         // Valid external HTTPS endpoint saves encrypted key fingerprint & verifies cleanly
         mockMvc.perform(put("/api/v1/app/integrations/" + intId + "/credentials")
@@ -475,6 +475,56 @@ class CustomerAppProductionRemediationIntegrationTest extends AbstractPostgresIn
                         .header("X-Organization-Id", orgId))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MEMBER_DEACTIVATED"));
+
+        // Deactivated user omitting X-Organization-Id must ALSO be rejected with 403 MEMBER_DEACTIVATED
+        mockMvc.perform(get("/api/v1/app/documents")
+                        .cookie(inviteeCookie))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MEMBER_DEACTIVATED"));
+
+        // Org website SSRF validation and VIEWER RBAC guards across agent/automation/reconciliation/integration endpoints
+        mockMvc.perform(patch("/api/v1/app/organization")
+                        .cookie(ownerCookie)
+                        .header("X-Organization-Id", orgId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("website", "http://169.254.169.254/latest"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("UNSAFE_EXTERNAL_URL"));
+
+        Cookie viewerCookie = authCookieFor("viewer-rbac-check@tenant-ops.example", "MEMBER");
+        mockMvc.perform(post("/api/v1/app/members/invite")
+                        .cookie(ownerCookie)
+                        .header("X-Organization-Id", orgId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "viewer-rbac-check@tenant-ops.example",
+                                "role", "VIEWER"))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/app/agents")
+                        .cookie(viewerCookie)
+                        .header("X-Organization-Id", orgId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Blocked Agent", "purpose", "Unauthorized"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_ORG_ROLE"));
+        mockMvc.perform(post("/api/v1/app/agents/emergency-disable-all")
+                        .cookie(viewerCookie)
+                        .header("X-Organization-Id", orgId))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_ORG_ROLE"));
+        mockMvc.perform(post("/api/v1/app/automations")
+                        .cookie(viewerCookie)
+                        .header("X-Organization-Id", orgId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Blocked Auto"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_ORG_ROLE"));
+        mockMvc.perform(post("/api/v1/app/integrations/" + intId + "/sync")
+                        .cookie(viewerCookie)
+                        .header("X-Organization-Id", orgId))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_ORG_ROLE"));
 
         // 6. Billing summary & upgrade request, Analytics windowed + CSV export, Sessions & Notifications
         mockMvc.perform(get("/api/v1/app/billing")

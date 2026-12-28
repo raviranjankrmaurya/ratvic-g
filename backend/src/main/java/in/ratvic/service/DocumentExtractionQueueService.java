@@ -44,6 +44,7 @@ public class DocumentExtractionQueueService {
 
     @Transactional
     public Optional<ClaimedJob> claimNext() {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
         // Jobs that have exhausted their attempt budget must not remain queued forever.
         jdbc.update("""
                 UPDATE document_extraction_jobs
@@ -91,6 +92,7 @@ public class DocumentExtractionQueueService {
 
     @Transactional(readOnly = true)
     public SourceDocument loadSource(ClaimedJob job) {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
         jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
                 job.organizationId().toString());
         DocumentEntity document = documents.findByIdAndOrganizationId(job.documentId(), job.organizationId())
@@ -133,6 +135,7 @@ public class DocumentExtractionQueueService {
 
     @Transactional
     public void complete(ClaimedJob job, RoutedExtraction result) {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
         jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
                 job.organizationId().toString());
         // Fence off a worker whose lease expired or was reclaimed by another instance.
@@ -217,6 +220,9 @@ public class DocumentExtractionQueueService {
 
     @Transactional
     public void block(ClaimedJob job, String safeReason) {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
+                job.organizationId().toString());
         int updated = jdbc.update("""
                 UPDATE document_extraction_jobs
                 SET status = 'BLOCKED', lease_owner = NULL, lease_expires_at = NULL,
@@ -232,6 +238,9 @@ public class DocumentExtractionQueueService {
 
     @Transactional
     public void retryOrDeadLetter(ClaimedJob job, String safeReason) {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
+                job.organizationId().toString());
         boolean exhausted = job.attemptCount() >= job.maxAttempts();
         long delaySeconds = Math.min(900L, 15L * (1L << Math.min(job.attemptCount() - 1, 6)));
         int updated = jdbc.update("""

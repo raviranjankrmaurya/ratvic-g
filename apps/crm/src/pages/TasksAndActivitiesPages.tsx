@@ -33,6 +33,8 @@ export function TasksPage() {
   const [priority, setPriority] = useState("MEDIUM");
   const [dueDate, setDueDate] = useState("");
   const [relatedType, setRelatedType] = useState("DEAL");
+  const [creatingTask, setCreatingTask] = useState(false);
+  const [busyTaskKey, setBusyTaskKey] = useState<string | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const { data: tasks = [], isLoading, error, refetch } = useQuery({
@@ -59,6 +61,8 @@ export function TasksPage() {
         className="grid gap-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 sm:grid-cols-6"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (creatingTask) return;
+          setCreatingTask(true);
           try {
             await apiClient.crm.createTask({
               title: title.trim(),
@@ -72,6 +76,8 @@ export function TasksPage() {
             setToast({ variant: "success", title: "Task created" });
           } catch (err) {
             setToast({ variant: "error", title: "Could not add task", description: extractErrorMessage(err, "Task title is required.") });
+          } finally {
+            setCreatingTask(false);
           }
         }}
       >
@@ -88,8 +94,8 @@ export function TasksPage() {
         />
         <TextInput id="tk-due" label="Due Date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         <div className="flex items-end">
-          <PrimaryButton type="submit" className="w-full">
-            <Plus className="mr-1 h-3.5 w-3.5" /> Add Task
+          <PrimaryButton type="submit" disabled={creatingTask} className="w-full">
+            <Plus className="mr-1 h-3.5 w-3.5" /> {creatingTask ? "Adding..." : "Add Task"}
           </PrimaryButton>
         </div>
       </form>
@@ -162,12 +168,20 @@ export function TasksPage() {
                   {t.status !== "DONE" && t.status !== "CANCELLED" && (
                     <button
                       type="button"
+                      disabled={busyTaskKey === `remind-${t.id}`}
                       onClick={async () => {
-                        await apiClient.crm.triggerTaskReminder(t.id);
-                        await qc.invalidateQueries({ queryKey: ["crm"] });
-                        setToast({ variant: "info", title: `Reminder logged for ${t.title}` });
+                        setBusyTaskKey(`remind-${t.id}`);
+                        try {
+                          await apiClient.crm.triggerTaskReminder(t.id);
+                          await qc.invalidateQueries({ queryKey: ["crm"] });
+                          setToast({ variant: "info", title: `Reminder logged for ${t.title}` });
+                        } catch (err) {
+                          setToast({ variant: "error", title: "Reminder failed", description: extractErrorMessage(err, "Unable to trigger reminder.") });
+                        } finally {
+                          setBusyTaskKey(null);
+                        }
                       }}
-                      className="inline-flex items-center gap-1 border border-[#26313B] px-2 py-1 font-mono text-xs text-[#94A3B8] hover:border-[#007A74] hover:text-[#3DDC97]"
+                      className="inline-flex items-center gap-1 border border-[#26313B] px-2 py-1 font-mono text-xs text-[#94A3B8] hover:border-[#007A74] hover:text-[#3DDC97] disabled:opacity-50"
                     >
                       <Bell className="h-3 w-3" /> Remind
                     </button>
@@ -175,10 +189,18 @@ export function TasksPage() {
                   <select
                     aria-label={`Status for ${t.title}`}
                     value={t.status}
+                    disabled={busyTaskKey === `status-${t.id}`}
                     onChange={async (e) => {
-                      await apiClient.crm.updateTask(t.id, { status: e.target.value });
-                      await qc.invalidateQueries({ queryKey: ["crm"] });
-                      setToast({ variant: "success", title: "Task status updated" });
+                      setBusyTaskKey(`status-${t.id}`);
+                      try {
+                        await apiClient.crm.updateTask(t.id, { status: e.target.value });
+                        await qc.invalidateQueries({ queryKey: ["crm"] });
+                        setToast({ variant: "success", title: "Task status updated" });
+                      } catch (err) {
+                        setToast({ variant: "error", title: "Status update failed", description: extractErrorMessage(err, "Unable to update task status.") });
+                      } finally {
+                        setBusyTaskKey(null);
+                      }
                     }}
                     className="border border-[#26313B] bg-[#0B0F14] px-2 py-1 font-mono text-xs text-[#E8EDF2]"
                   >
@@ -189,11 +211,19 @@ export function TasksPage() {
                   </select>
                   <button
                     type="button"
+                    disabled={busyTaskKey === `toggle-${t.id}`}
                     onClick={async () => {
-                      await apiClient.crm.toggleTask(t.id);
-                      await qc.invalidateQueries({ queryKey: ["crm"] });
+                      setBusyTaskKey(`toggle-${t.id}`);
+                      try {
+                        await apiClient.crm.toggleTask(t.id);
+                        await qc.invalidateQueries({ queryKey: ["crm"] });
+                      } catch (err) {
+                        setToast({ variant: "error", title: "Toggle failed", description: extractErrorMessage(err, "Unable to toggle task.") });
+                      } finally {
+                        setBusyTaskKey(null);
+                      }
                     }}
-                    className="inline-flex items-center gap-1 border border-[#26313B] px-2.5 py-1 font-mono text-xs text-[#3DDC97] hover:border-[#007A74]"
+                    className="inline-flex items-center gap-1 border border-[#26313B] px-2.5 py-1 font-mono text-xs text-[#3DDC97] hover:border-[#007A74] disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" /> {t.status === "DONE" ? "Reopen" : "Complete"}
                   </button>
@@ -214,6 +244,7 @@ export function ActivitiesPage() {
   const [summary, setSummary] = useState("");
   const [outcome, setOutcome] = useState("");
   const [notes, setNotes] = useState("");
+  const [submittingActivity, setSubmittingActivity] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const { data: activities = [], isLoading, error, refetch } = useQuery({
@@ -235,6 +266,8 @@ export function ActivitiesPage() {
         className="space-y-3 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (submittingActivity) return;
+          setSubmittingActivity(true);
           try {
             await apiClient.crm.createActivity({
               activityType,
@@ -249,6 +282,8 @@ export function ActivitiesPage() {
             setToast({ variant: "success", title: "Activity logged" });
           } catch (err) {
             setToast({ variant: "error", title: "Could not log activity", description: extractErrorMessage(err, "Summary is required.") });
+          } finally {
+            setSubmittingActivity(false);
           }
         }}
       >
@@ -269,7 +304,9 @@ export function ActivitiesPage() {
           <div className="flex-1">
             <TextAreaField id="act-notes" label="Detailed Notes (Optional)" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
-          <PrimaryButton type="submit">Log Activity</PrimaryButton>
+          <PrimaryButton type="submit" disabled={submittingActivity}>
+            {submittingActivity ? "Logging..." : "Log Activity"}
+          </PrimaryButton>
         </div>
       </form>
 
@@ -297,6 +334,11 @@ export function ActivitiesPage() {
         <LoadingSkeleton rows={4} />
       ) : error ? (
         <ErrorState description="Failed to load activities." onRetry={() => void refetch()} />
+      ) : activities.length === 0 ? (
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-10 text-center">
+          <p className="text-sm font-medium text-[#E8EDF2]">No CRM activities recorded</p>
+          <p className="mt-1 text-xs text-[#94A3B8]">Log calls, architecture demos, or proposals above to start the timeline.</p>
+        </div>
       ) : (
         <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {activities.map((a) => (

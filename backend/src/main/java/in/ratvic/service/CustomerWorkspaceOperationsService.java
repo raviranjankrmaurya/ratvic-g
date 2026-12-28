@@ -4,20 +4,19 @@ package in.ratvic.service;
 
 import in.ratvic.domain.*;
 import in.ratvic.repository.*;
+import in.ratvic.security.ExternalUrlSecurityValidator;
+import in.ratvic.security.ExternalUrlSecurityValidator.PinnedHttpResponse;
 import in.ratvic.security.JwtService;
 import in.ratvic.web.exception.ApiException;
 import java.math.BigDecimal;
 import java.net.InetAddress;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -58,6 +57,18 @@ public class CustomerWorkspaceOperationsService {
     private final WorkspaceNotificationService notificationService;
     private final AuditService auditService;
     private final JdbcTemplate jdbc;
+
+    @Autowired(required = false)
+    private AdminSystemHealthService adminSystemHealthService;
+
+    @Autowired(required = false)
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    private volatile ExternalUrlSecurityValidator.DnsResolver probeDnsResolver = InetAddress::getAllByName;
+
+    public void setProbeDnsResolver(ExternalUrlSecurityValidator.DnsResolver probeDnsResolver) {
+        this.probeDnsResolver = probeDnsResolver != null ? probeDnsResolver : InetAddress::getAllByName;
+    }
 
     public CustomerWorkspaceOperationsService(
             TenantContextService tenantContext,
@@ -122,10 +133,10 @@ public class CustomerWorkspaceOperationsService {
                 .count();
 
         Map<String, Object> aiUsage = jdbc.queryForMap("""
-                SELECT COUNT(*)::bigint AS requests,
-                       COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens,
-                       COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens,
-                       COALESCE(SUM(total_tokens), 0)::bigint AS total_tokens
+                SELECT COUNT(*) FILTER (WHERE request_status = 'SUCCESS')::bigint AS requests,
+                       COALESCE(SUM(input_tokens) FILTER (WHERE request_status = 'SUCCESS'), 0)::bigint AS input_tokens,
+                       COALESCE(SUM(output_tokens) FILTER (WHERE request_status = 'SUCCESS'), 0)::bigint AS output_tokens,
+                       COALESCE(SUM(total_tokens) FILTER (WHERE request_status = 'SUCCESS'), 0)::bigint AS total_tokens
                 FROM ai_usage_events
                 WHERE organization_id = ?
                 """, orgId);
@@ -209,6 +220,7 @@ public class CustomerWorkspaceOperationsService {
     @Transactional(readOnly = true)
     public List<OrganizationInvitationEntity> listInvitations(UUID userId) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
         return invitationRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
     }
 
@@ -281,8 +293,16 @@ public class CustomerWorkspaceOperationsService {
         UserEntity user = userRepo.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
         String hash = JwtService.sha256Hex(rawToken.trim());
-        OrganizationInvitationEntity inv = invitationRepo.findByTokenHash(hash)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVITATION_NOT_FOUND", "Invalid invitation token."));
+        // Bind fail-closed bypass ONLY to look up the invitation by opaque token hash, then scope strictly to the invited org
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
+        OrganizationInvitationEntity inv;
+        try {
+            inv = invitationRepo.findByTokenHash(hash)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVITATION_NOT_FOUND", "Invalid invitation token."));
+        } finally {
+            jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
+        }
+        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, inv.getOrganizationId().toString());
         if (!"PENDING".equals(inv.getStatus())) {
             throw new ApiException(HttpStatus.CONFLICT, "INVITATION_ALREADY_PROCESSED", "Invitation is no longer active.");
         }
@@ -295,7 +315,6 @@ public class CustomerWorkspaceOperationsService {
             throw new ApiException(HttpStatus.FORBIDDEN, "INVITATION_EMAIL_MISMATCH",
                     "This invitation was issued to a different email address.");
         }
-        jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, inv.getOrganizationId().toString());
         if (memberRepo.findByOrganizationIdAndUserId(inv.getOrganizationId(), userId).isEmpty()) {
             OrganizationMemberEntity member = new OrganizationMemberEntity();
             member.setOrganizationId(inv.getOrganizationId());
@@ -451,6 +470,7 @@ public class CustomerWorkspaceOperationsService {
     @Transactional
     public AutomationEntity updateAutomationConfig(UUID userId, UUID automationId, Map<String, Object> body) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireWriteRole(orgId, userId, "update automation configuration");
         AutomationEntity auto = automationRepo.findByIdAndOrganizationId(automationId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AUTOMATION_NOT_FOUND", "Automation not found."));
         if (body.get("name") != null && !String.valueOf(body.get("name")).isBlank()) auto.setName(String.valueOf(body.get("name")).trim());
@@ -467,6 +487,7 @@ public class CustomerWorkspaceOperationsService {
     public AutomationExecutionEntity executeAutomation(
             UUID userId, UUID automationId, String triggerEvent, String idempotencyKeyRaw, Map<String, Object> payload, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireWriteRole(orgId, userId, "execute automation workflows");
         AutomationEntity auto = automationRepo.findByIdAndOrganizationId(automationId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AUTOMATION_NOT_FOUND", "Automation not found."));
         if (!auto.isEnabled()) {
@@ -492,6 +513,7 @@ public class CustomerWorkspaceOperationsService {
     @Transactional
     public AutomationExecutionEntity retryAutomationExecution(UUID userId, UUID executionId, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireWriteRole(orgId, userId, "retry automation executions");
         AutomationExecutionEntity exec = automationExecRepo.findByIdAndOrganizationId(executionId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EXECUTION_NOT_FOUND", "Automation execution not found."));
         if ("SUCCEEDED".equals(exec.getStatus())) {
@@ -600,7 +622,8 @@ public class CustomerWorkspaceOperationsService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
         if (endpointUrlRaw != null && !endpointUrlRaw.isBlank()) {
             String url = endpointUrlRaw.trim();
-            validateExternalHttpsOrHttpUrl(url);
+            boolean prodEnv = adminSystemHealthService != null && adminSystemHealthService.isProductionEnvironment();
+            ExternalUrlSecurityValidator.validatePublicUrl(url, prodEnv, false);
             conn.setEndpointUrl(url);
         }
         String authType = authTypeRaw == null || authTypeRaw.isBlank() ? "API_KEY" : authTypeRaw.trim().toUpperCase(Locale.ROOT);
@@ -623,67 +646,102 @@ public class CustomerWorkspaceOperationsService {
         return conn;
     }
 
-    @Transactional
     public IntegrationEntity verifyWithConnectivityProbe(UUID userId, UUID integrationId, boolean liveProbe, String ip) {
-        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(integrationId, orgId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
+        boolean prodEnv = adminSystemHealthService != null && adminSystemHealthService.isProductionEnvironment();
+        String endpointUrl = inTx(true, () -> {
+            UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+            tenantContext.requireOrgAdminOrOwner(orgId, userId);
+            IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(integrationId, orgId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
+            return conn.getEndpointUrl();
+        });
 
-        boolean hasEndpoint = conn.getEndpointUrl() != null && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
-        boolean hasSecret = (conn.getSecretRef() != null && !conn.getSecretRef().isBlank())
-                || (conn.getEncryptedCredentials() != null && !conn.getEncryptedCredentials().isBlank());
-        Instant now = Instant.now();
-
-        if (!hasEndpoint || !hasSecret) {
-            return recordVerifyFailure(orgId, userId, conn, null, null,
-                    !hasEndpoint ? "Valid endpointUrl is required before verification." : "Encrypted credential or secretRef is missing.",
-                    ip);
-        }
-        try {
-            validateExternalHttpsOrHttpUrl(conn.getEndpointUrl());
-        } catch (ApiException ssrfEx) {
-            return recordVerifyFailure(orgId, userId, conn, null, null, ssrfEx.getMessage(), ip);
-        }
-
-        if (liveProbe) {
+        Integer probedHttpStatus = null;
+        Integer probedLatencyMs = null;
+        String probedFailure = null;
+        if (liveProbe && endpointUrl != null && endpointUrl.matches("^https?://[^\\s]{3,500}$")) {
             long startMs = System.currentTimeMillis();
             try {
-                HttpClient http = HttpClient.newBuilder()
-                        .connectTimeout(Duration.ofSeconds(4))
-                        .followRedirects(HttpClient.Redirect.NEVER)
-                        .build();
-                HttpRequest req = HttpRequest.newBuilder(URI.create(conn.getEndpointUrl()))
-                        .timeout(Duration.ofSeconds(5))
-                        .method("HEAD", HttpRequest.BodyPublishers.noBody())
-                        .build();
-                HttpResponse<Void> res = http.send(req, HttpResponse.BodyHandlers.discarding());
-                int latency = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - startMs);
+                ExternalUrlSecurityValidator.validatePublicUrl(endpointUrl, prodEnv, true);
+                PinnedHttpResponse res = ExternalUrlSecurityValidator.executePinnedRequest(
+                        endpointUrl,
+                        prodEnv,
+                        "HEAD",
+                        Map.of(),
+                        null,
+                        4000,
+                        5000,
+                        probeDnsResolver);
+                probedLatencyMs = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - startMs);
+                probedHttpStatus = res.statusCode();
                 if (res.statusCode() >= 500 || res.statusCode() == 401 || res.statusCode() == 403) {
-                    return recordVerifyFailure(orgId, userId, conn, res.statusCode(), latency,
-                            "Remote endpoint returned HTTP " + res.statusCode(), ip);
+                    probedFailure = "Remote endpoint returned HTTP " + res.statusCode();
                 }
-                return recordVerifySuccess(orgId, userId, conn, res.statusCode(), latency,
-                        "Live connectivity probe succeeded (HTTP " + res.statusCode() + ")", ip);
+            } catch (ApiException ssrfEx) {
+                probedLatencyMs = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - startMs);
+                probedFailure = ssrfEx.getMessage();
             } catch (Exception ex) {
-                int latency = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - startMs);
-                return recordVerifyFailure(orgId, userId, conn, null, latency,
-                        "Endpoint unreachable: " + ex.getClass().getSimpleName(), ip);
+                probedLatencyMs = (int) Math.min(Integer.MAX_VALUE, System.currentTimeMillis() - startMs);
+                probedFailure = "Endpoint unreachable: " + ex.getClass().getSimpleName();
             }
         }
 
-        conn.setVerificationStatus("VERIFIED");
-        conn.setStatus("CONNECTED");
-        conn.setLastVerifiedAt(now);
-        conn.setLastErrorMessage(null);
-        conn.setRetryCount(0);
-        conn.setDlqStatus(null);
-        conn.setNextRetryAt(null);
-        conn.setUpdatedAt(now);
-        conn = integrationRepo.save(conn);
-        logIntegrationEvent(orgId, conn.getId(), "VERIFY", "VERIFIED", null, 0, "Structural credential and endpoint verification passed", null);
-        auditService.record(orgId, userId, "INTEGRATION_VERIFIED", "INTEGRATION", conn.getId().toString(),
-                "VERIFIED", ip, Map.of("provider", conn.getProvider()));
-        return conn;
+        final Integer finalStatus = probedHttpStatus;
+        final Integer finalLatency = probedLatencyMs;
+        final String finalFailure = probedFailure;
+
+        return inTx(false, () -> {
+            UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+            tenantContext.requireOrgAdminOrOwner(orgId, userId);
+            IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(integrationId, orgId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
+
+            boolean hasEndpoint = conn.getEndpointUrl() != null && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
+            boolean hasSecret = (conn.getSecretRef() != null && !conn.getSecretRef().isBlank())
+                    || (conn.getEncryptedCredentials() != null && !conn.getEncryptedCredentials().isBlank());
+            Instant now = Instant.now();
+
+            if (!hasEndpoint || !hasSecret) {
+                return recordVerifyFailure(orgId, userId, conn, null, null,
+                        !hasEndpoint ? "Valid endpointUrl is required before verification." : "Encrypted credential or secretRef is missing.",
+                        ip);
+            }
+            if (liveProbe) {
+                if (finalFailure != null) {
+                    return recordVerifyFailure(orgId, userId, conn, finalStatus, finalLatency, finalFailure, ip);
+                }
+                return recordVerifySuccess(orgId, userId, conn, finalStatus, finalLatency,
+                        "Live connectivity probe succeeded (HTTP " + finalStatus + ")", ip);
+            }
+            try {
+                ExternalUrlSecurityValidator.validatePublicUrl(conn.getEndpointUrl(), prodEnv, false);
+            } catch (ApiException ssrfEx) {
+                return recordVerifyFailure(orgId, userId, conn, null, null, ssrfEx.getMessage(), ip);
+            }
+
+            conn.setVerificationStatus("VERIFIED");
+            conn.setStatus("CONNECTED");
+            conn.setLastVerifiedAt(now);
+            conn.setLastErrorMessage(null);
+            conn.setRetryCount(0);
+            conn.setDlqStatus(null);
+            conn.setNextRetryAt(null);
+            conn.setUpdatedAt(now);
+            conn = integrationRepo.save(conn);
+            logIntegrationEvent(orgId, conn.getId(), "VERIFY", "VERIFIED", null, 0, "Structural credential and endpoint verification passed", null);
+            auditService.record(orgId, userId, "INTEGRATION_VERIFIED", "INTEGRATION", conn.getId().toString(),
+                    "VERIFIED", ip, Map.of("provider", conn.getProvider()));
+            return conn;
+        });
+    }
+
+    private <T> T inTx(boolean readOnly, java.util.function.Supplier<T> work) {
+        if (transactionManager == null) {
+            return work.get();
+        }
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        tx.setReadOnly(readOnly);
+        return tx.execute(status -> work.get());
     }
 
     @Transactional(readOnly = true)
@@ -747,33 +805,6 @@ public class CustomerWorkspaceOperationsService {
         log.setSummary(summary);
         log.setErrorDetail(err);
         integrationLogRepo.save(log);
-    }
-
-    private void validateExternalHttpsOrHttpUrl(String rawUrl) {
-        try {
-            URI uri = URI.create(rawUrl);
-            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-            if (!"https".equals(scheme) && !"http".equals(scheme)) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ENDPOINT_URL", "URL scheme must be https or http.");
-            }
-            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
-            if (host.isBlank() || "localhost".equals(host) || host.endsWith(".local") || host.equals("metadata.google.internal")
-                    || host.startsWith("127.") || host.startsWith("169.254.") || host.startsWith("10.")
-                    || host.startsWith("192.168.")) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "UNSAFE_ENDPOINT_HOST",
-                        "Private, loopback, or metadata endpoints are blocked by SSRF policy.");
-            }
-            for (InetAddress addr : InetAddress.getAllByName(host)) {
-                if (addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isLinkLocalAddress() || addr.isAnyLocalAddress()) {
-                    throw new ApiException(HttpStatus.BAD_REQUEST, "UNSAFE_ENDPOINT_HOST",
-                            "Resolved host IP is private or loopback and blocked by SSRF policy.");
-                }
-            }
-        } catch (ApiException ex) {
-            throw ex;
-        } catch (Exception ignored) {
-            // Unresolvable test hosts remain structurally valid unless liveProbe hits network
-        }
     }
 
     private String normalizeRole(String role) {

@@ -1,0 +1,12 @@
+# Local Development Profile (`SPRING_PROFILES_ACTIVE=dev`)
+spring:
+  jpa:
+    show-sql: false
+
+ratvic:
+  cookies:
+    secure: false
+    same-site: Lax
+    domain: ""
+  auth:
+    verify-email-mx: false

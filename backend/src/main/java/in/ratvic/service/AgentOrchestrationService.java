@@ -40,6 +40,18 @@ public class AgentOrchestrationService {
     private final LangfuseTelemetryService langfuse;
     private final AuditService auditService;
     private final JdbcTemplate jdbc;
+    private AdminSystemHealthService adminSystemHealthService;
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAdminSystemHealthService(AdminSystemHealthService adminSystemHealthService) {
+        this.adminSystemHealthService = adminSystemHealthService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTransactionManager(org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
 
     public AgentOrchestrationService(
             TenantContextService tenantContext,
@@ -87,6 +99,7 @@ public class AgentOrchestrationService {
             StartReconciliationWorkflowRequest request,
             String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireWriteRole(orgId, userId, "start AI agent workflows");
         if (request == null || request.agentId() == null
                 || request.purchaseOrderDocumentId() == null || request.invoiceDocumentId() == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "WORKFLOW_INPUT_REQUIRED",
@@ -271,6 +284,7 @@ public class AgentOrchestrationService {
             String decision,
             String notes,
             String ip) {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
         jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgId.toString());
         List<AgentWorkflowRunEntity> runs = workflowRunRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId).stream()
                 .filter(r -> reconciliationRunId.equals(r.getReconciliationRunId())
@@ -314,6 +328,7 @@ public class AgentOrchestrationService {
 
     @Transactional
     public boolean recoverNextPendingResume() {
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
         List<Map<String, Object>> claimed = jdbc.queryForList("""
                 WITH candidate AS (
                     SELECT id
@@ -341,6 +356,7 @@ public class AgentOrchestrationService {
         UUID reviewerId = (UUID) row.get("reviewer_user_id");
         String decision = String.valueOf(row.get("decision"));
         String notes = row.get("notes") == null ? "" : String.valueOf(row.get("notes"));
+        jdbc.queryForObject("SELECT set_config('app.rls_bypass', '', true)", String.class);
         jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class, orgId.toString());
 
         AgentWorkflowRunEntity wf = workflowRunRepo.findByIdAndOrganizationId(wfId, orgId).orElse(null);
@@ -533,23 +549,37 @@ public class AgentOrchestrationService {
         return toDetailMap(run, steps);
     }
 
-    @Transactional(readOnly = true)
     public Map<String, Object> listAllWorkflowsAndStackHealthForAdmin() {
-        List<Map<String, Object>> runs = new ArrayList<>();
-        for (OrganizationEntity org : orgRepo.findAll()) {
-            jdbc.queryForObject("SELECT set_config('app.current_org_id', ?, true)", String.class,
-                    org.getId().toString());
-            for (AgentWorkflowRunEntity run : workflowRunRepo.findByOrganizationIdOrderByCreatedAtDesc(org.getId())) {
-                runs.add(toSummaryMap(run, org.getName()));
+        java.util.function.Supplier<List<Map<String, Object>>> loadRuns = () -> {
+            jdbc.queryForObject("SELECT set_config('app.rls_bypass', 'true', true)", String.class);
+            jdbc.queryForObject("SELECT set_config('app.current_org_id', '', true)", String.class);
+            Map<UUID, String> orgNames = new HashMap<>();
+            for (OrganizationEntity org : orgRepo.findAll()) {
+                orgNames.put(org.getId(), org.getName());
             }
+            List<Map<String, Object>> runs = new ArrayList<>();
+            for (AgentWorkflowRunEntity run : workflowRunRepo.findAll()) {
+                runs.add(toSummaryMap(run, orgNames.getOrDefault(run.getOrganizationId(), "Unknown Organization")));
+            }
+            runs.sort(Comparator.comparing((Map<String, Object> m) -> String.valueOf(m.get("createdAt"))).reversed());
+            return runs.stream().limit(100).toList();
+        };
+
+        List<Map<String, Object>> workflows;
+        if (transactionManager != null) {
+            var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+            tx.setReadOnly(true);
+            workflows = tx.execute(status -> loadRuns.get());
+        } else {
+            workflows = loadRuns.get();
         }
-        runs.sort(Comparator.comparing((Map<String, Object> m) -> String.valueOf(m.get("createdAt"))).reversed());
+        boolean prodEnv = adminSystemHealthService != null && adminSystemHealthService.isProductionEnvironment();
         return Map.of(
-                "workflows", runs.stream().limit(100).toList(),
+                "workflows", workflows == null ? List.of() : workflows,
                 "stackHealth", Map.of(
-                        "docling", doclingClient.probeHealth().toHealthMap(),
-                        "liteLlm", liteLlmClient.probeHealth().toHealthMap(),
-                        "langGraphOrchestrator", orchestratorClient.probeHealth().toHealthMap(),
+                        "docling", doclingClient.probeHealth(prodEnv).toHealthMap(),
+                        "liteLlm", liteLlmClient.probeHealth(prodEnv).toHealthMap(),
+                        "langGraphOrchestrator", orchestratorClient.probeHealth(prodEnv).toHealthMap(),
                         "langfuseEnabled", langfuse.isEnabled()));
     }
 

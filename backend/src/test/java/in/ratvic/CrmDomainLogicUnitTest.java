@@ -108,6 +108,8 @@ class CrmDomainLogicUnitTest {
                 mac.doFinal((svixId + "." + svixTs + "." + body).getBytes(StandardCharsets.UTF_8)));
 
         assertThat(CrmSupport.verifySvixSignature(whsec, svixId, svixTs, sig, body)).isTrue();
+        assertThat(CrmSupport.verifySvixSignature("", svixId, svixTs, sig, body)).isFalse();
+        assertThat(CrmSupport.verifySvixSignature(null, svixId, svixTs, sig, body)).isFalse();
         assertThat(CrmSupport.verifySvixSignature(whsec, svixId, svixTs, sig, body + " ")).isFalse();
         assertThat(CrmSupport.verifySvixSignature(whsec, svixId, "100000", sig, body)).isFalse();
     }
@@ -120,6 +122,9 @@ class CrmDomainLogicUnitTest {
 
         assertThat(CrmSupport.csvCell("=SUM(A1:A2)")).isEqualTo("'=SUM(A1:A2)");
         assertThat(CrmSupport.csvCell("+cmd|'/C calc'!A0")).isEqualTo("'+cmd|'/C calc'!A0");
+        assertThat(CrmSupport.csvCell("\t=CMD()")).isEqualTo("'\t=CMD()");
+        assertThat(CrmSupport.csvCell("\r+1")).isEqualTo("\"'\r+1\"");
+        assertThat(CrmSupport.csvCell("  @SUM(1,1)")).isEqualTo("\"'  @SUM(1,1)\"");
         assertThat(CrmSupport.csvCell("Acme, \"Global\" Co")).isEqualTo("\"Acme, \"\"Global\"\" Co\"");
     }
 }

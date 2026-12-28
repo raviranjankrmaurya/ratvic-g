@@ -17,6 +17,10 @@ function fieldValue(fields: Record<string, CandidateField>, key: string): string
   return String(fields[key]?.value ?? "");
 }
 
+function cleanDecimalInput(value: string): string {
+  return value.replace(/[,\s]+/g, "").trim();
+}
+
 export default function StructuredDocumentReviewPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -34,6 +38,7 @@ export default function StructuredDocumentReviewPage() {
   const [dueDate, setDueDate] = useState("");
   const [lineItemsJson, setLineItemsJson] = useState("[]");
   const [fileUrl, setFileUrl] = useState("");
+  const [fileMime, setFileMime] = useState("");
   const [fileError, setFileError] = useState("");
   const [error, setError] = useState("");
 
@@ -57,10 +62,10 @@ export default function StructuredDocumentReviewPage() {
       || String(candidate.document.documentNumber || ""));
     setVendorName(fieldValue(fields, "supplierName") || String(candidate.document.vendorName || ""));
     setCurrency(fieldValue(fields, "currency") || String(candidate.document.currency || "INR"));
-    setTotalAmount(fieldValue(fields, "totalAmount") || String(candidate.document.totalAmount ?? ""));
-    setSubtotalAmount(fieldValue(fields, "subtotalAmount") || String(candidate.document.subtotalAmount ?? "0.00"));
-    setTaxAmount(fieldValue(fields, "taxAmount") || String(candidate.document.taxTotal ?? "0.00"));
-    setDiscountTotal(String(candidate.document.discountTotal ?? "0.00"));
+    setTotalAmount(cleanDecimalInput(fieldValue(fields, "totalAmount") || String(candidate.document.totalAmount ?? "")));
+    setSubtotalAmount(cleanDecimalInput(fieldValue(fields, "subtotal") || fieldValue(fields, "subtotalAmount") || String(candidate.document.subtotalAmount ?? "0.00")));
+    setTaxAmount(cleanDecimalInput(fieldValue(fields, "taxAmount") || String(candidate.document.taxTotal ?? "0.00")));
+    setDiscountTotal(cleanDecimalInput(String(candidate.document.discountTotal ?? "0.00")));
     setSupplierGstin(fieldValue(fields, "supplierGstin") || String(candidate.document.supplierGstin || ""));
     setInvoiceDate(fieldValue(fields, "invoiceDate") || String(candidate.document.invoiceDate || ""));
     setDueDate(fieldValue(fields, "dueDate") || String(candidate.document.dueDate || ""));
@@ -72,8 +77,12 @@ export default function StructuredDocumentReviewPage() {
     let objectUrl = "";
     apiClient.app.fetchDocumentFileBlob(id).then((result) => {
       objectUrl = result.blobUrl;
-      if (active) setFileUrl(objectUrl);
-      else URL.revokeObjectURL(objectUrl);
+      if (active) {
+        setFileUrl(objectUrl);
+        setFileMime((result.mime || "").toLowerCase());
+      } else {
+        URL.revokeObjectURL(objectUrl);
+      }
     }).catch((err) => {
       if (active) setFileError(err instanceof ApiError ? err.message : "Original file preview is unavailable.");
     });
@@ -85,18 +94,43 @@ export default function StructuredDocumentReviewPage() {
 
   const approveMutation = useMutation({
     mutationFn: () => {
-      const parsedLines = JSON.parse(lineItemsJson);
-      if (!Array.isArray(parsedLines)) throw new Error("Line items must be a JSON array.");
+      let rawParsed: unknown;
+      try {
+        rawParsed = JSON.parse(lineItemsJson);
+      } catch {
+        throw new Error("Line items must be valid JSON syntax.");
+      }
+      if (!Array.isArray(rawParsed) || rawParsed.length === 0) {
+        throw new Error("Provide at least 1 reviewed line item in the JSON array.");
+      }
+      const parsedLines = rawParsed.map((entry, idx) => {
+        if (!entry || typeof entry !== "object") {
+          throw new Error(`Line item #${idx + 1} must be an object.`);
+        }
+        const row = entry as Record<string, unknown>;
+        const description = String(row.description ?? "").trim();
+        const sku = String(row.sku ?? "").trim() || `ITEM-${idx + 1}`;
+        return {
+          ...row,
+          sku,
+          description: description || sku,
+          quantity: cleanDecimalInput(String(row.quantity ?? "1")),
+          unitPrice: cleanDecimalInput(String(row.unitPrice ?? "0")),
+          ...(row.taxRatePct !== undefined && row.taxRatePct !== null && String(row.taxRatePct).trim() !== ""
+            ? { taxRatePct: cleanDecimalInput(String(row.taxRatePct)) }
+            : {}),
+        };
+      });
       return apiClient.app.approveStructuredCandidate(id, {
         documentType,
-        documentNumber,
-        vendorName,
-        currency,
-        subtotalAmount,
-        taxAmount,
-        discountTotal,
-        totalAmount,
-        supplierGstin: supplierGstin || undefined,
+        documentNumber: documentNumber.trim(),
+        vendorName: vendorName.trim(),
+        currency: currency.trim().toUpperCase(),
+        subtotalAmount: cleanDecimalInput(subtotalAmount),
+        taxAmount: cleanDecimalInput(taxAmount),
+        discountTotal: cleanDecimalInput(discountTotal),
+        totalAmount: cleanDecimalInput(totalAmount),
+        supplierGstin: supplierGstin.trim() || undefined,
         invoiceDate: invoiceDate || undefined,
         dueDate: dueDate || undefined,
         lineItems: parsedLines,
@@ -144,8 +178,15 @@ export default function StructuredDocumentReviewPage() {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
         <section className="min-h-[620px] overflow-hidden border border-[#26313B] bg-[#10161D]">
           <div className="flex items-center gap-2 border-b border-[#26313B] px-4 py-3 text-sm font-medium text-[#E8EDF2]"><FileText size={15}/> Original source document</div>
-          {fileUrl ? <iframe title="Original document" src={fileUrl} className="h-[620px] w-full bg-white" /> :
-            <div className="p-6 text-sm text-[#94A3B8]">{fileError || "Loading original file…"}</div>}
+          {fileUrl ? (
+            fileMime.startsWith("image/") ? (
+              <img src={fileUrl} alt="Original source document" className="max-h-[620px] w-full object-contain bg-[#0B0F14]" />
+            ) : (
+              <iframe title="Original document" src={fileUrl} className="h-[620px] w-full bg-white" />
+            )
+          ) : (
+            <div className="p-6 text-sm text-[#94A3B8]">{fileError || "Loading original file…"}</div>
+          )}
         </section>
 
         <section className="space-y-5 border border-[#26313B] bg-[#10161D] p-5">

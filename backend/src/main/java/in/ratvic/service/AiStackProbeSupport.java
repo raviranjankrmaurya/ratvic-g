@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -76,6 +77,7 @@ public final class AiStackProbeSupport {
         private final long cooldownMs;
         private final AtomicInteger consecutiveFailures = new AtomicInteger(0);
         private final AtomicReference<State> state = new AtomicReference<>(State.CLOSED);
+        private final AtomicBoolean halfOpenProbeInFlight = new AtomicBoolean(false);
         private volatile long openedAtEpochMs = 0L;
 
         public ServiceCircuitBreaker(String serviceLabel, int failureThreshold, long cooldownMs) {
@@ -91,18 +93,23 @@ public final class AiStackProbeSupport {
             }
             if (current == State.OPEN) {
                 long elapsed = Instant.now().toEpochMilli() - openedAtEpochMs;
-                if (elapsed >= cooldownMs) {
-                    return state.compareAndSet(State.OPEN, State.HALF_OPEN);
+                if (elapsed >= cooldownMs && state.compareAndSet(State.OPEN, State.HALF_OPEN)) {
+                    return halfOpenProbeInFlight.compareAndSet(false, true);
                 }
                 return false;
             }
-            // HALF_OPEN: allow single probe/request to determine recovery
-            return true;
+            // HALF_OPEN: allow only a single probe/request to determine recovery
+            return halfOpenProbeInFlight.compareAndSet(false, true);
         }
 
         public void recordSuccess() {
             consecutiveFailures.set(0);
+            halfOpenProbeInFlight.set(false);
             state.set(State.CLOSED);
+        }
+
+        public void releaseHalfOpenProbe() {
+            halfOpenProbeInFlight.set(false);
         }
 
         public void recordFailure() {
@@ -110,6 +117,7 @@ public final class AiStackProbeSupport {
             if (state.get() == State.HALF_OPEN || failures >= failureThreshold) {
                 openedAtEpochMs = Instant.now().toEpochMilli();
                 state.set(State.OPEN);
+                halfOpenProbeInFlight.set(false);
             }
         }
 

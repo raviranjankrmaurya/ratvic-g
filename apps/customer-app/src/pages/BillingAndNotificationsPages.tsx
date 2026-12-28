@@ -39,10 +39,19 @@ export function BillingPage() {
   } | null>(null);
   const [interval, setInterval] = useState<"MONTHLY" | "ANNUAL">("MONTHLY");
 
+  const { data: org } = useQuery({
+    queryKey: ["app", "organization"],
+    queryFn: apiClient.app.getOrganization,
+  });
+
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["customer-billing"],
     queryFn: () => apiClient.app.getBilling(),
   });
+
+  const memberRole = (org?.memberRole || "").toUpperCase();
+  const canManageBilling = memberRole === "OWNER" || memberRole === "ADMIN";
+  const isViewer = memberRole === "VIEWER";
 
   const upgradeMutation = useMutation({
     mutationFn: (payload: { planTier: string; billingInterval: "MONTHLY" | "ANNUAL" }) =>
@@ -84,7 +93,13 @@ export function BillingPage() {
         />
       )}
 
-      {isLoading ? (
+      {isViewer ? (
+        <div className="rounded-2xl border border-[#EF4444]/40 bg-[#141A20] p-6 text-xs text-[#94A3B8]">
+          <p className="font-mono text-[#EF4444]">403 · PERMISSION DENIED</p>
+          <p className="mt-1 text-sm font-semibold text-[#E8EDF2]">Billing access restricted</p>
+          <p className="mt-1">Viewer workspace roles cannot inspect commercial invoices or request plan changes.</p>
+        </div>
+      ) : isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, idx) => (
             <div
@@ -208,13 +223,17 @@ export function BillingPage() {
                         <SecondaryButton className="w-full" disabled>
                           Active Plan Tier
                         </SecondaryButton>
-                      ) : (
+                      ) : canManageBilling ? (
                         <PrimaryButton
                           className="w-full"
                           onClick={() => setSelectedTier(plan)}
                         >
                           Request {plan.name}
                         </PrimaryButton>
+                      ) : (
+                        <SecondaryButton className="w-full" disabled>
+                          Owner / Admin Only
+                        </SecondaryButton>
                       )}
                     </div>
                   </div>
@@ -345,6 +364,13 @@ export function NotificationsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] });
     },
+    onError: (err) => {
+      setToast({
+        variant: "error",
+        title: "Failed to update notification",
+        desc: err instanceof ApiError ? err.message : "Could not mark notification as read.",
+      });
+    },
   });
 
   const markAllMutation = useMutation({
@@ -352,6 +378,13 @@ export function NotificationsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] });
       setToast({ variant: "success", title: "All notifications marked as read" });
+    },
+    onError: (err) => {
+      setToast({
+        variant: "error",
+        title: "Failed to mark all read",
+        desc: err instanceof ApiError ? err.message : "Could not update notifications.",
+      });
     },
   });
 
@@ -361,6 +394,13 @@ export function NotificationsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] });
       setToast({ variant: "success", title: "Notification preferences saved" });
+    },
+    onError: (err) => {
+      setToast({
+        variant: "error",
+        title: "Failed to save notification preferences",
+        desc: err instanceof ApiError ? err.message : "Could not save preferences.",
+      });
     },
   });
 

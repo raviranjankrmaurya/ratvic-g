@@ -156,6 +156,8 @@ public class DoclingClient {
                     "CONFIGURED", deploymentMode,
                     "Docling worker unreachable at " + baseUrl + " (" + ex.getClass().getSimpleName() + ").",
                     Map.of("errorType", ex.getClass().getSimpleName(), "circuitBreaker", circuitBreaker.stateName()));
+        } finally {
+            circuitBreaker.releaseHalfOpenProbe();
         }
     }
 

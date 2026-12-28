@@ -48,6 +48,7 @@ export function DealsPage() {
   const [editCloseDate, setEditCloseDate] = useState("");
   const [editNotes, setEditNotes] = useState("");
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
+  const [submittingAction, setSubmittingAction] = useState<string | null>(null);
 
   const [title, setTitle] = useState("");
   const [companyName, setCompanyName] = useState("");
@@ -195,6 +196,8 @@ export function DealsPage() {
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (submittingAction) return;
+            setSubmittingAction("create");
             try {
               await apiClient.crm.createDeal({
                 title,
@@ -215,6 +218,8 @@ export function DealsPage() {
               setToast({ variant: "success", title: "Deal created in Discovery" });
             } catch (err) {
               setToast({ variant: "error", title: "Could not create deal", description: extractErrorMessage(err, "Check deal fields.") });
+            } finally {
+              setSubmittingAction(null);
             }
           }}
         >
@@ -227,8 +232,10 @@ export function DealsPage() {
           </div>
           <TextAreaField id="ndl-notes" label="Scope & Context" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
           <div className="flex justify-end gap-2 pt-2">
-            <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
-            <PrimaryButton type="submit">Create Deal</PrimaryButton>
+            <SecondaryButton type="button" disabled={submittingAction === "create"} onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
+            <PrimaryButton type="submit" disabled={submittingAction === "create"}>
+              {submittingAction === "create" ? "Creating..." : "Create Deal"}
+            </PrimaryButton>
           </div>
         </form>
       </ModalShell>
@@ -241,10 +248,13 @@ export function DealsPage() {
             </p>
             <TextInput id="dl-lost-r" label="Lost Reason" required value={lostReason} onChange={(e) => setLostReason(e.target.value)} placeholder="Budget freeze, Competitor selection, Timing..." />
             <div className="flex justify-end gap-2 pt-2">
-              <SecondaryButton type="button" onClick={() => setLostModalDeal(null)}>Cancel</SecondaryButton>
+              <SecondaryButton type="button" disabled={submittingAction === "lost"} onClick={() => setLostModalDeal(null)}>Cancel</SecondaryButton>
               <PrimaryButton
                 type="button"
+                disabled={submittingAction === "lost"}
                 onClick={async () => {
+                  if (submittingAction) return;
+                  setSubmittingAction("lost");
                   try {
                     await apiClient.crm.updateDealStage(lostModalDeal.id, "CLOSED_LOST", lostReason);
                     setLostModalDeal(null);
@@ -252,10 +262,12 @@ export function DealsPage() {
                     setToast({ variant: "info", title: "Deal closed as Lost" });
                   } catch (err) {
                     setToast({ variant: "error", title: "Reason required", description: extractErrorMessage(err, "Enter a lost reason.") });
+                  } finally {
+                    setSubmittingAction(null);
                   }
                 }}
               >
-                Confirm Closed Lost
+                {submittingAction === "lost" ? "Saving..." : "Confirm Closed Lost"}
               </PrimaryButton>
             </div>
           </div>
@@ -318,10 +330,13 @@ export function DealsPage() {
             </div>
             <TextAreaField id="ed-notes" label="Notes" rows={3} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
             <div className="flex justify-end gap-2 pt-2">
-              <SecondaryButton type="button" onClick={() => setEditDealTarget(null)}>Cancel</SecondaryButton>
+              <SecondaryButton type="button" disabled={submittingAction === "edit"} onClick={() => setEditDealTarget(null)}>Cancel</SecondaryButton>
               <PrimaryButton
                 type="button"
+                disabled={submittingAction === "edit"}
                 onClick={async () => {
+                  if (submittingAction) return;
+                  setSubmittingAction("edit");
                   try {
                     await apiClient.crm.updateDeal(editDealTarget.id, {
                       amountUsd: Number(editAmount) || 0,
@@ -334,10 +349,12 @@ export function DealsPage() {
                     setToast({ variant: "success", title: "Deal updated" });
                   } catch (err) {
                     setToast({ variant: "error", title: "Update failed", description: extractErrorMessage(err, "Check deal values.") });
+                  } finally {
+                    setSubmittingAction(null);
                   }
                 }}
               >
-                Save Changes
+                {submittingAction === "edit" ? "Saving..." : "Save Changes"}
               </PrimaryButton>
             </div>
           </div>
@@ -356,14 +373,27 @@ export function DealsPage() {
         }
         confirmLabel={confirmArchiveDeal?.archived ? "Restore Deal" : "Archive Deal"}
         destructive={!confirmArchiveDeal?.archived}
-        onCancel={() => setConfirmArchiveDeal(null)}
+        busy={submittingAction === "archive"}
+        onCancel={() => { if (submittingAction !== "archive") setConfirmArchiveDeal(null); }}
         onConfirm={async () => {
-          if (!confirmArchiveDeal) return;
+          if (!confirmArchiveDeal || submittingAction) return;
           const target = confirmArchiveDeal;
-          await apiClient.crm.updateDeal(target.id, { archived: !target.archived });
-          setConfirmArchiveDeal(null);
-          await qc.invalidateQueries({ queryKey: ["crm"] });
-          setToast({ variant: "info", title: target.archived ? "Deal restored" : "Deal archived" });
+          setSubmittingAction("archive");
+          try {
+            await apiClient.crm.updateDeal(target.id, { archived: !target.archived });
+            setConfirmArchiveDeal(null);
+            await qc.invalidateQueries({ queryKey: ["crm"] });
+            setToast({ variant: "info", title: target.archived ? "Deal restored" : "Deal archived" });
+          } catch (err) {
+            setConfirmArchiveDeal(null);
+            setToast({
+              variant: "error",
+              title: "Deal update failed",
+              description: extractErrorMessage(err, "Check permissions and try again."),
+            });
+          } finally {
+            setSubmittingAction(null);
+          }
         }}
       />
     </div>
@@ -376,6 +406,7 @@ export function PipelinePage() {
   const [dragDealId, setDragDealId] = useState<string | null>(null);
   const [lostTarget, setLostTarget] = useState<CrmDealItem | null>(null);
   const [lostReason, setLostReason] = useState("");
+  const [submittingLost, setSubmittingLost] = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -484,10 +515,13 @@ export function PipelinePage() {
             </p>
             <TextInput id="kb-lost" label="Lost Reason" required value={lostReason} onChange={(e) => setLostReason(e.target.value)} placeholder="Pricing, Timeline, No decision..." />
             <div className="flex justify-end gap-2">
-              <SecondaryButton type="button" onClick={() => setLostTarget(null)}>Cancel</SecondaryButton>
+              <SecondaryButton type="button" disabled={submittingLost} onClick={() => setLostTarget(null)}>Cancel</SecondaryButton>
               <PrimaryButton
                 type="button"
+                disabled={submittingLost}
                 onClick={async () => {
+                  if (submittingLost) return;
+                  setSubmittingLost(true);
                   try {
                     await apiClient.crm.updateDealStage(lostTarget.id, "CLOSED_LOST", lostReason);
                     setLostTarget(null);
@@ -495,10 +529,12 @@ export function PipelinePage() {
                     setToast({ variant: "info", title: "Moved deal to Closed Lost" });
                   } catch (err) {
                     setToast({ variant: "error", title: "Reason required", description: extractErrorMessage(err, "Enter a reason.") });
+                  } finally {
+                    setSubmittingLost(false);
                   }
                 }}
               >
-                Mark Closed Lost
+                {submittingLost ? "Saving..." : "Mark Closed Lost"}
               </PrimaryButton>
             </div>
           </div>

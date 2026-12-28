@@ -65,13 +65,24 @@ public class TenantContextService {
             ensureWorkspaceActive(orgId);
             bindPostgresOrgContext(orgId);
         } else {
-            orgId = memberRepository.findByUserIdOrderByCreatedAtAsc(userId).stream()
-                    .map(OrganizationMemberEntity::getOrganizationId)
-                    .filter(id -> organizationRepository.findById(id)
+            List<OrganizationMemberEntity> memberships = memberRepository.findByUserIdOrderByCreatedAtAsc(userId);
+            List<OrganizationMemberEntity> nonArchived = memberships.stream()
+                    .filter(m -> organizationRepository.findById(m.getOrganizationId())
                             .map(org -> !"ARCHIVED".equalsIgnoreCase(org.getStatus()))
                             .orElse(false))
-                    .findFirst()
-                    .orElseGet(() -> provisionDefaultOrganization(userId));
+                    .toList();
+            Optional<UUID> activeOrgId = nonArchived.stream()
+                    .filter(m -> !"DEACTIVATED".equalsIgnoreCase(m.getMemberStatus()))
+                    .map(OrganizationMemberEntity::getOrganizationId)
+                    .findFirst();
+            if (activeOrgId.isPresent()) {
+                orgId = activeOrgId.get();
+            } else if (!nonArchived.isEmpty()) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "MEMBER_DEACTIVATED",
+                        "Your access to this workspace has been deactivated by an administrator.");
+            } else {
+                orgId = provisionDefaultOrganization(userId);
+            }
             bindPostgresOrgContext(orgId);
         }
         return orgId;
@@ -102,6 +113,26 @@ public class TenantContextService {
                     HttpStatus.FORBIDDEN,
                     "INSUFFICIENT_ORG_ROLE",
                     "Only organization OWNER or ADMIN members can perform this action.");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public void requireWriteRole(UUID orgId, UUID userId, String actionDesc) {
+        OrganizationMemberEntity membership = memberRepository
+                .findByOrganizationIdAndUserId(orgId, userId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.FORBIDDEN,
+                        "ORGANIZATION_ACCESS_DENIED",
+                        "You are not a member of this organization."));
+        if ("DEACTIVATED".equalsIgnoreCase(membership.getMemberStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "MEMBER_DEACTIVATED",
+                    "Your access to this workspace has been deactivated.");
+        }
+        if ("VIEWER".equalsIgnoreCase(membership.getMemberRole())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "INSUFFICIENT_ORG_ROLE",
+                    "VIEWER role cannot " + actionDesc + ". Contact an OWNER or ADMIN.");
         }
     }
 
@@ -217,6 +248,7 @@ public class TenantContextService {
     }
 
     private void bindPostgresOrgContext(UUID orgId) {
+        entityManager.createNativeQuery("SELECT set_config('app.rls_bypass', '', true)").getSingleResult();
         entityManager.createNativeQuery("SELECT set_config('app.current_org_id', :orgId, true)")
                 .setParameter("orgId", orgId.toString())
                 .getSingleResult();

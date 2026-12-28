@@ -137,11 +137,14 @@ public class LiteLlmGatewayClient {
                             "LiteLLM master key rejected by gateway (HTTP " + code + "). Check RATVIC_LITELLM_MASTER_KEY / LITELLM_MASTER_KEY.",
                             Map.of("httpStatus", code));
                 }
+                if (code >= 500) {
+                    circuitBreaker.recordFailure();
+                }
                 return new ProbeSnapshot(
                         AiStackProbeSupport.STATUS_DEGRADED, true, false, baseUrl + "/v1/models", latencyMs,
                         "CONFIGURED", deploymentMode,
                         "LiteLLM liveliness responded, but /v1/models returned HTTP " + code + ".",
-                        Map.of("httpStatus", code));
+                        Map.of("httpStatus", code, "circuitBreaker", circuitBreaker.stateName()));
             }
         } catch (RestClientResponseException ex) {
             long latencyMs = (System.nanoTime() - start) / 1_000_000L;
@@ -159,6 +162,8 @@ public class LiteLlmGatewayClient {
                     "CONFIGURED", deploymentMode,
                     "LiteLLM gateway unreachable at " + baseUrl + " (" + ex.getClass().getSimpleName() + ").",
                     Map.of("errorType", ex.getClass().getSimpleName(), "circuitBreaker", circuitBreaker.stateName()));
+        } finally {
+            circuitBreaker.releaseHalfOpenProbe();
         }
     }
 
@@ -192,6 +197,7 @@ public class LiteLlmGatewayClient {
                     "LiteLLM gateway circuit breaker OPEN; cooldown " + circuitBreaker.remainingCooldownSeconds() + "s.");
         }
         try {
+            // Single attempt only so read timeouts surface directly as AMBIGUOUS_TIMEOUT without duplicate upstream billing
             JsonNode result = restClient.post()
                     .uri(properties.getLiteLlm().getBaseUrl() + "/v1/chat/completions")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -207,6 +213,8 @@ public class LiteLlmGatewayClient {
                 circuitBreaker.recordFailure();
             }
             throw ex;
+        } finally {
+            circuitBreaker.releaseHalfOpenProbe();
         }
     }
 

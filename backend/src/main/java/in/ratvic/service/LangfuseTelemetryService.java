@@ -63,12 +63,27 @@ public class LangfuseTelemetryService {
             int outputTokens,
             boolean success,
             Map<String, Object> extraMetadata) {
+        return recordAiSpan(organizationId, traceName, provider, model, inputTokens, outputTokens,
+                success, properties.getLangfuse().isRedactPrompts(), extraMetadata);
+    }
+
+    public String recordAiSpan(
+            UUID organizationId,
+            String traceName,
+            String provider,
+            String model,
+            int inputTokens,
+            int outputTokens,
+            boolean success,
+            boolean redactPii,
+            Map<String, Object> extraMetadata) {
         String traceId = UUID.randomUUID().toString();
         if (!isEnabled()) {
             return traceId;
         }
         try {
-            Map<String, Object> sanitizedMeta = sanitizeMetadata(extraMetadata);
+            boolean effectiveRedact = redactPii || properties.getLangfuse().isRedactPrompts();
+            Map<String, Object> sanitizedMeta = sanitizeMetadata(extraMetadata, effectiveRedact);
             sanitizedMeta.put("organizationId", organizationId == null ? "" : organizationId.toString());
             sanitizedMeta.put("provider", provider == null ? "" : provider);
             sanitizedMeta.put("model", model == null ? "" : model);
@@ -125,6 +140,10 @@ public class LangfuseTelemetryService {
     }
 
     public Map<String, Object> sanitizeMetadata(Map<String, Object> raw) {
+        return sanitizeMetadata(raw, properties.getLangfuse().isRedactPrompts());
+    }
+
+    public Map<String, Object> sanitizeMetadata(Map<String, Object> raw, boolean redactPii) {
         Map<String, Object> safe = new LinkedHashMap<>();
         if (raw == null) {
             return safe;
@@ -139,7 +158,7 @@ public class LangfuseTelemetryService {
             }
             Object val = entry.getValue();
             if (val instanceof String str) {
-                safe.put(key, sanitizeText(str, properties.getLangfuse().isRedactPrompts()));
+                safe.put(key, sanitizeText(str, redactPii));
             } else {
                 safe.put(key, val);
             }

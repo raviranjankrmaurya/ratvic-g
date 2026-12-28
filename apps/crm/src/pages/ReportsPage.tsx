@@ -5,11 +5,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, Printer } from "lucide-react";
 import { ErrorState, LoadingSkeleton, SecondaryButton } from "../../../../packages/ui/src";
 import { apiClient } from "../lib/api";
-import { CrmPageHeader, KpiCard, formatMoney } from "../components/CrmPrimitives";
+import { CrmPageHeader, CrmToast, KpiCard, extractErrorMessage, formatMoney } from "../components/CrmPrimitives";
 
 export default function ReportsPage() {
   const [rangeDays, setRangeDays] = useState(0);
   const [ownerEmail, setOwnerEmail] = useState("");
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const { data: r, isLoading, error, refetch } = useQuery({
     queryKey: ["crm", "reports", rangeDays, ownerEmail],
@@ -62,18 +63,26 @@ export default function ReportsPage() {
             <SecondaryButton type="button" onClick={() => window.print()}>
               <Printer className="mr-1.5 h-3.5 w-3.5" /> Print / PDF
             </SecondaryButton>
-            <a
-              href={apiClient.crm.exportReportsCsvUrl({
-                rangeDays: rangeDays || undefined,
-                ownerEmail: ownerEmail.trim() || undefined,
-              })}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
+            <SecondaryButton
+              type="button"
+              onClick={() => {
+                setExportError(null);
+                const sp = new URLSearchParams();
+                if (rangeDays) sp.set("rangeDays", String(rangeDays));
+                if (ownerEmail.trim()) sp.set("ownerEmail", ownerEmail.trim());
+                const qs = sp.toString();
+                void apiClient
+                  .downloadFile(`/api/v1/crm/reports/export${qs ? `?${qs}` : ""}`, "crm-reports.csv")
+                  .catch((err) => setExportError(extractErrorMessage(err, "Could not export CRM report CSV.")));
+              }}
             >
-              <Download className="h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
-            </a>
+              <Download className="mr-1.5 h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
+            </SecondaryButton>
           </>
         }
       />
+
+      {exportError && <CrmToast variant="error" title="Export failed" description={exportError} onDismiss={() => setExportError(null)} />}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard label="Lead Conversion Rate" value={`${r.leadConversionRatePct ?? 0}%`} hint={`${r.convertedLeads} / ${r.totalLeads} leads converted`} accent="teal" />

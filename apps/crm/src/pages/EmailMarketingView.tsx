@@ -5,6 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, CheckCircle2, Eye, Pause, RefreshCw, Send, ShieldAlert, Users } from "lucide-react";
 import {
   Drawer,
+  ErrorState,
+  LoadingSkeleton,
   PrimaryButton,
   SecondaryButton,
   SelectField,
@@ -53,11 +55,18 @@ export default function EmailMarketingView() {
   const [confirmSuppressEmail, setConfirmSuppressEmail] = useState<string | null>(null);
   const [confirmBounceTarget, setConfirmBounceTarget] = useState<{ delivery: EmailDeliveryRecord; complaint: boolean } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const { data: templates = [] } = useQuery({ queryKey: ["crm", "templates"], queryFn: apiClient.crm.getTemplates });
-  const { data: segments = [] } = useQuery({ queryKey: ["crm", "segments"], queryFn: apiClient.crm.getSegments });
-  const { data: campaigns = [] } = useQuery({ queryKey: ["crm", "campaigns"], queryFn: apiClient.crm.getCampaigns });
+  const { data: segments = [], isLoading: loadingSegments, isError: segmentsError, refetch: refetchSegments } = useQuery({
+    queryKey: ["crm", "segments"],
+    queryFn: apiClient.crm.getSegments,
+  });
+  const { data: campaigns = [], isLoading: loadingCampaigns, isError: campaignsError, refetch: refetchCampaigns } = useQuery({
+    queryKey: ["crm", "campaigns"],
+    queryFn: apiClient.crm.getCampaigns,
+  });
   const { data: suppressions = [] } = useQuery({ queryKey: ["crm", "suppressions"], queryFn: apiClient.crm.getSuppressions });
   const { data: diagnostics } = useQuery({ queryKey: ["crm", "email-diagnostics"], queryFn: apiClient.crm.getEmailDiagnostics });
   const { data: deliveries = [] } = useQuery({
@@ -105,7 +114,7 @@ export default function EmailMarketingView() {
                 ) : (
                   <ShieldAlert className="h-3.5 w-3.5 text-[#F59E0B]" />
                 )}
-                Webhook Svix Secret: {diagnostics.webhookSecretConfigured ? "Verified" : "Unconfigured"}
+                Webhook Svix Secret: {diagnostics.webhookSecretConfigured ? "Verified" : "Unconfigured (Fail-Closed: webhooks rejected until RESEND_WEBHOOK_SECRET is set)"}
               </span>
               <span className="font-mono text-[#94A3B8]">
                 From: {diagnostics.fromEmail} • Reply-To: {diagnostics.defaultReplyTo}
@@ -161,20 +170,29 @@ export default function EmailMarketingView() {
                 if (segCountry.trim()) criteriaJson.country = segCountry.trim();
                 if (segIndustry.trim()) criteriaJson.industry = segIndustry.trim();
                 if (segLifecycle) criteriaJson.lifecycleStage = segLifecycle;
-                await apiClient.crm.createSegment({
-                  name: segName.trim(),
-                  filterDescription: segFilter,
-                  criteriaJson,
-                });
-                setSegName("");
-                setSegCountry("");
-                setSegIndustry("");
-                setSegLifecycle("");
-                await qc.invalidateQueries({ queryKey: ["crm"] });
-                setToast({ variant: "success", title: "Audience segment saved", description: "Evaluates consented & non-suppressed contacts." });
+                if (busyAction) return;
+                setBusyAction("segment");
+                try {
+                  await apiClient.crm.createSegment({
+                    name: segName.trim(),
+                    filterDescription: segFilter,
+                    criteriaJson,
+                  });
+                  setSegName("");
+                  setSegCountry("");
+                  setSegIndustry("");
+                  setSegLifecycle("");
+                  await qc.invalidateQueries({ queryKey: ["crm"] });
+                  setToast({ variant: "success", title: "Audience segment saved", description: "Evaluates consented & non-suppressed contacts." });
+                } catch (err) {
+                  setToast({ variant: "error", title: "Segment failed", description: extractErrorMessage(err, "Check segment fields.") });
+                } finally {
+                  setBusyAction(null);
+                }
               }}
+              disabled={busyAction === "segment"}
             >
-              Add Segment
+              {busyAction === "segment" ? "Saving..." : "Add Segment"}
             </PrimaryButton>
           </div>
           <div className="sm:col-span-6">
@@ -182,6 +200,15 @@ export default function EmailMarketingView() {
           </div>
         </div>
 
+        {loadingSegments ? (
+          <LoadingSkeleton rows={2} />
+        ) : segmentsError ? (
+          <ErrorState description="Failed to load audience segments." onRetry={() => void refetchSegments()} />
+        ) : segments.length === 0 ? (
+          <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 text-center text-xs text-[#94A3B8]">
+            No custom audience segments configured yet. Campaigns will default to all consented, non-suppressed contacts.
+          </div>
+        ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {segments.map((s) => (
             <div key={s.id} className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-5">
@@ -201,6 +228,7 @@ export default function EmailMarketingView() {
             </div>
           ))}
         </div>
+        )}
       </div>
 
       {/* Campaign & Template Composer + Live Sanitized Preview */}
@@ -218,21 +246,29 @@ export default function EmailMarketingView() {
               />
               <SecondaryButton
                 type="button"
+                disabled={busyAction === "template"}
                 onClick={async () => {
-                  if (!tplName.trim() || !subject.trim()) return;
-                  await apiClient.crm.createTemplate({
-                    name: tplName.trim(),
-                    subject,
-                    htmlBody,
-                    plainTextBody,
-                    category: "PRODUCT_UPDATE",
-                  });
-                  setTplName("");
-                  await qc.invalidateQueries({ queryKey: ["crm", "templates"] });
-                  setToast({ variant: "success", title: "Template saved", description: "Sanitized HTML and plain text stored." });
+                  if (!tplName.trim() || !subject.trim() || busyAction) return;
+                  setBusyAction("template");
+                  try {
+                    await apiClient.crm.createTemplate({
+                      name: tplName.trim(),
+                      subject,
+                      htmlBody,
+                      plainTextBody,
+                      category: "PRODUCT_UPDATE",
+                    });
+                    setTplName("");
+                    await qc.invalidateQueries({ queryKey: ["crm", "templates"] });
+                    setToast({ variant: "success", title: "Template saved", description: "Sanitized HTML and plain text stored." });
+                  } catch (err) {
+                    setToast({ variant: "error", title: "Template save failed", description: extractErrorMessage(err, "Check template fields.") });
+                  } finally {
+                    setBusyAction(null);
+                  }
                 }}
               >
-                Save Template
+                {busyAction === "template" ? "Saving..." : "Save Template"}
               </SecondaryButton>
             </div>
           </div>
@@ -281,29 +317,38 @@ export default function EmailMarketingView() {
             </div>
             <PrimaryButton
               type="button"
+              disabled={busyAction === "campaign"}
               onClick={async () => {
                 if (!name.trim() || !subject.trim()) {
                   setToast({ variant: "error", title: "Missing fields", description: "Campaign name and subject are required." });
                   return;
                 }
-                await apiClient.crm.createCampaign({
-                  name: name.trim(),
-                  subject: subject.trim(),
-                  htmlBody,
-                  plainTextBody,
-                  fromName,
-                  replyTo,
-                  templateId: templateId || null,
-                  segmentId: segmentId || null,
-                  scheduledFor: scheduledFor ? new Date(scheduledFor).toISOString() : null,
-                });
-                setName("");
-                setScheduledFor("");
-                await qc.invalidateQueries({ queryKey: ["crm"] });
-                setToast({ variant: "success", title: "Campaign saved", description: "Ready for test send, scheduling, or dispatch." });
+                if (busyAction) return;
+                setBusyAction("campaign");
+                try {
+                  await apiClient.crm.createCampaign({
+                    name: name.trim(),
+                    subject: subject.trim(),
+                    htmlBody,
+                    plainTextBody,
+                    fromName,
+                    replyTo,
+                    templateId: templateId || null,
+                    segmentId: segmentId || null,
+                    scheduledFor: scheduledFor ? new Date(scheduledFor).toISOString() : null,
+                  });
+                  setName("");
+                  setScheduledFor("");
+                  await qc.invalidateQueries({ queryKey: ["crm"] });
+                  setToast({ variant: "success", title: "Campaign saved", description: "Ready for test send, scheduling, or dispatch." });
+                } catch (err) {
+                  setToast({ variant: "error", title: "Create failed", description: extractErrorMessage(err, "Could not create campaign.") });
+                } finally {
+                  setBusyAction(null);
+                }
               }}
             >
-              Create Campaign
+              {busyAction === "campaign" ? "Saving..." : "Create Campaign"}
             </PrimaryButton>
           </div>
         </div>
@@ -333,6 +378,15 @@ export default function EmailMarketingView() {
             className="w-72 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs text-[#E8EDF2]"
           />
         </div>
+        {loadingCampaigns ? (
+          <LoadingSkeleton rows={3} />
+        ) : campaignsError ? (
+          <ErrorState description="Failed to load email campaigns." onRetry={() => void refetchCampaigns()} />
+        ) : campaigns.length === 0 ? (
+          <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-8 text-center text-xs text-[#94A3B8]">
+            No email campaigns authored yet. Compose a campaign above to stage test sends and consented broadcasts.
+          </div>
+        ) : (
         <div className="divide-y divide-[#26313B] overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
           {campaigns.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
@@ -353,25 +407,39 @@ export default function EmailMarketingView() {
                 {testEmail.trim() && (
                   <SecondaryButton
                     type="button"
+                    disabled={busyAction === `test-${c.id}`}
                     onClick={async () => {
+                      if (busyAction) return;
+                      setBusyAction(`test-${c.id}`);
                       try {
                         await apiClient.crm.sendTestCampaign(c.id, testEmail.trim());
                         setToast({ variant: "success", title: "Test email dispatched", description: `Sent [TEST] to ${testEmail.trim()}.` });
                       } catch (err) {
                         setToast({ variant: "error", title: "Test failed", description: extractErrorMessage(err, "Check email address.") });
+                      } finally {
+                        setBusyAction(null);
                       }
                     }}
                   >
-                    Send Test
+                    {busyAction === `test-${c.id}` ? "Sending..." : "Send Test"}
                   </SecondaryButton>
                 )}
                 {(c.failedCount ?? c.bouncedCount) > 0 && (
                   <SecondaryButton
                     type="button"
+                    disabled={busyAction === `retry-${c.id}`}
                     onClick={async () => {
-                      await apiClient.crm.retryFailedDeliveries(c.id);
-                      await qc.invalidateQueries({ queryKey: ["crm"] });
-                      setToast({ variant: "success", title: "Retry dispatched" });
+                      if (busyAction) return;
+                      setBusyAction(`retry-${c.id}`);
+                      try {
+                        await apiClient.crm.retryFailedDeliveries(c.id);
+                        await qc.invalidateQueries({ queryKey: ["crm"] });
+                        setToast({ variant: "success", title: "Retry dispatched" });
+                      } catch (err) {
+                        setToast({ variant: "error", title: "Retry failed", description: extractErrorMessage(err, "Try again.") });
+                      } finally {
+                        setBusyAction(null);
+                      }
                     }}
                   >
                     <RefreshCw className="mr-1 h-3.5 w-3.5" /> Retry Failed
@@ -380,11 +448,20 @@ export default function EmailMarketingView() {
                 {c.status === "DRAFT" && (
                   <SecondaryButton
                     type="button"
+                    disabled={busyAction === `sched-${c.id}`}
                     onClick={async () => {
-                      const inOneHour = new Date(Date.now() + 3600_000).toISOString();
-                      await apiClient.crm.scheduleCampaign(c.id, inOneHour);
-                      await qc.invalidateQueries({ queryKey: ["crm"] });
-                      setToast({ variant: "info", title: "Campaign scheduled (+1h)" });
+                      if (busyAction) return;
+                      setBusyAction(`sched-${c.id}`);
+                      try {
+                        const inOneHour = new Date(Date.now() + 3600_000).toISOString();
+                        await apiClient.crm.scheduleCampaign(c.id, inOneHour);
+                        await qc.invalidateQueries({ queryKey: ["crm"] });
+                        setToast({ variant: "info", title: "Campaign scheduled (+1h)" });
+                      } catch (err) {
+                        setToast({ variant: "error", title: "Schedule failed", description: extractErrorMessage(err, "Try again.") });
+                      } finally {
+                        setBusyAction(null);
+                      }
                     }}
                   >
                     <CalendarClock className="mr-1 h-3.5 w-3.5" /> Schedule +1h
@@ -393,10 +470,19 @@ export default function EmailMarketingView() {
                 {c.status === "SCHEDULED" && (
                   <SecondaryButton
                     type="button"
+                    disabled={busyAction === `pause-${c.id}`}
                     onClick={async () => {
-                      await apiClient.crm.pauseCampaign(c.id);
-                      await qc.invalidateQueries({ queryKey: ["crm"] });
-                      setToast({ variant: "info", title: "Campaign paused" });
+                      if (busyAction) return;
+                      setBusyAction(`pause-${c.id}`);
+                      try {
+                        await apiClient.crm.pauseCampaign(c.id);
+                        await qc.invalidateQueries({ queryKey: ["crm"] });
+                        setToast({ variant: "info", title: "Campaign paused" });
+                      } catch (err) {
+                        setToast({ variant: "error", title: "Pause failed", description: extractErrorMessage(err, "Try again.") });
+                      } finally {
+                        setBusyAction(null);
+                      }
                     }}
                   >
                     <Pause className="mr-1 h-3.5 w-3.5" /> Pause
@@ -412,6 +498,7 @@ export default function EmailMarketingView() {
             </div>
           ))}
         </div>
+        )}
       </div>
 
       {/* Suppression Registry */}
@@ -555,7 +642,7 @@ export default function EmailMarketingView() {
         }
         confirmLabel="Dispatch Campaign Now"
         busy={confirmBusy}
-        onCancel={() => setConfirmSendCampaign(null)}
+        onCancel={() => { if (!confirmBusy) setConfirmSendCampaign(null); }}
         onConfirm={async () => {
           if (!confirmSendCampaign) return;
           setConfirmBusy(true);
@@ -587,7 +674,7 @@ export default function EmailMarketingView() {
         confirmLabel="Suppress Address"
         destructive
         busy={confirmBusy}
-        onCancel={() => setConfirmSuppressEmail(null)}
+        onCancel={() => { if (!confirmBusy) setConfirmSuppressEmail(null); }}
         onConfirm={async () => {
           if (!confirmSuppressEmail) return;
           setConfirmBusy(true);
@@ -597,6 +684,8 @@ export default function EmailMarketingView() {
             setConfirmSuppressEmail(null);
             await qc.invalidateQueries({ queryKey: ["crm"] });
             setToast({ variant: "success", title: "Added to suppression list" });
+          } catch (err) {
+            setToast({ variant: "error", title: "Suppression failed", description: extractErrorMessage(err, "Check email address.") });
           } finally {
             setConfirmBusy(false);
           }
@@ -628,6 +717,8 @@ export default function EmailMarketingView() {
               title: complaint ? "Recorded complaint" : "Recorded hard bounce",
               description: `${delivery.recipientEmail} updated.`,
             });
+          } catch (err) {
+            setToast({ variant: "error", title: "Update failed", description: extractErrorMessage(err, "Try again.") });
           } finally {
             setConfirmBusy(false);
           }

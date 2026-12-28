@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import React, { useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -71,12 +71,13 @@ export function StatusBadge({
   label,
   tone,
 }: {
-  status: string;
+  status?: string | null;
   label?: string;
   tone?: StatusTone;
 }) {
-  const mapped = STATUS_MAP[status.toUpperCase()] || {
-    label: status.replace(/_/g, " "),
+  const safeStatus = (status || "UNKNOWN").toString();
+  const mapped = STATUS_MAP[safeStatus.toUpperCase()] || {
+    label: safeStatus.replace(/_/g, " "),
     tone: "neutral" as StatusTone,
   };
   const finalTone = tone || mapped.tone;
@@ -797,11 +798,15 @@ export function ExtractionField({
   onChange?: (val: string) => void;
   mono?: boolean;
 }) {
+  const inputId = useId();
   return (
     <div>
-      <label className="block text-[11px] font-medium text-[#94A3B8]">{label}</label>
+      <label htmlFor={editable && onChange ? inputId : undefined} className="block text-[11px] font-medium text-[#94A3B8]">
+        {label}
+      </label>
       {editable && onChange ? (
         <input
+          id={inputId}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={`mt-1 w-full rounded border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2] focus:border-[#007A74] focus:outline-none ${

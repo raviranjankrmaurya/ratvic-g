@@ -5,16 +5,24 @@ package in.ratvic.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import in.ratvic.config.AiStackStartupValidator;
 import in.ratvic.config.RatvicProperties;
+import in.ratvic.domain.InfrastructureHealthCheckEntity;
 import in.ratvic.domain.OrganizationMemberEntity;
+import in.ratvic.repository.ConfigurationChangeHistoryRepository;
+import in.ratvic.repository.InfrastructureHealthCheckRepository;
 import in.ratvic.repository.OrganizationMemberRepository;
+import in.ratvic.repository.SystemConfigurationRepository;
 import in.ratvic.security.CorrelationIdFilter;
 import in.ratvic.service.AiStackProbeSupport.ProbeSnapshot;
 import in.ratvic.service.AiStackProbeSupport.ServiceCircuitBreaker;
@@ -246,14 +254,23 @@ class InfrastructureHealthAndGatewayTest {
     @Test
     void startupValidatorRejectsMissingSecretLocalhostAndPlainPublicHttpInProdAndCircuitBreakerTrips()
             throws Exception {
-        // Default disabled flags pass cleanly even in prod profile
-        RatvicProperties disabledProps = new RatvicProperties();
-        MockEnvironment prodEnv = new MockEnvironment().withProperty("dummy", "1");
+        // Missing or default JWT secret is rejected in prod profile
+        RatvicProperties missingJwtProps = new RatvicProperties();
+        MockEnvironment prodEnv = new MockEnvironment()
+                .withProperty("JWT_SECRET", "prod-test-strong-secret-minimum-32-characters-long");
         prodEnv.setActiveProfiles("prod");
+        assertThatThrownBy(() -> new AiStackStartupValidator(missingJwtProps, prodEnv).afterSingletonsInstantiated())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("JWT_SECRET");
+
+        // Default disabled flags pass cleanly when valid JWT secret is set in prod profile
+        RatvicProperties disabledProps = new RatvicProperties();
+        disabledProps.getJwt().setSecret("prod-test-strong-secret-minimum-32-characters-long");
         new AiStackStartupValidator(disabledProps, prodEnv).afterSingletonsInstantiated();
 
         // Public plain HTTP rejected in production
         RatvicProperties plainPublicHttp = new RatvicProperties();
+        plainPublicHttp.getJwt().setSecret("prod-test-strong-secret-minimum-32-characters-long");
         plainPublicHttp.getDocling().setEnabled(true);
         plainPublicHttp.getDocling().setBaseUrl("http://ratvic-docling-worker-free.onrender.com");
         plainPublicHttp.getDocling().setInternalSecret("doc-secret-32");
@@ -263,6 +280,7 @@ class InfrastructureHealthAndGatewayTest {
 
         // Public HTTPS + single-label private hostnames pass
         RatvicProperties validProd = new RatvicProperties();
+        validProd.getJwt().setSecret("prod-test-strong-secret-minimum-32-characters-long");
         validProd.getDocling().setEnabled(true);
         validProd.getDocling().setBaseUrl("https://ratvic-docling-worker-free.onrender.com");
         validProd.getDocling().setInternalSecret("doc-secret-32");
@@ -303,6 +321,183 @@ class InfrastructureHealthAndGatewayTest {
             MDC.remove(CorrelationIdFilter.MDC_KEY);
             server.stop(0);
         }
+    }
+
+    @Test
+    void runSingleHealthProbeExecutesOnlyTargetServiceAndSkipsUnrelatedProbes() {
+        SystemConfigurationRepository cfgRepo = mock(SystemConfigurationRepository.class);
+        ConfigurationChangeHistoryRepository histRepo = mock(ConfigurationChangeHistoryRepository.class);
+        InfrastructureHealthCheckRepository healthRepo = mock(InfrastructureHealthCheckRepository.class);
+        when(healthRepo.findById(anyString())).thenReturn(Optional.empty());
+        when(healthRepo.save(any(InfrastructureHealthCheckEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        RustEngineClient rustClient = mock(RustEngineClient.class);
+        DoclingClient doclingClient = mock(DoclingClient.class);
+        AgentOrchestratorClient orchClient = mock(AgentOrchestratorClient.class);
+        LiteLlmGatewayClient llmClient = mock(LiteLlmGatewayClient.class);
+        when(doclingClient.probeHealth(anyBoolean())).thenReturn(new ProbeSnapshot(
+                "DISABLED", false, false, "http://localhost:8091", 0L,
+                "DISABLED_BY_FLAG", "NOT_DEPLOYED_DISABLED", "Docling disabled.", Map.of()));
+
+        AdminSystemHealthService service = new AdminSystemHealthService(
+                cfgRepo,
+                histRepo,
+                healthRepo,
+                rustClient,
+                new RatvicProperties(),
+                Optional.empty(),
+                mock(JdbcTemplate.class),
+                mock(AuditService.class),
+                new ObjectMapper());
+        service.setAiStackClients(doclingClient, orchClient, llmClient);
+
+        Map<String, Object> result = service.runSingleHealthProbe("DOCLING_DOCUMENT_WORKER");
+        assertThat(result.get("serviceName")).isEqualTo("DOCLING_DOCUMENT_WORKER");
+        assertThat(result.get("status")).isEqualTo("DISABLED");
+
+        verify(doclingClient, times(1)).probeHealth(anyBoolean());
+        verify(orchClient, never()).probeHealth(anyBoolean());
+        verify(llmClient, never()).probeHealth(anyBoolean());
+        verify(rustClient, never()).probeHealth();
+
+        assertThatThrownBy(() -> service.runSingleHealthProbe("NON_EXISTENT_SERVICE"))
+                .isInstanceOf(ApiException.class)
+                .hasFieldOrPropertyWithValue("code", "SERVICE_PROBE_NOT_FOUND");
+    }
+
+    @Test
+    void circuitBreakerAllowsOnlyOneHalfOpenProbeAndProdDiagnosticsAvoidLocalhostRedis() throws Exception {
+        // Half-open circuit breaker lets only one caller probe after cooldown
+        ServiceCircuitBreaker cb = new ServiceCircuitBreaker("HALF_OPEN_TEST", 2, 5_000L);
+        cb.recordFailure();
+        cb.recordFailure();
+        assertThat(cb.isOpen()).isTrue();
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                cb, "openedAtEpochMs", System.currentTimeMillis() - 6_000L);
+        assertThat(cb.allowExecution()).isTrue();
+        assertThat(cb.allowExecution()).isFalse();
+        cb.recordSuccess();
+        assertThat(cb.isOpen()).isFalse();
+        assertThat(cb.allowExecution()).isTrue();
+
+        SystemConfigurationRepository cfgRepo = mock(SystemConfigurationRepository.class);
+        ConfigurationChangeHistoryRepository histRepo = mock(ConfigurationChangeHistoryRepository.class);
+        InfrastructureHealthCheckRepository healthRepo = mock(InfrastructureHealthCheckRepository.class);
+        when(healthRepo.findById(anyString())).thenReturn(Optional.empty());
+        when(healthRepo.save(any(InfrastructureHealthCheckEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var redisFactory = mock(org.springframework.data.redis.connection.RedisConnectionFactory.class);
+        RatvicProperties props = new RatvicProperties();
+        props.getResend().setApiKey("re_live_configured_only");
+        props.getResend().setWebhookSecret("");
+
+        AdminSystemHealthService service = new AdminSystemHealthService(
+                cfgRepo,
+                histRepo,
+                healthRepo,
+                mock(RustEngineClient.class),
+                props,
+                Optional.of(redisFactory),
+                mock(JdbcTemplate.class),
+                mock(AuditService.class),
+                new ObjectMapper());
+        MockEnvironment prodEnv = new MockEnvironment().withProperty("spring.data.redis.url", "redis://localhost:6379");
+        prodEnv.setActiveProfiles("prod");
+        service.setSpringEnvironment(prodEnv);
+
+        Map<String, Object> redisResult = service.runSingleHealthProbe("REDIS_CACHE");
+        assertThat(redisResult.get("status")).isEqualTo("DISABLED");
+        assertThat(redisResult.get("deploymentMode")).isEqualTo("IN_MEMORY_FALLBACK");
+        verify(redisFactory, never()).getConnection();
+
+        Map<String, Object> resendResult = service.runSingleHealthProbe("EMAIL_PROVIDER_RESEND");
+        assertThat(resendResult.get("status")).isEqualTo("DEGRADED");
+        assertThat(resendResult.get("configurationStatus")).isEqualTo("MISSING_WEBHOOK_SECRET");
+
+        // Unwired optional AI client returns DISABLED cleanly (never 404 SERVICE_PROBE_NOT_FOUND)
+        Map<String, Object> unwiredDocling = service.runSingleHealthProbe("DOCLING_DOCUMENT_WORKER");
+        assertThat(unwiredDocling.get("status")).isEqualTo("DISABLED");
+        assertThat(unwiredDocling.get("deploymentMode")).isEqualTo("NOT_DEPLOYED_DISABLED");
+    }
+
+    @Test
+    void halfOpenProbeReleasesOnNon5xxOrDegradedAndLiteLlmCompleteDoesNotRetryReadTimeoutAndLangfuseRequiresPublicKey()
+            throws Exception {
+        // 1. Docling 401/DEGRADED during HALF_OPEN must NOT permanently wedge circuit breaker
+        AtomicInteger healthStep = new AtomicInteger(0);
+        HttpServer doclingSrv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        doclingSrv.createContext("/health", ex -> {
+            int step = healthStep.incrementAndGet();
+            if (step <= 2) {
+                writeJson(ex, 503, "{\"status\":\"DOWN\"}");
+            } else if (step == 3) {
+                writeJson(ex, 401, "{\"status\":\"UNAUTHORIZED\"}");
+            } else {
+                writeJson(ex, 200, "{\"status\":\"UP\",\"doclingReady\":true,\"authConfigured\":true}");
+            }
+        });
+        doclingSrv.start();
+        try {
+            RatvicProperties p = new RatvicProperties();
+            p.getDocling().setEnabled(true);
+            p.getDocling().setBaseUrl("http://127.0.0.1:" + doclingSrv.getAddress().getPort());
+            p.getDocling().setInternalSecret("sec");
+            p.getDocling().setMaxRetries(0);
+            DoclingClient client = new DoclingClient(p);
+
+            // Trip circuit breaker CLOSED -> OPEN
+            assertThat(client.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_UNAVAILABLE);
+            assertThat(client.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_UNAVAILABLE);
+            // Force cooldown elapsed -> OPEN -> HALF_OPEN -> step 3 returns 401 MISCONFIGURED -> must release probe lock
+            Object cb = org.springframework.test.util.ReflectionTestUtils.getField(client, "circuitBreaker");
+            org.springframework.test.util.ReflectionTestUtils.setField(cb, "openedAtEpochMs", System.currentTimeMillis() - 35_000L);
+            assertThat(client.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_MISCONFIGURED);
+            // Next call step 4 MUST proceed and recover to HEALTHY (not wedged in HALF_OPEN)
+            assertThat(client.probeHealth(false).status()).isEqualTo(AiStackProbeSupport.STATUS_HEALTHY);
+        } finally {
+            doclingSrv.stop(0);
+        }
+
+        // 2. LiteLLM complete() executes a single POST attempt (does not retry read timeouts even with maxRetries=2)
+        AtomicInteger completionAttempts = new AtomicInteger(0);
+        HttpServer slowLlm = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        slowLlm.createContext("/v1/chat/completions", ex -> {
+            completionAttempts.incrementAndGet();
+            try {
+                Thread.sleep(1500L);
+            } catch (InterruptedException ignored) {
+            }
+            writeJson(ex, 200, "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}");
+        });
+        slowLlm.start();
+        try {
+            RatvicProperties lp = new RatvicProperties();
+            lp.getLiteLlm().setEnabled(true);
+            lp.getLiteLlm().setBaseUrl("http://127.0.0.1:" + slowLlm.getAddress().getPort());
+            lp.getLiteLlm().setMasterKey("sk-master");
+            lp.getLiteLlm().setTimeoutMs(1000);
+            lp.getLiteLlm().setMaxRetries(2);
+            LiteLlmGatewayClient llm = new LiteLlmGatewayClient(lp);
+            assertThatThrownBy(() -> llm.complete("OPENAI", "gpt-4o-mini", "sk-tenant", "hi", 16))
+                    .isInstanceOf(RuntimeException.class);
+            assertThat(completionAttempts.get()).isEqualTo(1);
+        } finally {
+            slowLlm.stop(0);
+        }
+
+        // 3. AiStackStartupValidator rejects enabled Langfuse missing LANGFUSE_PUBLIC_KEY in prod
+        RatvicProperties badLangfuse = new RatvicProperties();
+        badLangfuse.getCookies().setSecure(true);
+        badLangfuse.getJwt().setSecret("prod-strong-jwt-secret-minimum-32-chars-ok");
+        badLangfuse.getLangfuse().setEnabled(true);
+        badLangfuse.getLangfuse().setBaseUrl("https://cloud.langfuse.com");
+        badLangfuse.getLangfuse().setSecretKey("sk-lf-secret");
+        badLangfuse.getLangfuse().setPublicKey("");
+        MockEnvironment prodEnv = new MockEnvironment();
+        prodEnv.setActiveProfiles("prod");
+        assertThatThrownBy(() -> new AiStackStartupValidator(badLangfuse, prodEnv).afterSingletonsInstantiated())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("LANGFUSE_PUBLIC_KEY");
     }
 
     private static void writeJson(com.sun.net.httpserver.HttpExchange ex, int status, String body)

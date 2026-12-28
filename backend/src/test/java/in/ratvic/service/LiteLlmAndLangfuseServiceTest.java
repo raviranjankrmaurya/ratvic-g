@@ -38,5 +38,13 @@ class LiteLlmAndLangfuseServiceTest {
                 .doesNotContain("sk-abc123456789")
                 .contains("[REDACTED_EMAIL]")
                 .contains("[REDACTED_SECRET]");
+
+        // Per-org redactPii=true overrides global redactPrompts=false
+        props.getLangfuse().setRedactPrompts(false);
+        Map<String, Object> perOrgMasked = service.sanitizeMetadata(
+                Map.of("note", "Contact cfo@acme.in"), true);
+        assertThat(String.valueOf(perOrgMasked.get("note")))
+                .doesNotContain("cfo@acme.in")
+                .contains("[REDACTED_EMAIL]");
     }
 }

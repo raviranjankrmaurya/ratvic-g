@@ -93,6 +93,7 @@ services:
       COOKIE_SECURE: "false"
       COOKIE_SAME_SITE: Lax
       JWT_SECRET: local-dev-ratvic-jwt-signing-secret-minimum-32-bytes-long
+      RATVIC_CREDENTIAL_ENCRYPTION_KEY: ${RATVIC_CREDENTIAL_ENCRYPTION_KEY:-}
       RESEND_API_KEY: ""
       RATVIC_DOCLING_ENABLED: ${RATVIC_DOCLING_ENABLED:-false}
       RATVIC_DOCLING_URL: http://docling-worker:8091

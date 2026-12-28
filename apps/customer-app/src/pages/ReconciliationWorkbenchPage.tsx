@@ -73,16 +73,25 @@ export default function ReconciliationWorkbenchPage() {
   const [priceTol, setPriceTol] = useState("0.50");
   const [qtyTol, setQtyTol] = useState("0.00");
   const [taxTol, setTaxTol] = useState("1.00");
+  const [poTaxTotal, setPoTaxTotal] = useState("0");
+  const [invTaxTotal, setInvTaxTotal] = useState("0");
   const [poLines, setPoLines] = useState<LineItemInput[]>(DEFAULT_PO_LINES);
   const [invoiceLines, setInvoiceLines] = useState<LineItemInput[]>(DEFAULT_INV_LINES);
 
   const [submitting, setSubmitting] = useState(false);
+  const [decidingRunId, setDecidingRunId] = useState<string | null>(null);
   const [previewResult, setPreviewResult] = useState<ReconcileResponse | null>(null);
   const [inspectRun, setInspectRun] = useState<ReconciliationRunRecord | null>(null);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [notesById, setNotesById] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<{ variant: "success" | "error"; title: string; msg: string } | null>(null);
+
+  const { data: org } = useQuery({
+    queryKey: ["app", "organization"],
+    queryFn: apiClient.app.getOrganization,
+  });
+  const canApprove = ["OWNER", "ADMIN"].includes((org?.memberRole || "").toUpperCase());
 
   const { data: runs = [], isLoading, error, refetch } = useQuery({
     queryKey: ["app", "reconciliations"],
@@ -103,9 +112,11 @@ export default function ReconciliationWorkbenchPage() {
     if (doc.documentType === "PURCHASE_ORDER") {
       setPoNumber(doc.documentNumber);
       setPoLines(lines);
+      setPoTaxTotal(String(doc.taxTotal ?? 0));
     } else {
       setInvNumber(doc.documentNumber);
       setInvoiceLines(lines);
+      setInvTaxTotal(String(doc.taxTotal ?? 0));
     }
     setToast({
       variant: "success",
@@ -147,8 +158,6 @@ export default function ReconciliationWorkbenchPage() {
   };
 
   const buildPayload = () => {
-    const poSub = poLines.reduce((acc, l) => acc + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0);
-    const invSub = invoiceLines.reduce((acc, l) => acc + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0);
     return {
       tenantId: "active-org",
       purchaseOrderNumber: poNumber.trim(),
@@ -159,8 +168,8 @@ export default function ReconciliationWorkbenchPage() {
       taxToleranceAbs: Number(taxTol) || 0,
       poLines,
       invoiceLines,
-      poTaxTotal: Number((poSub * 0.18).toFixed(2)),
-      invoiceTaxTotal: Number((invSub * 0.18).toFixed(2)),
+      poTaxTotal: Number(poTaxTotal) || 0,
+      invoiceTaxTotal: Number(invTaxTotal) || 0,
     };
   };
 
@@ -235,7 +244,7 @@ export default function ReconciliationWorkbenchPage() {
         purchaseOrderDocumentId: selectedPoDocumentId,
         invoiceDocumentId: selectedInvoiceDocumentId,
         goodsReceiptDocumentId: selectedGrnDocumentId || undefined,
-        idempotencyKey: `pair-${selectedPoDocumentId}-${selectedInvoiceDocumentId}-${selectedGrnDocumentId || "no-grn"}`,
+        idempotencyKey: `pair-${selectedPoDocumentId}-${selectedInvoiceDocumentId}-${selectedGrnDocumentId || "no-grn"}-p${priceTol}-q${qtyTol}-t${taxTol}`,
         unitPriceTolerancePct: Number(priceTol),
         quantityTolerancePct: Number(qtyTol),
         taxToleranceAbs: Number(taxTol),
@@ -258,6 +267,7 @@ export default function ReconciliationWorkbenchPage() {
   };
 
   const handleDecision = async (run: ReconciliationRunRecord, decision: "APPROVED" | "REJECTED" | "REQUEST_CHANGES") => {
+    if (decidingRunId) return;
     const note = (notesById[run.id] || "").trim();
     if (decision !== "APPROVED" && !note) {
       setToast({
@@ -267,6 +277,7 @@ export default function ReconciliationWorkbenchPage() {
       });
       return;
     }
+    setDecidingRunId(run.id);
     try {
       const updated = await apiClient.app.decideApproval(
         run.id,
@@ -286,6 +297,8 @@ export default function ReconciliationWorkbenchPage() {
         title: "Decision failed",
         msg: err instanceof ApiError ? err.message : "Approval failed.",
       });
+    } finally {
+      setDecidingRunId(null);
     }
   };
 
@@ -489,10 +502,12 @@ export default function ReconciliationWorkbenchPage() {
           <p className="text-[10px] leading-4 text-[#94A3B8] md:col-span-4">Only CLEAN original files with HUMAN_VERIFIED extraction are eligible. Attach a Goods Receipt for strict 3-way quantity checks. Exact matches still enter human approval; this action never pays invoices or writes to an ERP.</p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid gap-4 sm:grid-cols-4 lg:grid-cols-8">
           <TextInput id="r-po" label="PO Number" value={poNumber} onChange={(e) => setPoNumber(e.target.value)} />
           <TextInput id="r-inv" label="Invoice Number" value={invNumber} onChange={(e) => setInvNumber(e.target.value)} />
           <TextInput id="r-ccy" label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} />
+          <TextInput id="r-po-tax" label="PO Tax Total" type="number" step="0.01" value={poTaxTotal} onChange={(e) => setPoTaxTotal(e.target.value)} />
+          <TextInput id="r-inv-tax" label="Inv Tax Total" type="number" step="0.01" value={invTaxTotal} onChange={(e) => setInvTaxTotal(e.target.value)} />
           <TextInput id="r-tol" label="Price Tol %" type="number" step="0.01" value={priceTol} onChange={(e) => setPriceTol(e.target.value)} />
           <TextInput id="r-qtol" label="Qty Tol %" type="number" step="0.01" value={qtyTol} onChange={(e) => setQtyTol(e.target.value)} />
           <TextInput id="r-ttol" label="Tax Tol (Abs)" type="number" step="0.01" value={taxTol} onChange={(e) => setTaxTol(e.target.value)} />
@@ -518,12 +533,12 @@ export default function ReconciliationWorkbenchPage() {
               </button>
             </div>
             {poLines.map((line, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+              <div key={idx} className="grid grid-cols-1 gap-2 items-center sm:grid-cols-12">
                 <input
                   aria-label={`PO SKU ${idx + 1}`}
                   value={line.sku}
                   onChange={(e) => updateLine(setPoLines, idx, "sku", e.target.value)}
-                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-4"
                   placeholder="SKU"
                 />
                 <input
@@ -531,7 +546,7 @@ export default function ReconciliationWorkbenchPage() {
                   type="number"
                   value={line.quantity}
                   onChange={(e) => updateLine(setPoLines, idx, "quantity", e.target.value)}
-                  className="col-span-3 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-3"
                   placeholder="Qty"
                 />
                 <input
@@ -540,7 +555,7 @@ export default function ReconciliationWorkbenchPage() {
                   step="0.01"
                   value={line.unitPrice}
                   onChange={(e) => updateLine(setPoLines, idx, "unitPrice", e.target.value)}
-                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-4"
                   placeholder="Unit Price"
                 />
                 <button
@@ -548,7 +563,7 @@ export default function ReconciliationWorkbenchPage() {
                   disabled={poLines.length <= 1}
                   onClick={() => setPoLines((p) => p.filter((_, i) => i !== idx))}
                   aria-label="Remove PO line"
-                  className="col-span-1 flex justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30"
+                  className="flex justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30 sm:col-span-1"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -575,12 +590,12 @@ export default function ReconciliationWorkbenchPage() {
               </button>
             </div>
             {invoiceLines.map((line, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+              <div key={idx} className="grid grid-cols-1 gap-2 items-center sm:grid-cols-12">
                 <input
                   aria-label={`Invoice SKU ${idx + 1}`}
                   value={line.sku}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "sku", e.target.value)}
-                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-4"
                   placeholder="SKU"
                 />
                 <input
@@ -588,7 +603,7 @@ export default function ReconciliationWorkbenchPage() {
                   type="number"
                   value={line.quantity}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "quantity", e.target.value)}
-                  className="col-span-3 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-3"
                   placeholder="Qty"
                 />
                 <input
@@ -597,7 +612,7 @@ export default function ReconciliationWorkbenchPage() {
                   step="0.01"
                   value={line.unitPrice}
                   onChange={(e) => updateLine(setInvoiceLines, idx, "unitPrice", e.target.value)}
-                  className="col-span-4 rounded rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                  className="rounded-xl border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2] sm:col-span-4"
                   placeholder="Unit Price"
                 />
                 <button
@@ -605,7 +620,7 @@ export default function ReconciliationWorkbenchPage() {
                   disabled={invoiceLines.length <= 1}
                   onClick={() => setInvoiceLines((p) => p.filter((_, i) => i !== idx))}
                   aria-label="Remove Invoice line"
-                  className="col-span-1 flex justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30"
+                  className="flex justify-center text-[#94A3B8] hover:text-[#EF4444] disabled:opacity-30 sm:col-span-1"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -770,34 +785,44 @@ export default function ReconciliationWorkbenchPage() {
 
                 {run.approvalStatus === "PENDING_APPROVAL" && (
                   <div className="flex flex-wrap items-center gap-3 border-t border-[#26313B] pt-4">
-                    <input
-                      type="text"
-                      placeholder="Add reviewer note or resolution reason..."
-                      value={notesById[run.id] || ""}
-                      onChange={(e) => setNotesById((p) => ({ ...p, [run.id]: e.target.value }))}
-                      className="min-w-[240px] flex-1 rounded border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#E8EDF2]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleDecision(run, "APPROVED")}
-                      className="inline-flex items-center gap-1.5 rounded border border-[#22C55E] bg-[#22C55E]/15 px-3 py-1.5 text-xs font-medium text-[#22C55E] hover:bg-[#22C55E]/25"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve Exception
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDecision(run, "REQUEST_CHANGES")}
-                      className="inline-flex items-center gap-1.5 rounded border border-[#F59E0B] bg-[#F59E0B]/15 px-3 py-1.5 text-xs font-medium text-[#F59E0B] hover:bg-[#F59E0B]/25"
-                    >
-                      Request Changes
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDecision(run, "REJECTED")}
-                      className="inline-flex items-center gap-1.5 rounded border border-[#EF4444] bg-[#EF4444]/15 px-3 py-1.5 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/25"
-                    >
-                      <XCircle className="h-3.5 w-3.5" /> Reject Invoice
-                    </button>
+                    {canApprove ? (
+                      <>
+                        <input
+                          type="text"
+                          aria-label={`Reviewer note for ${run.invoiceNumber}`}
+                          placeholder="Add reviewer note or resolution reason..."
+                          value={notesById[run.id] || ""}
+                          onChange={(e) => setNotesById((p) => ({ ...p, [run.id]: e.target.value }))}
+                          className="min-w-[240px] flex-1 rounded border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs text-[#E8EDF2]"
+                        />
+                        <button
+                          type="button"
+                          disabled={decidingRunId === run.id}
+                          onClick={() => void handleDecision(run, "APPROVED")}
+                          className="inline-flex items-center gap-1.5 rounded border border-[#22C55E] bg-[#22C55E]/15 px-3 py-1.5 text-xs font-medium text-[#22C55E] hover:bg-[#22C55E]/25 disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" /> {decidingRunId === run.id ? "Saving..." : "Approve Exception"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={decidingRunId === run.id}
+                          onClick={() => void handleDecision(run, "REQUEST_CHANGES")}
+                          className="inline-flex items-center gap-1.5 rounded border border-[#F59E0B] bg-[#F59E0B]/15 px-3 py-1.5 text-xs font-medium text-[#F59E0B] hover:bg-[#F59E0B]/25 disabled:opacity-50"
+                        >
+                          Request Changes
+                        </button>
+                        <button
+                          type="button"
+                          disabled={decidingRunId === run.id}
+                          onClick={() => void handleDecision(run, "REJECTED")}
+                          className="inline-flex items-center gap-1.5 rounded border border-[#EF4444] bg-[#EF4444]/15 px-3 py-1.5 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/25 disabled:opacity-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" /> Reject Invoice
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-xs text-[#94A3B8]">Awaiting workspace Owner or Admin approval decision.</span>
+                    )}
                   </div>
                 )}
               </div>

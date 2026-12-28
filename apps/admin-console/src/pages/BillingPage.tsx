@@ -23,6 +23,7 @@ export function BillingPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingSubChange, setPendingSubChange] = useState<{ id: string; organizationName: string; billingStatus: string } | null>(null);
   const [pendingInvoiceAction, setPendingInvoiceAction] = useState<{ id: string; invoiceNumber: string; action: "MARK_PAID" | "CREDIT" } | null>(null);
+  const [creditAmount, setCreditAmount] = useState("100");
   const [form, setForm] = useState({
     organizationName: "",
     planTier: "ENTERPRISE_VPC",
@@ -64,10 +65,11 @@ export function BillingPage() {
   });
 
   const invoiceAction = useMutation({
-    mutationFn: ({ invoiceId, action, reason }: { invoiceId: string; action: "MARK_PAID" | "CREDIT"; reason?: string }) =>
-      apiClient.admin.invoiceAction(invoiceId, { action, amount: action === "CREDIT" ? 100 : undefined, ...(reason ? { reason } : {}) }),
+    mutationFn: ({ invoiceId, action, amount, reason }: { invoiceId: string; action: "MARK_PAID" | "CREDIT"; amount?: number; reason?: string }) =>
+      apiClient.admin.invoiceAction(invoiceId, { action, amount: action === "CREDIT" ? amount : undefined, ...(reason ? { reason } : {}) }),
     onSuccess: () => {
       setPendingInvoiceAction(null);
+      setCreditAmount("100");
       void qc.invalidateQueries({ queryKey: ["admin-billing-workspace"] });
       void qc.invalidateQueries({ queryKey: ["admin-overview"] });
     },
@@ -100,6 +102,10 @@ export function BillingPage() {
           accent={data.outstandingReceivableUsd > 0 ? "amber" : "mint"}
         />
       </div>
+
+      {(create.isError || updateSub.isError || invoiceAction.isError) && (
+        <QueryErrorBanner error={create.error || updateSub.error || invoiceAction.error} />
+      )}
 
       <FilterToolbar
         search={search}
@@ -186,15 +192,27 @@ export function BillingPage() {
                   <td className="px-4 py-3 font-mono text-[#94A3B8]">{formatMoney(inv.collectedAmount, inv.currency)}</td>
                   <td className="px-4 py-3"><StatusBadge status={inv.status} /></td>
                   <td className="px-4 py-3 text-right">
-                    {inv.status !== "PAID" && (
-                      <PrimaryButton
+                    <div className="inline-flex gap-2">
+                      {inv.status !== "PAID" && (
+                        <PrimaryButton
+                          disabled={invoiceAction.isPending}
+                          onClick={() => setPendingInvoiceAction({ id: inv.id, invoiceNumber: inv.invoiceNumber, action: "MARK_PAID" })}
+                          className="px-2.5 py-1 text-xs"
+                        >
+                          Mark Paid
+                        </PrimaryButton>
+                      )}
+                      <SecondaryButton
                         disabled={invoiceAction.isPending}
-                        onClick={() => setPendingInvoiceAction({ id: inv.id, invoiceNumber: inv.invoiceNumber, action: "MARK_PAID" })}
+                        onClick={() => {
+                          setCreditAmount("100");
+                          setPendingInvoiceAction({ id: inv.id, invoiceNumber: inv.invoiceNumber, action: "CREDIT" });
+                        }}
                         className="px-2.5 py-1 text-xs"
                       >
-                        Mark Paid
-                      </PrimaryButton>
-                    )}
+                        Issue Credit
+                      </SecondaryButton>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -225,11 +243,27 @@ export function BillingPage() {
 
       <Modal open={createOpen} title="Assign Tenant Subscription" onClose={() => setCreateOpen(false)}>
         <div className="space-y-3">
+          {create.isError && <QueryErrorBanner error={create.error} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput id="bill-org" label="Organization Name *" value={form.organizationName} onChange={(e) => setForm({ ...form, organizationName: e.target.value })} />
             <TextInput id="bill-tier" label="Plan Tier" value={form.planTier} onChange={(e) => setForm({ ...form, planTier: e.target.value })} />
+            <TextInput id="bill-code" label="Product Code" value={form.productCode} onChange={(e) => setForm({ ...form, productCode: e.target.value })} />
             <TextInput id="bill-usd" label="Monthly Amount (USD)" type="number" value={form.monthlyUsd} onChange={(e) => setForm({ ...form, monthlyUsd: e.target.value })} />
+            <TextInput id="bill-disc" label="Discount (%)" type="number" value={form.discountPct} onChange={(e) => setForm({ ...form, discountPct: e.target.value })} />
             <TextInput id="bill-seats" label="Seat Limit" type="number" value={form.seatLimit} onChange={(e) => setForm({ ...form, seatLimit: e.target.value })} />
+            <div>
+              <label htmlFor="bill-init-status" className="block text-xs font-medium text-[#E8EDF2]">Billing Status</label>
+              <select
+                id="bill-init-status"
+                value={form.billingStatus}
+                onChange={(e) => setForm({ ...form, billingStatus: e.target.value })}
+                className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
+              >
+                {["TRIAL", "ACTIVE", "PENDING_INVOICE"].map((st) => (
+                  <option key={st} value={st}>{st}</option>
+                ))}
+              </select>
+            </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <SecondaryButton onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
@@ -245,7 +279,8 @@ export function BillingPage() {
         title={`Update Subscription Status: ${pendingSubChange?.organizationName} → ${pendingSubChange?.billingStatus}`}
         description="Changing subscription status alters active MRR calculations and customer billing standing."
         confirmLabel="Update Subscription"
-        onCancel={() => setPendingSubChange(null)}
+        disabled={updateSub.isPending}
+        onCancel={() => { if (!updateSub.isPending) setPendingSubChange(null); }}
         onConfirm={() => {
           if (pendingSubChange) {
             updateSub.mutate({ id: pendingSubChange.id, billingStatus: pendingSubChange.billingStatus });
@@ -257,15 +292,25 @@ export function BillingPage() {
         open={Boolean(pendingInvoiceAction)}
         requireReason
         reasonLabel="Ledger Justification"
-        title={`Record Invoice Payment: ${pendingInvoiceAction?.invoiceNumber}`}
-        description="Marking this invoice PAID updates collected revenue balances in the billing ledger and records an audit event."
-        confirmLabel="Confirm Invoice Paid"
-        onCancel={() => setPendingInvoiceAction(null)}
+        title={
+          pendingInvoiceAction?.action === "CREDIT"
+            ? `Issue Credit Adjustment (${creditAmount || "0"} USD): ${pendingInvoiceAction?.invoiceNumber}`
+            : `Record Invoice Payment: ${pendingInvoiceAction?.invoiceNumber}`
+        }
+        description={
+          pendingInvoiceAction?.action === "CREDIT"
+            ? `Issues a ${creditAmount || "100"} USD credit memo adjustment on this invoice and writes an immutable billing ledger entry.`
+            : "Marking this invoice PAID updates collected revenue balances in the billing ledger and records an audit event."
+        }
+        confirmLabel={pendingInvoiceAction?.action === "CREDIT" ? "Apply Credit Adjustment" : "Confirm Invoice Paid"}
+        disabled={invoiceAction.isPending}
+        onCancel={() => { if (!pendingInvoiceAction || !invoiceAction.isPending) setPendingInvoiceAction(null); }}
         onConfirm={(reason) => {
           if (pendingInvoiceAction) {
             invoiceAction.mutate({
               invoiceId: pendingInvoiceAction.id,
               action: pendingInvoiceAction.action,
+              amount: pendingInvoiceAction.action === "CREDIT" ? Number(creditAmount || "100") : undefined,
               reason,
             });
           }

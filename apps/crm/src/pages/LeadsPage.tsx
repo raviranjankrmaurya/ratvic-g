@@ -44,6 +44,7 @@ export default function LeadsPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [convertTarget, setConvertTarget] = useState<CrmLeadItem | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
+  const [submittingAction, setSubmittingAction] = useState<string | null>(null);
 
   // Create Lead form
   const [fullName, setFullName] = useState("");
@@ -110,16 +111,27 @@ export default function LeadsPage() {
             <SecondaryButton type="button" onClick={() => setImportOpen(true)}>
               <Upload className="mr-1.5 h-3.5 w-3.5" /> Import CSV
             </SecondaryButton>
-            <a
-              href={apiClient.crm.exportLeadsCsvUrl({
-                q: q.trim() || undefined,
-                stage: stageFilter || undefined,
-                priority: priorityFilter || undefined,
-              })}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
+            <SecondaryButton
+              type="button"
+              onClick={() => {
+                const sp = new URLSearchParams();
+                if (q.trim()) sp.set("q", q.trim());
+                if (stageFilter) sp.set("stage", stageFilter);
+                if (priorityFilter) sp.set("priority", priorityFilter);
+                const qs = sp.toString();
+                void apiClient
+                  .downloadFile(`/api/v1/crm/leads/export${qs ? `?${qs}` : ""}`, "crm-leads.csv")
+                  .catch((err) =>
+                    setToast({
+                      variant: "error",
+                      title: "Export failed",
+                      description: extractErrorMessage(err, "Could not download leads CSV."),
+                    })
+                  );
+              }}
             >
-              <Download className="h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
-            </a>
+              <Download className="mr-1.5 h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
+            </SecondaryButton>
             <PrimaryButton type="button" onClick={() => setCreateOpen(true)}>
               <Plus className="mr-1.5 h-3.5 w-3.5" /> New Lead
             </PrimaryButton>
@@ -166,6 +178,7 @@ export default function LeadsPage() {
           <span className="font-mono text-[#3DDC97]">{selectedIds.length} lead(s) selected</span>
           <div className="flex flex-wrap items-center gap-2">
             <select
+              aria-label="Bulk update lead stage"
               value={bulkStage}
               onChange={(e) => setBulkStage(e.target.value)}
               className="border border-[#26313B] bg-[#0B0F14] px-2 py-1 text-xs text-[#E8EDF2]"
@@ -179,15 +192,20 @@ export default function LeadsPage() {
             <SecondaryButton
               type="button"
               onClick={async () => {
-                await apiClient.crm.bulkUpdateLeads(selectedIds, "STAGE", bulkStage);
-                setSelectedIds([]);
-                await qc.invalidateQueries({ queryKey: ["crm"] });
-                setToast({ variant: "success", title: "Updated stage for selected leads" });
+                try {
+                  await apiClient.crm.bulkUpdateLeads(selectedIds, "STAGE", bulkStage);
+                  setSelectedIds([]);
+                  await qc.invalidateQueries({ queryKey: ["crm"] });
+                  setToast({ variant: "success", title: "Updated stage for selected leads" });
+                } catch (err) {
+                  setToast({ variant: "error", title: "Bulk update failed", description: extractErrorMessage(err, "Check lead permissions.") });
+                }
               }}
             >
               Apply Stage
             </SecondaryButton>
             <input
+              aria-label="Bulk assign lead owner email"
               value={bulkOwner}
               onChange={(e) => setBulkOwner(e.target.value)}
               placeholder="Owner email..."
@@ -197,11 +215,15 @@ export default function LeadsPage() {
               type="button"
               onClick={async () => {
                 if (!bulkOwner.trim()) return;
-                await apiClient.crm.bulkUpdateLeads(selectedIds, "OWNER", bulkOwner.trim());
-                setSelectedIds([]);
-                setBulkOwner("");
-                await qc.invalidateQueries({ queryKey: ["crm"] });
-                setToast({ variant: "success", title: "Assigned owner for selected leads" });
+                try {
+                  await apiClient.crm.bulkUpdateLeads(selectedIds, "OWNER", bulkOwner.trim());
+                  setSelectedIds([]);
+                  setBulkOwner("");
+                  await qc.invalidateQueries({ queryKey: ["crm"] });
+                  setToast({ variant: "success", title: "Assigned owner for selected leads" });
+                } catch (err) {
+                  setToast({ variant: "error", title: "Owner assignment failed", description: extractErrorMessage(err, "Check owner email.") });
+                }
               }}
             >
               Assign Owner
@@ -313,6 +335,8 @@ export default function LeadsPage() {
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (submittingAction) return;
+            setSubmittingAction("create");
             try {
               await apiClient.crm.createLead({
                 fullName,
@@ -340,6 +364,8 @@ export default function LeadsPage() {
               setToast({ variant: "success", title: "Lead created", description: "Logged to CRM pipeline and audit history." });
             } catch (err) {
               setToast({ variant: "error", title: "Could not create lead", description: extractErrorMessage(err, "Check required fields.") });
+            } finally {
+              setSubmittingAction(null);
             }
           }}
         >
@@ -362,8 +388,10 @@ export default function LeadsPage() {
           <TextInput id="nl-val" label="Estimated Value (USD)" type="number" value={estimatedValueUsd} onChange={(e) => setEstimatedValueUsd(e.target.value)} />
           <TextAreaField id="nl-notes" label="Notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
           <div className="flex justify-end gap-2 pt-2">
-            <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
-            <PrimaryButton type="submit">Create Lead</PrimaryButton>
+            <SecondaryButton type="button" disabled={submittingAction === "create"} onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
+            <PrimaryButton type="submit" disabled={submittingAction === "create"}>
+              {submittingAction === "create" ? "Creating..." : "Create Lead"}
+            </PrimaryButton>
           </div>
         </form>
       </ModalShell>
@@ -376,10 +404,13 @@ export default function LeadsPage() {
           </p>
           <TextAreaField id="csv-leads" label="CSV Payload" rows={6} value={csvText} onChange={(e) => setCsvText(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <SecondaryButton type="button" onClick={() => setImportOpen(false)}>Cancel</SecondaryButton>
+            <SecondaryButton type="button" disabled={submittingAction === "import"} onClick={() => setImportOpen(false)}>Cancel</SecondaryButton>
             <PrimaryButton
               type="button"
+              disabled={submittingAction === "import"}
               onClick={async () => {
+                if (submittingAction) return;
+                setSubmittingAction("import");
                 try {
                   const res = await apiClient.crm.importLeadsCsv(csvText);
                   setImportOpen(false);
@@ -391,10 +422,12 @@ export default function LeadsPage() {
                   });
                 } catch (err) {
                   setToast({ variant: "error", title: "Import failed", description: extractErrorMessage(err, "Check CSV formatting.") });
+                } finally {
+                  setSubmittingAction(null);
                 }
               }}
             >
-              Import Leads
+              {submittingAction === "import" ? "Importing..." : "Import Leads"}
             </PrimaryButton>
           </div>
         </div>
@@ -422,10 +455,13 @@ export default function LeadsPage() {
               <span>Record explicit marketing email opt-in consent (only check if lead explicitly opted in)</span>
             </label>
             <div className="flex justify-end gap-2">
-              <SecondaryButton type="button" onClick={() => setConvertTarget(null)}>Cancel</SecondaryButton>
+              <SecondaryButton type="button" disabled={submittingAction === "convert"} onClick={() => setConvertTarget(null)}>Cancel</SecondaryButton>
               <PrimaryButton
                 type="button"
+                disabled={submittingAction === "convert"}
                 onClick={async () => {
+                  if (submittingAction) return;
+                  setSubmittingAction("convert");
                   try {
                     await apiClient.crm.convertLead(convertTarget.id, {
                       createOrLinkCompany: true,
@@ -441,10 +477,12 @@ export default function LeadsPage() {
                     setToast({ variant: "success", title: "Lead converted", description: `${convertTarget.fullName} added to Contacts${createDeal ? " & Pipeline" : ""}.` });
                   } catch (err) {
                     setToast({ variant: "error", title: "Conversion failed", description: extractErrorMessage(err, "Unable to convert lead.") });
+                  } finally {
+                    setSubmittingAction(null);
                   }
                 }}
               >
-                Confirm Conversion
+                {submittingAction === "convert" ? "Converting..." : "Confirm Conversion"}
               </PrimaryButton>
             </div>
           </div>
@@ -498,7 +536,10 @@ export default function LeadsPage() {
               <PrimaryButton
                 type="button"
                 className="w-full"
+                disabled={submittingAction === "update"}
                 onClick={async () => {
+                  if (submittingAction) return;
+                  setSubmittingAction("update");
                   try {
                     await apiClient.crm.updateLead(leadDetail.lead.id, {
                       qualificationStage: leadDetail.lead.qualificationStage === "CONVERTED" ? undefined : editStage,
@@ -510,10 +551,12 @@ export default function LeadsPage() {
                     setToast({ variant: "success", title: "Lead updated" });
                   } catch (err) {
                     setToast({ variant: "error", title: "Update failed", description: extractErrorMessage(err, "Check lead state.") });
+                  } finally {
+                    setSubmittingAction(null);
                   }
                 }}
               >
-                Save Lead Changes
+                {submittingAction === "update" ? "Saving..." : "Save Lead Changes"}
               </PrimaryButton>
             </div>
 

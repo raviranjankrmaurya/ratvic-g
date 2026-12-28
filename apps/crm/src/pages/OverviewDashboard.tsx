@@ -13,8 +13,10 @@ import {
 import { apiClient } from "../lib/api";
 import {
   CrmPageHeader,
+  CrmToast,
   KpiCard,
   StatusPill,
+  extractErrorMessage,
   formatDateShort,
   formatLabel,
   formatMoney,
@@ -25,6 +27,8 @@ export default function OverviewDashboard() {
   const qc = useQueryClient();
   const [rangeDays, setRangeDays] = useState<number>(30);
   const [ownerFilter, setOwnerFilter] = useState<string>("");
+  const [togglingTaskId, setTogglingTaskId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["crm", "overview", rangeDays, ownerFilter],
@@ -99,6 +103,7 @@ export default function OverviewDashboard() {
       />
 
       {/* 12 Interactive KPI Cards */}
+      {toast && <CrmToast {...toast} onDismiss={() => setToast(null)} />}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
         <KpiCard label="Total Leads" value={kpis.totalLeads} hint={`${kpis.qualifiedLeads} qualified`} onClick={() => navigate("/leads")} />
         <KpiCard label="Lead Conversion" value={`${kpis.leadConversionRatePct}%`} hint={`${kpis.convertedLeads} converted`} accent="teal" onClick={() => navigate("/leads?stage=CONVERTED")} />
@@ -246,11 +251,20 @@ export default function OverviewDashboard() {
                   </div>
                   <button
                     type="button"
+                    disabled={togglingTaskId === t.id}
                     onClick={async () => {
-                      await apiClient.crm.toggleTask(t.id);
-                      await qc.invalidateQueries({ queryKey: ["crm"] });
+                      setTogglingTaskId(t.id);
+                      try {
+                        await apiClient.crm.toggleTask(t.id);
+                        await qc.invalidateQueries({ queryKey: ["crm"] });
+                        setToast({ variant: "success", title: "Task updated" });
+                      } catch (err) {
+                        setToast({ variant: "error", title: "Task update failed", description: extractErrorMessage(err, "Try again.") });
+                      } finally {
+                        setTogglingTaskId(null);
+                      }
                     }}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#26313B] px-3 py-1 font-mono text-[10px] text-[#007A74] transition-colors hover:border-[#007A74]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#26313B] px-3 py-1 font-mono text-[10px] text-[#007A74] transition-colors hover:border-[#007A74] disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-3 w-3" /> Complete
                   </button>
@@ -271,28 +285,34 @@ export default function OverviewDashboard() {
             </button>
           </div>
           <div className="mt-3 space-y-2.5">
-            {recentDeals.slice(0, 4).map((d) => (
-              <div key={d.id} className="flex items-center justify-between rounded-xl border border-[#26313B] bg-[#0B0F14] px-3.5 py-2.5 text-xs">
-                <div>
-                  <p className="font-medium text-[#E8EDF2]">{d.title}</p>
-                  <p className="font-mono text-[11px] text-[#94A3B8]">
-                    {d.companyName} • {formatMoney(d.amountUsd, d.currency || "USD")} ({d.probability ?? 20}%)
-                  </p>
-                </div>
-                <StatusPill status={d.stage} />
-              </div>
-            ))}
-            {recentProposals.slice(0, 2).map((p) => (
-              <div key={p.id} className="flex items-center justify-between rounded-xl border border-[#26313B] bg-[#0B0F14] px-3.5 py-2.5 text-xs">
-                <div>
-                  <p className="font-medium text-[#E8EDF2]">{p.title}</p>
-                  <p className="font-mono text-[11px] text-[#94A3B8]">
-                    {p.proposalNumber || "SOW"} v{p.version ?? 1} • {formatMoney(p.totalValueUsd, p.currency || "USD")}
-                  </p>
-                </div>
-                <StatusPill status={p.status} />
-              </div>
-            ))}
+            {recentDeals.length === 0 && recentProposals.length === 0 ? (
+              <p className="py-6 text-xs text-[#94A3B8]">No deals or proposals recorded in this range.</p>
+            ) : (
+              <>
+                {recentDeals.slice(0, 4).map((d) => (
+                  <div key={d.id} className="flex items-center justify-between rounded-xl border border-[#26313B] bg-[#0B0F14] px-3.5 py-2.5 text-xs">
+                    <div>
+                      <p className="font-medium text-[#E8EDF2]">{d.title}</p>
+                      <p className="font-mono text-[11px] text-[#94A3B8]">
+                        {d.companyName} • {formatMoney(d.amountUsd, d.currency || "USD")} ({d.probability ?? 20}%)
+                      </p>
+                    </div>
+                    <StatusPill status={d.stage} />
+                  </div>
+                ))}
+                {recentProposals.slice(0, 2).map((p) => (
+                  <div key={p.id} className="flex items-center justify-between rounded-xl border border-[#26313B] bg-[#0B0F14] px-3.5 py-2.5 text-xs">
+                    <div>
+                      <p className="font-medium text-[#E8EDF2]">{p.title}</p>
+                      <p className="font-mono text-[11px] text-[#94A3B8]">
+                        {p.proposalNumber || "SOW"} v{p.version ?? 1} • {formatMoney(p.totalValueUsd, p.currency || "USD")}
+                      </p>
+                    </div>
+                    <StatusPill status={p.status} />
+                  </div>
+                ))}
+              </>
+            )}
           </div>
         </div>
 
@@ -304,26 +324,32 @@ export default function OverviewDashboard() {
             </button>
           </div>
           <div className="mt-3 divide-y divide-[#26313B]">
-            {recentActivities.slice(0, 5).map((a) => (
-              <div key={a.id} className="py-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] text-[#3DDC97]">{formatLabel(a.activityType)}</span>
-                  <span className="font-mono text-[10px] text-[#94A3B8]">{formatDateShort(a.createdAt)}</span>
-                </div>
-                <p className="mt-0.5 text-[#E8EDF2]">{a.summary}</p>
-              </div>
-            ))}
-            {recentCampaigns.slice(0, 2).map((c) => (
-              <div key={c.id} className="flex items-center justify-between py-2 text-xs">
-                <div>
-                  <p className="font-medium text-[#E8EDF2]">{c.name}</p>
-                  <p className="font-mono text-[10px] text-[#94A3B8]">
-                    Accepted: {c.sentCount} • Delivered: {c.deliveredCount} • Bounced: {c.bouncedCount}
-                  </p>
-                </div>
-                <StatusPill status={c.status} />
-              </div>
-            ))}
+            {recentActivities.length === 0 && recentCampaigns.length === 0 ? (
+              <p className="py-6 text-xs text-[#94A3B8]">No recent CRM activities or email campaigns in this range.</p>
+            ) : (
+              <>
+                {recentActivities.slice(0, 5).map((a) => (
+                  <div key={a.id} className="py-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[10px] text-[#3DDC97]">{formatLabel(a.activityType)}</span>
+                      <span className="font-mono text-[10px] text-[#94A3B8]">{formatDateShort(a.createdAt)}</span>
+                    </div>
+                    <p className="mt-0.5 text-[#E8EDF2]">{a.summary}</p>
+                  </div>
+                ))}
+                {recentCampaigns.slice(0, 2).map((c) => (
+                  <div key={c.id} className="flex items-center justify-between py-2 text-xs">
+                    <div>
+                      <p className="font-medium text-[#E8EDF2]">{c.name}</p>
+                      <p className="font-mono text-[10px] text-[#94A3B8]">
+                        Accepted: {c.sentCount} • Delivered: {c.deliveredCount} • Bounced: {c.bouncedCount}
+                      </p>
+                    </div>
+                    <StatusPill status={c.status} />
+                  </div>
+                ))}
+              </>
+            )}
           </div>
         </div>
       </div>

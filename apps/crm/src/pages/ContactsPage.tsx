@@ -34,8 +34,15 @@ export default function ContactsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [activeContactId, setActiveContactId] = useState<string | null>(searchParams.get("focus"));
+  const [editingContact, setEditingContact] = useState<CrmContactItem | null>(null);
+  const [editFullName, setEditFullName] = useState("");
+  const [editCompanyName, setEditCompanyName] = useState("");
+  const [editJobTitle, setEditJobTitle] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editCountry, setEditCountry] = useState("");
   const [consentTarget, setConsentTarget] = useState<CrmContactItem | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error" | "info"; title: string; description?: string } | null>(null);
+  const [submittingAction, setSubmittingAction] = useState<string | null>(null);
 
   // Create form (marketingConsent defaults FALSE per governance rules)
   const [fullName, setFullName] = useState("");
@@ -81,16 +88,27 @@ export default function ContactsPage() {
             <SecondaryButton type="button" onClick={() => setImportOpen(true)}>
               <Upload className="mr-1.5 h-3.5 w-3.5" /> Import CSV
             </SecondaryButton>
-            <a
-              href={apiClient.crm.exportContactsCsvUrl({
-                q: q.trim() || undefined,
-                consentStatus: consentFilter || undefined,
-                suppressed: suppressedFilter === "" ? undefined : suppressedFilter === "true",
-              })}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#26313B] bg-[#141A20] px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
+            <SecondaryButton
+              type="button"
+              onClick={() => {
+                const sp = new URLSearchParams();
+                if (q.trim()) sp.set("q", q.trim());
+                if (consentFilter) sp.set("consentStatus", consentFilter);
+                if (suppressedFilter !== "") sp.set("suppressed", suppressedFilter);
+                const qs = sp.toString();
+                void apiClient
+                  .downloadFile(`/api/v1/crm/contacts/export${qs ? `?${qs}` : ""}`, "crm-contacts.csv")
+                  .catch((err) =>
+                    setToast({
+                      variant: "error",
+                      title: "Export failed",
+                      description: extractErrorMessage(err, "Could not download contacts CSV."),
+                    })
+                  );
+              }}
             >
-              <Download className="h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
-            </a>
+              <Download className="mr-1.5 h-3.5 w-3.5 text-[#3DDC97]" /> Export CSV
+            </SecondaryButton>
             <PrimaryButton type="button" onClick={() => setCreateOpen(true)}>
               <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Contact
             </PrimaryButton>
@@ -133,6 +151,24 @@ export default function ContactsPage() {
         <LoadingSkeleton rows={5} />
       ) : error ? (
         <ErrorState description="Failed to load CRM contacts." onRetry={() => void refetch()} />
+      ) : contacts.length === 0 ? (
+        <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-10 text-center">
+          <p className="text-sm font-medium text-[#E8EDF2]">No contacts match your filters</p>
+          <p className="mt-1 text-xs text-[#94A3B8]">Add a contact manually, import via CSV, or clear active filters.</p>
+          {(q || consentFilter || suppressedFilter) && (
+            <SecondaryButton
+              type="button"
+              className="mt-4"
+              onClick={() => {
+                setQ("");
+                setConsentFilter("");
+                setSuppressedFilter("");
+              }}
+            >
+              Clear Filters
+            </SecondaryButton>
+          )}
+        </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-[#26313B] bg-[#141A20]">
           <table className="w-full text-left text-xs">
@@ -175,6 +211,20 @@ export default function ContactsPage() {
                     <div className="inline-flex items-center gap-2">
                       <button
                         type="button"
+                        onClick={() => {
+                          setEditingContact(c);
+                          setEditFullName(c.fullName);
+                          setEditCompanyName(c.companyName || "");
+                          setEditJobTitle(c.jobTitle || "");
+                          setEditPhone(c.phone || "");
+                          setEditCountry(c.country || "");
+                        }}
+                        className="border border-[#26313B] px-2 py-1 font-mono text-[10px] text-[#94A3B8] hover:text-[#E8EDF2]"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setActiveContactId(c.id)}
                         className="border border-[#26313B] px-2 py-1 font-mono text-[10px] text-[#94A3B8] hover:text-[#E8EDF2]"
                       >
@@ -207,6 +257,8 @@ export default function ContactsPage() {
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (submittingAction) return;
+            setSubmittingAction("create");
             try {
               await apiClient.crm.createContact({
                 fullName,
@@ -230,6 +282,8 @@ export default function ContactsPage() {
               setToast({ variant: "success", title: "Contact saved" });
             } catch (err) {
               setToast({ variant: "error", title: "Failed to save contact", description: extractErrorMessage(err, "Check contact fields.") });
+            } finally {
+              setSubmittingAction(null);
             }
           }}
         >
@@ -249,8 +303,10 @@ export default function ContactsPage() {
             <TextInput id="ct-csrc" label="Consent Source" value={consentSource} onChange={(e) => setConsentSource(e.target.value)} />
           )}
           <div className="flex justify-end gap-2 pt-2">
-            <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
-            <PrimaryButton type="submit">Save Contact</PrimaryButton>
+            <SecondaryButton type="button" disabled={submittingAction === "create"} onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
+            <PrimaryButton type="submit" disabled={submittingAction === "create"}>
+              {submittingAction === "create" ? "Saving..." : "Save Contact"}
+            </PrimaryButton>
           </div>
         </form>
       </ModalShell>
@@ -266,7 +322,10 @@ export default function ContactsPage() {
             <SecondaryButton type="button" onClick={() => setImportOpen(false)}>Cancel</SecondaryButton>
             <PrimaryButton
               type="button"
+              disabled={submittingAction === "import"}
               onClick={async () => {
+                if (submittingAction) return;
+                setSubmittingAction("import");
                 try {
                   const res = await apiClient.crm.importContactsCsv(csvText);
                   setImportOpen(false);
@@ -278,10 +337,12 @@ export default function ContactsPage() {
                   });
                 } catch (err) {
                   setToast({ variant: "error", title: "Import failed", description: extractErrorMessage(err, "Check CSV columns.") });
+                } finally {
+                  setSubmittingAction(null);
                 }
               }}
             >
-              Import Contacts
+              {submittingAction === "import" ? "Importing..." : "Import Contacts"}
             </PrimaryButton>
           </div>
         </div>
@@ -303,10 +364,13 @@ export default function ContactsPage() {
             <TextInput id="cg-ver" label="Policy Version" value={modalPolicyVer} onChange={(e) => setModalPolicyVer(e.target.value)} />
             <TextAreaField id="cg-notes" label="Audit Notes" rows={2} value={modalNotes} onChange={(e) => setModalNotes(e.target.value)} />
             <div className="flex justify-end gap-2 pt-2">
-              <SecondaryButton type="button" onClick={() => setConsentTarget(null)}>Cancel</SecondaryButton>
+              <SecondaryButton type="button" disabled={submittingAction === "consent"} onClick={() => setConsentTarget(null)}>Cancel</SecondaryButton>
               <PrimaryButton
                 type="button"
+                disabled={submittingAction === "consent"}
                 onClick={async () => {
+                  if (submittingAction) return;
+                  setSubmittingAction("consent");
                   try {
                     await apiClient.crm.updateContactConsent(consentTarget.id, consentGrantValue, {
                       consentSource: modalConsentSource,
@@ -318,13 +382,59 @@ export default function ContactsPage() {
                     setToast({ variant: "success", title: "Consent ledger updated" });
                   } catch (err) {
                     setToast({ variant: "error", title: "Blocked", description: extractErrorMessage(err, "Unable to update consent.") });
+                  } finally {
+                    setSubmittingAction(null);
                   }
                 }}
               >
-                {consentGrantValue ? "Grant Consent" : "Withdraw Consent"}
+                {submittingAction === "consent" ? "Updating..." : consentGrantValue ? "Grant Consent" : "Withdraw Consent"}
               </PrimaryButton>
             </div>
           </div>
+        )}
+      </ModalShell>
+
+      {/* Edit Contact Modal */}
+      <ModalShell open={editingContact !== null} title={editingContact ? `Edit Contact: ${editingContact.email}` : "Edit Contact"} onClose={() => setEditingContact(null)}>
+        {editingContact && (
+          <form
+            className="space-y-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (submittingAction) return;
+              setSubmittingAction("edit");
+              try {
+                await apiClient.crm.updateContact(editingContact.id, {
+                  fullName: editFullName.trim(),
+                  companyName: editCompanyName.trim() || undefined,
+                  jobTitle: editJobTitle.trim() || undefined,
+                  phone: editPhone.trim() || undefined,
+                  country: editCountry.trim() || undefined,
+                });
+                setEditingContact(null);
+                await qc.invalidateQueries({ queryKey: ["crm"] });
+                setToast({ variant: "success", title: "Contact updated" });
+              } catch (err) {
+                setToast({ variant: "error", title: "Update failed", description: extractErrorMessage(err, "Check contact fields.") });
+              } finally {
+                setSubmittingAction(null);
+              }
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextInput id="ect-fn" label="Full Name" required value={editFullName} onChange={(e) => setEditFullName(e.target.value)} />
+              <TextInput id="ect-comp" label="Company Name" value={editCompanyName} onChange={(e) => setEditCompanyName(e.target.value)} />
+              <TextInput id="ect-jt" label="Job Title" value={editJobTitle} onChange={(e) => setEditJobTitle(e.target.value)} />
+              <TextInput id="ect-ph" label="Phone" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+              <TextInput id="ect-cy" label="Country" value={editCountry} onChange={(e) => setEditCountry(e.target.value)} />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <SecondaryButton type="button" disabled={submittingAction === "edit"} onClick={() => setEditingContact(null)}>Cancel</SecondaryButton>
+              <PrimaryButton type="submit" disabled={submittingAction === "edit"}>
+                {submittingAction === "edit" ? "Saving..." : "Save Changes"}
+              </PrimaryButton>
+            </div>
+          </form>
         )}
       </ModalShell>
 

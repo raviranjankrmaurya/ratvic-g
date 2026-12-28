@@ -13,6 +13,11 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableConfigurationProperties(RatvicProperties.class)
 public class RatvicApplication {
 
+    static {
+        // Required so ExternalUrlSecurityValidator pinned IP transport can override the restricted Host header
+        System.setProperty("sun.net.http.allowRestrictedHeaders", "true");
+    }
+
     public static void main(String[] args) {
         SpringApplication.run(RatvicApplication.class, args);
     }

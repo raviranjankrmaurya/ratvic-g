@@ -1,0 +1,24 @@
+# Staging / Preview Profile (`SPRING_PROFILES_ACTIVE=staging`)
+server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: true
+
+ratvic:
+  cookies:
+    secure: true
+    same-site: ${COOKIE_SAME_SITE:None}
+    domain: ${COOKIE_DOMAIN:}
+  auth:
+    verify-email-mx: ${AUTH_VERIFY_EMAIL_MX:false}
+
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    root: INFO
+    in.ratvic: INFO

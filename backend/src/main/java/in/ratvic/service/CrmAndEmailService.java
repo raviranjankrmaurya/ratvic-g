@@ -18,7 +18,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +42,9 @@ public class CrmAndEmailService {
     private final AuditService auditService;
     private final RatvicProperties properties;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private JdbcTemplate jdbcTemplate;
 
     public CrmAndEmailService(
             CrmCoreService coreService,
@@ -748,10 +753,13 @@ public class CrmAndEmailService {
                 continue;
             }
             String unsubscribeUrl = buildUnsubscribeUrl(d.getRecipientEmail());
+            String unsubscribeFooter = "<p style='font-size:11px;color:#94A3B8;margin-top:24px;border-top:1px solid #26313B;padding-top:12px;'>"
+                    + "Sent by RATVIC AI Operations • <a href='" + unsubscribeUrl
+                    + "' style='color:#3DDC97;'>Unsubscribe from marketing updates</a></p>";
             String providerId = emailService.sendMarketingEmail(
                     d.getRecipientEmail(),
                     campaign.getSubject(),
-                    sanitizeEmailHtml(campaign.getHtmlBody()),
+                    sanitizeEmailHtml(campaign.getHtmlBody()) + unsubscribeFooter,
                     campaign.getPlainTextBody(),
                     campaign.getReplyTo(),
                     campaign.getFromName(),
@@ -835,13 +843,32 @@ public class CrmAndEmailService {
             Map<String, Object> data = payload.get("data") instanceof Map<?, ?> m
                     ? (Map<String, Object>) m : Map.of();
             String msgId = nullableStr(data.get("email_id"));
+            String normalizedType = eventType.isEmpty() ? "unknown" : eventType;
+            String normalizedSvixId = nullableStr(svixId);
 
-            EmailDeliveryEventEntity evt = new EmailDeliveryEventEntity();
-            evt.setSvixId(nullableStr(svixId));
-            evt.setProviderMessageId(msgId);
-            evt.setEventType(eventType.isEmpty() ? "unknown" : eventType);
-            evt.setPayloadJson(payload);
-            deliveryEventRepo.save(evt);
+            if (jdbcTemplate != null && normalizedSvixId != null) {
+                int inserted = jdbcTemplate.update("""
+                        INSERT INTO email_delivery_events
+                            (id, svix_id, provider_message_id, event_type, payload_json, processed_at)
+                        VALUES (?, ?, ?, ?, CAST(? AS jsonb), NOW())
+                        ON CONFLICT (svix_id) DO NOTHING
+                        """,
+                        UUID.randomUUID(),
+                        normalizedSvixId,
+                        msgId,
+                        normalizedType,
+                        objectMapper.writeValueAsString(payload));
+                if (inserted == 0) {
+                    return Map.of("status", "DUPLICATE_IGNORED");
+                }
+            } else {
+                EmailDeliveryEventEntity evt = new EmailDeliveryEventEntity();
+                evt.setSvixId(normalizedSvixId);
+                evt.setProviderMessageId(msgId);
+                evt.setEventType(normalizedType);
+                evt.setPayloadJson(payload);
+                deliveryEventRepo.save(evt);
+            }
 
             applyResendEvent(eventType, msgId, data);
             return Map.of("status", "PROCESSED", "eventType", eventType);
@@ -853,42 +880,13 @@ public class CrmAndEmailService {
     }
 
     @Transactional
-    @SuppressWarnings("unchecked")
     public Map<String, Object> handleResendWebhookLegacyOrVerified(
             String rawPayload,
             String svixId,
             String svixTimestamp,
             String svixSignature) {
-        String webhookSecret = properties.getResend().getWebhookSecret();
-        if (webhookSecret != null && !webhookSecret.isBlank()) {
-            Map<String, String> verified = handleResendWebhookRaw(rawPayload, svixId, svixTimestamp, svixSignature);
-            return new LinkedHashMap<>(verified);
-        }
-        try {
-            Map<String, Object> payload = objectMapper.readValue(rawPayload, Map.class);
-            handleResendWebhook(payload);
-            return Map.of("status", "PROCESSED");
-        } catch (ApiException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_WEBHOOK_PAYLOAD", "Malformed webhook JSON payload.");
-        }
-    }
-
-    @Transactional
-    @SuppressWarnings("unchecked")
-    public void handleResendWebhook(Map<String, Object> payload) {
-        if (payload == null) return;
-        String eventType = str(payload.get("type")).toLowerCase();
-        Map<String, Object> data = payload.get("data") instanceof Map<?, ?> d ? (Map<String, Object>) d : Map.of();
-        String msgId = nullableStr(data.get("email_id"));
-        EmailDeliveryEventEntity evt = new EmailDeliveryEventEntity();
-        evt.setProviderMessageId(msgId);
-        evt.setEventType(eventType.isEmpty() ? "unknown" : eventType);
-        evt.setPayloadJson(payload);
-        deliveryEventRepo.save(evt);
-
-        applyResendEvent(eventType, msgId, data);
+        // Both legacy and canonical routes enforce the same fail-closed Svix HMAC-SHA256 verification.
+        return new LinkedHashMap<>(handleResendWebhookRaw(rawPayload, svixId, svixTimestamp, svixSignature));
     }
 
     private void applyResendEvent(String eventType, String msgId, Map<String, Object> data) {

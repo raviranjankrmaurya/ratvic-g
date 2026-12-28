@@ -30,6 +30,7 @@ export function OrganizationsPage() {
   const [detailTab, setDetailTab] = useState("overview");
   const [confirmSuspend, setConfirmSuspend] = useState<AdminOrganizationSummary | null>(null);
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const [orgFormError, setOrgFormError] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: "",
     slug: "",
@@ -139,6 +140,8 @@ export function OrganizationsPage() {
         }
       />
 
+      {toggleStatus.isError && <QueryErrorBanner error={toggleStatus.error} />}
+
       {isLoading ? (
         <LoadingSkeleton rows={5} />
       ) : isError ? (
@@ -212,8 +215,16 @@ export function OrganizationsPage() {
       )}
 
       {/* Create Organization Modal */}
-      <Modal open={createOpen} title="Provision Customer Organization" onClose={() => setCreateOpen(false)}>
+      <Modal
+        open={createOpen}
+        title="Provision Customer Organization"
+        onClose={() => {
+          setCreateOpen(false);
+          setOrgFormError(null);
+        }}
+      >
         <div className="space-y-3">
+          {orgFormError && <div role="alert" className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-2 text-xs text-[#EF4444]">{orgFormError}</div>}
           {createOrg.isError && <QueryErrorBanner error={createOrg.error} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput
@@ -237,10 +248,24 @@ export function OrganizationsPage() {
               onChange={(e) => setForm({ ...form, industry: e.target.value })}
             />
             <TextInput
+              id="org-size"
+              label="Company Size"
+              value={form.companySize}
+              onChange={(e) => setForm({ ...form, companySize: e.target.value })}
+              placeholder="201-500"
+            />
+            <TextInput
               id="org-country"
               label="Country"
               value={form.country}
               onChange={(e) => setForm({ ...form, country: e.target.value })}
+            />
+            <TextInput
+              id="org-website"
+              label="Website"
+              value={form.website}
+              onChange={(e) => setForm({ ...form, website: e.target.value })}
+              placeholder="https://example.com"
             />
             <TextInput
               id="org-contact"
@@ -251,13 +276,28 @@ export function OrganizationsPage() {
             <TextInput
               id="org-email"
               label="Business Email"
+              type="email"
               value={form.businessEmail}
-              onChange={(e) => setForm({ ...form, businessEmail: e.target.value })}
+              onChange={(e) => {
+                setOrgFormError(null);
+                setForm({ ...form, businessEmail: e.target.value });
+              }}
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <SecondaryButton onClick={() => setCreateOpen(false)}>Cancel</SecondaryButton>
-            <PrimaryButton disabled={!form.name.trim() || createOrg.isPending} onClick={() => createOrg.mutate()}>
+            <SecondaryButton onClick={() => { setCreateOpen(false); setOrgFormError(null); }}>Cancel</SecondaryButton>
+            <PrimaryButton
+              disabled={!form.name.trim() || createOrg.isPending}
+              onClick={() => {
+                const email = form.businessEmail.trim();
+                if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                  setOrgFormError("Enter a valid business email address.");
+                  return;
+                }
+                setOrgFormError(null);
+                createOrg.mutate();
+              }}
+            >
               {createOrg.isPending ? "Provisioning..." : "Create Tenant Workspace"}
             </PrimaryButton>
           </div>
@@ -454,7 +494,8 @@ export function OrganizationsPage() {
             : "Reactivating restores workspace AI agent execution permissions."
         }
         confirmLabel={(confirmSuspend?.status || "ACTIVE") === "ACTIVE" ? "Suspend Tenant" : "Reactivate Tenant"}
-        onCancel={() => setConfirmSuspend(null)}
+        disabled={toggleStatus.isPending}
+        onCancel={() => { if (!toggleStatus.isPending) setConfirmSuspend(null); }}
         onConfirm={() => {
           if (confirmSuspend) {
             toggleStatus.mutate({

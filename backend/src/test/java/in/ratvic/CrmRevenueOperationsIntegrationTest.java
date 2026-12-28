@@ -14,16 +14,37 @@ import in.ratvic.repository.UserRepository;
 import in.ratvic.security.JwtService;
 import in.ratvic.service.CrmAndEmailService;
 import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Map;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 class CrmRevenueOperationsIntegrationTest extends AbstractPostgresIntegrationTest {
+
+    private static final byte[] TEST_SVIX_RAW = "crm-rev-svix-secret-32-bytes!!!!".getBytes(StandardCharsets.UTF_8);
+    private static final String TEST_SVIX_WHSEC = "whsec_" + Base64.getEncoder().encodeToString(TEST_SVIX_RAW);
+
+    @DynamicPropertySource
+    static void webhookSecret(DynamicPropertyRegistry registry) {
+        registry.add("ratvic.resend.webhook-secret", () -> TEST_SVIX_WHSEC);
+    }
+
+    private static String signSvix(String id, String ts, String payload) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(TEST_SVIX_RAW, "HmacSHA256"));
+        return "v1," + Base64.getEncoder().encodeToString(
+                mac.doFinal((id + "." + ts + "." + payload).getBytes(StandardCharsets.UTF_8)));
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -263,9 +284,13 @@ class CrmRevenueOperationsIntegrationTest extends AbstractPostgresIntegrationTes
         String webhookPayload = objectMapper.writeValueAsString(Map.of(
                 "type", "email.delivered",
                 "data", Map.of("email_id", msgId)));
+        String svixTs = String.valueOf(Instant.now().getEpochSecond());
+        String svixSig = signSvix("svix-evt-unique-001", svixTs, webhookPayload);
 
         mockMvc.perform(post("/api/v1/webhooks/resend")
                         .header("svix-id", "svix-evt-unique-001")
+                        .header("svix-timestamp", svixTs)
+                        .header("svix-signature", svixSig)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(webhookPayload))
                 .andExpect(status().isOk())
@@ -274,6 +299,8 @@ class CrmRevenueOperationsIntegrationTest extends AbstractPostgresIntegrationTes
         // Duplicate Svix webhook ID must be idempotently ignored
         mockMvc.perform(post("/api/v1/webhooks/resend")
                         .header("svix-id", "svix-evt-unique-001")
+                        .header("svix-timestamp", svixTs)
+                        .header("svix-signature", svixSig)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(webhookPayload))
                 .andExpect(status().isOk())

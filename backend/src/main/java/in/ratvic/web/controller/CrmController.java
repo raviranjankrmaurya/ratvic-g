@@ -246,7 +246,7 @@ public class CrmController {
     }
 
     @GetMapping("/api/v1/crm/companies/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP', 'VIEWER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP', 'MARKETING_MANAGER', 'VIEWER')")
     public ResponseEntity<Map<String, Object>> companyDetail(@PathVariable UUID id) {
         return ResponseEntity.ok(crmService.getCompanyDetail(id));
     }
@@ -270,19 +270,10 @@ public class CrmController {
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
     public ResponseEntity<Map<String, Object>> mergeCompanies(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @RequestBody Map<String, String> body,
-            HttpServletRequest req) {
+            @RequestBody Map<String, String> body) {
         UUID primaryId = UUID.fromString(body.get("primaryCompanyId"));
         UUID duplicateId = UUID.fromString(body.get("duplicateCompanyId"));
-        Map<String, Object> res = crmService.mergeCompanies(primaryId, duplicateId, principal.getEmail());
-        crmService.recordCrmAudit(
-                principal.getUserId(),
-                "CRM_COMPANIES_MERGED",
-                "CRM_COMPANY",
-                primaryId.toString(),
-                ClientIpResolver.resolve(req),
-                Map.of("duplicateCompanyId", duplicateId.toString(), "actorEmail", principal.getEmail()));
-        return ResponseEntity.ok(res);
+        return ResponseEntity.ok(crmService.mergeCompanies(primaryId, duplicateId, principal.getEmail()));
     }
 
     // ---- Contacts & Consent Governance ----
@@ -548,50 +539,24 @@ public class CrmController {
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER')")
     public ResponseEntity<CrmProposalEntity> approveProposal(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @PathVariable UUID id,
-            HttpServletRequest req) {
-        CrmProposalEntity approved = crmService.approveProposal(id, principal.getEmail());
-        crmService.recordCrmAudit(
-                principal.getUserId(),
-                "CRM_PROPOSAL_APPROVED",
-                "CRM_PROPOSAL",
-                id.toString(),
-                ClientIpResolver.resolve(req),
-                Map.of("actorEmail", principal.getEmail(), "version", approved.getVersion()));
-        return ResponseEntity.ok(approved);
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(crmService.approveProposal(id, principal.getEmail()));
     }
 
     @PostMapping("/api/v1/crm/proposals/{id}/share-link")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP')")
     public ResponseEntity<Map<String, Object>> generateProposalShareLink(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @PathVariable UUID id,
-            HttpServletRequest req) {
-        Map<String, Object> link = crmService.generateProposalShareLink(id, principal.getEmail());
-        crmService.recordCrmAudit(
-                principal.getUserId(),
-                "CRM_PROPOSAL_SHARE_LINK_GENERATED",
-                "CRM_PROPOSAL",
-                id.toString(),
-                ClientIpResolver.resolve(req),
-                Map.of("actorEmail", principal.getEmail()));
-        return ResponseEntity.ok(link);
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(crmService.generateProposalShareLink(id, principal.getEmail()));
     }
 
     @GetMapping("/api/v1/crm/proposals/{id}/pdf")
     @PreAuthorize("hasAnyRole('ADMIN', 'CRM_MANAGER', 'SALES_REP', 'VIEWER')")
     public ResponseEntity<byte[]> downloadProposalPdf(
             @AuthenticationPrincipal RatvicUserPrincipal principal,
-            @PathVariable UUID id,
-            HttpServletRequest req) {
+            @PathVariable UUID id) {
         byte[] pdf = crmService.renderProposalPdf(id, principal.getEmail());
-        crmService.recordCrmAudit(
-                principal.getUserId(),
-                "CRM_PROPOSAL_PDF_EXPORTED",
-                "CRM_PROPOSAL",
-                id.toString(),
-                ClientIpResolver.resolve(req),
-                Map.of("actorEmail", principal.getEmail()));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"ratvic-proposal-" + id + ".pdf\"")
                 .contentType(MediaType.APPLICATION_PDF)

@@ -4,6 +4,7 @@ package in.ratvic.service;
 
 import in.ratvic.domain.*;
 import in.ratvic.repository.*;
+import in.ratvic.security.ExternalUrlSecurityValidator;
 import in.ratvic.security.JwtService;
 import in.ratvic.web.dto.ReconcileDtos.*;
 import in.ratvic.web.exception.ApiException;
@@ -21,9 +22,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -54,6 +57,9 @@ public class CustomerAppService {
     private AgentOrchestratorClient orchestratorClient;
     private WorkspaceNotificationService notificationService;
     private AiAgentVersionRepository agentVersionRepo;
+
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     public CustomerAppService(
             TenantContextService tenantContext,
@@ -143,7 +149,7 @@ public class CustomerAppService {
 
         long totalDocs = documentRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId).size();
         long docsInWindow = cutoff != null
-                ? documentRepo.countByOrganizationIdAndCreatedAtAfter(orgId, cutoff)
+                ? documentRepo.countByOrganizationIdAndDeletedAtIsNullAndCreatedAtAfter(orgId, cutoff)
                 : totalDocs;
         long pendingApprovals = cutoff != null
                 ? reconciliationRepo.countByOrganizationIdAndApprovalStatusAndCreatedAtAfter(orgId, "PENDING_APPROVAL", cutoff)
@@ -206,7 +212,21 @@ public class CustomerAppService {
         if (body.containsKey("industry")) org.setIndustry(body.get("industry"));
         if (body.containsKey("companySize")) org.setCompanySize(body.get("companySize"));
         if (body.containsKey("country")) org.setCountry(body.get("country"));
-        if (body.containsKey("website")) org.setWebsite(body.get("website"));
+        if (body.containsKey("website")) {
+            String rawWebsite = body.get("website");
+            if (rawWebsite == null || rawWebsite.isBlank()) {
+                org.setWebsite(null);
+            } else {
+                String cleanSite = rawWebsite.trim();
+                boolean prodEnv = systemConfigService != null && systemConfigService.isProductionEnvironment();
+                String validatedUrl = ExternalUrlSecurityValidator.validatePublicUrl(cleanSite, prodEnv, false).toString();
+                if (validatedUrl.length() > 255) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_WEBSITE_URL",
+                            "Website URL exceeds maximum length.");
+                }
+                org.setWebsite(validatedUrl);
+            }
+        }
         if (body.containsKey("primaryContact")) org.setPrimaryContact(body.get("primaryContact"));
         if (body.containsKey("businessEmail")) {
             String businessEmail = body.get("businessEmail");
@@ -286,20 +306,28 @@ public class CustomerAppService {
         return Map.of("id", orgId, "status", "ARCHIVED", "message", "Workspace archived. Records and audit history are retained.");
     }
 
-    @Transactional
     public List<AiAgentEntity> listAgents(UUID userId) {
-        UUID orgId = tenantContext.resolveAndBindOrganization(userId);
-        OrganizationEntity org = orgRepo.findById(orgId).orElse(null);
         boolean rustHealthy = rustEngineClient.probeHealth().healthy();
         boolean doclingHealthy = doclingClient == null || !doclingClient.isEnabled()
                 || isHealthyStatus(doclingClient.health().get("status"));
         boolean orchestratorHealthy = orchestratorClient == null || !orchestratorClient.isEnabled()
                 || isHealthyStatus(orchestratorClient.health().get("status"));
-        List<AiAgentEntity> agents = agentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
-        for (AiAgentEntity a : agents) {
-            populateAgentReadiness(a, org, rustHealthy, doclingHealthy, orchestratorHealthy);
+
+        java.util.function.Supplier<List<AiAgentEntity>> dbWork = () -> {
+            UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+            OrganizationEntity org = orgRepo.findById(orgId).orElse(null);
+            List<AiAgentEntity> agents = agentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
+            for (AiAgentEntity a : agents) {
+                populateAgentReadiness(a, org, rustHealthy, doclingHealthy, orchestratorHealthy);
+            }
+            return agents;
+        };
+        if (transactionManager == null) {
+            return dbWork.get();
         }
-        return agents;
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setReadOnly(true);
+        return tx.execute(status -> dbWork.get());
     }
 
     private boolean isHealthyStatus(Object raw) {
@@ -342,6 +370,7 @@ public class CustomerAppService {
     @Transactional
     public AiAgentEntity createAgent(UUID userId, Map<String, Object> body, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
         AiAgentEntity agent = new AiAgentEntity();
         agent.setOrganizationId(orgId);
         agent.setName(String.valueOf(body.getOrDefault("name", "Enterprise Agent")));
@@ -387,6 +416,7 @@ public class CustomerAppService {
     @Transactional
     public AiAgentEntity updateAgentStatus(UUID userId, UUID agentId, String status, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
         AiAgentEntity agent = agentRepo.findByIdAndOrganizationId(agentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND", "Agent not found in organization."));
         agent.setStatus(status);
@@ -398,6 +428,7 @@ public class CustomerAppService {
     @Transactional
     public Map<String, Object> emergencyDisableAllAgents(UUID userId, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
         List<AiAgentEntity> agents = agentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId);
         int count = 0;
         for (AiAgentEntity a : agents) {
@@ -415,6 +446,7 @@ public class CustomerAppService {
     @Transactional
     public Map<String, Object> evaluateAgentPolicy(UUID userId, UUID agentId, Map<String, Object> body, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireWriteRole(orgId, userId, "evaluate AI agent policies");
         AiAgentEntity agent = agentRepo.findByIdAndOrganizationId(agentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND", "Agent not found in organization."));
 
@@ -529,6 +561,7 @@ public class CustomerAppService {
     @Transactional
     public AutomationEntity createAutomation(UUID userId, Map<String, Object> body) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "create workspace automations");
         AutomationEntity a = new AutomationEntity();
         a.setOrganizationId(orgId);
         a.setName(String.valueOf(body.getOrDefault("name", "Automated Workflow")));
@@ -553,6 +586,7 @@ public class CustomerAppService {
     @Transactional
     public AutomationEntity toggleAutomation(UUID userId, UUID id) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "toggle workspace automations");
         AutomationEntity a = automationRepo.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "AUTOMATION_NOT_FOUND", "Automation not found."));
         a.setEnabled(!a.isEnabled());
@@ -568,10 +602,11 @@ public class CustomerAppService {
     @Transactional
     public IntegrationEntity createIntegration(UUID userId, Map<String, Object> body) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "create workspace integrations");
         String endpointUrl = body.get("endpointUrl") != null ? String.valueOf(body.get("endpointUrl")).trim() : null;
-        if (endpointUrl != null && !endpointUrl.isBlank() && !endpointUrl.matches("^https?://[^\\s]{3,500}$")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ENDPOINT_URL",
-                    "Integration endpointUrl must be a valid HTTP/HTTPS URL.");
+        if (endpointUrl != null && !endpointUrl.isBlank()) {
+            boolean prodEnv = systemConfigService != null && systemConfigService.isProductionEnvironment();
+            endpointUrl = ExternalUrlSecurityValidator.validatePublicUrl(endpointUrl, prodEnv, false).toString();
         }
         IntegrationEntity conn = new IntegrationEntity();
         conn.setOrganizationId(orgId);
@@ -594,19 +629,32 @@ public class CustomerAppService {
     @Transactional
     public IntegrationEntity verifyIntegration(UUID userId, UUID id) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        tenantContext.requireOrgAdminOrOwner(orgId, userId);
         IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
         boolean hasEndpoint = conn.getEndpointUrl() != null && conn.getEndpointUrl().matches("^https?://[^\\s]{3,500}$");
         boolean hasSecret = conn.getSecretRef() != null && !conn.getSecretRef().isBlank();
+        String urlValidationError = null;
+        if (hasEndpoint) {
+            try {
+                boolean prodEnv = systemConfigService != null && systemConfigService.isProductionEnvironment();
+                ExternalUrlSecurityValidator.validatePublicUrl(conn.getEndpointUrl(), prodEnv, false);
+            } catch (ApiException ssrfEx) {
+                hasEndpoint = false;
+                urlValidationError = ssrfEx.getMessage();
+            }
+        }
         Instant now = Instant.now();
         if (!hasEndpoint || !hasSecret) {
             int nextRetry = conn.getRetryCount() + 1;
             conn.setRetryCount(nextRetry);
             conn.setVerificationStatus("FAILED");
             conn.setStatus("ERROR");
-            conn.setLastErrorMessage(!hasEndpoint
-                    ? "Valid endpointUrl is required before verification."
-                    : "Vault secretRef / connector credential is not configured.");
+            conn.setLastErrorMessage(urlValidationError != null
+                    ? urlValidationError
+                    : (!hasEndpoint
+                        ? "Valid endpointUrl is required before verification."
+                        : "Vault secretRef / connector credential is not configured."));
             conn.setDlqStatus(nextRetry >= 3 ? "DEAD_LETTER" : "RETRY_PENDING");
             long delayMinutes = Math.min(360L, 15L * (1L << Math.min(nextRetry - 1, 5)));
             conn.setNextRetryAt(now.plus(Duration.ofMinutes(delayMinutes)));
@@ -629,6 +677,7 @@ public class CustomerAppService {
     @Transactional
     public IntegrationEntity syncIntegration(UUID userId, UUID id) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "synchronize workspace integrations");
         IntegrationEntity conn = integrationRepo.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INTEGRATION_NOT_FOUND", "Integration not found."));
         if ("PAUSED".equalsIgnoreCase(conn.getStatus()) || "DISABLED".equalsIgnoreCase(conn.getStatus())) {
@@ -1227,6 +1276,7 @@ public class CustomerAppService {
     @Transactional
     public ReconciliationRunEntity runAndPersistReconciliation(UUID userId, ReconcileRequestDto req, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "run invoice reconciliations");
         ReconcileResponseDto res = reconciliationService.reconcilePreview(req);
 
         ReconciliationRunEntity run = new ReconciliationRunEntity();
@@ -1266,6 +1316,7 @@ public class CustomerAppService {
     public ReconciliationRunEntity runDocumentBackedReconciliation(
             UUID userId, DocumentReconciliationRequestDto request, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
+        requireWriteRole(orgId, userId, "run document-backed reconciliations");
         if (request.idempotencyKey() != null && !request.idempotencyKey().isBlank()) {
             Optional<ReconciliationRunEntity> existing = reconciliationRepo
                     .findByOrganizationIdAndIdempotencyKey(orgId, request.idempotencyKey().trim());
@@ -1606,13 +1657,7 @@ public class CustomerAppService {
     }
 
     private void requireWriteRole(UUID orgId, UUID userId, String actionDesc) {
-        String memberRole = memberRepo.findByOrganizationIdAndUserId(orgId, userId)
-                .map(OrganizationMemberEntity::getMemberRole)
-                .orElse("MEMBER");
-        if ("VIEWER".equalsIgnoreCase(memberRole)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "INSUFFICIENT_ORG_ROLE",
-                    "Viewers cannot " + actionDesc + ".");
-        }
+        tenantContext.requireWriteRole(orgId, userId, actionDesc);
     }
 
     private void applyExtendedDocumentMetadata(DocumentEntity doc, Map<String, Object> body, UUID orgId) {

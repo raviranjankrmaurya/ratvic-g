@@ -285,7 +285,8 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
         title={`Change System Role for ${pendingRoleChange?.email}`}
         description={`Assigning role "${pendingRoleChange?.role}" alters platform RBAC authorization boundaries immediately and revokes active refresh sessions.`}
         confirmLabel="Apply Role Change"
-        onCancel={() => setPendingRoleChange(null)}
+        disabled={update.isPending}
+        onCancel={() => { if (!update.isPending) setPendingRoleChange(null); }}
         onConfirm={(reason) => {
           if (pendingRoleChange) {
             update.mutate({ id: pendingRoleChange.id, role: pendingRoleChange.role, reason });
@@ -303,7 +304,8 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
             : "Changing account status alters sign-in access for this user immediately."
         }
         confirmLabel="Confirm Status Change"
-        onCancel={() => setPendingStatusChange(null)}
+        disabled={update.isPending}
+        onCancel={() => { if (!update.isPending) setPendingStatusChange(null); }}
         onConfirm={() => {
           if (pendingStatusChange) {
             update.mutate({ id: pendingStatusChange.id, accountStatus: pendingStatusChange.accountStatus });

@@ -23,6 +23,7 @@ export function SupportPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingTicketStatus, setPendingTicketStatus] = useState<{ id: string; code: string; status: string } | null>(null);
+  const [engineerDraft, setEngineerDraft] = useState("");
   const [replyBody, setReplyBody] = useState("");
   const [internalNote, setInternalNote] = useState(false);
   const [form, setForm] = useState({
@@ -108,6 +109,10 @@ export function SupportPage() {
         }
       />
 
+      {(create.isError || updateTicket.isError || postReply.isError) && (
+        <QueryErrorBanner error={create.error || updateTicket.error || postReply.error} />
+      )}
+
       {isLoading ? (
         <LoadingSkeleton rows={5} />
       ) : isError ? (
@@ -138,7 +143,19 @@ export function SupportPage() {
                   <td className="px-3 py-3 font-medium text-[#E8EDF2]">{t.subject}</td>
                   <td className="px-3 py-3 text-[#94A3B8]">{t.organizationName}</td>
                   <td className="px-3 py-3 font-mono text-[11px] text-[#94A3B8]">{t.requesterEmail}</td>
-                  <td className="px-3 py-3"><StatusBadge status={t.priority} /></td>
+                  <td className="px-3 py-3">
+                    <select
+                      aria-label={`Priority for ${t.ticketCode || t.id}`}
+                      value={t.priority}
+                      disabled={updateTicket.isPending}
+                      onChange={(e) => updateTicket.mutate({ id: t.id, body: { priority: e.target.value } })}
+                      className="border border-[#26313B] bg-[#0B0F14] px-2 py-1 font-mono text-[11px] text-[#E8EDF2]"
+                    >
+                      {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((pr) => (
+                        <option key={pr} value={pr}>{pr}</option>
+                      ))}
+                    </select>
+                  </td>
                   <td className="px-3 py-3">
                     <select
                       aria-label={`Ticket status for ${t.ticketCode || t.id}`}
@@ -161,7 +178,13 @@ export function SupportPage() {
                   <td className="px-3 py-3 font-mono text-[11px] text-[#94A3B8]">{formatTimestamp(t.slaDeadline)}</td>
                   <td className="px-3 py-3 font-mono text-[11px] text-[#94A3B8]">{formatTimestamp(t.createdAt)}</td>
                   <td className="px-3 py-3 text-right">
-                    <SecondaryButton onClick={() => setSelectedId(t.id)} className="px-2.5 py-1 text-xs">
+                    <SecondaryButton
+                      onClick={() => {
+                        setSelectedId(t.id);
+                        setEngineerDraft(t.assignedEngineer || "");
+                      }}
+                      className="px-2.5 py-1 text-xs"
+                    >
                       <MessageSquare className="h-3.5 w-3.5" /> Open
                     </SecondaryButton>
                   </td>
@@ -174,13 +197,15 @@ export function SupportPage() {
 
       <Modal open={createOpen} title="Log Support Ticket" onClose={() => setCreateOpen(false)}>
         <div className="space-y-3">
+          {create.isError && <QueryErrorBanner error={create.error} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput id="tck-org" label="Organization *" value={form.organizationName} onChange={(e) => setForm({ ...form, organizationName: e.target.value })} />
             <TextInput id="tck-req" label="Requester Email *" value={form.requesterEmail} onChange={(e) => setForm({ ...form, requesterEmail: e.target.value })} />
             <TextInput id="tck-eng" label="Assigned Engineer" value={form.assignedEngineer} onChange={(e) => setForm({ ...form, assignedEngineer: e.target.value })} />
             <div>
-              <label className="block text-xs font-medium text-[#E8EDF2]">Priority</label>
+              <label htmlFor="tck-priority" className="block text-xs font-medium text-[#E8EDF2]">Priority</label>
               <select
+                id="tck-priority"
                 value={form.priority}
                 onChange={(e) => setForm({ ...form, priority: e.target.value })}
                 className="mt-1.5 w-full border border-[#26313B] bg-[#0B0F14] px-3 py-2 text-xs text-[#E8EDF2]"
@@ -219,8 +244,28 @@ export function SupportPage() {
                 </div>
               </div>
               <p className="text-[#94A3B8]">Requester: <span className="font-mono text-[#E8EDF2]">{activeTicket.requesterEmail}</span></p>
-              <p className="text-[#94A3B8]">Assigned Engineer: <span className="font-mono text-[#E8EDF2]">{activeTicket.assignedEngineer || "Unassigned"}</span></p>
+              <div className="flex flex-wrap items-center gap-2">
+                <label htmlFor="tck-assign-eng" className="text-[#94A3B8]">Assigned Engineer:</label>
+                <input
+                  id="tck-assign-eng"
+                  type="text"
+                  value={engineerDraft}
+                  onChange={(e) => setEngineerDraft(e.target.value)}
+                  placeholder="engineer@ratvic.in"
+                  className="border border-[#26313B] bg-[#0B0F14] px-2 py-1 font-mono text-[11px] text-[#E8EDF2]"
+                />
+                <SecondaryButton
+                  disabled={updateTicket.isPending}
+                  onClick={() => updateTicket.mutate({ id: activeTicket.id, body: { assignedEngineer: engineerDraft.trim() || null } })}
+                  className="px-2.5 py-1 text-[11px]"
+                >
+                  Assign
+                </SecondaryButton>
+              </div>
               <p className="text-[#94A3B8]">SLA Deadline: <span className="font-mono text-[#E8EDF2]">{formatTimestamp(activeTicket.slaDeadline)}</span></p>
+              {activeTicket.resolutionSummary && (
+                <p className="text-[#3DDC97]">Resolution: {activeTicket.resolutionSummary}</p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -274,7 +319,8 @@ export function SupportPage() {
         title={`Update Support Ticket ${pendingTicketStatus?.code} → ${pendingTicketStatus?.status}`}
         description="Transitioning ticket workflow state records an operational audit entry and notifies SLA tracking."
         confirmLabel="Update Ticket Status"
-        onCancel={() => setPendingTicketStatus(null)}
+        disabled={updateTicket.isPending}
+        onCancel={() => { if (!updateTicket.isPending) setPendingTicketStatus(null); }}
         onConfirm={() => {
           if (pendingTicketStatus) {
             updateTicket.mutate({ id: pendingTicketStatus.id, body: { status: pendingTicketStatus.status } });

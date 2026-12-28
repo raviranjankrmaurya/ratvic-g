@@ -33,6 +33,16 @@ public class AiStackStartupValidator implements SmartInitializingSingleton {
     @Override
     public void afterSingletonsInstantiated() {
         boolean prodEnv = isProductionEnvironment();
+        if (prodEnv) {
+            String jwtSecret = properties.getJwt().getSecret();
+            if (jwtSecret == null
+                    || jwtSecret.isBlank()
+                    || jwtSecret.length() < 32
+                    || jwtSecret.startsWith("change-me-in-production")) {
+                throw new IllegalStateException(
+                        "JWT_SECRET must be set to a strong non-default secret (>= 32 chars) in production.");
+            }
+        }
         List<ProbeSnapshot> checks = List.of(
                 AiStackProbeSupport.validateServiceConfiguration(
                         "Docling document worker",
@@ -60,7 +70,25 @@ public class AiStackStartupValidator implements SmartInitializingSingleton {
                         "RATVIC_LITELLM_ENABLED",
                         "RATVIC_LITELLM_URL",
                         "RATVIC_LITELLM_MASTER_KEY / LITELLM_MASTER_KEY",
-                        prodEnv).orElseGet(() -> configuredSnapshot("LiteLLM", properties.getLiteLlm().getBaseUrl()))
+                        prodEnv).orElseGet(() -> configuredSnapshot("LiteLLM", properties.getLiteLlm().getBaseUrl())),
+                AiStackProbeSupport.validateServiceConfiguration(
+                        "Langfuse telemetry",
+                        properties.getLangfuse().isEnabled(),
+                        properties.getLangfuse().getBaseUrl(),
+                        properties.getLangfuse().getSecretKey(),
+                        "RATVIC_LANGFUSE_ENABLED",
+                        "LANGFUSE_HOST",
+                        "LANGFUSE_SECRET_KEY",
+                        prodEnv).orElseGet(() -> configuredSnapshot("Langfuse", properties.getLangfuse().getBaseUrl())),
+                AiStackProbeSupport.validateServiceConfiguration(
+                        "Langfuse public key",
+                        properties.getLangfuse().isEnabled(),
+                        properties.getLangfuse().getBaseUrl(),
+                        properties.getLangfuse().getPublicKey(),
+                        "RATVIC_LANGFUSE_ENABLED",
+                        "LANGFUSE_HOST",
+                        "LANGFUSE_PUBLIC_KEY",
+                        prodEnv).orElseGet(() -> configuredSnapshot("Langfuse public key", properties.getLangfuse().getBaseUrl()))
         );
 
         for (ProbeSnapshot check : checks) {

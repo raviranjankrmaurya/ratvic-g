@@ -85,13 +85,16 @@ function CrmShell() {
   const [cmdQuery, setCmdQuery] = useState("");
   const [notifOpen, setNotifOpen] = useState(false);
 
-  const { data: user, isLoading } = useQuery({
+  const { data: user, isLoading, isError, error: meError, refetch: refetchMe } = useQuery({
     queryKey: ["auth", "me"],
     queryFn: async () => {
       try {
         return await apiClient.getMe();
-      } catch {
-        return null;
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          return null;
+        }
+        throw err;
       }
     },
   });
@@ -128,6 +131,18 @@ function CrmShell() {
     return (
       <div className="mx-auto max-w-4xl p-12">
         <LoadingSkeleton rows={4} />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="mx-auto max-w-lg p-12">
+        <ErrorState
+          title="CRM Authentication Service Unavailable"
+          description={meError instanceof Error ? meError.message : "Could not verify CRM session."}
+          onRetry={() => void refetchMe()}
+        />
       </div>
     );
   }
@@ -234,8 +249,8 @@ function CrmShell() {
       <div className="mx-auto max-w-lg p-12">
         <ErrorState
           title="CRM Access Restricted"
-          description={`Signed in as ${user.email} (${user.role}). Access requires a commercial role (CRM_MANAGER, ADMIN, SALES_OPS, or ANALYST).`}
-          onRetry={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
+          description={`Signed in as ${user.email} (${user.role}). Access requires a commercial role (ADMIN, CRM_MANAGER, SALES_REP, MARKETING_MANAGER, or VIEWER).`}
+          onRetry={() => void apiClient.logout().catch(() => undefined).finally(() => qc.setQueryData(["auth", "me"], null))}
         />
       </div>
     );
@@ -261,7 +276,7 @@ function CrmShell() {
           role: user.role,
           avatarUrl: user.avatarUrl,
         }}
-        onLogout={() => void apiClient.logout().then(() => qc.setQueryData(["auth", "me"], null))}
+        onLogout={() => void apiClient.logout().catch(() => undefined).finally(() => qc.setQueryData(["auth", "me"], null))}
         footerCredit="RATVIC CRM"
         collapsedStorageKey="ratvic_crm_sidebar"
         rightActions={

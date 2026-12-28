@@ -24,21 +24,40 @@ export function AuditSecurityPage() {
   const [search, setSearch] = useState("");
   const [severityFilter, setSeverityFilter] = useState("");
   const [outcomeFilter, setOutcomeFilter] = useState("");
+  const [eventTypeFilter, setEventTypeFilter] = useState("");
+  const [actorEmailFilter, setActorEmailFilter] = useState("");
   const [page, setPage] = useState(0);
+  const [alertPage, setAlertPage] = useState(0);
+  const [alertStatusFilter, setAlertStatusFilter] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<unknown>(null);
+  const [exportNotice, setExportNotice] = useState<{
+    exportedCount: number;
+    totalCount: number;
+    exportLimit: number;
+    truncated: boolean;
+    format: "JSON" | "CSV";
+  } | null>(null);
   const [inspectedLog, setInspectedLog] = useState<AuditLedgerRow | null>(null);
   const [alertTarget, setAlertTarget] = useState<{ alert: SecurityAlertItem; nextStatus: string } | null>(null);
 
   const pageSize = 20;
+  const alertPageSize = 25;
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["admin-audit-ledger", search, severityFilter, outcomeFilter, page],
+    queryKey: ["admin-audit-ledger", search, severityFilter, outcomeFilter, eventTypeFilter, actorEmailFilter, page, alertPage, alertStatusFilter],
     queryFn: () =>
       apiClient.admin.queryAuditLedger({
         q: search || undefined,
+        eventType: eventTypeFilter.trim() || undefined,
+        actorEmail: actorEmailFilter.trim() || undefined,
         severity: severityFilter || undefined,
         outcome: outcomeFilter || undefined,
         page,
         size: pageSize,
+        alertPage,
+        alertSize: alertPageSize,
+        alertStatus: alertStatusFilter || undefined,
       }),
   });
 
@@ -65,15 +84,75 @@ export function AuditSecurityPage() {
     },
   });
 
-  function exportJson() {
+  async function exportJson() {
     if (!data) return;
-    const blob = new Blob([JSON.stringify(data.items, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `ratvic-audit-ledger-page-${page + 1}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setExporting(true);
+    setExportError(null);
+    try {
+      const full = await apiClient.admin.exportAuditLedgerJson({
+        q: search || undefined,
+        eventType: eventTypeFilter.trim() || undefined,
+        actorEmail: actorEmailFilter.trim() || undefined,
+        severity: severityFilter || undefined,
+        outcome: outcomeFilter || undefined,
+      });
+      const blob = new Blob([JSON.stringify(full, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ratvic-audit-ledger-filtered-${full.exportedCount}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setExportNotice({
+        exportedCount: full.exportedCount,
+        totalCount: full.totalCount,
+        exportLimit: full.exportLimit,
+        truncated: full.truncated,
+        format: "JSON",
+      });
+    } catch (err) {
+      setExportError(err);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function exportCsv() {
+    if (!data) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const sp = new URLSearchParams({ format: "csv" });
+      if (search) sp.set("q", search);
+      if (eventTypeFilter.trim()) sp.set("eventType", eventTypeFilter.trim());
+      if (actorEmailFilter.trim()) sp.set("actorEmail", actorEmailFilter.trim());
+      if (severityFilter) sp.set("severity", severityFilter);
+      if (outcomeFilter) sp.set("outcome", outcomeFilter);
+      const expectedCount = Math.min(data.totalCount, 500);
+      const { headers } = await apiClient.downloadFileWithHeaders(
+        `/api/v1/admin/audit-ledger/export?${sp.toString()}`,
+        `ratvic-audit-ledger-filtered-${expectedCount}.csv`
+      );
+      const returnedHdr = Number(headers.get("X-Export-Returned-Count") ?? "");
+      const totalHdr = Number(headers.get("X-Export-Total-Count") ?? "");
+      const limitHdr = Number(headers.get("X-Export-Limit") ?? "");
+      const truncatedHdr = headers.get("X-Export-Truncated");
+      const exportedCount = Number.isFinite(returnedHdr) && returnedHdr >= 0 ? returnedHdr : expectedCount;
+      const totalCount = Number.isFinite(totalHdr) && totalHdr >= 0 ? totalHdr : data.totalCount;
+      const exportLimit = Number.isFinite(limitHdr) && limitHdr > 0 ? limitHdr : 500;
+      const truncated = truncatedHdr !== null ? truncatedHdr === "true" : totalCount > exportLimit;
+      setExportNotice({
+        exportedCount,
+        totalCount,
+        exportLimit,
+        truncated,
+        format: "CSV",
+      });
+    } catch (err) {
+      setExportError(err);
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -115,6 +194,28 @@ export function AuditSecurityPage() {
             searchPlaceholder="Search event type, actor email, resource, IP..."
             filters={
               <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  aria-label="Filter audit events by event type"
+                  value={eventTypeFilter}
+                  onChange={(e) => {
+                    setEventTypeFilter(e.target.value);
+                    setPage(0);
+                  }}
+                  placeholder="Event type..."
+                  className="w-36 border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 font-mono text-xs text-[#E8EDF2]"
+                />
+                <input
+                  type="text"
+                  aria-label="Filter audit events by actor email"
+                  value={actorEmailFilter}
+                  onChange={(e) => {
+                    setActorEmailFilter(e.target.value);
+                    setPage(0);
+                  }}
+                  placeholder="Actor email..."
+                  className="w-40 border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
+                />
                 <select
                   aria-label="Filter audit events by severity"
                   value={severityFilter}
@@ -147,11 +248,44 @@ export function AuditSecurityPage() {
               </div>
             }
             rightAction={
-              <SecondaryButton onClick={exportJson} disabled={!data || data.items.length === 0} className="px-3 py-1.5 text-xs">
-                <Download className="h-3.5 w-3.5" /> Export Redacted JSON
-              </SecondaryButton>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[11px] text-[#94A3B8]">Max export: 500 rows</span>
+                <SecondaryButton
+                  onClick={() => void exportCsv()}
+                  disabled={exporting || !data || data.items.length === 0}
+                  className="px-3 py-1.5 text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export CSV
+                </SecondaryButton>
+                <SecondaryButton
+                  onClick={() => void exportJson()}
+                  disabled={exporting || !data || data.items.length === 0}
+                  className="px-3 py-1.5 text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" /> {exporting ? "Exporting..." : "Export Redacted JSON"}
+                </SecondaryButton>
+              </div>
             }
           />
+
+          {Boolean(exportError) && <QueryErrorBanner error={exportError} />}
+
+          {exportNotice && (
+            <div
+              role="status"
+              className={`rounded-2xl border px-4 py-2.5 text-xs ${
+                exportNotice.truncated
+                  ? "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]"
+                  : "border-[#22C55E]/30 bg-[#22C55E]/10 text-[#3DDC97]"
+              }`}
+            >
+              Exported <strong>{exportNotice.exportedCount}</strong> of{" "}
+              <strong>{exportNotice.totalCount}</strong> matching audit records ({exportNotice.format}).
+              {exportNotice.truncated
+                ? ` Results were truncated at the ${exportNotice.exportLimit}-record safety limit; narrow your date, severity, or event filters to export older records.`
+                : " Full matching filter set exported without truncation."}
+            </div>
+          )}
 
           {isLoading ? (
             <LoadingSkeleton rows={6} />
@@ -204,10 +338,34 @@ export function AuditSecurityPage() {
 
       {subTab === "alerts" && data && (
         <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#26313B] bg-[#141A20] px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-3 text-[#94A3B8]">
+              <span>
+                Showing bounded alert page ({data.alerts.length} of {data.alertsFilteredCount ?? data.alerts.length} matching · {data.criticalAlertsCount ?? 0} total critical)
+              </span>
+            </div>
+            <select
+              aria-label="Filter security alerts by status"
+              value={alertStatusFilter}
+              onChange={(e) => {
+                setAlertStatusFilter(e.target.value);
+                setAlertPage(0);
+              }}
+              className="border border-[#26313B] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#E8EDF2]"
+            >
+              <option value="">All Alert Statuses</option>
+              <option value="OPEN">OPEN</option>
+              <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
+              <option value="INVESTIGATING">INVESTIGATING</option>
+              <option value="RESOLVED">RESOLVED</option>
+            </select>
+          </div>
+          {updateAlert.isError && <QueryErrorBanner error={updateAlert.error} />}
           {data.alerts.length === 0 ? (
             <EmptyStateBox title="No security alerts flagged" description="High-severity authentication, role escalation, or policy-block events automatically open alerts here." />
           ) : (
-            data.alerts.map((alert) => (
+            <>
+            {data.alerts.map((alert) => (
               <div key={alert.id} className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-4 text-xs">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -237,6 +395,14 @@ export function AuditSecurityPage() {
                       Acknowledge
                     </SecondaryButton>
                   )}
+                  {(alert.status === "OPEN" || alert.status === "ACKNOWLEDGED") && (
+                    <SecondaryButton
+                      onClick={() => setAlertTarget({ alert, nextStatus: "INVESTIGATING" })}
+                      className="px-3 py-1.5 text-xs text-[#F59E0B]"
+                    >
+                      Investigate
+                    </SecondaryButton>
+                  )}
                   {alert.status !== "RESOLVED" && (
                     <PrimaryButton
                       onClick={() => setAlertTarget({ alert, nextStatus: "RESOLVED" })}
@@ -247,7 +413,18 @@ export function AuditSecurityPage() {
                   )}
                 </div>
               </div>
-            ))
+            ))}
+            {(data.alertsFilteredCount ?? data.alerts.length) > (data.alertSize ?? alertPageSize) && (
+              <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20]">
+                <PaginationBar
+                  page={data.alertPage ?? alertPage}
+                  pageSize={data.alertSize ?? alertPageSize}
+                  total={data.alertsFilteredCount ?? data.alerts.length}
+                  onPageChange={setAlertPage}
+                />
+              </div>
+            )}
+            </>
           )}
         </div>
       )}
@@ -369,7 +546,8 @@ export function AuditSecurityPage() {
         title={`Update Security Alert → ${alertTarget?.nextStatus}`}
         description="Triaging this alert updates the alert workflow record only. The original underlying audit_logs event remains completely untouched."
         confirmLabel={alertTarget?.nextStatus === "RESOLVED" ? "Mark Resolved" : "Acknowledge Alert"}
-        onCancel={() => setAlertTarget(null)}
+        disabled={updateAlert.isPending}
+        onCancel={() => { if (!updateAlert.isPending) setAlertTarget(null); }}
         onConfirm={(reason) => {
           if (alertTarget) {
             updateAlert.mutate({
