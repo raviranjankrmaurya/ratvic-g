@@ -210,10 +210,25 @@ test.describe("RATVIC Platform E2E", () => {
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByText("Artificial Intelligence").first()).toBeVisible();
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
-      );
-      expect(overflow, `Unexpected horizontal overflow at ${width}px`).toBe(false);
+      const overflowInfo = await page.evaluate(() => {
+        const sw = document.documentElement.scrollWidth;
+        const iw = window.innerWidth;
+        const offenders =
+          sw > iw
+            ? Array.from(document.querySelectorAll("*"))
+                .filter((el) => el.getBoundingClientRect().right > iw + 0.5)
+                .slice(0, 6)
+                .map(
+                  (el) =>
+                    `${el.tagName}#${el.id}.${String(el.className).slice(0, 35)}=${Math.round(el.getBoundingClientRect().right)}`,
+                )
+            : [];
+        return { overflow: sw > iw, sw, iw, offenders };
+      });
+      expect(
+        overflowInfo.overflow,
+        `Unexpected horizontal overflow at ${width}px (${JSON.stringify(overflowInfo)})`,
+      ).toBe(false);
     }
 
     const skipLink = page.getByRole("link", { name: "Skip to main content" });

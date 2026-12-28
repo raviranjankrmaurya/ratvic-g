@@ -37,7 +37,7 @@ const HOW_IT_WORKS_STEPS = [
     step: "05",
     title: "Route exceptions for human review",
     detail:
-      "Hold exceptions under HOLD_FOR_HUMAN_APPROVAL so authorized finance reviewers approve or reject changes with an audit digest.",
+      "Hold flagged exceptions in an approval queue so authorized finance reviewers approve or reject changes with an audit digest.",
   },
 ];
 
@@ -348,7 +348,7 @@ export default function HomePage() {
             {HOW_IT_WORKS_STEPS.map((item) => (
               <li
                 key={item.step}
-                className="flex flex-col rounded-xl border border-[#26313B] bg-[#141A20] p-5"
+                className="flex min-w-0 flex-col rounded-xl border border-[#26313B] bg-[#141A20] p-5"
               >
                 <span className="font-mono text-xs font-semibold text-[#007A74]">{item.step}</span>
                 <h3 className="mt-2.5 text-base font-semibold text-[#E8EDF2]">{item.title}</h3>
