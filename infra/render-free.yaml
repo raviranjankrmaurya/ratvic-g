@@ -17,8 +17,9 @@ services:
     name: ratvic-agent-orchestrator-free
     runtime: docker
     plan: free
-    dockerfilePath: ../services/agent-orchestrator/Dockerfile
-    dockerContext: ../services/agent-orchestrator
+    rootDir: services/agent-orchestrator
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /health/live
     envVars:
       - key: RATVIC_AGENT_ORCHESTRATOR_SECRET
@@ -38,8 +39,9 @@ services:
     name: ratvic-litellm-gateway-free
     runtime: docker
     plan: free
-    dockerfilePath: ../services/litellm-gateway/Dockerfile
-    dockerContext: ../services/litellm-gateway
+    rootDir: services/litellm-gateway
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /health/liveliness
     envVars:
       - key: LITELLM_MASTER_KEY
@@ -49,8 +51,9 @@ services:
     name: ratvic-docling-worker-free
     runtime: docker
     plan: free
-    dockerfilePath: ../services/docling-worker/Dockerfile
-    dockerContext: ../services/docling-worker
+    rootDir: services/docling-worker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /health/live
     envVars:
       - key: RATVIC_DOCLING_INTERNAL_SECRET
