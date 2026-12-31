@@ -39,7 +39,7 @@ export default function AccountPendingPage() {
           to="/login"
           className="block border border-[#26313B] bg-[#0B0F14] px-4 py-2.5 text-center text-sm text-[#94A3B8] hover:text-[#E8EDF2]"
         >
-          Back to Sign In
+          Back to Log in
         </Link>
       </div>
     </AuthSplitLayout>

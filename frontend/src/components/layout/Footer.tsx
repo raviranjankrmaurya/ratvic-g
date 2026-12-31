@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
 import { Link } from "react-router-dom";
+import { RatvicBrand } from "../../../../packages/ui/src";
 import { DASHBOARD_URL } from "../../lib/api";
 import { OPEN_CONSENT_EVENT } from "../interactive/CookieConsentBanner";
 import { ProtectedEmail } from "../interactive/ProtectedEmail";
@@ -35,6 +36,7 @@ export function Footer() {
       <div className="mx-auto max-w-7xl px-4 pb-10 pt-16 sm:px-6 sm:pt-20">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
           <div className="lg:col-span-5">
+            <RatvicBrand variant="horizontal" size="md" className="mb-4" />
             <p className="font-heading text-2xl font-medium text-[#E8EDF2] sm:text-3xl">
               Governed AI for Enterprise Operations
             </p>

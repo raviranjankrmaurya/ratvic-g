@@ -24,6 +24,7 @@ import {
   Tabs,
   TextInput,
   Toast,
+  TwoFactorSecurityPanel,
   useSystemThemeSync,
   type ThemePreference,
 } from "../../../../packages/ui/src";
@@ -956,7 +957,7 @@ export function OrganizationSettingsPage() {
 
       <div className="grid gap-5 xl:grid-cols-2">
         <section className="min-w-0 space-y-4 rounded-2xl border border-[#26313B] bg-[#141A20] p-5 sm:p-6">
-          <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">Personal Account Profile</h2><p className="mt-1 text-xs text-[#94A3B8]">Edit your profile details. Sign-in email is permanently read-only.</p></div>
+          <div className="border-b border-[#26313B] pb-3"><h2 className="text-sm font-semibold text-[#E8EDF2]">Personal Account Profile</h2><p className="mt-1 text-xs text-[#94A3B8]">Edit your profile details. Login email is permanently read-only.</p></div>
           <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#26313B] bg-[#0B0F14] p-3.5">
             {(() => {
               const effectiveAvatar = avatarPreviewUrl || (avatarUrl && (avatarUrl.startsWith("https://") || avatarUrl.startsWith("/api/v1/auth/avatar/")) ? avatarUrl : "");
@@ -1062,7 +1063,7 @@ export function OrganizationSettingsPage() {
               </div>
             </div>
           </div>
-          <TextInput id="account-email-readonly" label="Sign-in Email (cannot be changed)" value={account?.email || ""} disabled />
+          <TextInput id="account-email-readonly" label="Login Email (cannot be changed)" value={account?.email || ""} disabled />
           <TextInput id="account-full-name" label="Full Name" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
           <TextInput id="account-job-title" label="Job Title" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
           <TextInput
@@ -1465,6 +1466,11 @@ export function OrganizationSettingsPage() {
           })}
         </div>
       </section>
+
+      <TwoFactorSecurityPanel
+        client={apiClient}
+        onStatusChanged={() => qc.invalidateQueries({ queryKey: ["auth", "me"] })}
+      />
 
       <div className="rounded-2xl border border-[#26313B] bg-[#141A20] p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

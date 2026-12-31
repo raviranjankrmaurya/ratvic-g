@@ -12,6 +12,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -42,6 +43,8 @@ public class AuthService {
     private final RatvicProperties properties;
     private final AdminSystemHealthService systemConfigService;
     private final EmailDomainSecurityService emailDomainSecurityService;
+    private final TotpService totpService;
+    private final WelcomeEmailService welcomeEmailService;
 
     public AuthService(
             UserRepository userRepository,
@@ -59,6 +62,45 @@ public class AuthService {
             RatvicProperties properties,
             AdminSystemHealthService systemConfigService,
             EmailDomainSecurityService emailDomainSecurityService) {
+        this(
+                userRepository,
+                organizationRepository,
+                organizationMemberRepository,
+                verificationTokenRepository,
+                emailChangeRequestRepository,
+                passwordResetTokenRepository,
+                refreshTokenRepository,
+                oauthAccountRepository,
+                passwordEncoder,
+                jwtService,
+                emailService,
+                auditService,
+                properties,
+                systemConfigService,
+                emailDomainSecurityService,
+                null,
+                null);
+    }
+
+    @Autowired
+    public AuthService(
+            UserRepository userRepository,
+            OrganizationRepository organizationRepository,
+            OrganizationMemberRepository organizationMemberRepository,
+            EmailVerificationTokenRepository verificationTokenRepository,
+            EmailChangeRequestRepository emailChangeRequestRepository,
+            PasswordResetTokenRepository passwordResetTokenRepository,
+            RefreshTokenRepository refreshTokenRepository,
+            OAuthAccountRepository oauthAccountRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            EmailService emailService,
+            AuditService auditService,
+            RatvicProperties properties,
+            AdminSystemHealthService systemConfigService,
+            EmailDomainSecurityService emailDomainSecurityService,
+            TotpService totpService,
+            WelcomeEmailService welcomeEmailService) {
         this.userRepository = userRepository;
         this.organizationRepository = organizationRepository;
         this.organizationMemberRepository = organizationMemberRepository;
@@ -74,9 +116,17 @@ public class AuthService {
         this.properties = properties;
         this.systemConfigService = systemConfigService;
         this.emailDomainSecurityService = emailDomainSecurityService;
+        this.totpService = totpService;
+        this.welcomeEmailService = welcomeEmailService;
     }
 
     public record TokenPair(String accessToken, String refreshToken, UserProfileResponse user) {}
+
+    public record LoginOutcome(TokenPair tokenPair, String mfaChallengeToken) {
+        public boolean mfaRequired() {
+            return mfaChallengeToken != null && !mfaChallengeToken.isBlank();
+        }
+    }
 
     @Transactional
     public AuthMessageResponse signUp(SignUpRequest req, String ipAddress) {
@@ -111,7 +161,38 @@ public class AuthService {
     }
 
     @Transactional
+    public LoginOutcome loginWithMfaSupport(LoginRequest req, String userAgent, String ipAddress) {
+        UserEntity user = authenticatePasswordUser(req, ipAddress);
+        if (user.isTotpEnabled() && totpService != null) {
+            String challengeToken = totpService.createLoginChallenge(user, "PASSWORD");
+            auditService.record(user.getId(), "TOTP_CHALLENGE_ISSUED", "USER", user.getId().toString(),
+                    "PENDING", ipAddress, Map.of("method", "PASSWORD"));
+            return new LoginOutcome(null, challengeToken);
+        }
+        return new LoginOutcome(finalizePasswordLogin(user, userAgent, ipAddress), null);
+    }
+
+    @Transactional
     public TokenPair login(LoginRequest req, String userAgent, String ipAddress) {
+        UserEntity user = authenticatePasswordUser(req, ipAddress);
+        return finalizePasswordLogin(user, userAgent, ipAddress);
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public TokenPair completeTotpLogin(VerifyTotpLoginRequest req, String userAgent, String ipAddress) {
+        if (totpService == null) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "TOTP_UNAVAILABLE",
+                    "Two-factor authentication service is unavailable.");
+        }
+        UserEntity user = totpService.verifyLoginChallenge(
+                req.challengeToken(),
+                req.code(),
+                req.recoveryCode(),
+                ipAddress);
+        return issueTokenPair(user, UUID.randomUUID(), userAgent, ipAddress);
+    }
+
+    private UserEntity authenticatePasswordUser(LoginRequest req, String ipAddress) {
         String email = emailDomainSecurityService.normalizeForLookup(req.email());
         UserEntity user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
@@ -135,16 +216,20 @@ public class AuthService {
                     user.getId().toString(), "BLOCKED", ipAddress,
                     Map.of("domain", safeDomain(user.getEmail())));
             throw new ApiException(HttpStatus.FORBIDDEN, "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED",
-                    "Your account email uses a temporary or disposable domain. Replace it with a permanent email address and verify to sign in.");
+                    "Your account email uses a temporary or disposable domain. Replace it with a permanent email address and verify to log in.");
         }
 
         if (!user.isEmailVerified()) {
             auditService.record(user.getId(), "USER_LOGIN", "USER", user.getId().toString(), "BLOCKED", ipAddress,
                     Map.of("reason", "email_not_verified"));
             throw new ApiException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED",
-                    "Please verify your email address with the 6-digit OTP before signing in.");
+                    "Please verify your email address with the 6-digit OTP before logging in.");
         }
 
+        return user;
+    }
+
+    private TokenPair finalizePasswordLogin(UserEntity user, String userAgent, String ipAddress) {
         user.setLastLoginAt(Instant.now());
         userRepository.save(user);
 
@@ -341,7 +426,7 @@ public class AuthService {
         auditService.record(user.getId(), "PASSWORD_RESET_COMPLETE", "USER", user.getId().toString(),
                 "SUCCESS", ipAddress, Map.of());
 
-        return new AuthMessageResponse("PASSWORD_UPDATED", "Password updated. You may now sign in.", null);
+        return new AuthMessageResponse("PASSWORD_UPDATED", "Password updated. You may now log in.", null);
     }
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -354,7 +439,7 @@ public class AuthService {
         // Lock the refresh token row FOR UPDATE to serialize concurrent multi-tab / multi-subdomain refresh requests.
         RefreshTokenEntity current = refreshTokenRepository.findLockedByTokenHash(hash)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN",
-                        "Session expired. Please sign in again."));
+                        "Session expired. Please log in again."));
 
         if (current.getRevokedAt() != null) {
             // Reuse detection: atomically revoke the entire token family immediately and record incident.
@@ -367,12 +452,12 @@ public class AuthService {
                             "newlyRevokedTokens", revokedInFamily,
                             "previouslyRevokedAt", current.getRevokedAt().toString()));
             throw new ApiException(HttpStatus.UNAUTHORIZED, "REFRESH_TOKEN_REUSED",
-                    "Security alert: refresh token reuse detected. Please sign in again.");
+                    "Security alert: refresh token reuse detected. Please log in again.");
         }
 
         if (current.getExpiresAt().isBefore(Instant.now())) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "REFRESH_TOKEN_EXPIRED",
-                    "Session expired. Please sign in again.");
+                    "Session expired. Please log in again.");
         }
 
         UserEntity user = userRepository.findById(current.getUserId())
@@ -484,7 +569,7 @@ public class AuthService {
         summary.put("distinctDeviceCount", distinctAgents);
         summary.put("reviewRecommended", elevatedCount);
         summary.put("advisory", elevatedCount
-                ? "Multiple unrevoked login families detected (often repeated OAuth or browser sign-ins). Review unfamiliar IPs or revoke other sessions without signing out this browser."
+                ? "Multiple unrevoked login families detected (often repeated OAuth or browser logins). Review unfamiliar IPs or revoke other sessions without logging out this browser."
                 : "Session count is within normal operating range.");
         return summary;
     }
@@ -530,6 +615,29 @@ public class AuthService {
     }
 
     @Transactional
+    public LoginOutcome handleOAuthLoginWithMfa(
+            String provider,
+            String providerUserId,
+            String email,
+            String fullName,
+            String avatarUrl,
+            String userAgent,
+            String ipAddress) {
+        UserEntity user = upsertAndResolveOAuthUser(provider, providerUserId, email, fullName, avatarUrl, ipAddress);
+        if (user.isTotpEnabled() && totpService != null) {
+            String challengeToken = totpService.createLoginChallenge(user, "OAUTH_" + provider.toUpperCase(Locale.ROOT));
+            auditService.record(user.getId(), "TOTP_CHALLENGE_ISSUED", "USER", user.getId().toString(),
+                    "PENDING", ipAddress, Map.of("method", "OAUTH", "provider", provider));
+            return new LoginOutcome(null, challengeToken);
+        }
+        user.setLastLoginAt(Instant.now());
+        userRepository.save(user);
+        auditService.record(user.getId(), "OAUTH_LOGIN", "USER", user.getId().toString(), "SUCCESS", ipAddress,
+                Map.of("provider", provider));
+        return new LoginOutcome(issueTokenPair(user, UUID.randomUUID(), userAgent, ipAddress), null);
+    }
+
+    @Transactional
     public TokenPair upsertOAuthLogin(
             String provider,
             String providerUserId,
@@ -537,6 +645,22 @@ public class AuthService {
             String fullName,
             String avatarUrl,
             String userAgent,
+            String ipAddress) {
+        UserEntity user = upsertAndResolveOAuthUser(provider, providerUserId, email, fullName, avatarUrl, ipAddress);
+        user.setLastLoginAt(Instant.now());
+        userRepository.save(user);
+
+        auditService.record(user.getId(), "OAUTH_LOGIN", "USER", user.getId().toString(), "SUCCESS", ipAddress,
+                Map.of("provider", provider));
+        return issueTokenPair(user, UUID.randomUUID(), userAgent, ipAddress);
+    }
+
+    private UserEntity upsertAndResolveOAuthUser(
+            String provider,
+            String providerUserId,
+            String email,
+            String fullName,
+            String avatarUrl,
             String ipAddress) {
         String normalizedEmail = emailDomainSecurityService.normalizeForLookup(email);
         if (emailDomainSecurityService.isAccountEmailDisposable(normalizedEmail)) {
@@ -549,12 +673,14 @@ public class AuthService {
         Optional<OAuthAccountEntity> existingLink = oauthAccountRepository
                 .findByProviderAndProviderUserId(provider, providerUserId);
 
+        boolean[] newlyCreated = new boolean[] {false};
         UserEntity user;
         if (existingLink.isPresent()) {
             user = userRepository.findById(existingLink.get().getUserId())
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Linked user not found."));
         } else {
             user = userRepository.findByEmailIgnoreCase(normalizedEmail).orElseGet(() -> {
+                newlyCreated[0] = true;
                 UserEntity created = new UserEntity();
                 created.setEmail(normalizedEmail);
                 created.setFullName(StringUtils.hasText(fullName) ? fullName.trim() : normalizedEmail);
@@ -587,7 +713,7 @@ public class AuthService {
                     user.getId().toString(), "BLOCKED", ipAddress,
                     Map.of("provider", provider, "domain", safeDomain(user.getEmail())));
             throw new ApiException(HttpStatus.FORBIDDEN, "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED",
-                    "Your account email uses a temporary or disposable domain. Replace it with a permanent email address and verify to sign in.");
+                    "Your account email uses a temporary or disposable domain. Replace it with a permanent email address and verify to log in.");
         }
 
         if (!user.isEmailVerified()) {
@@ -598,12 +724,11 @@ public class AuthService {
         if (StringUtils.hasText(avatarUrl) && !StringUtils.hasText(user.getAvatarUrl())) {
             user.setAvatarUrl(avatarUrl);
         }
-        user.setLastLoginAt(Instant.now());
-        userRepository.save(user);
-
-        auditService.record(user.getId(), "OAUTH_LOGIN", "USER", user.getId().toString(), "SUCCESS", ipAddress,
-                Map.of("provider", provider));
-        return issueTokenPair(user, UUID.randomUUID(), userAgent, ipAddress);
+        if (newlyCreated[0] && welcomeEmailService != null) {
+            welcomeEmailService.enqueueOnVerificationCommit(
+                    user.getId(), user.getEmail(), user.getFullName(), null);
+        }
+        return user;
     }
 
     private TokenPair completeEmailVerification(
@@ -626,6 +751,16 @@ public class AuthService {
         user.setAccountStatus("ACTIVE");
         user.setLastLoginAt(now);
         userRepository.save(user);
+
+        if (welcomeEmailService != null) {
+            String orgName = organizationMemberRepository.findByUserIdOrderByCreatedAtAsc(user.getId()).stream()
+                    .findFirst()
+                    .flatMap(m -> organizationRepository.findById(m.getOrganizationId()))
+                    .map(OrganizationEntity::getName)
+                    .orElse(null);
+            welcomeEmailService.enqueueOnVerificationCommit(
+                    user.getId(), user.getEmail(), user.getFullName(), orgName);
+        }
 
         auditService.record(user.getId(), "EMAIL_VERIFIED", "USER", user.getId().toString(), "SUCCESS", ipAddress, Map.of());
         return issueTokenPair(user, UUID.randomUUID(), userAgent, ipAddress);
@@ -700,6 +835,9 @@ public class AuthService {
                 .flatMap(m -> organizationRepository.findById(m.getOrganizationId()))
                 .orElse(null);
 
+        int remainingCodes = (user.isTotpEnabled() && totpService != null)
+                ? totpService.getStatus(user.getId()).remainingRecoveryCodes()
+                : 0;
         return new UserProfileResponse(
                 user.getId(),
                 user.getEmail(),
@@ -712,7 +850,10 @@ public class AuthService {
                 user.isOnboardingCompleted(),
                 org != null ? org.getId() : null,
                 org != null ? org.getName() : null,
-                user.getLastLoginAt());
+                user.getLastLoginAt(),
+                user.isTotpEnabled(),
+                remainingCodes,
+                StringUtils.hasText(user.getPasswordHash()));
     }
 
     @Transactional

@@ -107,6 +107,7 @@ public class SecurityConfig {
                                 "/api/v1/webhooks/resend",
                                 "/api/v1/auth/signup",
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/verify-totp",
                                 "/api/v1/auth/verify-otp",
                                 "/api/v1/auth/resend-otp",
                                 "/api/v1/auth/verify-email",

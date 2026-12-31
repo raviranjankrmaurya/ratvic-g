@@ -2,7 +2,7 @@
 
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ThemeSwitcher } from "../../../../packages/ui/src";
+import { RatvicBrand, ThemeSwitcher } from "../../../../packages/ui/src";
 
 export function AuthSplitLayout({
   eyebrow,
@@ -28,15 +28,8 @@ export function AuthSplitLayout({
         className="w-full max-w-[460px] rounded-3xl ratvic-glass-card p-6 sm:p-8"
       >
         <div className="flex items-center justify-between gap-3">
-          <Link to="/" className="inline-flex items-center gap-2.5 text-[#E8EDF2]">
-            <img
-              src="/ratvic-logo-64.png"
-              alt="RATVIC"
-              width={30}
-              height={30}
-              className="h-7.5 w-7.5 rounded-xl object-contain"
-            />
-            <span className="text-sm font-semibold text-[#E8EDF2]">RATVIC</span>
+          <Link to="/" aria-label="RATVIC Home" className="inline-flex items-center">
+            <RatvicBrand variant="horizontal" size="sm" />
           </Link>
           <span className="text-xs font-medium text-[#007A74]">{eyebrow}</span>
         </div>

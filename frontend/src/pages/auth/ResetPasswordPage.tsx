@@ -206,7 +206,7 @@ export default function ResetPasswordPage() {
           </Link>{" "}
           ·{" "}
           <Link to="/login" className="text-[#3DDC97] hover:underline">
-            Return to Sign In
+            Return to Log in
           </Link>
         </p>
       </form>

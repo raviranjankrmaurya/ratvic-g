@@ -74,7 +74,7 @@ const EN_COPY: PublicCopyStrings = {
     industries: "Industries",
     platform: "Platform",
     company: "Company",
-    signIn: "Sign In",
+    signIn: "Log in",
     bookDemo: "Book a Consultation",
     seeOverview: "See overview",
     dashboard: "Dashboard",
@@ -82,9 +82,9 @@ const EN_COPY: PublicCopyStrings = {
     language: "Language",
   },
   hero: {
-    title: "Enterprise AI & Automation",
+    title: "Enterprise Invoice & PO Verification",
     subtitle:
-      "RATVIC builds governed AI agents, document intelligence systems and enterprise workflow automation that help businesses streamline finance, procurement and operations.",
+      "RATVIC automates invoice and purchase-order verification with deterministic matching, explainable exceptions, and human-controlled approvals.",
     primaryCta: "Book a Consultation",
     secondaryCta: "Explore Solutions",
     bannerText: "Flagship offering: Invoice & PO Reconciliation",

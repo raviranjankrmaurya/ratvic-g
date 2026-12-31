@@ -301,7 +301,7 @@ export function UsersPage({ currentUserEmail }: { currentUserEmail: string }) {
         description={
           pendingStatusChange?.accountStatus === "SUSPENDED" || pendingStatusChange?.accountStatus === "DISABLED"
             ? "Suspending or disabling this account immediately revokes all active sessions and prevents login."
-            : "Changing account status alters sign-in access for this user immediately."
+            : "Changing account status alters login access for this user immediately."
         }
         confirmLabel="Confirm Status Change"
         disabled={update.isPending}

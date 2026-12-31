@@ -103,6 +103,7 @@ ratvic:
     reputation-api-url: ${EMAIL_REPUTATION_API_URL:}
     reputation-api-key: ${EMAIL_REPUTATION_API_KEY:}
     reputation-api-timeout-ms: ${EMAIL_REPUTATION_API_TIMEOUT_MS:1500}
+    totp-encryption-key: ${RATVIC_TOTP_ENCRYPTION_KEY:}
   turnstile:
     enabled: ${TURNSTILE_ENABLED:false}
     secret-key: ${TURNSTILE_SECRET_KEY:}

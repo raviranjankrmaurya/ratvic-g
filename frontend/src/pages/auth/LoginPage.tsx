@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { GoogleIcon, LinkedInIcon } from "../../../../packages/ui/src";
+import { GoogleIcon, LinkedInIcon, TotpChallengeForm } from "../../../../packages/ui/src";
 import { AuthSplitLayout } from "../../components/layout/AuthSplitLayout";
 import { api, ApiError, DASHBOARD_URL } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
@@ -21,8 +21,8 @@ type LoginValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   useSeo({
-    title: "Sign In",
-    description: "Sign in to your RATVIC workspace using HttpOnly session cookies or corporate SSO.",
+    title: "Log in",
+    description: "Log in to your RATVIC workspace using HttpOnly session cookies or corporate SSO.",
     path: "/login",
     noindex: true,
   });
@@ -32,6 +32,17 @@ export default function LoginPage() {
   const { user, isLoading: authLoading, setUser, logout } = useAuth();
   const { pushToast } = useToast();
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(() =>
+    searchParams.get("mfaChallenge")
+  );
+  const [verifyingMfa, setVerifyingMfa] = useState(false);
+
+  useEffect(() => {
+    const paramToken = searchParams.get("mfaChallenge");
+    if (paramToken) {
+      setMfaChallengeToken(paramToken);
+    }
+  }, [searchParams]);
   const [remediationState, setRemediationState] = useState<{
     currentEmail: string;
     password: string;
@@ -68,10 +79,19 @@ export default function LoginPage() {
     const normalizedEmail = values.email.trim();
     try {
       const res = await api.login({ email: normalizedEmail, password: values.password });
+      if (res.mfaRequired && res.challengeToken) {
+        setMfaChallengeToken(res.challengeToken);
+        pushToast({
+          variant: "info",
+          title: "Two-factor authentication",
+          description: res.message,
+        });
+        return;
+      }
       if (res.user) {
         setUser(res.user);
       }
-      pushToast({ variant: "success", title: "Signed in", description: res.message });
+      pushToast({ variant: "success", title: "Logged in", description: res.message });
       if (res.user && !res.user.onboardingCompleted) {
         navigate("/onboarding");
       } else {
@@ -109,9 +129,43 @@ export default function LoginPage() {
         navigate(`/verify-email?email=${encodeURIComponent(normalizedEmail)}`);
         return;
       }
-      const msg = err instanceof ApiError ? err.message : "Unable to sign in.";
+      const msg = err instanceof ApiError ? err.message : "Unable to log in.";
       setLoginError(msg);
-      pushToast({ variant: "error", title: "Sign in failed", description: msg });
+      pushToast({ variant: "error", title: "Log in failed", description: msg });
+    }
+  };
+
+  const handleTotpVerify = async (payload: { code?: string; recoveryCode?: string }) => {
+    if (!mfaChallengeToken) return;
+    setLoginError(null);
+    setVerifyingMfa(true);
+    try {
+      const res = await api.verifyTotpLogin({
+        challengeToken: mfaChallengeToken,
+        code: payload.code,
+        recoveryCode: payload.recoveryCode,
+      });
+      if (res.user) {
+        setUser(res.user);
+      }
+      setMfaChallengeToken(null);
+      pushToast({ variant: "success", title: "Logged in", description: res.message });
+      if (res.user && !res.user.onboardingCompleted) {
+        navigate("/onboarding");
+      } else {
+        const redirectTarget = resolveSafeRedirect();
+        if (redirectTarget?.startsWith("/")) {
+          navigate(redirectTarget);
+        } else {
+          window.location.href = redirectTarget || DASHBOARD_URL;
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Two-factor verification failed.";
+      setLoginError(msg);
+      pushToast({ variant: "error", title: "Verification failed", description: msg });
+    } finally {
+      setVerifyingMfa(false);
     }
   };
 
@@ -119,7 +173,7 @@ export default function LoginPage() {
     return (
       <AuthSplitLayout
         eyebrow="ACTIVE SESSION"
-        title={`Signed in as ${user.fullName}`}
+        title={`Logged in as ${user.fullName}`}
         subtitle={`${user.email}${user.organizationName ? ` · ${user.organizationName}` : ""} (${user.role})`}
       >
         <div className="space-y-4">
@@ -265,7 +319,7 @@ export default function LoginPage() {
                   }}
                   className="flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#007A74] bg-[#007A74] px-4 py-2 text-sm font-medium text-white hover:bg-[#007A74]/90 disabled:opacity-50"
                 >
-                  {remediationState.busy ? "Verifying..." : "Verify & Sign In"}
+                  {remediationState.busy ? "Verifying..." : "Verify & Log in"}
                 </button>
                 <button
                   type="button"
@@ -294,10 +348,30 @@ export default function LoginPage() {
     );
   }
 
+  if (mfaChallengeToken) {
+    return (
+      <AuthSplitLayout
+        eyebrow="Security Check"
+        title="Two-factor authentication"
+        subtitle="Complete verification with your authenticator app or recovery code."
+      >
+        <TotpChallengeForm
+          onVerify={handleTotpVerify}
+          onCancel={() => {
+            setMfaChallengeToken(null);
+            setLoginError(null);
+          }}
+          busy={verifyingMfa}
+          error={loginError}
+        />
+      </AuthSplitLayout>
+    );
+  }
+
   return (
     <AuthSplitLayout
       eyebrow="Workspace"
-      title="Sign in to RATVIC"
+      title="Log in to RATVIC"
       subtitle="Use Google, LinkedIn, or your work email."
     >
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -369,7 +443,7 @@ export default function LoginPage() {
         </div>
 
         <p className="text-[11px] leading-relaxed text-[#94A3B8]">
-          By signing in, you agree to RATVIC&apos;s{" "}
+          By logging in, you agree to RATVIC&apos;s{" "}
           <Link to="/legal/terms" className="font-medium text-[#007A74] hover:underline">
             Terms &amp; Conditions
           </Link>{" "}
@@ -385,7 +459,7 @@ export default function LoginPage() {
           disabled={isSubmitting}
           className="flex min-h-[44px] w-full items-center justify-center rounded-full bg-[#007A74] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#006863] disabled:opacity-50"
         >
-          {isSubmitting ? "Signing in..." : "Sign In"}
+          {isSubmitting ? "Logging in..." : "Log in"}
         </button>
       </form>
 

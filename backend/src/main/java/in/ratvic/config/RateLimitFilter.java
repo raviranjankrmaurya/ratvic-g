@@ -132,6 +132,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return "signup_otp";
         }
         if ("/api/v1/auth/verify-otp".equals(path)
+                || "/api/v1/auth/verify-totp".equals(path)
+                || path.startsWith("/api/v1/auth/totp/")
                 || "/api/v1/auth/verify-email".equals(path)
                 || "/api/v1/auth/confirm-email-change".equals(path)
                 || "/api/v1/auth/remediate-disposable-email/confirm".equals(path)) {

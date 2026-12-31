@@ -265,6 +265,15 @@ public class RatvicProperties {
         private String reputationApiUrl = "";
         private String reputationApiKey = "";
         private int reputationApiTimeoutMs = 1500;
+        private String totpEncryptionKey = "";
+
+        public String getTotpEncryptionKey() {
+            return totpEncryptionKey;
+        }
+
+        public void setTotpEncryptionKey(String totpEncryptionKey) {
+            this.totpEncryptionKey = totpEncryptionKey;
+        }
 
         public boolean isVerifyEmailMx() {
             return verifyEmailMx;

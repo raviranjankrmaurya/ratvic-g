@@ -28,6 +28,7 @@ import {
   MegaMenu,
   MobileNavigation,
   Navbar as SharedNavbar,
+  RatvicBrand,
   ThemeSwitcher,
 } from "../../../../packages/ui/src";
 import { useAuth } from "../../context/AuthContext";
@@ -185,16 +186,10 @@ export function Navbar() {
         brandSlot={
           <Link
             to="/"
-            className="flex min-h-[44px] items-center gap-2.5 text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+            aria-label="RATVIC Home"
+            className="flex min-h-[44px] items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
           >
-            <img
-              src="/ratvic-logo-64.png"
-              alt="RATVIC"
-              width={28}
-              height={28}
-              className="h-7 w-7 rounded object-contain"
-            />
-            <span className="text-sm font-semibold text-[#E8EDF2]">RATVIC</span>
+            <RatvicBrand variant="horizontal" size="sm" />
           </Link>
         }
         navSlot={

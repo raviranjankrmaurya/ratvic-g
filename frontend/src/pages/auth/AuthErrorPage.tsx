@@ -6,13 +6,13 @@ import { AuthSplitLayout } from "../../components/layout/AuthSplitLayout";
 import { useSeo } from "../../lib/seo";
 
 const ERROR_MESSAGES: Record<string, string> = {
-  oauth_session_expired: "Your sign-in session expired before completion. Please try signing in again.",
-  invalid_oauth_state: "Security state validation failed. Please restart sign-in cleanly.",
+  oauth_session_expired: "Your login session expired before completion. Please try logging in again.",
+  invalid_oauth_state: "Security state validation failed. Please restart login cleanly.",
   oauth_cancelled: "Authentication was cancelled at the identity provider.",
   redirect_uri_mismatch: "OAuth callback URL configuration mismatch. Contact operations@ratvic.in.",
   account_suspended: "This workspace account has been suspended. Contact operations@ratvic.in.",
   disposable_email_not_allowed: "We don't accept temporary or disposable email addresses. Please use a permanent email address to create your RATVIC account.",
-  disposable_email_remediation_required: "This account uses a disposable email address. Sign in with your credentials or contact operations@ratvic.in to replace it with a permanent email.",
+  disposable_email_remediation_required: "This account uses a disposable email address. Log in with your credentials or contact operations@ratvic.in to replace it with a permanent email.",
   email_not_verified: "Your identity provider account does not have a verified email address.",
   missing_email: "The identity provider did not return an email address required for workspace access.",
   invalid_oauth_token: "OAuth authentication token could not be verified.",
@@ -34,7 +34,7 @@ export default function AuthErrorPage() {
   return (
     <AuthSplitLayout
       eyebrow="AUTHENTICATION ERROR"
-      title="Unable to complete sign-in"
+      title="Unable to complete login"
       subtitle="Corporate SSO or session verification returned an error."
     >
       <div className="space-y-5">
@@ -46,7 +46,7 @@ export default function AuthErrorPage() {
           to="/login"
           className="flex min-h-[44px] items-center justify-center border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-[#006863]"
         >
-          Return to Sign In
+          Return to Log in
         </Link>
         <Link
           to="/contact"

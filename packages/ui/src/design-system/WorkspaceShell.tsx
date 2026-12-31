@@ -12,6 +12,7 @@ import {
   XIcon,
 } from "./icons";
 import { ThemeSwitcher } from "../components/ThemeSwitcher";
+import { RatvicBrand } from "../components/RatvicBrand";
 
 export type WorkspaceIconComponent = React.ComponentType<{
   size?: number | string;
@@ -193,7 +194,7 @@ export function WorkspaceShell({
   brandName,
   brandTag,
   brandHref,
-  brandLogoSrc = "/ratvic-logo.png",
+  brandLogoSrc: _brandLogoSrc,
   navGroups,
   navAriaLabel = "Workspace navigation",
   headerLeftExtra,
@@ -206,6 +207,7 @@ export function WorkspaceShell({
   user,
   onLogout,
   accountSettingsPath,
+  accountSettingsLabel = "Organization Settings",
   helpHref,
   footerCredit = "RATVIC Workspace",
   collapsedStorageKey = "ratvic_workspace_sidebar",
@@ -227,6 +229,7 @@ export function WorkspaceShell({
   user: WorkspaceUser;
   onLogout: () => void;
   accountSettingsPath?: string;
+  accountSettingsLabel?: string;
   helpHref?: string;
   footerCredit?: string;
   collapsedStorageKey?: string;
@@ -299,11 +302,7 @@ export function WorkspaceShell({
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#94A3B8] transition-colors hover:bg-[#1B232B] hover:text-[#E8EDF2]"
           >
             {isMinimal ? (
-              <img
-                src={brandLogoSrc}
-                alt={brandName}
-                className="h-7 w-7 rounded-lg object-contain"
-              />
+              <RatvicBrand variant="monogram" size="sm" />
             ) : (
               <ListIcon size={20} weight="regular" />
             )}
@@ -311,32 +310,13 @@ export function WorkspaceShell({
           {!isMinimal && (
             <div className="flex min-w-0 flex-1 items-center gap-2">
               {brandHref ? (
-                <a href={brandHref} className="flex min-w-0 items-center gap-2">
-                  <img
-                    src={brandLogoSrc}
-                    alt=""
-                    className="h-7 w-7 shrink-0 rounded-lg object-contain"
-                  />
-                  <span className="truncate text-[15px] font-semibold text-[#E8EDF2]">
-                    {brandName}
-                  </span>
+                <a href={brandHref} className="flex min-w-0 items-center" aria-label={brandName}>
+                  <RatvicBrand variant="horizontal" size="sm" portalTag={brandTag} />
                 </a>
               ) : (
-                <div className="flex min-w-0 items-center gap-2">
-                  <img
-                    src={brandLogoSrc}
-                    alt=""
-                    className="h-7 w-7 shrink-0 rounded-lg object-contain"
-                  />
-                  <span className="truncate text-[15px] font-semibold text-[#E8EDF2]">
-                    {brandName}
-                  </span>
+                <div className="flex min-w-0 items-center">
+                  <RatvicBrand variant="horizontal" size="sm" portalTag={brandTag} />
                 </div>
-              )}
-              {brandTag && (
-                <span className="shrink-0 rounded-md bg-[#007A74]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#007A74]">
-                  {brandTag}
-                </span>
               )}
             </div>
           )}
@@ -510,7 +490,7 @@ export function WorkspaceShell({
                       className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#E8EDF2] hover:bg-[#1B232B]"
                     >
                       <UserCircleIcon size={16} className="text-[#94A3B8]" />
-                      <span>Organization Settings</span>
+                      <span>{accountSettingsLabel}</span>
                     </NavLink>
                   )}
                   <button
@@ -522,7 +502,7 @@ export function WorkspaceShell({
                     className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/10"
                   >
                     <SignOutIcon size={16} />
-                    <span>Sign Out</span>
+                    <span>Log out</span>
                   </button>
                 </div>
               )}

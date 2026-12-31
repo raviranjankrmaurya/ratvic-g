@@ -220,7 +220,7 @@ export default function SignUpPage() {
       <p className="mt-4 text-center text-xs text-[#94A3B8]">
         Already verified?{" "}
         <Link to="/login" className="font-medium text-[#007A74] hover:underline">
-          Sign in
+          Log in
         </Link>
       </p>
     </AuthSplitLayout>
