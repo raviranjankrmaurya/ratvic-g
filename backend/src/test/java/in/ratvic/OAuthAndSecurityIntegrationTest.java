@@ -357,4 +357,79 @@ class OAuthAndSecurityIntegrationTest extends AbstractPostgresIntegrationTest {
                         .cookie(new Cookie("ratvic_refresh", linkedinPair.refreshToken())))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void oauthMfaUsesHttpOnlyChallengeCookieClearsPriorSessionAndRejectsUrlLeak() throws Exception {
+        String email = "oauth-mfa-" + UUID.randomUUID().toString().substring(0, 6) + "@ratvic-test.in";
+        UserEntity user = new UserEntity();
+        user.setEmail(email);
+        user.setFullName("OAuth MFA Operator");
+        user.setRole("MEMBER");
+        user.setAccountStatus("ACTIVE");
+        user.setEmailVerified(true);
+        user.setEmailVerifiedAt(Instant.now());
+        user.setOnboardingCompleted(true);
+        user = userRepository.save(user);
+
+        // Enroll TOTP
+        var totpServiceBean = org.springframework.test.util.ReflectionTestUtils.getField(authService, "totpService");
+        assertThat(totpServiceBean).isInstanceOf(in.ratvic.service.TotpService.class);
+        in.ratvic.service.TotpService totp = (in.ratvic.service.TotpService) totpServiceBean;
+        var setup = totp.initiateEnrollment(user.getId(), "127.0.0.1");
+        dev.samstevens.totp.code.DefaultCodeGenerator gen =
+                new dev.samstevens.totp.code.DefaultCodeGenerator(dev.samstevens.totp.code.HashingAlgorithm.SHA1, 6);
+        long enrollStep = Math.floorDiv(Instant.now().getEpochSecond(), 30L) - 1;
+        totp.confirmEnrollment(user.getId(), gen.generate(setup.manualKey(), enrollStep), "127.0.0.1");
+
+        // Trigger OAuth2SuccessHandler while browser holds stale ratvic_access cookie
+        DefaultOAuth2User principal = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of("sub", "google-mfa-" + user.getId(), "email", email, "email_verified", true, "name", "OAuth MFA"),
+                "sub");
+        OAuth2AuthenticationToken oauthToken =
+                new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "google");
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/login/oauth2/code/google");
+        req.setCookies(new Cookie(CookieUtil.ACCESS_COOKIE, "stale-other-user-token"));
+        MockHttpServletResponse res = new MockHttpServletResponse();
+
+        oauth2SuccessHandler.onAuthenticationSuccess(req, res, oauthToken);
+
+        // Redirect must NEVER leak challenge token in query string
+        assertThat(res.getRedirectedUrl()).isEqualTo(properties.getFrontendUrl() + "/login?mfa=required");
+        assertThat(res.getRedirectedUrl()).doesNotContain("mfaChallenge");
+
+        // Prior auth cookies cleared, HttpOnly MFA challenge cookie issued, zero active access token issued
+        Cookie mfaCookie = res.getCookie(CookieUtil.MFA_CHALLENGE_COOKIE);
+        assertThat(mfaCookie).isNotNull();
+        assertThat(mfaCookie.isHttpOnly()).isTrue();
+        Cookie clearedAccess = res.getCookie(CookieUtil.ACCESS_COOKIE);
+        assertThat(clearedAccess).isNotNull();
+        assertThat(clearedAccess.getMaxAge()).isZero();
+
+        // /mfa-challenge inspects status without leaking raw token
+        mockMvc.perform(get("/api/v1/auth/mfa-challenge").cookie(mfaCookie))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.pending").value(true))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.loginMethod").value("OAUTH_GOOGLE"));
+
+        // Verify via HttpOnly cookie with empty JSON challengeToken succeeds once, then replay rejects
+        String otpCode = gen.generate(setup.manualKey(), enrollStep + 1);
+        MvcResult verifyRes = mockMvc.perform(post("/api/v1/auth/verify-totp")
+                        .cookie(mfaCookie)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + otpCode + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value("AUTHENTICATED"))
+                .andReturn();
+        assertThat(verifyRes.getResponse().getCookie(CookieUtil.ACCESS_COOKIE)).isNotNull();
+        Cookie clearedMfa = verifyRes.getResponse().getCookie(CookieUtil.MFA_CHALLENGE_COOKIE);
+        assertThat(clearedMfa).isNotNull();
+        assertThat(clearedMfa.getMaxAge()).isZero();
+
+        mockMvc.perform(post("/api/v1/auth/verify-totp")
+                        .cookie(mfaCookie)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + otpCode + "\"}"))
+                .andExpect(status().isUnauthorized());
+    }
 }

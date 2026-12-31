@@ -69,6 +69,7 @@ import type {
   IndustryItem,
   IntegrationConnectorItem,
   IntegrationSyncLogItem,
+  MfaChallengeStatusResponse,
   OnboardingProfile,
   OrganizationInvitationItem,
   OrganizationMemberItem,
@@ -277,7 +278,11 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       request<{ status: string; revokedCount: number }>("/api/v1/auth/sessions/revoke-all", { method: "POST" }),
     login: (body: { email: string; password: string }) =>
       request<AuthMessageResponse>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(body) }),
-    verifyTotpLogin: (body: { challengeToken: string; code?: string; recoveryCode?: string }) =>
+    getMfaChallengeStatus: () =>
+      request<MfaChallengeStatusResponse>("/api/v1/auth/mfa-challenge"),
+    cancelMfaChallenge: () =>
+      request<AuthMessageResponse>("/api/v1/auth/mfa-challenge/cancel", { method: "POST" }),
+    verifyTotpLogin: (body: { challengeToken?: string; code?: string; recoveryCode?: string }) =>
       request<AuthMessageResponse>("/api/v1/auth/verify-totp", { method: "POST", body: JSON.stringify(body) }),
     getTotpStatus: () => request<TotpStatusResponse>("/api/v1/auth/totp/status"),
     setupTotp: () => request<TotpSetupResponse>("/api/v1/auth/totp/setup", { method: "POST" }),

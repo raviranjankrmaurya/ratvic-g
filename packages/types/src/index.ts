@@ -36,6 +36,12 @@ export interface TotpStatusResponse {
   passwordConfigured: boolean;
 }
 
+export interface MfaChallengeStatusResponse {
+  pending: boolean;
+  loginMethod?: string | null;
+  expiresAt?: string | null;
+}
+
 export interface TotpSetupResponse {
   qrCodeDataUri: string;
   manualKey: string;

@@ -215,7 +215,7 @@ export default function ReconciliationWorkbenchPage() {
       await qc.invalidateQueries({ queryKey: ["app"] });
       setToast({
         variant: "success",
-        title: `Reconciliation saved for ${saved.invoiceNumber} (${saved.executionMode === "RUST_ENGINE" ? "Rust Engine" : "Java Fallback"})`,
+        title: `Reconciliation saved for ${saved.invoiceNumber} (${saved.executionMode === "RUST_ENGINE" ? "Rust Engine" : "Rust Unavailable — Held for Review"})`,
         msg:
           saved.approvalStatus === "AUTO_CLEARED"
             ? "All lines matched policy tolerances."

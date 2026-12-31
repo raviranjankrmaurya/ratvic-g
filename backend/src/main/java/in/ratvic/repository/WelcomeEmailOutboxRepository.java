@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface WelcomeEmailOutboxRepository extends JpaRepository<WelcomeEmailOutboxEntity, UUID> {
     Optional<WelcomeEmailOutboxEntity> findByUserId(UUID userId);
     boolean existsByUserId(UUID userId);
+    long countByStatus(String status);
     List<WelcomeEmailOutboxEntity> findTop20ByStatusInAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(
             Collection<String> statuses, Instant now);
 }

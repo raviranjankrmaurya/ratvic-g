@@ -22,6 +22,8 @@ public class CookieUtil {
 
     public static final String ACCESS_COOKIE = "ratvic_access";
     public static final String REFRESH_COOKIE = "ratvic_refresh";
+    public static final String MFA_CHALLENGE_COOKIE = "ratvic_mfa_challenge";
+    private static final long MFA_CHALLENGE_TTL_SECONDS = 300L;
 
     private final RatvicProperties properties;
 
@@ -51,6 +53,19 @@ public class CookieUtil {
         List<String> candidateHosts = resolveCandidateHosts(request);
         addCookie(response, candidateHosts, ACCESS_COOKIE, "", 0, "/");
         addCookie(response, candidateHosts, REFRESH_COOKIE, "", 0, "/api/v1/auth");
+    }
+
+    public void setMfaChallengeCookie(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String challengeToken) {
+        List<String> candidateHosts = resolveCandidateHosts(request);
+        addCookie(response, candidateHosts, MFA_CHALLENGE_COOKIE, challengeToken, MFA_CHALLENGE_TTL_SECONDS, "/api/v1/auth");
+    }
+
+    public void clearMfaChallengeCookie(HttpServletRequest request, HttpServletResponse response) {
+        List<String> candidateHosts = resolveCandidateHosts(request);
+        addCookie(response, candidateHosts, MFA_CHALLENGE_COOKIE, "", 0, "/api/v1/auth");
     }
 
     public Optional<String> extractCookie(HttpServletRequest request, String name) {

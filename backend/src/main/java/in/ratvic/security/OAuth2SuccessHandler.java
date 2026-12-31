@@ -10,8 +10,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
@@ -90,10 +88,12 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
             existingSession.invalidate();
         }
         if (outcome.mfaRequired()) {
-            response.sendRedirect(frontendBase + "/login?mfaChallenge="
-                    + URLEncoder.encode(outcome.mfaChallengeToken(), StandardCharsets.UTF_8));
+            cookieUtil.clearAuthCookies(request, response);
+            cookieUtil.setMfaChallengeCookie(request, response, outcome.mfaChallengeToken());
+            response.sendRedirect(frontendBase + "/login?mfa=required");
             return;
         }
+        cookieUtil.clearMfaChallengeCookie(request, response);
         AuthService.TokenPair pair = outcome.tokenPair();
         cookieUtil.setAuthCookies(request, response, pair.accessToken(), pair.refreshToken());
 

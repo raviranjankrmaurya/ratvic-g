@@ -19,6 +19,9 @@ public class UserTotpRecoveryCodeEntity {
     @Column(name = "code_hash", nullable = false, length = 128)
     private String codeHash;
 
+    @Column(name = "key_version", nullable = false)
+    private int keyVersion = 1;
+
     @Column(name = "used_at")
     private Instant usedAt;
 
@@ -31,6 +34,8 @@ public class UserTotpRecoveryCodeEntity {
     public void setUserId(UUID userId) { this.userId = userId; }
     public String getCodeHash() { return codeHash; }
     public void setCodeHash(String codeHash) { this.codeHash = codeHash; }
+    public int getKeyVersion() { return keyVersion; }
+    public void setKeyVersion(int keyVersion) { this.keyVersion = keyVersion; }
     public Instant getUsedAt() { return usedAt; }
     public void setUsedAt(Instant usedAt) { this.usedAt = usedAt; }
     public Instant getCreatedAt() { return createdAt; }

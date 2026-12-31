@@ -3,15 +3,10 @@
 package in.ratvic.service;
 
 import in.ratvic.domain.WelcomeEmailOutboxEntity;
-import in.ratvic.repository.WelcomeEmailOutboxRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,28 +17,24 @@ import org.springframework.util.StringUtils;
 @Service
 public class WelcomeEmailService {
 
-    private static final Logger log = LoggerFactory.getLogger(WelcomeEmailService.class);
-    private static final List<String> DUE_STATUSES = List.of("PENDING", "RETRY");
+    static final Duration SENDING_LEASE_TIMEOUT = Duration.ofMinutes(2);
+    private static final int BATCH_SIZE = 20;
 
-    private final WelcomeEmailOutboxRepository outboxRepository;
+    private final WelcomeEmailOutboxStore outboxStore;
     private final EmailService emailService;
-    private final AuditService auditService;
-
-    @Autowired(required = false)
-    private JdbcTemplate jdbcTemplate;
+    private final String instanceId = "worker-" + UUID.randomUUID().toString().substring(0, 8);
 
     public WelcomeEmailService(
-            WelcomeEmailOutboxRepository outboxRepository,
-            EmailService emailService,
-            AuditService auditService) {
-        this.outboxRepository = outboxRepository;
+            WelcomeEmailOutboxStore outboxStore,
+            EmailService emailService) {
+        this.outboxStore = outboxStore;
         this.emailService = emailService;
-        this.auditService = auditService;
     }
 
     /**
      * Enqueue at most one welcome email per verified user inside the activating transaction,
-     * and trigger post-commit dispatch so verification transactions never hold DB locks across network calls.
+     * and trigger post-commit dispatch via separate REQUIRES_NEW claim/send/complete transactions
+     * so DB locks are never held across external Resend HTTP calls.
      */
     @Transactional
     public void enqueueOnVerificationCommit(
@@ -58,29 +49,7 @@ public class WelcomeEmailService {
         String cleanName = StringUtils.hasText(fullName) ? fullName.trim() : "there";
         String cleanOrg = StringUtils.hasText(organizationName) ? organizationName.trim() : null;
 
-        boolean inserted = false;
-        if (jdbcTemplate != null) {
-            int rows = jdbcTemplate.update("""
-                    INSERT INTO welcome_email_outbox
-                        (id, user_id, recipient_email, full_name, organization_name, status, attempt_count, max_attempts, next_attempt_at, created_at, updated_at)
-                    VALUES
-                        (?, ?, ?, ?, ?, 'PENDING', 0, 5, NOW(), NOW(), NOW())
-                    ON CONFLICT (user_id) DO NOTHING
-                    """,
-                    UUID.randomUUID(), userId, cleanEmail, cleanName, cleanOrg);
-            inserted = rows > 0;
-        } else if (!outboxRepository.existsByUserId(userId)) {
-            WelcomeEmailOutboxEntity entry = new WelcomeEmailOutboxEntity();
-            entry.setId(UUID.randomUUID());
-            entry.setUserId(userId);
-            entry.setRecipientEmail(cleanEmail);
-            entry.setFullName(cleanName);
-            entry.setOrganizationName(cleanOrg);
-            entry.setStatus("PENDING");
-            outboxRepository.save(entry);
-            inserted = true;
-        }
-
+        boolean inserted = outboxStore.enqueueIfAbsent(userId, cleanEmail, cleanName, cleanOrg);
         if (!inserted) {
             return;
         }
@@ -97,77 +66,44 @@ public class WelcomeEmailService {
         }
     }
 
-    @Transactional
+    /**
+     * Executes claim -> external HTTP send (non-transactional) -> completion across short isolated transactions.
+     */
     public void dispatchByUserId(UUID userId) {
-        outboxRepository.findByUserId(userId).ifPresent(entry -> {
-            if ("PENDING".equals(entry.getStatus()) || "RETRY".equals(entry.getStatus())) {
-                attemptDelivery(entry);
-            }
-        });
+        Instant now = Instant.now();
+        String workerId = instanceId + "-" + Thread.currentThread().getId();
+        outboxStore.claimForUser(userId, workerId, now, now.minus(SENDING_LEASE_TIMEOUT))
+                .ifPresent(entry -> deliverClaimed(entry, workerId));
     }
 
     @Scheduled(fixedDelay = 60000)
-    @Transactional
     public void retryPendingWelcomeEmails() {
-        List<WelcomeEmailOutboxEntity> due = outboxRepository
-                .findTop20ByStatusInAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(
-                        DUE_STATUSES, Instant.now());
-        for (WelcomeEmailOutboxEntity entry : due) {
-            attemptDelivery(entry);
+        Instant now = Instant.now();
+        String workerId = instanceId + "-" + Thread.currentThread().getId();
+        List<WelcomeEmailOutboxEntity> claimed = outboxStore.claimDueBatch(
+                workerId, BATCH_SIZE, now, now.minus(SENDING_LEASE_TIMEOUT));
+        for (WelcomeEmailOutboxEntity entry : claimed) {
+            deliverClaimed(entry, workerId);
         }
     }
 
-    private void attemptDelivery(WelcomeEmailOutboxEntity entry) {
-        Instant now = Instant.now();
-        int nextAttempt = entry.getAttemptCount() + 1;
-        entry.setAttemptCount(nextAttempt);
-
-        EmailService.SendEmailResult result = emailService.sendWelcomeEmailDetailed(
-                entry.getRecipientEmail(),
-                entry.getFullName(),
-                entry.getOrganizationName());
-
-        if (result.accepted()) {
-            entry.setStatus("SENT");
-            entry.setSentAt(now);
-            entry.setProviderMessageId(result.providerMessageId());
-            entry.setLastError(null);
-            outboxRepository.save(entry);
-            auditService.record(
-                    entry.getUserId(),
-                    "WELCOME_EMAIL_SENT",
-                    "WELCOME_EMAIL",
-                    entry.getId().toString(),
-                    "SUCCESS",
-                    null,
-                    Map.of("attempt", nextAttempt));
+    private void deliverClaimed(WelcomeEmailOutboxEntity entry, String workerId) {
+        EmailService.SendEmailResult result;
+        try {
+            result = emailService.sendWelcomeEmailDetailed(
+                    entry.getRecipientEmail(),
+                    entry.getFullName(),
+                    entry.getOrganizationName());
+        } catch (Exception ex) {
+            String safeErr = ex.getClass().getSimpleName() + ": " + (ex.getMessage() != null ? ex.getMessage() : "Unexpected send error");
+            outboxStore.completeFailure(entry.getId(), workerId, safeErr, Instant.now());
             return;
         }
 
-        String safeError = truncateError(result.errorDetail());
-        entry.setLastError(safeError);
-        if (nextAttempt >= entry.getMaxAttempts()) {
-            entry.setStatus("DEAD_LETTER");
-            auditService.record(
-                    entry.getUserId(),
-                    "WELCOME_EMAIL_DEAD_LETTER",
-                    "WELCOME_EMAIL",
-                    entry.getId().toString(),
-                    "FAILED",
-                    null,
-                    Map.of("attempts", nextAttempt, "error", safeError));
+        if (result.accepted()) {
+            outboxStore.completeSent(entry.getId(), workerId, result.providerMessageId(), Instant.now());
         } else {
-            entry.setStatus("RETRY");
-            long backoffMinutes = 1L << Math.min(5, nextAttempt - 1);
-            entry.setNextAttemptAt(now.plusSeconds(backoffMinutes * 60L));
-            log.warn("Welcome email delivery deferred for outbox id={} (attempt {}): {}",
-                    entry.getId(), nextAttempt, safeError);
+            outboxStore.completeFailure(entry.getId(), workerId, result.errorDetail(), Instant.now());
         }
-        outboxRepository.save(entry);
-    }
-
-    private static String truncateError(String err) {
-        if (!StringUtils.hasText(err)) return "Unknown delivery failure";
-        return err.length() > 300 ? err.substring(0, 300) : err;
     }
 }

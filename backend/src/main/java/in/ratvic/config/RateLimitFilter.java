@@ -59,6 +59,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return true;
         }
         return !(path.startsWith("/api/v1/auth/")
+                || path.startsWith("/oauth2/authorization/")
+                || path.startsWith("/login/oauth2/code/")
                 || path.equals("/api/v1/public/contact")
                 || path.equals("/api/v1/public/consultations"));
     }
@@ -119,12 +121,19 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return switch (group) {
             case "signup_otp" -> 10;
             case "verify_challenge" -> 20;
+            case "oauth_init", "oauth_callback" -> 30;
             case "lead" -> 15;
             default -> 40;
         };
     }
 
     private String bucketGroup(String path) {
+        if (path.startsWith("/oauth2/authorization/")) {
+            return "oauth_init";
+        }
+        if (path.startsWith("/login/oauth2/code/")) {
+            return "oauth_callback";
+        }
         if ("/api/v1/auth/signup".equals(path)
                 || "/api/v1/auth/resend-otp".equals(path)
                 || "/api/v1/auth/change-email".equals(path)
@@ -133,6 +142,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         if ("/api/v1/auth/verify-otp".equals(path)
                 || "/api/v1/auth/verify-totp".equals(path)
+                || "/api/v1/auth/mfa-challenge".equals(path)
                 || path.startsWith("/api/v1/auth/totp/")
                 || "/api/v1/auth/verify-email".equals(path)
                 || "/api/v1/auth/confirm-email-change".equals(path)

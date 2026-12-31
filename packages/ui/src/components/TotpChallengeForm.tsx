@@ -32,7 +32,7 @@ export function TotpChallengeForm({
         <p className="font-semibold text-[#007A74]">Two-factor authentication required</p>
         <p className="mt-1 text-[#94A3B8]">
           {useRecovery
-            ? "Enter one of your unused single-use recovery codes (format XXXX-XXXX)."
+            ? "Enter one of your unused single-use recovery codes (format XXXX-XXXX-XXXX-XXXX)."
             : "Open your authenticator app (Google Authenticator, Authy, 1Password, or Microsoft Authenticator) and enter the 6-digit code."}
         </p>
       </div>
@@ -73,11 +73,11 @@ export function TotpChallengeForm({
             id="totp-recovery-code"
             type="text"
             autoComplete="off"
-            maxLength={16}
+            maxLength={24}
             autoFocus
             value={recoveryCode}
             onChange={(e) => setRecoveryCode(e.target.value.toUpperCase())}
-            placeholder="XXXX-XXXX"
+            placeholder="XXXX-XXXX-XXXX-XXXX"
             className="mt-1.5 min-h-[46px] w-full rounded-xl border border-[#26313B] bg-[#0B0F14] px-3.5 py-2 text-center font-mono text-sm tracking-[0.18em] text-[#E8EDF2] focus:border-[#007A74] focus:outline-none"
           />
         </div>

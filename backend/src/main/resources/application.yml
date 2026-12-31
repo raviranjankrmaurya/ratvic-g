@@ -104,6 +104,11 @@ ratvic:
     reputation-api-key: ${EMAIL_REPUTATION_API_KEY:}
     reputation-api-timeout-ms: ${EMAIL_REPUTATION_API_TIMEOUT_MS:1500}
     totp-encryption-key: ${RATVIC_TOTP_ENCRYPTION_KEY:}
+    totp-encryption-key-id: ${RATVIC_TOTP_ENCRYPTION_KEY_ID:k1}
+    totp-previous-encryption-keys: ${RATVIC_TOTP_PREVIOUS_ENCRYPTION_KEYS:}
+    totp-recovery-pepper: ${RATVIC_TOTP_RECOVERY_PEPPER:}
+    totp-recovery-pepper-version: ${RATVIC_TOTP_RECOVERY_PEPPER_VERSION:1}
+    totp-previous-recovery-peppers: ${RATVIC_TOTP_PREVIOUS_RECOVERY_PEPPERS:}
   turnstile:
     enabled: ${TURNSTILE_ENABLED:false}
     secret-key: ${TURNSTILE_SECRET_KEY:}

@@ -28,12 +28,15 @@ import in.ratvic.web.exception.ApiException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,7 +52,12 @@ public class TotpService {
     private static final Duration LOCKOUT_DURATION = Duration.ofMinutes(15);
     private static final Duration PENDING_SETUP_TTL = Duration.ofMinutes(15);
     private static final Duration CHALLENGE_TTL = Duration.ofMinutes(5);
+    private static final Duration EXPIRED_CHALLENGE_RETENTION = Duration.ofHours(1);
+    private static final Duration CONSUMED_CHALLENGE_RETENTION = Duration.ofHours(24);
+    private static final int CLEANUP_BATCH_SIZE = 500;
+    private static final int CLEANUP_MAX_BATCHES_PER_RUN = 10;
     private static final int RECOVERY_CODE_COUNT = 10;
+    private static final int RECOVERY_CODE_LENGTH = 16; // 16 chars over 32-symbol alphabet = 80 bits entropy
     private static final char[] RECOVERY_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ".toCharArray();
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -58,12 +66,17 @@ public class TotpService {
     private final TotpLoginChallengeRepository loginChallengeRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
-    private final AiCredentialCryptoService cryptoService;
+    private final TotpCryptoService totpCryptoService;
+    private final String activeRecoveryPepper;
+    private final int activeRecoveryPepperVersion;
+    private final Map<Integer, String> previousRecoveryPeppers;
+    private final List<String> unversionedPreviousPeppers;
     private final SecretGenerator secretGenerator;
     private final CodeGenerator codeGenerator;
     private final TimeProvider timeProvider;
     private final CodeVerifier codeVerifier;
     private final QrGenerator qrGenerator;
+    private final Clock clock;
 
     @Autowired
     public TotpService(
@@ -72,16 +85,26 @@ public class TotpService {
             TotpLoginChallengeRepository loginChallengeRepository,
             PasswordEncoder passwordEncoder,
             AuditService auditService,
-            RatvicProperties properties,
-            @Value("${ratvic.ai.credential-encryption-key:}") String fallbackCredentialKey) {
+            TotpCryptoService totpCryptoService,
+            RatvicProperties properties) {
         this(
                 userRepository,
                 recoveryCodeRepository,
                 loginChallengeRepository,
                 passwordEncoder,
                 auditService,
-                new AiCredentialCryptoService(resolveEncryptionKey(properties, fallbackCredentialKey)),
-                new SystemTimeProvider());
+                totpCryptoService,
+                properties != null && properties.getAuth() != null
+                        ? properties.getAuth().getTotpRecoveryPepper()
+                        : "",
+                properties != null && properties.getAuth() != null
+                        ? properties.getAuth().getTotpRecoveryPepperVersion()
+                        : 1,
+                properties != null && properties.getAuth() != null
+                        ? properties.getAuth().getTotpPreviousRecoveryPeppers()
+                        : "",
+                new SystemTimeProvider(),
+                Clock.systemUTC());
     }
 
     public TotpService(
@@ -90,15 +113,46 @@ public class TotpService {
             TotpLoginChallengeRepository loginChallengeRepository,
             PasswordEncoder passwordEncoder,
             AuditService auditService,
-            AiCredentialCryptoService cryptoService,
-            TimeProvider timeProvider) {
+            TotpCryptoService totpCryptoService,
+            String activeRecoveryPepper,
+            int activeRecoveryPepperVersion,
+            String previousRecoveryPepperSpecs,
+            TimeProvider timeProvider,
+            Clock clock) {
         this.userRepository = userRepository;
         this.recoveryCodeRepository = recoveryCodeRepository;
         this.loginChallengeRepository = loginChallengeRepository;
         this.passwordEncoder = passwordEncoder;
         this.auditService = auditService;
-        this.cryptoService = cryptoService;
+        this.totpCryptoService = totpCryptoService;
+        this.activeRecoveryPepper = activeRecoveryPepper == null ? "" : activeRecoveryPepper.trim();
+        this.activeRecoveryPepperVersion = Math.max(1, activeRecoveryPepperVersion);
+        Map<Integer, String> parsedPrev = new LinkedHashMap<>();
+        List<String> unversionedPrev = new ArrayList<>();
+        if (StringUtils.hasText(previousRecoveryPepperSpecs)) {
+            for (String token : previousRecoveryPepperSpecs.split(",")) {
+                String trimmed = token.trim();
+                if (!StringUtils.hasText(trimmed)) continue;
+                int colon = trimmed.indexOf(':');
+                if (colon > 0 && colon < trimmed.length() - 1) {
+                    try {
+                        int ver = Integer.parseInt(trimmed.substring(0, colon).trim());
+                        String pep = trimmed.substring(colon + 1).trim();
+                        if (StringUtils.hasText(pep)) {
+                            parsedPrev.put(ver, pep);
+                        }
+                        continue;
+                    } catch (NumberFormatException ignored) {
+                        // Treat entire token as unversioned pepper if prefix is non-numeric
+                    }
+                }
+                unversionedPrev.add(trimmed);
+            }
+        }
+        this.previousRecoveryPeppers = Map.copyOf(parsedPrev);
+        this.unversionedPreviousPeppers = List.copyOf(unversionedPrev);
         this.timeProvider = timeProvider;
+        this.clock = clock;
         this.secretGenerator = new DefaultSecretGenerator(32);
         this.codeGenerator = new DefaultCodeGenerator(HashingAlgorithm.SHA1, 6);
         DefaultCodeVerifier verifier = new DefaultCodeVerifier(this.codeGenerator, this.timeProvider);
@@ -108,23 +162,16 @@ public class TotpService {
         this.qrGenerator = new ZxingPngQrGenerator();
     }
 
-    private static String resolveEncryptionKey(RatvicProperties properties, String fallbackCredentialKey) {
-        if (properties != null && properties.getAuth() != null
-                && StringUtils.hasText(properties.getAuth().getTotpEncryptionKey())) {
-            return properties.getAuth().getTotpEncryptionKey().trim();
-        }
-        return fallbackCredentialKey == null ? "" : fallbackCredentialKey.trim();
-    }
-
     @Transactional(readOnly = true)
     public TotpStatusResponse getStatus(UUID userId) {
         UserEntity user = requireUser(userId);
+        Instant now = currentInstant();
         long remainingCodes = user.isTotpEnabled()
                 ? recoveryCodeRepository.countByUserIdAndUsedAtIsNull(userId)
                 : 0;
         boolean pendingSetup = StringUtils.hasText(user.getTotpPendingSecretEncrypted())
                 && user.getTotpPendingCreatedAt() != null
-                && user.getTotpPendingCreatedAt().plus(PENDING_SETUP_TTL).isAfter(Instant.now());
+                && user.getTotpPendingCreatedAt().plus(PENDING_SETUP_TTL).isAfter(now);
         return new TotpStatusResponse(
                 user.isTotpEnabled(),
                 user.getTotpEnabledAt(),
@@ -136,17 +183,18 @@ public class TotpService {
 
     @Transactional
     public TotpSetupResponse initiateEnrollment(UUID userId, String ipAddress) {
-        UserEntity user = requireUser(userId);
+        UserEntity user = requireLockedUser(userId);
         if (user.isTotpEnabled()) {
             throw new ApiException(HttpStatus.CONFLICT, "TOTP_ALREADY_ENABLED",
                     "Two-factor authentication is already enabled on this account. Disable it first to reconfigure.");
         }
+        ensureRecoveryPepperConfigured();
 
         String secret = secretGenerator.generate();
-        String encryptedPending = cryptoService.encrypt(secret);
+        String encryptedPending = totpCryptoService.encrypt(userId, "pending", secret);
 
         user.setTotpPendingSecretEncrypted(encryptedPending);
-        user.setTotpPendingCreatedAt(Instant.now());
+        user.setTotpPendingCreatedAt(currentInstant());
         userRepository.save(user);
 
         QrData qrData = new QrData.Builder()
@@ -180,7 +228,7 @@ public class TotpService {
 
     @Transactional(noRollbackFor = ApiException.class)
     public TotpEnableResponse confirmEnrollment(UUID userId, String rawCode, String ipAddress) {
-        UserEntity user = requireUser(userId);
+        UserEntity user = requireLockedUser(userId);
         if (user.isTotpEnabled()) {
             throw new ApiException(HttpStatus.CONFLICT, "TOTP_ALREADY_ENABLED",
                     "Two-factor authentication is already active.");
@@ -189,7 +237,8 @@ public class TotpService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "TOTP_SETUP_NOT_INITIATED",
                     "Start two-factor setup first to generate your authenticator QR code.");
         }
-        if (user.getTotpPendingCreatedAt().plus(PENDING_SETUP_TTL).isBefore(Instant.now())) {
+        Instant now = currentInstant();
+        if (user.getTotpPendingCreatedAt().plus(PENDING_SETUP_TTL).isBefore(now)) {
             user.setTotpPendingSecretEncrypted(null);
             user.setTotpPendingCreatedAt(null);
             userRepository.save(user);
@@ -197,19 +246,19 @@ public class TotpService {
                     "Two-factor setup session expired. Start setup again.");
         }
 
-        enforceNotLockedOut(user);
+        enforceNotLockedOut(user, now);
 
-        String secret = cryptoService.decrypt(user.getTotpPendingSecretEncrypted());
+        String secret = totpCryptoService.decrypt(userId, "pending", user.getTotpPendingSecretEncrypted());
         Long matchedStep = verifyCodeAndResolveStep(secret, rawCode);
         if (matchedStep == null) {
-            recordFailedAttempt(user, ipAddress, "enrollment_confirm");
+            recordFailedAttempt(user, ipAddress, "enrollment_confirm", now);
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TOTP_CODE",
                     "Invalid 6-digit authenticator code. Verify your device clock and try again.");
         }
 
-        Instant now = Instant.now();
+        String activeEncrypted = totpCryptoService.encrypt(userId, "active", secret);
         user.setTotpEnabled(true);
-        user.setTotpSecretEncrypted(user.getTotpPendingSecretEncrypted());
+        user.setTotpSecretEncrypted(activeEncrypted);
         user.setTotpPendingSecretEncrypted(null);
         user.setTotpPendingCreatedAt(null);
         user.setTotpEnabledAt(now);
@@ -228,9 +277,10 @@ public class TotpService {
 
     @Transactional(noRollbackFor = ApiException.class)
     public List<String> regenerateRecoveryCodes(UUID userId, TotpManageRequest req, String ipAddress) {
-        UserEntity user = requireEnabledUser(userId);
-        verifyManagementReauth(user, req.currentPassword(), req.code(), req.recoveryCode(), false, ipAddress);
-        List<String> codes = replaceRecoveryCodes(user.getId(), Instant.now());
+        UserEntity user = requireLockedEnabledUser(userId);
+        Instant now = currentInstant();
+        verifyManagementReauth(user, req.currentPassword(), req.code(), req.recoveryCode(), false, ipAddress, now);
+        List<String> codes = replaceRecoveryCodes(user.getId(), now);
         auditService.record(userId, "TOTP_RECOVERY_CODES_REGENERATED", "USER", userId.toString(),
                 "SUCCESS", ipAddress, Map.of("recoveryCodesIssued", codes.size()));
         return codes;
@@ -238,8 +288,9 @@ public class TotpService {
 
     @Transactional(noRollbackFor = ApiException.class)
     public void disableTotp(UUID userId, TotpManageRequest req, String ipAddress) {
-        UserEntity user = requireEnabledUser(userId);
-        verifyManagementReauth(user, req.currentPassword(), req.code(), req.recoveryCode(), true, ipAddress);
+        UserEntity user = requireLockedEnabledUser(userId);
+        Instant now = currentInstant();
+        verifyManagementReauth(user, req.currentPassword(), req.code(), req.recoveryCode(), true, ipAddress, now);
 
         user.setTotpEnabled(false);
         user.setTotpSecretEncrypted(null);
@@ -271,9 +322,42 @@ public class TotpService {
         challenge.setLoginMethod(loginMethod);
         challenge.setAttempts(0);
         challenge.setMaxAttempts(MAX_FAILED_ATTEMPTS);
-        challenge.setExpiresAt(Instant.now().plus(CHALLENGE_TTL));
+        challenge.setExpiresAt(currentInstant().plus(CHALLENGE_TTL));
         loginChallengeRepository.save(challenge);
         return rawToken;
+    }
+
+    @Transactional(readOnly = true)
+    public MfaChallengeStatusResponse inspectLoginChallenge(String rawChallengeToken) {
+        if (!StringUtils.hasText(rawChallengeToken)) {
+            return new MfaChallengeStatusResponse(false, null, null);
+        }
+        Optional<TotpLoginChallengeEntity> opt = loginChallengeRepository
+                .findByTokenHash(JwtService.sha256Hex(rawChallengeToken.trim()));
+        if (opt.isEmpty()) {
+            return new MfaChallengeStatusResponse(false, null, null);
+        }
+        TotpLoginChallengeEntity challenge = opt.get();
+        Instant now = currentInstant();
+        if (challenge.getUsedAt() != null
+                || challenge.getExpiresAt().isBefore(now)
+                || challenge.getAttempts() >= challenge.getMaxAttempts()) {
+            return new MfaChallengeStatusResponse(false, null, null);
+        }
+        return new MfaChallengeStatusResponse(true, challenge.getLoginMethod(), challenge.getExpiresAt());
+    }
+
+    @Transactional
+    public void cancelLoginChallenge(String rawChallengeToken) {
+        if (!StringUtils.hasText(rawChallengeToken)) {
+            return;
+        }
+        loginChallengeRepository.findLockedByTokenHash(JwtService.sha256Hex(rawChallengeToken.trim()))
+                .ifPresent(challenge -> {
+                    if (challenge.getUsedAt() == null) {
+                        loginChallengeRepository.markUsedIfActive(challenge.getId(), currentInstant());
+                    }
+                });
     }
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -287,56 +371,61 @@ public class TotpService {
                     "Two-factor authentication challenge token is required.");
         }
 
+        // Lock order: Challenge row FOR UPDATE -> User row FOR UPDATE -> RecoveryCode row
         TotpLoginChallengeEntity challenge = loginChallengeRepository
-                .findByTokenHash(JwtService.sha256Hex(rawChallengeToken.trim()))
+                .findLockedByTokenHash(JwtService.sha256Hex(rawChallengeToken.trim()))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOTP_CHALLENGE",
                         "Two-factor authentication session is invalid or expired. Log in again."));
 
-        Instant now = Instant.now();
+        Instant now = currentInstant();
         if (challenge.getUsedAt() != null || challenge.getExpiresAt().isBefore(now)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "EXPIRED_TOTP_CHALLENGE",
                     "Two-factor authentication challenge expired. Log in again.");
         }
-
-        UserEntity user = requireEnabledUser(challenge.getUserId());
-        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus()) || "DISABLED".equalsIgnoreCase(user.getAccountStatus())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
-                    "This account has been suspended. Contact operations@ratvic.in.");
-        }
-
-        enforceNotLockedOut(user);
 
         if (challenge.getAttempts() >= challenge.getMaxAttempts()) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOTP_CHALLENGE_LOCKED",
                     "Maximum two-factor verification attempts exceeded. Log in again or wait before retrying.");
         }
 
+        UserEntity user = requireLockedEnabledUser(challenge.getUserId());
+        if ("SUSPENDED".equalsIgnoreCase(user.getAccountStatus()) || "DISABLED".equalsIgnoreCase(user.getAccountStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED",
+                    "This account has been suspended. Contact operations@ratvic.in.");
+        }
+
+        enforceNotLockedOut(user, now);
+
         boolean verifiedByRecovery = false;
         String candidateRecovery = StringUtils.hasText(recoveryCode) ? recoveryCode : null;
         String candidateTotp = StringUtils.hasText(totpCode) ? totpCode : null;
 
         if (candidateRecovery != null) {
-            if (!consumeRecoveryCode(user, candidateRecovery)) {
-                challenge.setAttempts(challenge.getAttempts() + 1);
-                loginChallengeRepository.save(challenge);
-                recordFailedAttempt(user, ipAddress, "login_recovery_code");
+            if (!consumeRecoveryCode(user, candidateRecovery, now)) {
+                recordChallengeFailure(challenge);
+                recordFailedAttempt(user, ipAddress, "login_recovery_code", now);
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_RECOVERY_CODE",
                         "Invalid or already used recovery code.");
             }
             verifiedByRecovery = true;
         } else if (candidateTotp != null) {
-            verifyUserTotpCodeStrict(user, challenge, candidateTotp, ipAddress);
+            verifyUserTotpCodeStrict(user, challenge, candidateTotp, ipAddress, now);
         } else {
             throw new ApiException(HttpStatus.BAD_REQUEST, "TOTP_CODE_REQUIRED",
                     "Enter a 6-digit authenticator code or a single-use recovery code.");
         }
 
+        int markedUsed = loginChallengeRepository.markUsedIfActive(challenge.getId(), now);
+        if (markedUsed != 1) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "EXPIRED_TOTP_CHALLENGE",
+                    "Two-factor authentication challenge expired or was already consumed. Log in again.");
+        }
         challenge.setUsedAt(now);
-        loginChallengeRepository.save(challenge);
 
         user.setTotpFailedAttempts(0);
         user.setTotpLockedUntil(null);
         user.setLastLoginAt(now);
+        rotateUserSecretInPlaceIfNeeded(user);
         userRepository.save(user);
 
         auditService.record(
@@ -350,18 +439,62 @@ public class TotpService {
         return user;
     }
 
+    @Transactional
+    public boolean rotateUserTotpSecretIfNeeded(UUID userId) {
+        UserEntity user = requireLockedUser(userId);
+        if (!user.isTotpEnabled() || !StringUtils.hasText(user.getTotpSecretEncrypted())) {
+            return false;
+        }
+        boolean rotated = rotateUserSecretInPlaceIfNeeded(user);
+        if (rotated) {
+            userRepository.save(user);
+            auditService.record(userId, "TOTP_SECRET_KEY_ROTATED", "USER", userId.toString(),
+                    "SUCCESS", null, Map.of("keyId", totpCryptoService.getActiveKeyId()));
+        }
+        return rotated;
+    }
+
+    @Scheduled(fixedDelay = 300_000)
+    @Transactional
+    public void scheduledChallengeCleanup() {
+        cleanupExpiredAndConsumedChallenges(
+                currentInstant().minus(CONSUMED_CHALLENGE_RETENTION),
+                currentInstant().minus(EXPIRED_CHALLENGE_RETENTION),
+                CLEANUP_BATCH_SIZE);
+    }
+
+    @Transactional
+    public int cleanupExpiredAndConsumedChallenges(
+            Instant consumedBefore,
+            Instant expiredBefore,
+            int batchSize) {
+        int boundedBatch = Math.max(1, Math.min(1000, batchSize));
+        int totalDeleted = 0;
+        for (int i = 0; i < CLEANUP_MAX_BATCHES_PER_RUN; i++) {
+            int deleted = loginChallengeRepository.deleteExpiredOrConsumedBatch(
+                    consumedBefore, expiredBefore, boundedBatch);
+            totalDeleted += deleted;
+            if (deleted < boundedBatch) {
+                break;
+            }
+        }
+        return totalDeleted;
+    }
+
     private void verifyManagementReauth(
             UserEntity user,
             String currentPassword,
             String totpCode,
             String recoveryCode,
             boolean allowRecoveryCode,
-            String ipAddress) {
-        enforceNotLockedOut(user);
+            String ipAddress,
+            Instant now) {
+        enforceNotLockedOut(user, now);
 
         if (StringUtils.hasText(user.getPasswordHash())) {
             if (!StringUtils.hasText(currentPassword)
                     || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+                recordFailedAttempt(user, ipAddress, "manage_password", now);
                 auditService.record(user.getId(), "TOTP_MANAGE_REAUTH_FAILED", "USER",
                         user.getId().toString(), "FAILURE", ipAddress, Map.of("reason", "bad_password"));
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
@@ -370,8 +503,8 @@ public class TotpService {
         }
 
         if (allowRecoveryCode && StringUtils.hasText(recoveryCode)) {
-            if (!consumeRecoveryCode(user, recoveryCode)) {
-                recordFailedAttempt(user, ipAddress, "manage_recovery_code");
+            if (!consumeRecoveryCode(user, recoveryCode, now)) {
+                recordFailedAttempt(user, ipAddress, "manage_recovery_code", now);
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_RECOVERY_CODE",
                         "Invalid or already used recovery code.");
             }
@@ -383,22 +516,20 @@ public class TotpService {
                     "Enter a current 6-digit code from your authenticator app to confirm.");
         }
 
-        verifyUserTotpCodeStrict(user, null, totpCode, ipAddress);
+        verifyUserTotpCodeStrict(user, null, totpCode, ipAddress, now);
     }
 
     private void verifyUserTotpCodeStrict(
             UserEntity user,
             TotpLoginChallengeEntity challenge,
             String rawCode,
-            String ipAddress) {
-        String secret = cryptoService.decrypt(user.getTotpSecretEncrypted());
+            String ipAddress,
+            Instant now) {
+        String secret = totpCryptoService.decrypt(user.getId(), "active", user.getTotpSecretEncrypted());
         Long matchedStep = verifyCodeAndResolveStep(secret, rawCode);
         if (matchedStep == null) {
-            if (challenge != null) {
-                challenge.setAttempts(challenge.getAttempts() + 1);
-                loginChallengeRepository.save(challenge);
-            }
-            recordFailedAttempt(user, ipAddress, "totp_code");
+            recordChallengeFailure(challenge);
+            recordFailedAttempt(user, ipAddress, "totp_code", now);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOTP_CODE",
                     "Invalid 6-digit authenticator code.");
         }
@@ -410,8 +541,27 @@ public class TotpService {
                     "This authenticator code was already used. Wait for the next 30-second code.");
         }
 
+        int updated = userRepository.advanceTotpStepIfNewer(user.getId(), matchedStep, now);
+        if (updated != 1) {
+            auditService.record(user.getId(), "TOTP_REPLAY_REJECTED", "USER", user.getId().toString(),
+                    "BLOCKED", ipAddress, Map.of("step", matchedStep));
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "TOTP_CODE_REPLAYED",
+                    "This authenticator code was already used. Wait for the next 30-second code.");
+        }
         user.setTotpLastVerifiedStep(matchedStep);
-        userRepository.save(user);
+    }
+
+    private boolean rotateUserSecretInPlaceIfNeeded(UserEntity user) {
+        String currentEncrypted = user.getTotpSecretEncrypted();
+        if (!StringUtils.hasText(currentEncrypted) || !totpCryptoService.needsReencryption(currentEncrypted)) {
+            return false;
+        }
+        String reencrypted = totpCryptoService.reencryptIfNeeded(user.getId(), "active", currentEncrypted);
+        if (reencrypted != null) {
+            user.setTotpSecretEncrypted(reencrypted);
+            return true;
+        }
+        return false;
     }
 
     private Long verifyCodeAndResolveStep(String secret, String rawCode) {
@@ -438,30 +588,69 @@ public class TotpService {
                 // fall through
             }
         }
-        return currentBucket;
+        return null;
     }
 
-    private boolean consumeRecoveryCode(UserEntity user, String rawCode) {
+    private boolean consumeRecoveryCode(UserEntity user, String rawCode, Instant now) {
         String normalized = normalizeRecoveryCode(rawCode);
         if (normalized.length() < 8) {
             return false;
         }
-        String candidateHash = hashRecoveryCode(user.getId(), normalized);
-        byte[] candidateBytes = candidateHash.getBytes(StandardCharsets.UTF_8);
         List<UserTotpRecoveryCodeEntity> activeCodes = recoveryCodeRepository
                 .findByUserIdAndUsedAtIsNullOrderByCreatedAtAsc(user.getId());
         for (UserTotpRecoveryCodeEntity entity : activeCodes) {
-            byte[] storedBytes = entity.getCodeHash().getBytes(StandardCharsets.UTF_8);
-            if (MessageDigest.isEqual(candidateBytes, storedBytes)) {
-                entity.setUsedAt(Instant.now());
-                recoveryCodeRepository.save(entity);
+            if (matchesStoredRecoveryHash(user.getId(), normalized, entity)) {
+                int consumed = recoveryCodeRepository.consumeUnusedCode(entity.getId(), user.getId(), now);
+                if (consumed == 1) {
+                    entity.setUsedAt(now);
+                    return true;
+                }
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private boolean matchesStoredRecoveryHash(
+            UUID userId,
+            String normalizedCode,
+            UserTotpRecoveryCodeEntity entity) {
+        String storedHash = entity.getCodeHash();
+        if (!StringUtils.hasText(storedHash)) {
+            return false;
+        }
+        byte[] storedBytes = storedHash.getBytes(StandardCharsets.UTF_8);
+        if (entity.getKeyVersion() == 0 && !storedHash.contains(":")) {
+            // Legacy v0 pre-V45 unsalted SHA-256 verification for smooth transition until regenerated
+            String legacy = JwtService.sha256Hex(userId + ":" + normalizedCode);
+            return MessageDigest.isEqual(legacy.getBytes(StandardCharsets.UTF_8), storedBytes);
+        }
+
+        String pepper = resolvePepperForVersion(entity.getKeyVersion());
+        if (StringUtils.hasText(pepper)) {
+            String expected = formatPepperHash(entity.getKeyVersion(), userId, normalizedCode, pepper);
+            if (MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), storedBytes)) {
+                return true;
+            }
+        }
+        for (String candidatePepper : unversionedPreviousPeppers) {
+            String expected = formatPepperHash(entity.getKeyVersion(), userId, normalizedCode, candidatePepper);
+            if (MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), storedBytes)) {
                 return true;
             }
         }
         return false;
     }
 
+    private String resolvePepperForVersion(int version) {
+        if (version == activeRecoveryPepperVersion && StringUtils.hasText(activeRecoveryPepper)) {
+            return activeRecoveryPepper;
+        }
+        return previousRecoveryPeppers.get(version);
+    }
+
     private List<String> replaceRecoveryCodes(UUID userId, Instant now) {
+        ensureRecoveryPepperConfigured();
         recoveryCodeRepository.deleteByUserId(userId);
         List<String> plaintextCodes = new ArrayList<>(RECOVERY_CODE_COUNT);
         List<UserTotpRecoveryCodeEntity> entities = new ArrayList<>(RECOVERY_CODE_COUNT);
@@ -472,7 +661,12 @@ public class TotpService {
             UserTotpRecoveryCodeEntity row = new UserTotpRecoveryCodeEntity();
             row.setId(UUID.randomUUID());
             row.setUserId(userId);
-            row.setCodeHash(hashRecoveryCode(userId, normalizeRecoveryCode(raw)));
+            row.setKeyVersion(activeRecoveryPepperVersion);
+            row.setCodeHash(formatPepperHash(
+                    activeRecoveryPepperVersion,
+                    userId,
+                    normalizeRecoveryCode(raw),
+                    activeRecoveryPepper));
             row.setCreatedAt(now);
             entities.add(row);
         }
@@ -480,10 +674,17 @@ public class TotpService {
         return Collections.unmodifiableList(plaintextCodes);
     }
 
+    private void ensureRecoveryPepperConfigured() {
+        if (!StringUtils.hasText(activeRecoveryPepper) || activeRecoveryPepper.length() < 16) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "TOTP_PEPPER_NOT_CONFIGURED",
+                    "TOTP recovery code pepper is disabled until RATVIC_TOTP_RECOVERY_PEPPER is configured.");
+        }
+    }
+
     private String generateRecoveryCode() {
-        StringBuilder sb = new StringBuilder(9);
-        for (int i = 0; i < 8; i++) {
-            if (i == 4) {
+        StringBuilder sb = new StringBuilder(RECOVERY_CODE_LENGTH + 3);
+        for (int i = 0; i < RECOVERY_CODE_LENGTH; i++) {
+            if (i > 0 && i % 4 == 0) {
                 sb.append('-');
             }
             sb.append(RECOVERY_ALPHABET[RANDOM.nextInt(RECOVERY_ALPHABET.length)]);
@@ -496,25 +697,43 @@ public class TotpService {
         return rawCode.replaceAll("[^a-zA-Z0-9]", "").toUpperCase(Locale.ROOT);
     }
 
-    private String hashRecoveryCode(UUID userId, String normalizedCode) {
-        return JwtService.sha256Hex(userId.toString() + ":" + normalizedCode);
+    private String formatPepperHash(int version, UUID userId, String normalizedCode, String pepper) {
+        return "v" + version + ":" + hmacSha256Hex(pepper, userId + ":" + normalizedCode);
     }
 
-    private void enforceNotLockedOut(UserEntity user) {
-        if (user.getTotpLockedUntil() != null && user.getTotpLockedUntil().isAfter(Instant.now())) {
+    private static String hmacSha256Hex(String pepper, String data) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(pepper.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] digest = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (Exception ex) {
+            throw new IllegalStateException("HmacSHA256 unavailable", ex);
+        }
+    }
+
+    private void enforceNotLockedOut(UserEntity user, Instant now) {
+        if (user.getTotpLockedUntil() != null && user.getTotpLockedUntil().isAfter(now)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOTP_LOCKED",
                     "Too many failed two-factor authentication attempts. Try again later or use a recovery code after cooldown.");
         }
     }
 
-    private void recordFailedAttempt(UserEntity user, String ipAddress, String context) {
+    private void recordChallengeFailure(TotpLoginChallengeEntity challenge) {
+        if (challenge == null) return;
+        loginChallengeRepository.incrementAttemptsIfActive(challenge.getId());
+        challenge.setAttempts(challenge.getAttempts() + 1);
+    }
+
+    private void recordFailedAttempt(UserEntity user, String ipAddress, String context, Instant now) {
+        Instant lockUntil = now.plus(LOCKOUT_DURATION);
+        userRepository.incrementTotpFailuresAtomically(user.getId(), MAX_FAILED_ATTEMPTS, lockUntil, now);
         int nextFailures = user.getTotpFailedAttempts() + 1;
         user.setTotpFailedAttempts(nextFailures);
         boolean lockedNow = nextFailures >= MAX_FAILED_ATTEMPTS;
         if (lockedNow) {
-            user.setTotpLockedUntil(Instant.now().plus(LOCKOUT_DURATION));
+            user.setTotpLockedUntil(lockUntil);
         }
-        userRepository.save(user);
         auditService.record(
                 user.getId(),
                 lockedNow ? "TOTP_LOCKED" : "TOTP_FAILED",
@@ -525,13 +744,22 @@ public class TotpService {
                 Map.of("context", context, "attemptCount", nextFailures, "locked", lockedNow));
     }
 
+    private Instant currentInstant() {
+        return clock.instant();
+    }
+
     private UserEntity requireUser(UUID userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
     }
 
-    private UserEntity requireEnabledUser(UUID userId) {
-        UserEntity user = requireUser(userId);
+    private UserEntity requireLockedUser(UUID userId) {
+        return userRepository.findLockedById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+    }
+
+    private UserEntity requireLockedEnabledUser(UUID userId) {
+        UserEntity user = requireLockedUser(userId);
         if (!user.isTotpEnabled() || !StringUtils.hasText(user.getTotpSecretEncrypted())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "TOTP_NOT_ENABLED",
                     "Two-factor authentication is not enabled on this account.");

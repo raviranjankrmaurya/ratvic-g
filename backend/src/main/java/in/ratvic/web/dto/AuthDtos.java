@@ -165,10 +165,15 @@ public final class AuthDtos {
     }
 
     public record VerifyTotpLoginRequest(
-            @NotBlank(message = "Two-factor challenge token is required")
             String challengeToken,
             String code,
             String recoveryCode
+    ) {}
+
+    public record MfaChallengeStatusResponse(
+            boolean pending,
+            String loginMethod,
+            Instant expiresAt
     ) {}
 
     public record TotpConfirmRequest(

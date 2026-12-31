@@ -791,7 +791,7 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
     expect(fakeClient.confirmTotp).toHaveBeenCalledWith("123456");
   });
 
-  it("submits TOTP code or recovery code cleanly in TotpChallengeForm", async () => {
+  it("submits TOTP code or 16-char recovery code cleanly in TotpChallengeForm and honors OAuth mfa=required over cached session", async () => {
     cleanup();
     const onVerify = vi.fn();
     const view = render(<TotpChallengeForm onVerify={onVerify} onCancel={() => {}} />);
@@ -801,5 +801,76 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
     });
     fireEvent.click(within(view.container).getByRole("button", { name: /Verify & Log in/i }));
     expect(onVerify).toHaveBeenCalledWith({ code: "654321" });
+
+    fireEvent.click(within(view.container).getByRole("button", { name: /Use a recovery code instead/i }));
+    fireEvent.change(within(view.container).getByLabelText(/Single-use recovery code/i), {
+      target: { value: "abcd-efgh-jklm-npqr" },
+    });
+    fireEvent.click(within(view.container).getByRole("button", { name: /Verify & Log in/i }));
+    expect(onVerify).toHaveBeenCalledWith({ recoveryCode: "ABCD-EFGH-JKLM-NPQR" });
+
+    cleanup();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            id: "u1",
+            email: "cached-user@company.in",
+            fullName: "Cached Operator",
+            role: "MEMBER",
+            accountStatus: "ACTIVE",
+            emailVerified: true,
+            onboardingCompleted: true,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/v1/auth/mfa-challenge") && !url.includes("/cancel")) {
+        return new Response(
+          JSON.stringify({ pending: true, loginMethod: "OAUTH_GOOGLE", expiresAt: "2026-12-31T18:00:00Z" }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/v1/auth/verify-totp")) {
+        return new Response(
+          JSON.stringify({ status: "AUTHENTICATED", message: "Verified", user: null }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const oauthView = render(
+        <QueryClientProvider client={qc}>
+          <ToastProvider>
+            <AuthProvider>
+              <MemoryRouter initialEntries={["/login?mfa=required"]}>
+                <LoginPage />
+              </MemoryRouter>
+            </AuthProvider>
+          </ToastProvider>
+        </QueryClientProvider>
+      );
+
+      // Pending OAuth MFA challenge takes precedence over cached user session
+      expect(await within(oauthView.container).findByText(/Two-factor authentication required/i)).toBeInTheDocument();
+      expect(within(oauthView.container).queryByText(/Open Customer Dashboard/i)).not.toBeInTheDocument();
+
+      fireEvent.change(within(oauthView.container).getByLabelText(/6-digit authenticator code/i), {
+        target: { value: "654321" },
+      });
+      fireEvent.click(within(oauthView.container).getByRole("button", { name: /^Verify & Log in$/i }));
+      await within(oauthView.container).findByText(/Work Email/i).catch(() => undefined);
+      const verifyCall = fetchSpy.mock.calls.find(([url]) => String(url).includes("/api/v1/auth/verify-totp"));
+      expect(verifyCall).toBeDefined();
+      const bodyJson = JSON.parse(String((verifyCall?.[1] as RequestInit | undefined)?.body || "{}"));
+      expect(bodyJson.code).toBe("654321");
+      expect(bodyJson.challengeToken).toBeUndefined();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

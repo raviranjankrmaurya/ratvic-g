@@ -20,6 +20,18 @@ services:
         sync: false
       - key: RATVIC_CREDENTIAL_ENCRYPTION_KEY
         sync: false
+      - key: RATVIC_TOTP_ENCRYPTION_KEY
+        sync: false
+      - key: RATVIC_TOTP_ENCRYPTION_KEY_ID
+        value: k1
+      - key: RATVIC_TOTP_PREVIOUS_ENCRYPTION_KEYS
+        sync: false
+      - key: RATVIC_TOTP_RECOVERY_PEPPER
+        sync: false
+      - key: RATVIC_TOTP_RECOVERY_PEPPER_VERSION
+        value: "1"
+      - key: RATVIC_TOTP_PREVIOUS_RECOVERY_PEPPERS
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: RATVIC_DOCLING_ENABLED

@@ -32,17 +32,35 @@ export default function LoginPage() {
   const { user, isLoading: authLoading, setUser, logout } = useAuth();
   const { pushToast } = useToast();
   const [loginError, setLoginError] = useState<string | null>(null);
-  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(() =>
-    searchParams.get("mfaChallenge")
-  );
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
+  const [oauthMfaPending, setOauthMfaPending] = useState(false);
   const [verifyingMfa, setVerifyingMfa] = useState(false);
 
+  const mfaParam = searchParams.get("mfa");
   useEffect(() => {
-    const paramToken = searchParams.get("mfaChallenge");
-    if (paramToken) {
-      setMfaChallengeToken(paramToken);
-    }
-  }, [searchParams]);
+    if (mfaParam !== "required") return;
+    let active = true;
+    void api
+      .getMfaChallengeStatus()
+      .then((res) => {
+        if (!active) return;
+        if (res.pending) {
+          setOauthMfaPending(true);
+          setLoginError(null);
+        } else {
+          setOauthMfaPending(false);
+          setLoginError("Two-factor authentication session expired. Log in again.");
+          navigate("/login", { replace: true });
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setOauthMfaPending(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mfaParam, navigate]);
   const [remediationState, setRemediationState] = useState<{
     currentEmail: string;
     password: string;
@@ -136,12 +154,12 @@ export default function LoginPage() {
   };
 
   const handleTotpVerify = async (payload: { code?: string; recoveryCode?: string }) => {
-    if (!mfaChallengeToken) return;
+    if (!mfaChallengeToken && !oauthMfaPending) return;
     setLoginError(null);
     setVerifyingMfa(true);
     try {
       const res = await api.verifyTotpLogin({
-        challengeToken: mfaChallengeToken,
+        challengeToken: mfaChallengeToken || undefined,
         code: payload.code,
         recoveryCode: payload.recoveryCode,
       });
@@ -149,6 +167,7 @@ export default function LoginPage() {
         setUser(res.user);
       }
       setMfaChallengeToken(null);
+      setOauthMfaPending(false);
       pushToast({ variant: "success", title: "Logged in", description: res.message });
       if (res.user && !res.user.onboardingCompleted) {
         navigate("/onboarding");
@@ -168,6 +187,33 @@ export default function LoginPage() {
       setVerifyingMfa(false);
     }
   };
+
+  if (mfaChallengeToken || oauthMfaPending) {
+    return (
+      <AuthSplitLayout
+        eyebrow="Security Check"
+        title="Two-factor authentication"
+        subtitle="Complete verification with your authenticator app or recovery code."
+      >
+        <TotpChallengeForm
+          onVerify={handleTotpVerify}
+          onCancel={() => {
+            if (oauthMfaPending) {
+              void api.cancelMfaChallenge().catch(() => undefined);
+            }
+            setMfaChallengeToken(null);
+            setOauthMfaPending(false);
+            setLoginError(null);
+            if (mfaParam === "required") {
+              navigate("/login", { replace: true });
+            }
+          }}
+          busy={verifyingMfa}
+          error={loginError}
+        />
+      </AuthSplitLayout>
+    );
+  }
 
   if (!authLoading && user) {
     return (
@@ -344,26 +390,6 @@ export default function LoginPage() {
             </button>
           </div>
         </div>
-      </AuthSplitLayout>
-    );
-  }
-
-  if (mfaChallengeToken) {
-    return (
-      <AuthSplitLayout
-        eyebrow="Security Check"
-        title="Two-factor authentication"
-        subtitle="Complete verification with your authenticator app or recovery code."
-      >
-        <TotpChallengeForm
-          onVerify={handleTotpVerify}
-          onCancel={() => {
-            setMfaChallengeToken(null);
-            setLoginError(null);
-          }}
-          busy={verifyingMfa}
-          error={loginError}
-        />
       </AuthSplitLayout>
     );
   }

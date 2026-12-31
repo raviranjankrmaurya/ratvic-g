@@ -175,6 +175,10 @@ public class AuthService {
     @Transactional
     public TokenPair login(LoginRequest req, String userAgent, String ipAddress) {
         UserEntity user = authenticatePasswordUser(req, ipAddress);
+        if (user.isTotpEnabled()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "MFA_REQUIRED",
+                    "Two-factor authentication is required for this account.");
+        }
         return finalizePasswordLogin(user, userAgent, ipAddress);
     }
 
@@ -647,6 +651,10 @@ public class AuthService {
             String userAgent,
             String ipAddress) {
         UserEntity user = upsertAndResolveOAuthUser(provider, providerUserId, email, fullName, avatarUrl, ipAddress);
+        if (user.isTotpEnabled()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "MFA_REQUIRED",
+                    "Two-factor authentication is required for this account.");
+        }
         user.setLastLoginAt(Instant.now());
         userRepository.save(user);
 

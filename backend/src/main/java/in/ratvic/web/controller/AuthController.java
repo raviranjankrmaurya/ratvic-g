@@ -62,6 +62,8 @@ public class AuthController {
                 httpRequest.getHeader("User-Agent"),
                 resolveIp(httpRequest));
         if (outcome.mfaRequired()) {
+            cookieUtil.clearAuthCookies(httpRequest, httpResponse);
+            cookieUtil.setMfaChallengeCookie(httpRequest, httpResponse, outcome.mfaChallengeToken());
             return ResponseEntity.ok(new AuthMessageResponse(
                     "MFA_REQUIRED",
                     "Enter the 6-digit code from your authenticator app or a recovery code.",
@@ -69,9 +71,26 @@ public class AuthController {
                     true,
                     outcome.mfaChallengeToken()));
         }
+        cookieUtil.clearMfaChallengeCookie(httpRequest, httpResponse);
         AuthService.TokenPair pair = outcome.tokenPair();
         cookieUtil.setAuthCookies(httpRequest, httpResponse, pair.accessToken(), pair.refreshToken());
         return ResponseEntity.ok(new AuthMessageResponse("AUTHENTICATED", "Logged in successfully.", pair.user()));
+    }
+
+    @GetMapping("/mfa-challenge")
+    public ResponseEntity<MfaChallengeStatusResponse> mfaChallengeStatus(HttpServletRequest httpRequest) {
+        String rawChallenge = cookieUtil.extractCookie(httpRequest, CookieUtil.MFA_CHALLENGE_COOKIE).orElse(null);
+        return ResponseEntity.ok(totpService.inspectLoginChallenge(rawChallenge));
+    }
+
+    @PostMapping("/mfa-challenge/cancel")
+    public ResponseEntity<AuthMessageResponse> cancelMfaChallenge(
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        String rawChallenge = cookieUtil.extractCookie(httpRequest, CookieUtil.MFA_CHALLENGE_COOKIE).orElse(null);
+        totpService.cancelLoginChallenge(rawChallenge);
+        cookieUtil.clearMfaChallengeCookie(httpRequest, httpResponse);
+        return ResponseEntity.ok(new AuthMessageResponse("MFA_CHALLENGE_CANCELLED", "Two-factor challenge cancelled.", null));
     }
 
     @PostMapping("/verify-totp")
@@ -79,10 +98,14 @@ public class AuthController {
             @Valid @RequestBody VerifyTotpLoginRequest request,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
+        String resolvedChallenge = org.springframework.util.StringUtils.hasText(request.challengeToken())
+                ? request.challengeToken()
+                : cookieUtil.extractCookie(httpRequest, CookieUtil.MFA_CHALLENGE_COOKIE).orElse(null);
         AuthService.TokenPair pair = authService.completeTotpLogin(
-                request,
+                new VerifyTotpLoginRequest(resolvedChallenge, request.code(), request.recoveryCode()),
                 httpRequest.getHeader("User-Agent"),
                 resolveIp(httpRequest));
+        cookieUtil.clearMfaChallengeCookie(httpRequest, httpResponse);
         cookieUtil.setAuthCookies(httpRequest, httpResponse, pair.accessToken(), pair.refreshToken());
         return ResponseEntity.ok(new AuthMessageResponse(
                 "AUTHENTICATED",
