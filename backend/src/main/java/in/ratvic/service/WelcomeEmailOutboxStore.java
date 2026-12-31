@@ -4,6 +4,7 @@ package in.ratvic.service;
 
 import in.ratvic.domain.WelcomeEmailOutboxEntity;
 import in.ratvic.repository.WelcomeEmailOutboxRepository;
+import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -17,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 /**
@@ -36,6 +38,9 @@ public class WelcomeEmailOutboxStore {
     @Autowired(required = false)
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired(required = false)
+    private EntityManager entityManager;
+
     public WelcomeEmailOutboxStore(
             WelcomeEmailOutboxRepository outboxRepository,
             AuditService auditService) {
@@ -50,6 +55,10 @@ public class WelcomeEmailOutboxStore {
             String cleanName,
             String cleanOrg) {
         if (jdbcTemplate != null) {
+            if (entityManager != null && TransactionSynchronizationManager.isActualTransactionActive()) {
+                // Flush pending JPA user inserts before native JDBC FK insert on welcome_email_outbox.
+                entityManager.flush();
+            }
             int rows = jdbcTemplate.update("""
                     INSERT INTO welcome_email_outbox
                         (id, user_id, recipient_email, full_name, organization_name, status, attempt_count, max_attempts, next_attempt_at, created_at, updated_at)

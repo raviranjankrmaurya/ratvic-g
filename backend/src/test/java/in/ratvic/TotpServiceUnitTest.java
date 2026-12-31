@@ -354,9 +354,16 @@ class TotpServiceUnitTest {
         assertThatThrownBy(() -> totpService.verifyLoginChallenge(challenge, validLaterCode, null, "127.0.0.1"))
                 .isInstanceOf(ApiException.class)
                 .extracting("code")
+                .isEqualTo("TOTP_CHALLENGE_LOCKED");
+
+        String freshChallenge = totpService.createLoginChallenge(user, "PASSWORD");
+        assertThatThrownBy(() -> totpService.verifyLoginChallenge(freshChallenge, validLaterCode, null, "127.0.0.1"))
+                .isInstanceOf(ApiException.class)
+                .extracting("code")
                 .isEqualTo("TOTP_LOCKED");
 
         totpService.cancelLoginChallenge(challenge);
+        totpService.cancelLoginChallenge(freshChallenge);
         assertThat(totpService.inspectLoginChallenge(challenge).pending()).isFalse();
     }
 }

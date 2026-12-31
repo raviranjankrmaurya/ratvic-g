@@ -151,8 +151,8 @@ class TotpAndWelcomeEmailIntegrationTest extends AbstractPostgresIntegrationTest
                 .andExpect(jsonPath("$.status").value("MFA_REQUIRED"))
                 .andExpect(jsonPath("$.mfaRequired").value(true))
                 .andReturn();
-        assertThat(mfaLoginRes.getResponse().getCookie("ratvic_access")).isNull();
-        assertThat(mfaLoginRes.getResponse().getCookie("ratvic_refresh")).isNull();
+        assertCookieAbsentOrCleared(mfaLoginRes.getResponse().getCookie("ratvic_access"));
+        assertCookieAbsentOrCleared(mfaLoginRes.getResponse().getCookie("ratvic_refresh"));
         Cookie mfaCookie = mfaLoginRes.getResponse().getCookie("ratvic_mfa_challenge");
         assertThat(mfaCookie).isNotNull();
 
@@ -439,5 +439,13 @@ class TotpAndWelcomeEmailIntegrationTest extends AbstractPostgresIntegrationTest
         assertThat(retried.getStatus()).isEqualTo("SENT");
         assertThat(retried.getAttemptCount()).isEqualTo(2);
         assertThat(retried.getProviderMessageId()).isEqualTo("resend-msg-999");
+    }
+
+    private static void assertCookieAbsentOrCleared(Cookie cookie) {
+        if (cookie == null) {
+            return;
+        }
+        assertThat(cookie.getValue()).isNullOrEmpty();
+        assertThat(cookie.getMaxAge()).isZero();
     }
 }

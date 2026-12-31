@@ -697,7 +697,8 @@ public class AuthService {
                 created.setAccountStatus("ACTIVE");
                 created.setEmailVerified(true);
                 created.setEmailVerifiedAt(Instant.now());
-                return userRepository.save(created);
+                // Flush before JDBC outbox insert so welcome_email_outbox FK sees the new users row.
+                return userRepository.saveAndFlush(created);
             });
 
             OAuthAccountEntity link = new OAuthAccountEntity();
