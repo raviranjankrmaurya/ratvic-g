@@ -153,11 +153,11 @@ test.describe("RATVIC Platform E2E", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
-      "Enterprise AI & Automation"
+      "Enterprise Invoice & PO Verification"
     );
     await expect(page.getByRole("link", { name: "Book a Consultation" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Explore Solutions" }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Sign In" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Log in" }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Solutions/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Industries/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Platform/ })).toBeVisible();
@@ -256,7 +256,7 @@ test.describe("RATVIC Platform E2E", () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/login");
-    await expect(page.getByText(/By signing in, you agree to RATVIC/i)).toBeVisible();
+    await expect(page.getByText(/By logging in, you agree to RATVIC/i)).toBeVisible();
     await expect(page.getByRole("link", { name: "Terms & Conditions" })).toHaveAttribute(
       "href",
       "/legal/terms",
@@ -526,7 +526,7 @@ test.describe("RATVIC Platform E2E", () => {
       await page.fill("#login-password", "WrongPass#2026");
       const [loginResponse] = await Promise.all([
         page.waitForResponse((res) => res.url().includes("/api/v1/auth/login") && res.request().method() === "POST"),
-        page.getByRole("button", { name: /^Sign In$/i }).click(),
+        page.getByRole("button", { name: /^Log in$/i }).click(),
       ]);
       expect(loginResponse.status()).toBe(401);
       await expect(page.getByRole("alert")).toContainText(/Invalid email or password/i);
@@ -650,7 +650,7 @@ test.describe("RATVIC Platform E2E", () => {
     await memberPage.goto(originMap.app);
     await memberPage.fill("#ca-email", "  employee@company.com  ");
     await memberPage.fill("#ca-pass", "CorporatePass#2026");
-    await memberPage.getByRole("button", { name: /^Sign In$/i }).click();
+    await memberPage.getByRole("button", { name: /^Log in$/i }).click();
     await expect(memberPage.getByRole("heading").first()).toBeVisible();
     await memberPage.goto(originMap.crm);
     await expect(memberPage.getByText(/CRM Access Restricted/i)).toBeVisible();
@@ -665,7 +665,7 @@ test.describe("RATVIC Platform E2E", () => {
     await crmPage.goto(originMap.crm);
     await crmPage.fill("#crm-email", "  finance@exportcompany.in  ");
     await crmPage.fill("#crm-pass", "CorporatePass#2026");
-    await crmPage.getByRole("button", { name: /^Sign In$/i }).click();
+    await crmPage.getByRole("button", { name: /^Log in$/i }).click();
     await expect(crmPage.getByText(/Revenue Operations/i).or(crmPage.getByRole("heading").first())).toBeVisible();
     await crmCtx.close();
 
@@ -676,7 +676,7 @@ test.describe("RATVIC Platform E2E", () => {
     await adminPage.goto(originMap.console);
     await adminPage.fill("#ad-email", "  admin@manufacturing-company.com  ");
     await adminPage.fill("#ad-pw", "CorporatePass#2026");
-    await adminPage.getByRole("button", { name: /Sign in to RATVIC Console/i }).click();
+    await adminPage.getByRole("button", { name: /^Log in$/i }).click();
     await expect(adminPage.getByRole("link", { name: /Audit & Security/i })).toBeVisible();
     await adminPage.getByRole("link", { name: /Audit & Security/i }).click();
     await expect(adminPage.getByRole("heading").first()).toBeVisible();
