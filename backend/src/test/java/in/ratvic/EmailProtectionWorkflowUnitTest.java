@@ -160,11 +160,13 @@ class EmailProtectionWorkflowUnitTest {
 
         when(oauthAccountRepository.findByProviderAndProviderUserId("google", "sub-legit")).thenReturn(Optional.empty());
         when(userRepository.findByEmailIgnoreCase("oauth@gmail.com")).thenReturn(Optional.empty());
-        when(userRepository.save(any(UserEntity.class))).thenAnswer(inv -> {
+        org.mockito.stubbing.Answer<UserEntity> saveUserAnswer = inv -> {
             UserEntity u = inv.getArgument(0);
             if (u.getId() == null) u.setId(UUID.randomUUID());
             return u;
-        });
+        };
+        when(userRepository.save(any(UserEntity.class))).thenAnswer(saveUserAnswer);
+        when(userRepository.saveAndFlush(any(UserEntity.class))).thenAnswer(saveUserAnswer);
         AuthService.TokenPair oauthPair = authService.upsertOAuthLogin(
                 "google", "sub-legit", "oauth@gmail.com", "OAuth User", null, "JUnit", "127.0.0.1");
         assertThat(oauthPair.user().email()).isEqualTo("oauth@gmail.com");
