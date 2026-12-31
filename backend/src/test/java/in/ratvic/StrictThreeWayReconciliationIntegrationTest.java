@@ -2,6 +2,7 @@
 
 package in.ratvic;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -10,7 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import in.ratvic.domain.ReconciliationRunEntity;
 import in.ratvic.domain.UserEntity;
+import in.ratvic.repository.ReconciliationRunRepository;
 import in.ratvic.repository.UserRepository;
 import in.ratvic.security.JwtService;
 import jakarta.servlet.http.Cookie;
@@ -23,7 +26,11 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,28 +45,65 @@ import org.springframework.test.web.servlet.MvcResult;
 
 class StrictThreeWayReconciliationIntegrationTest extends AbstractPostgresIntegrationTest {
 
+    private enum StubMode {
+        OK,
+        DOWN,
+        TIMEOUT,
+        MALFORMED_JSON
+    }
+
     private static final HttpServer RUST_STUB;
-    private static final AtomicBoolean RUST_HEALTHY = new AtomicBoolean(true);
+    private static final ExecutorService STUB_EXECUTOR;
+    private static final AtomicReference<StubMode> STUB_MODE = new AtomicReference<>(StubMode.OK);
+    private static final AtomicReference<CountDownLatch> TIMEOUT_GATE = new AtomicReference<>(new CountDownLatch(0));
+    private static final AtomicReference<CountDownLatch> TIMEOUT_ENTERED = new AtomicReference<>(new CountDownLatch(0));
 
     static {
         try {
             RUST_STUB = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            STUB_EXECUTOR = Executors.newCachedThreadPool(r -> {
+                Thread t = new Thread(r, "rust-stub-worker");
+                t.setDaemon(true);
+                return t;
+            });
+            RUST_STUB.setExecutor(STUB_EXECUTOR);
             RUST_STUB.createContext("/health", exchange -> {
-                byte[] payload = (RUST_HEALTHY.get() ? "{\"status\":\"UP\"}" : "{\"status\":\"DOWN\"}")
+                boolean healthy = STUB_MODE.get() != StubMode.DOWN;
+                byte[] payload = (healthy ? "{\"status\":\"UP\"}" : "{\"status\":\"DOWN\"}")
                         .getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
-                exchange.sendResponseHeaders(RUST_HEALTHY.get() ? 200 : 503, payload.length);
+                exchange.sendResponseHeaders(healthy ? 200 : 503, payload.length);
                 try (OutputStream os = exchange.getResponseBody()) {
                     os.write(payload);
                 }
             });
             RUST_STUB.createContext("/api/v1/reconcile", exchange -> {
-                if (!RUST_HEALTHY.get()) {
+                StubMode mode = STUB_MODE.get();
+                if (mode == StubMode.DOWN) {
                     byte[] err = "{\"error\":\"DOWN\"}".getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().add("Content-Type", "application/json");
                     exchange.sendResponseHeaders(503, err.length);
                     try (OutputStream os = exchange.getResponseBody()) {
                         os.write(err);
+                    }
+                    return;
+                }
+                if (mode == StubMode.TIMEOUT) {
+                    TIMEOUT_ENTERED.get().countDown();
+                    try {
+                        TIMEOUT_GATE.get().await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                    }
+                    exchange.close();
+                    return;
+                }
+                if (mode == StubMode.MALFORMED_JSON) {
+                    byte[] malformed = "{invalid-json-unclosed-payload".getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(200, malformed.length);
+                    try (OutputStream os = exchange.getResponseBody()) {
+                        os.write(malformed);
                     }
                     return;
                 }
@@ -98,7 +142,9 @@ class StrictThreeWayReconciliationIntegrationTest extends AbstractPostgresIntegr
 
     @AfterAll
     static void stopStub() {
+        TIMEOUT_GATE.get().countDown();
         RUST_STUB.stop(0);
+        STUB_EXECUTOR.shutdownNow();
     }
 
     @DynamicPropertySource
@@ -107,18 +153,23 @@ class StrictThreeWayReconciliationIntegrationTest extends AbstractPostgresIntegr
         for (int i = 0; i < aesKey.length; i++) aesKey[i] = (byte) (i + 3);
         registry.add("ratvic.ai.credential-encryption-key", () -> Base64.getEncoder().encodeToString(aesKey));
         registry.add("ratvic.rust-engine.base-url", () -> "http://127.0.0.1:" + RUST_STUB.getAddress().getPort());
+        registry.add("ratvic.rust-engine.timeout-ms", () -> 500);
         registry.add("ratvic.rust-engine.local-fallback-enabled", () -> false);
     }
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepository;
+    @Autowired private ReconciliationRunRepository reconciliationRunRepository;
     @Autowired private JwtService jwtService;
     @Autowired private JdbcTemplate jdbcTemplate;
 
     @BeforeEach
     void resetStub() {
-        RUST_HEALTHY.set(true);
+        TIMEOUT_GATE.get().countDown();
+        TIMEOUT_ENTERED.set(new CountDownLatch(0));
+        TIMEOUT_GATE.set(new CountDownLatch(0));
+        STUB_MODE.set(StubMode.OK);
     }
 
     private Cookie authCookieFor(String email) {
@@ -268,7 +319,7 @@ class StrictThreeWayReconciliationIntegrationTest extends AbstractPostgresIntegr
                 List.of(Map.of("sku", "ALLOY-1", "description", "Alloy Plate", "quantity", 10, "unitPrice", 1000.00)),
                 0.00);
 
-        RUST_HEALTHY.set(false);
+        STUB_MODE.set(StubMode.DOWN);
         mockMvc.perform(post("/api/v1/app/reconciliations")
                         .cookie(cookie)
                         .header("X-Organization-Id", orgId)
@@ -288,7 +339,7 @@ class StrictThreeWayReconciliationIntegrationTest extends AbstractPostgresIntegr
                 .andExpect(jsonPath("$.approvalStatus").value("PENDING_APPROVAL"));
 
         // 6. Rust UP + Verified matching GRN -> RUST_ENGINE, MATCHED, but human approval remains PENDING_APPROVAL
-        RUST_HEALTHY.set(true);
+        STUB_MODE.set(StubMode.OK);
         String invFresh = uploadAndVerifyDoc(cookie, orgId, "VENDOR_INVOICE", "INV-STRICT-FRESH", "Precision Alloys", null,
                 List.of(Map.of("sku", "ALLOY-1", "description", "Alloy Plate", "quantity", 10, "unitPrice", 1000.00)),
                 1800.00);
@@ -304,5 +355,108 @@ class StrictThreeWayReconciliationIntegrationTest extends AbstractPostgresIntegr
                 .andExpect(jsonPath("$.executionMode").value("RUST_ENGINE"))
                 .andExpect(jsonPath("$.reconciliationStatus").value("MATCHED"))
                 .andExpect(jsonPath("$.approvalStatus").value("PENDING_APPROVAL"));
+    }
+
+    @Test
+    void failsClosedAndPersistsHoldWhenRustEngineTimesOut() throws Exception {
+        Cookie cookie = authCookieFor("strict-timeout-" + UUID.randomUUID().toString().substring(0, 6) + "@ratvic-test.in");
+        MvcResult orgRes = mockMvc.perform(post("/api/v1/app/organizations")
+                        .cookie(cookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Timeout Test Corp"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String orgId = objectMapper.readTree(orgRes.getResponse().getContentAsString()).get("id").asText();
+
+        String poId = uploadAndVerifyDoc(cookie, orgId, "PURCHASE_ORDER", "PO-TO-1", "Precision Alloys", null,
+                List.of(Map.of("sku", "ALLOY-1", "description", "Alloy Plate", "quantity", 10, "unitPrice", 1000.00)),
+                1800.00);
+        String invId = uploadAndVerifyDoc(cookie, orgId, "VENDOR_INVOICE", "INV-TO-1", "Precision Alloys", null,
+                List.of(Map.of("sku", "ALLOY-1", "description", "Alloy Plate", "quantity", 10, "unitPrice", 1000.00)),
+                1800.00);
+        String grnId = uploadAndVerifyDoc(cookie, orgId, "GOODS_RECEIPT", "GRN-TO-1", "Precision Alloys", poId,
+                List.of(Map.of("sku", "ALLOY-1", "description", "Alloy Plate", "quantity", 10, "unitPrice", 1000.00)),
+                0.00);
+
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch releaseGate = new CountDownLatch(1);
+        TIMEOUT_ENTERED.set(entered);
+        TIMEOUT_GATE.set(releaseGate);
+        STUB_MODE.set(StubMode.TIMEOUT);
+
+        try {
+            MvcResult res = mockMvc.perform(post("/api/v1/app/reconciliations/from-documents")
+                            .cookie(cookie)
+                            .header("X-Organization-Id", orgId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "purchaseOrderDocumentId", poId,
+                                    "invoiceDocumentId", invId,
+                                    "goodsReceiptDocumentId", grnId))))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.executionMode").value("RUST_ENGINE_UNAVAILABLE"))
+                    .andExpect(jsonPath("$.decision").value("HOLD_FOR_HUMAN_APPROVAL"))
+                    .andExpect(jsonPath("$.approvalStatus").value("PENDING_APPROVAL"))
+                    .andReturn();
+
+            assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+            UUID runId = UUID.fromString(objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asText());
+            ReconciliationRunEntity persisted = reconciliationRunRepository.findById(runId).orElseThrow();
+            assertThat(persisted.getExecutionMode()).isEqualTo("RUST_ENGINE_UNAVAILABLE");
+            assertThat(persisted.getDecision()).isEqualTo("HOLD_FOR_HUMAN_APPROVAL");
+            assertThat(persisted.getApprovalStatus()).isEqualTo("PENDING_APPROVAL");
+            assertThat(persisted.getExceptions()).anyMatch(msg -> msg.contains("Rust verification engine was unavailable"));
+        } finally {
+            releaseGate.countDown();
+            STUB_MODE.set(StubMode.OK);
+        }
+    }
+
+    @Test
+    void failsClosedAndPersistsHoldWhenRustReturnsMalformedJson() throws Exception {
+        Cookie cookie = authCookieFor("strict-malformed-" + UUID.randomUUID().toString().substring(0, 6) + "@ratvic-test.in");
+        MvcResult orgRes = mockMvc.perform(post("/api/v1/app/organizations")
+                        .cookie(cookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Malformed Payload Corp"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String orgId = objectMapper.readTree(orgRes.getResponse().getContentAsString()).get("id").asText();
+
+        String poId = uploadAndVerifyDoc(cookie, orgId, "PURCHASE_ORDER", "PO-BAD-1", "Precision Alloys", null,
+                List.of(Map.of("sku", "ALLOY-1", "description", "Alloy Plate", "quantity", 10, "unitPrice", 1000.00)),
+                1800.00);
+        String invId = uploadAndVerifyDoc(cookie, orgId, "VENDOR_INVOICE", "INV-BAD-1", "Precision Alloys", null,
+                List.of(Map.of("sku", "ALLOY-1", "description", "Alloy Plate", "quantity", 10, "unitPrice", 1000.00)),
+                1800.00);
+        String grnId = uploadAndVerifyDoc(cookie, orgId, "GOODS_RECEIPT", "GRN-BAD-1", "Precision Alloys", poId,
+                List.of(Map.of("sku", "ALLOY-1", "description", "Alloy Plate", "quantity", 10, "unitPrice", 1000.00)),
+                0.00);
+
+        STUB_MODE.set(StubMode.MALFORMED_JSON);
+        try {
+            MvcResult res = mockMvc.perform(post("/api/v1/app/reconciliations/from-documents")
+                            .cookie(cookie)
+                            .header("X-Organization-Id", orgId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "purchaseOrderDocumentId", poId,
+                                    "invoiceDocumentId", invId,
+                                    "goodsReceiptDocumentId", grnId))))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.executionMode").value("RUST_ENGINE_UNAVAILABLE"))
+                    .andExpect(jsonPath("$.decision").value("HOLD_FOR_HUMAN_APPROVAL"))
+                    .andExpect(jsonPath("$.approvalStatus").value("PENDING_APPROVAL"))
+                    .andReturn();
+
+            UUID runId = UUID.fromString(objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asText());
+            ReconciliationRunEntity persisted = reconciliationRunRepository.findById(runId).orElseThrow();
+            assertThat(persisted.getExecutionMode()).isEqualTo("RUST_ENGINE_UNAVAILABLE");
+            assertThat(persisted.getDecision()).isEqualTo("HOLD_FOR_HUMAN_APPROVAL");
+            assertThat(persisted.getApprovalStatus()).isEqualTo("PENDING_APPROVAL");
+            assertThat(persisted.getExceptions()).anyMatch(msg -> msg.contains("Rust verification engine was unavailable"));
+        } finally {
+            STUB_MODE.set(StubMode.OK);
+        }
     }
 }

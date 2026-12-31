@@ -128,7 +128,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - run: mvn -B test
+      - run: mvn -B clean test
 
   docker-builds:
     runs-on: ubuntu-latest
