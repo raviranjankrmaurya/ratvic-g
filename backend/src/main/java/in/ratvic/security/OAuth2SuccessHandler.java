@@ -62,9 +62,9 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
             return;
         }
 
-        AuthService.TokenPair pair;
+        AuthService.LoginOutcome outcome;
         try {
-            pair = authService.upsertOAuthLogin(
+            outcome = authService.handleOAuthLoginWithMfa(
                     provider,
                     providerUserId,
                     email,
@@ -87,6 +87,14 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         if (existingSession != null) {
             existingSession.invalidate();
         }
+        if (outcome.mfaRequired()) {
+            cookieUtil.clearAuthCookies(request, response);
+            cookieUtil.setMfaChallengeCookie(request, response, outcome.mfaChallengeToken());
+            response.sendRedirect(frontendBase + "/login?mfa=required");
+            return;
+        }
+        cookieUtil.clearMfaChallengeCookie(request, response);
+        AuthService.TokenPair pair = outcome.tokenPair();
         cookieUtil.setAuthCookies(request, response, pair.accessToken(), pair.refreshToken());
 
         if (pair.user().onboardingCompleted()) {

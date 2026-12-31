@@ -1277,27 +1277,28 @@ public class CustomerAppService {
     public ReconciliationRunEntity runAndPersistReconciliation(UUID userId, ReconcileRequestDto req, String ip) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         requireWriteRole(orgId, userId, "run invoice reconciliations");
-        ReconcileResponseDto res = reconciliationService.reconcilePreview(req);
+        ReconcileResponseDto res = reconciliationService.reconcileForPersistence(userId, req, ip);
 
         ReconciliationRunEntity run = new ReconciliationRunEntity();
         run.setOrganizationId(orgId);
         run.setPurchaseOrderNumber(res.purchaseOrderNumber());
         run.setInvoiceNumber(res.invoiceNumber());
         run.setCurrency(res.currency());
-        run.setDecision(res.decision());
+        boolean engineVerified = "RUST_ENGINE".equals(res.executionMode());
         boolean hasExceptions = (res.exceptions() != null && !res.exceptions().isEmpty())
                 || (res.totalVariance() != null && res.totalVariance().abs().compareTo(BigDecimal.ZERO) > 0);
-        boolean autoCleared = "AUTO_APPROVE".equals(res.decision()) && !hasExceptions;
+        boolean autoCleared = engineVerified && "AUTO_APPROVE".equals(res.decision()) && !hasExceptions;
+        run.setDecision(!engineVerified ? "HOLD_FOR_HUMAN_APPROVAL" : res.decision());
         run.setApprovalStatus(autoCleared ? "AUTO_CLEARED" : "PENDING_APPROVAL");
         run.setReconciliationStatus(autoCleared ? "MATCHED" : hasExceptions ? "MISMATCHED" : "NEEDS_REVIEW");
-        run.setExceptionStatus(hasExceptions ? "OPEN" : "NONE");
+        run.setExceptionStatus((hasExceptions || !engineVerified) ? "OPEN" : "NONE");
         run.setPoGrandTotal(res.poGrandTotal());
         run.setInvoiceGrandTotal(res.invoiceGrandTotal());
         run.setTotalVariance(res.totalVariance());
         run.setExceptions(res.exceptions() == null ? List.of() : res.exceptions());
         run.setLineComparisons(res.lineComparisons() == null ? List.of() : res.lineComparisons());
         run.setAuditDigestSha256(res.auditDigestSha256());
-        run.setExecutionMode(res.executionMode() != null ? res.executionMode() : "JAVA_FALLBACK");
+        run.setExecutionMode(res.executionMode() != null ? res.executionMode() : "RUST_ENGINE_UNAVAILABLE");
         run.setCreatedByUserId(userId);
         run.setRuleVersion("v2.0-decimal");
         run.setToleranceSnapshot(Map.of(
@@ -1356,39 +1357,46 @@ public class CustomerAppService {
         validateDocumentTotal(po, poLines, poTax);
         validateDocumentTotal(invoice, invoiceLines, invoiceTax);
 
-        // Optional / linked Goods Receipt (GRN) lookup for true 3-way quantity verification
+        // Strict verified linked Goods Receipt (GRN) lookup for 3-way quantity verification
         List<DocumentEntity> linkedGrns = new ArrayList<>();
         DocumentEntity explicitGrn = null;
         if (request.goodsReceiptDocumentId() != null) {
             explicitGrn = documentRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(request.goodsReceiptDocumentId(), orgId)
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "GOODS_RECEIPT_NOT_FOUND",
                             "Selected goods receipt was not found in this workspace."));
-            if (!"GOODS_RECEIPT".equalsIgnoreCase(explicitGrn.getDocumentType())) {
-                throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_TYPE_MISMATCH",
-                        "Selected goods receipt document does not have GOODS_RECEIPT type.");
-            }
+            validateLinkedVerifiedGrn(explicitGrn, po);
             linkedGrns.add(explicitGrn);
         } else {
-            linkedGrns.addAll(documentRepo.findByOrganizationIdAndLinkedPoDocumentIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId, po.getId())
-                    .stream().filter(d -> "GOODS_RECEIPT".equalsIgnoreCase(d.getDocumentType())).toList());
+            List<DocumentEntity> autoLinked = documentRepo
+                    .findByOrganizationIdAndLinkedPoDocumentIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId, po.getId())
+                    .stream()
+                    .filter(d -> "GOODS_RECEIPT".equalsIgnoreCase(d.getDocumentType()))
+                    .toList();
+            for (DocumentEntity grn : autoLinked) {
+                validateLinkedVerifiedGrn(grn, po);
+                linkedGrns.add(grn);
+            }
         }
 
         ReconcileRequestDto engineRequest = new ReconcileRequestDto(
                 orgId.toString(), po.getDocumentNumber(), invoice.getDocumentNumber(), po.getCurrency(),
                 request.unitPriceTolerancePct(), request.quantityTolerancePct(), request.taxToleranceAbs(),
                 poLines, invoiceLines, poTax, invoiceTax);
-        ReconcileResponseDto result = reconciliationService.reconcilePreview(engineRequest);
+        ReconcileResponseDto result = reconciliationService.reconcileForPersistence(userId, engineRequest, ip);
+        boolean engineVerified = "RUST_ENGINE".equals(result.executionMode());
 
         List<String> combinedExceptions = new ArrayList<>(result.exceptions() == null ? List.of() : result.exceptions());
         boolean threeWayMismatch = false;
+        boolean threeWayVerificationCompleted = false;
         if (linkedGrns.isEmpty()) {
-            combinedExceptions.add("No linked Goods Receipt (GRN) found for 3-way quantity verification.");
+            combinedExceptions.add("3-Way Verification Incomplete: No verified Goods Receipt (GRN) linked to purchase order "
+                    + po.getDocumentNumber() + "; held for human review.");
         } else {
             Map<String, BigDecimal> netReceivedBySku = new LinkedHashMap<>();
             BigDecimal totalNetReceived = BigDecimal.ZERO;
             for (DocumentEntity grn : linkedGrns) {
-                if (grn.getLineItems() == null) continue;
-                for (LineItemDto gLine : grn.getLineItems()) {
+                List<LineItemDto> grnLines = validateGrnLines(grn.getLineItems());
+                for (LineItemDto gLine : grnLines) {
                     BigDecimal rec = gLine.quantity() != null ? gLine.quantity() : BigDecimal.ZERO;
                     BigDecimal rej = gLine.rejectedQuantity() != null ? gLine.rejectedQuantity() : BigDecimal.ZERO;
                     BigDecimal dmg = gLine.damagedQuantity() != null ? gLine.damagedQuantity() : BigDecimal.ZERO;
@@ -1401,14 +1409,19 @@ public class CustomerAppService {
             for (LineItemDto invLine : invoiceLines) {
                 String skuKey = invLine.sku().trim().toUpperCase(Locale.ROOT);
                 BigDecimal received = netReceivedBySku.get(skuKey);
-                if (received != null && invLine.quantity().compareTo(received) > 0) {
+                if (received == null) {
+                    threeWayMismatch = true;
+                    combinedExceptions.add("3-Way GRN Missing SKU on " + invLine.sku()
+                            + ": Invoiced qty " + invLine.quantity().toPlainString()
+                            + " has no corresponding accepted Goods Receipt line.");
+                } else if (invLine.quantity().compareTo(received) > 0) {
                     threeWayMismatch = true;
                     combinedExceptions.add("3-Way GRN Shortage on " + invLine.sku()
                             + ": Invoiced qty " + invLine.quantity().toPlainString()
                             + " exceeds net accepted GRN qty " + received.toPlainString());
                 }
             }
-            if (netReceivedBySku.isEmpty() && totalNetReceived.signum() == 0) {
+            if (netReceivedBySku.isEmpty() || totalNetReceived.signum() <= 0) {
                 threeWayMismatch = true;
                 combinedExceptions.add("Linked Goods Receipt contains zero accepted line quantities.");
             }
@@ -1421,20 +1434,24 @@ public class CustomerAppService {
         }
 
         boolean varianceOrEngineHold = !"AUTO_APPROVE".equals(result.decision())
-                || (result.totalVariance() != null && result.totalVariance().abs().compareTo(BigDecimal.ZERO) > 0);
+                || (result.totalVariance() != null && result.totalVariance().abs().compareTo(BigDecimal.ZERO) > 0)
+                || !engineVerified;
+        threeWayVerificationCompleted = engineVerified && !linkedGrns.isEmpty() && !threeWayMismatch && !varianceOrEngineHold;
 
         ReconciliationRunEntity run = new ReconciliationRunEntity();
         run.setOrganizationId(orgId);
         run.setPurchaseOrderNumber(result.purchaseOrderNumber());
         run.setInvoiceNumber(result.invoiceNumber());
         run.setCurrency(result.currency());
-        run.setDecision(threeWayMismatch ? "HOLD_FOR_HUMAN_APPROVAL" : result.decision());
+        run.setDecision((!engineVerified || threeWayMismatch || linkedGrns.isEmpty())
+                ? "HOLD_FOR_HUMAN_APPROVAL"
+                : result.decision());
         // Even an exact deterministic match is only a recommendation. A human must approve the run.
         run.setApprovalStatus("PENDING_APPROVAL");
         if (threeWayMismatch || varianceOrEngineHold) {
             run.setReconciliationStatus("MISMATCHED");
             run.setExceptionStatus("OPEN");
-        } else if (linkedGrns.isEmpty()) {
+        } else if (linkedGrns.isEmpty() || !engineVerified) {
             run.setReconciliationStatus("NEEDS_REVIEW");
             run.setExceptionStatus("OPEN");
         } else {
@@ -1446,7 +1463,7 @@ public class CustomerAppService {
         run.setTotalVariance(result.totalVariance());
         run.setExceptions(combinedExceptions);
         run.setLineComparisons(result.lineComparisons() == null ? List.of() : result.lineComparisons());
-        run.setExecutionMode(result.executionMode() == null ? "JAVA_FALLBACK" : result.executionMode());
+        run.setExecutionMode(result.executionMode() == null ? "RUST_ENGINE_UNAVAILABLE" : result.executionMode());
         run.setPurchaseOrderDocumentId(po.getId());
         run.setInvoiceDocumentId(invoice.getId());
         run.setPurchaseOrderStorageKey(po.getStorageKey());
@@ -1477,6 +1494,7 @@ public class CustomerAppService {
                         "invoiceDocumentId", invoice.getId().toString(),
                         "goodsReceiptDocumentId", primaryGrn != null ? primaryGrn.getId().toString() : "NONE",
                         "sourceFilesVerified", true,
+                        "threeWayVerificationCompleted", threeWayVerificationCompleted,
                         "executionMode", run.getExecutionMode(),
                         "reconciliationStatus", run.getReconciliationStatus(),
                         "digest", run.getAuditDigestSha256()));
@@ -1489,22 +1507,59 @@ public class CustomerAppService {
         return run;
     }
 
+    private static void validateLinkedVerifiedGrn(DocumentEntity grn, DocumentEntity po) {
+        requireVerifiedSource(grn, "GOODS_RECEIPT");
+        if (grn.getLinkedPoDocumentId() == null || !grn.getLinkedPoDocumentId().equals(po.getId())) {
+            throw new ApiException(HttpStatus.CONFLICT, "GRN_PO_LINK_MISMATCH",
+                    "Goods receipt " + grn.getDocumentNumber()
+                            + " is not linked to purchase order " + po.getDocumentNumber() + ".");
+        }
+        if (!po.getCurrency().equalsIgnoreCase(grn.getCurrency())) {
+            throw new ApiException(HttpStatus.CONFLICT, "CURRENCY_MISMATCH",
+                    "Goods receipt and purchase order currencies must match before 3-way reconciliation.");
+        }
+        if (!normalizeVendor(po.getVendorName()).equals(normalizeVendor(grn.getVendorName()))) {
+            throw new ApiException(HttpStatus.CONFLICT, "VENDOR_MISMATCH",
+                    "Goods receipt supplier does not match the purchase order supplier.");
+        }
+    }
+
+    private static List<LineItemDto> validateGrnLines(List<LineItemDto> lines) {
+        if (lines == null || lines.isEmpty() || lines.size() > 100) {
+            throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_LINES_INVALID",
+                    "The goods receipt must contain between 1 and 100 line items.");
+        }
+        for (LineItemDto line : lines) {
+            if (line == null || line.sku() == null || line.sku().isBlank()
+                    || line.description() == null || line.description().isBlank()
+                    || line.quantity() == null || line.quantity().signum() < 0
+                    || (line.rejectedQuantity() != null && line.rejectedQuantity().signum() < 0)
+                    || (line.damagedQuantity() != null && line.damagedQuantity().signum() < 0)) {
+                throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_LINES_INVALID",
+                        "The goods receipt contains invalid SKU or negative received/rejected/damaged quantities.");
+            }
+        }
+        return List.copyOf(lines);
+    }
+
     private static void requireVerifiedSource(DocumentEntity document, String expectedType) {
         String type = document.getDocumentType() == null ? "" : document.getDocumentType().toUpperCase(Locale.ROOT);
-        boolean typeMatches = expectedType.equals("PURCHASE_ORDER")
-                ? "PURCHASE_ORDER".equals(type)
-                : ("INVOICE".equals(type) || "VENDOR_INVOICE".equals(type));
+        boolean typeMatches = switch (expectedType) {
+            case "PURCHASE_ORDER" -> "PURCHASE_ORDER".equals(type);
+            case "GOODS_RECEIPT" -> "GOODS_RECEIPT".equals(type);
+            default -> "INVOICE".equals(type) || "VENDOR_INVOICE".equals(type);
+        };
         if (!typeMatches) {
             throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_TYPE_MISMATCH",
                     "Selected source does not have the required " + expectedType + " document type.");
         }
         if (!"HUMAN_VERIFIED".equalsIgnoreCase(document.getExtractionStatus())) {
             throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_NOT_HUMAN_VERIFIED",
-                    "Both documents must complete human extraction review before reconciliation.");
+                    "All source documents (PO, Invoice, and Goods Receipt) must complete human extraction review before reconciliation.");
         }
         if (!"CLEAN".equalsIgnoreCase(document.getMalwareScanStatus()) || !document.isHasFile()) {
             throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_SOURCE_UNAVAILABLE",
-                    "Both original documents must exist and have a CLEAN malware scan result.");
+                    "All source documents (PO, Invoice, and Goods Receipt) must have an uploaded file and CLEAN malware scan result.");
         }
         if (document.getLineItems() == null || document.getLineItems().isEmpty()) {
             throw new ApiException(HttpStatus.CONFLICT, "DOCUMENT_LINES_MISSING",

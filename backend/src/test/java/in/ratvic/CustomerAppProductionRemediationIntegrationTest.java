@@ -192,8 +192,23 @@ class CustomerAppProductionRemediationIntegrationTest extends AbstractPostgresIn
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.extractionStatus").value("HUMAN_VERIFIED"));
 
-        // Create linked Goods Receipt with only 7 net accepted (received 9, rejected 1, damaged 1)
-        MvcResult grnRes = mockMvc.perform(post("/api/v1/app/documents")
+        // Upload & verify linked Goods Receipt with only 7 net accepted (received 9, rejected 1, damaged 1)
+        MockMultipartFile grnPdf = new MockMultipartFile(
+                "file", "GRN-2026-901.pdf", MediaType.APPLICATION_PDF_VALUE,
+                "%PDF-1.4\n%GRN test content".getBytes(StandardCharsets.UTF_8));
+        MvcResult grnUpload = mockMvc.perform(multipart("/api/v1/app/documents/upload")
+                        .file(grnPdf)
+                        .param("documentType", "GOODS_RECEIPT")
+                        .param("documentNumber", "GRN-2026-901")
+                        .header("X-Organization-Id", orgAId)
+                        .cookie(ownerCookie))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String grnId = objectMapper.readTree(grnUpload.getResponse().getContentAsString()).get("id").asText();
+        jdbcTemplate.update("UPDATE documents SET malware_scan_status = 'CLEAN' WHERE id = ?",
+                UUID.fromString(grnId));
+
+        mockMvc.perform(patch("/api/v1/app/documents/" + grnId)
                         .cookie(ownerCookie)
                         .header("X-Organization-Id", orgAId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -212,10 +227,14 @@ class CustomerAppProductionRemediationIntegrationTest extends AbstractPostgresIn
                                         "rejectedQuantity", 1,
                                         "damagedQuantity", 1,
                                         "unitPrice", 1000.00))))))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.warehouseName").value("Pune Dock 2"))
-                .andReturn();
-        String grnId = objectMapper.readTree(grnRes.getResponse().getContentAsString()).get("id").asText();
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.warehouseName").value("Pune Dock 2"));
+
+        mockMvc.perform(post("/api/v1/app/documents/" + grnId + "/verify")
+                        .cookie(ownerCookie)
+                        .header("X-Organization-Id", orgAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.extractionStatus").value("HUMAN_VERIFIED"));
 
         // 3. Reconcile without GRN? First test WITH explicit partial GRN + idempotency key
         String idemKey = "idem-3way-" + UUID.randomUUID();

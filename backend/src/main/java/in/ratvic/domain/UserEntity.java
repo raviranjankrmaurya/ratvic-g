@@ -47,6 +47,30 @@ public class UserEntity {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    @Column(name = "totp_enabled", nullable = false)
+    private boolean totpEnabled = false;
+
+    @Column(name = "totp_secret_encrypted", columnDefinition = "TEXT")
+    private String totpSecretEncrypted;
+
+    @Column(name = "totp_pending_secret_encrypted", columnDefinition = "TEXT")
+    private String totpPendingSecretEncrypted;
+
+    @Column(name = "totp_pending_created_at")
+    private Instant totpPendingCreatedAt;
+
+    @Column(name = "totp_enabled_at")
+    private Instant totpEnabledAt;
+
+    @Column(name = "totp_last_verified_step")
+    private Long totpLastVerifiedStep;
+
+    @Column(name = "totp_failed_attempts", nullable = false)
+    private int totpFailedAttempts = 0;
+
+    @Column(name = "totp_locked_until")
+    private Instant totpLockedUntil;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -82,6 +106,22 @@ public class UserEntity {
     public void setOnboardingCompleted(boolean onboardingCompleted) { this.onboardingCompleted = onboardingCompleted; }
     public Instant getLastLoginAt() { return lastLoginAt; }
     public void setLastLoginAt(Instant lastLoginAt) { this.lastLoginAt = lastLoginAt; }
+    public boolean isTotpEnabled() { return totpEnabled; }
+    public void setTotpEnabled(boolean totpEnabled) { this.totpEnabled = totpEnabled; }
+    public String getTotpSecretEncrypted() { return totpSecretEncrypted; }
+    public void setTotpSecretEncrypted(String totpSecretEncrypted) { this.totpSecretEncrypted = totpSecretEncrypted; }
+    public String getTotpPendingSecretEncrypted() { return totpPendingSecretEncrypted; }
+    public void setTotpPendingSecretEncrypted(String totpPendingSecretEncrypted) { this.totpPendingSecretEncrypted = totpPendingSecretEncrypted; }
+    public Instant getTotpPendingCreatedAt() { return totpPendingCreatedAt; }
+    public void setTotpPendingCreatedAt(Instant totpPendingCreatedAt) { this.totpPendingCreatedAt = totpPendingCreatedAt; }
+    public Instant getTotpEnabledAt() { return totpEnabledAt; }
+    public void setTotpEnabledAt(Instant totpEnabledAt) { this.totpEnabledAt = totpEnabledAt; }
+    public Long getTotpLastVerifiedStep() { return totpLastVerifiedStep; }
+    public void setTotpLastVerifiedStep(Long totpLastVerifiedStep) { this.totpLastVerifiedStep = totpLastVerifiedStep; }
+    public int getTotpFailedAttempts() { return totpFailedAttempts; }
+    public void setTotpFailedAttempts(int totpFailedAttempts) { this.totpFailedAttempts = totpFailedAttempts; }
+    public Instant getTotpLockedUntil() { return totpLockedUntil; }
+    public void setTotpLockedUntil(Instant totpLockedUntil) { this.totpLockedUntil = totpLockedUntil; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

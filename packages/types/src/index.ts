@@ -14,12 +14,49 @@ export interface UserProfile {
   organizationId?: string | null;
   organizationName?: string | null;
   lastLoginAt?: string | null;
+  totpEnabled?: boolean;
+  remainingRecoveryCodes?: number;
+  passwordConfigured?: boolean;
 }
 
 export interface AuthMessageResponse {
   status: string;
   message: string;
   user?: UserProfile | null;
+  mfaRequired?: boolean;
+  challengeToken?: string | null;
+}
+
+export interface TotpStatusResponse {
+  enabled: boolean;
+  enabledAt?: string | null;
+  pendingSetup: boolean;
+  remainingRecoveryCodes: number;
+  lockedUntil?: string | null;
+  passwordConfigured: boolean;
+}
+
+export interface MfaChallengeStatusResponse {
+  pending: boolean;
+  loginMethod?: string | null;
+  expiresAt?: string | null;
+}
+
+export interface TotpSetupResponse {
+  qrCodeDataUri: string;
+  manualKey: string;
+  issuer: string;
+  accountLabel: string;
+  expiresInMinutes: number;
+}
+
+export interface TotpEnableResponse {
+  enabled: boolean;
+  recoveryCodes: string[];
+}
+
+export interface TotpRecoveryCodesResponse {
+  recoveryCodes: string[];
 }
 
 export interface ServiceItem {

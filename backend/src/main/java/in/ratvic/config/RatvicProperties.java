@@ -265,6 +265,60 @@ public class RatvicProperties {
         private String reputationApiUrl = "";
         private String reputationApiKey = "";
         private int reputationApiTimeoutMs = 1500;
+        private String totpEncryptionKey = "";
+        private String totpEncryptionKeyId = "k1";
+        private String totpPreviousEncryptionKeys = "";
+        private String totpRecoveryPepper = "";
+        private int totpRecoveryPepperVersion = 1;
+        private String totpPreviousRecoveryPeppers = "";
+
+        public String getTotpEncryptionKey() {
+            return totpEncryptionKey;
+        }
+
+        public void setTotpEncryptionKey(String totpEncryptionKey) {
+            this.totpEncryptionKey = totpEncryptionKey;
+        }
+
+        public String getTotpEncryptionKeyId() {
+            return totpEncryptionKeyId;
+        }
+
+        public void setTotpEncryptionKeyId(String totpEncryptionKeyId) {
+            this.totpEncryptionKeyId = totpEncryptionKeyId;
+        }
+
+        public String getTotpPreviousEncryptionKeys() {
+            return totpPreviousEncryptionKeys;
+        }
+
+        public void setTotpPreviousEncryptionKeys(String totpPreviousEncryptionKeys) {
+            this.totpPreviousEncryptionKeys = totpPreviousEncryptionKeys;
+        }
+
+        public String getTotpRecoveryPepper() {
+            return totpRecoveryPepper;
+        }
+
+        public void setTotpRecoveryPepper(String totpRecoveryPepper) {
+            this.totpRecoveryPepper = totpRecoveryPepper;
+        }
+
+        public int getTotpRecoveryPepperVersion() {
+            return totpRecoveryPepperVersion;
+        }
+
+        public void setTotpRecoveryPepperVersion(int totpRecoveryPepperVersion) {
+            this.totpRecoveryPepperVersion = totpRecoveryPepperVersion;
+        }
+
+        public String getTotpPreviousRecoveryPeppers() {
+            return totpPreviousRecoveryPeppers;
+        }
+
+        public void setTotpPreviousRecoveryPeppers(String totpPreviousRecoveryPeppers) {
+            this.totpPreviousRecoveryPeppers = totpPreviousRecoveryPeppers;
+        }
 
         public boolean isVerifyEmailMx() {
             return verifyEmailMx;

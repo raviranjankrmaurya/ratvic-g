@@ -108,8 +108,29 @@ public final class AuthDtos {
             boolean onboardingCompleted,
             UUID organizationId,
             String organizationName,
-            Instant lastLoginAt
-    ) {}
+            Instant lastLoginAt,
+            boolean totpEnabled,
+            int remainingRecoveryCodes,
+            boolean passwordConfigured
+    ) {
+        public UserProfileResponse(
+                UUID id,
+                String email,
+                String fullName,
+                String jobTitle,
+                String avatarUrl,
+                String role,
+                String accountStatus,
+                boolean emailVerified,
+                boolean onboardingCompleted,
+                UUID organizationId,
+                String organizationName,
+                Instant lastLoginAt) {
+            this(id, email, fullName, jobTitle, avatarUrl, role, accountStatus,
+                    emailVerified, onboardingCompleted, organizationId, organizationName,
+                    lastLoginAt, false, 0, true);
+        }
+    }
 
     public record ActiveSessionResponse(
             UUID id,
@@ -134,6 +155,62 @@ public final class AuthDtos {
     public record AuthMessageResponse(
             String status,
             String message,
-            UserProfileResponse user
+            UserProfileResponse user,
+            boolean mfaRequired,
+            String challengeToken
+    ) {
+        public AuthMessageResponse(String status, String message, UserProfileResponse user) {
+            this(status, message, user, false, null);
+        }
+    }
+
+    public record VerifyTotpLoginRequest(
+            String challengeToken,
+            String code,
+            String recoveryCode
+    ) {}
+
+    public record MfaChallengeStatusResponse(
+            boolean pending,
+            String loginMethod,
+            Instant expiresAt
+    ) {}
+
+    public record TotpConfirmRequest(
+            @NotBlank(message = "Enter the 6-digit authenticator code")
+            @Pattern(regexp = "^[0-9]{6}$", message = "Enter a 6-digit authenticator code")
+            String code
+    ) {}
+
+    public record TotpManageRequest(
+            String currentPassword,
+            String code,
+            String recoveryCode
+    ) {}
+
+    public record TotpStatusResponse(
+            boolean enabled,
+            Instant enabledAt,
+            boolean pendingSetup,
+            int remainingRecoveryCodes,
+            Instant lockedUntil,
+            boolean passwordConfigured
+    ) {}
+
+    public record TotpSetupResponse(
+            String qrCodeDataUri,
+            String manualKey,
+            String issuer,
+            String accountLabel,
+            int expiresInMinutes
+    ) {}
+
+    public record TotpEnableResponse(
+            boolean enabled,
+            java.util.List<String> recoveryCodes
+    ) {}
+
+    public record TotpRecoveryCodesResponse(
+            java.util.List<String> recoveryCodes
     ) {}
 }

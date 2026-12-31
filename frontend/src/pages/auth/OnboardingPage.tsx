@@ -88,7 +88,7 @@ export default function OnboardingPage() {
     return (
       <AuthSplitLayout
         eyebrow="WORKSPACE ONBOARDING"
-        title="Sign in required"
+        title="Log in required"
         subtitle="Authenticate first to save your organization onboarding configuration."
       >
         <div className="space-y-4">
@@ -99,7 +99,7 @@ export default function OnboardingPage() {
             to="/login"
             className="flex min-h-[44px] items-center justify-center border border-[#007A74] bg-[#007A74] px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-[#006863]"
           >
-            Sign In to Continue
+            Log in to Continue
           </Link>
         </div>
       </AuthSplitLayout>

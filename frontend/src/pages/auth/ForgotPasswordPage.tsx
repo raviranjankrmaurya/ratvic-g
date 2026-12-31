@@ -257,11 +257,11 @@ export default function ForgotPasswordPage() {
           <p className="text-center text-xs text-[#94A3B8]">
             New to RATVIC?{" "}
             <Link to="/signup" className="text-[#3DDC97] hover:underline">
-              Create an account
+              Create account
             </Link>{" "}
             ·{" "}
             <Link to="/login" className="text-[#3DDC97] hover:underline">
-              Return to Sign In
+              Return to Log in
             </Link>
           </p>
         </form>

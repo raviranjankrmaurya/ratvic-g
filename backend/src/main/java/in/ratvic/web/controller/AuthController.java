@@ -7,6 +7,7 @@ import in.ratvic.security.CookieUtil;
 import in.ratvic.security.RatvicUserPrincipal;
 import in.ratvic.service.AuthService;
 import in.ratvic.service.AvatarStorageService;
+import in.ratvic.service.TotpService;
 import in.ratvic.web.dto.AuthDtos.*;
 import in.ratvic.web.exception.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,14 +31,17 @@ public class AuthController {
     private final AuthService authService;
     private final CookieUtil cookieUtil;
     private final AvatarStorageService avatarStorageService;
+    private final TotpService totpService;
 
     public AuthController(
             AuthService authService,
             CookieUtil cookieUtil,
-            AvatarStorageService avatarStorageService) {
+            AvatarStorageService avatarStorageService,
+            TotpService totpService) {
         this.authService = authService;
         this.cookieUtil = cookieUtil;
         this.avatarStorageService = avatarStorageService;
+        this.totpService = totpService;
     }
 
     @PostMapping("/signup")
@@ -53,12 +57,117 @@ public class AuthController {
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
-        AuthService.TokenPair pair = authService.login(
+        AuthService.LoginOutcome outcome = authService.loginWithMfaSupport(
                 request,
                 httpRequest.getHeader("User-Agent"),
                 resolveIp(httpRequest));
+        if (outcome.mfaRequired()) {
+            cookieUtil.clearAuthCookies(httpRequest, httpResponse);
+            cookieUtil.setMfaChallengeCookie(httpRequest, httpResponse, outcome.mfaChallengeToken());
+            return ResponseEntity.ok(new AuthMessageResponse(
+                    "MFA_REQUIRED",
+                    "Enter the 6-digit code from your authenticator app or a recovery code.",
+                    null,
+                    true,
+                    outcome.mfaChallengeToken()));
+        }
+        cookieUtil.clearMfaChallengeCookie(httpRequest, httpResponse);
+        AuthService.TokenPair pair = outcome.tokenPair();
         cookieUtil.setAuthCookies(httpRequest, httpResponse, pair.accessToken(), pair.refreshToken());
-        return ResponseEntity.ok(new AuthMessageResponse("AUTHENTICATED", "Signed in successfully.", pair.user()));
+        return ResponseEntity.ok(new AuthMessageResponse("AUTHENTICATED", "Logged in successfully.", pair.user()));
+    }
+
+    @GetMapping("/mfa-challenge")
+    public ResponseEntity<MfaChallengeStatusResponse> mfaChallengeStatus(HttpServletRequest httpRequest) {
+        String rawChallenge = cookieUtil.extractCookie(httpRequest, CookieUtil.MFA_CHALLENGE_COOKIE).orElse(null);
+        return ResponseEntity.ok(totpService.inspectLoginChallenge(rawChallenge));
+    }
+
+    @PostMapping("/mfa-challenge/cancel")
+    public ResponseEntity<AuthMessageResponse> cancelMfaChallenge(
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        String rawChallenge = cookieUtil.extractCookie(httpRequest, CookieUtil.MFA_CHALLENGE_COOKIE).orElse(null);
+        totpService.cancelLoginChallenge(rawChallenge);
+        cookieUtil.clearMfaChallengeCookie(httpRequest, httpResponse);
+        return ResponseEntity.ok(new AuthMessageResponse("MFA_CHALLENGE_CANCELLED", "Two-factor challenge cancelled.", null));
+    }
+
+    @PostMapping("/verify-totp")
+    public ResponseEntity<AuthMessageResponse> verifyTotpLogin(
+            @Valid @RequestBody VerifyTotpLoginRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        String resolvedChallenge = org.springframework.util.StringUtils.hasText(request.challengeToken())
+                ? request.challengeToken()
+                : cookieUtil.extractCookie(httpRequest, CookieUtil.MFA_CHALLENGE_COOKIE).orElse(null);
+        AuthService.TokenPair pair = authService.completeTotpLogin(
+                new VerifyTotpLoginRequest(resolvedChallenge, request.code(), request.recoveryCode()),
+                httpRequest.getHeader("User-Agent"),
+                resolveIp(httpRequest));
+        cookieUtil.clearMfaChallengeCookie(httpRequest, httpResponse);
+        cookieUtil.setAuthCookies(httpRequest, httpResponse, pair.accessToken(), pair.refreshToken());
+        return ResponseEntity.ok(new AuthMessageResponse(
+                "AUTHENTICATED",
+                "Two-factor authentication verified.",
+                pair.user()));
+    }
+
+    @GetMapping("/totp/status")
+    public ResponseEntity<TotpStatusResponse> totpStatus(@AuthenticationPrincipal RatvicUserPrincipal principal) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(totpService.getStatus(principal.getUserId()));
+    }
+
+    @PostMapping("/totp/setup")
+    public ResponseEntity<TotpSetupResponse> totpSetup(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(totpService.initiateEnrollment(principal.getUserId(), resolveIp(httpRequest)));
+    }
+
+    @PostMapping("/totp/confirm")
+    public ResponseEntity<TotpEnableResponse> totpConfirm(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody TotpConfirmRequest request,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(totpService.confirmEnrollment(
+                principal.getUserId(), request.code(), resolveIp(httpRequest)));
+    }
+
+    @PostMapping("/totp/recovery-codes/regenerate")
+    public ResponseEntity<TotpRecoveryCodesResponse> totpRegenerateRecoveryCodes(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody TotpManageRequest request,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ResponseEntity.ok(new TotpRecoveryCodesResponse(
+                totpService.regenerateRecoveryCodes(principal.getUserId(), request, resolveIp(httpRequest))));
+    }
+
+    @PostMapping("/totp/disable")
+    public ResponseEntity<AuthMessageResponse> totpDisable(
+            @AuthenticationPrincipal RatvicUserPrincipal principal,
+            @Valid @RequestBody TotpManageRequest request,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        totpService.disableTotp(principal.getUserId(), request, resolveIp(httpRequest));
+        return ResponseEntity.ok(new AuthMessageResponse(
+                "TOTP_DISABLED",
+                "Two-factor authentication has been disabled.",
+                authService.getProfile(principal.getUserId())));
     }
 
     @PostMapping("/verify-otp")
@@ -181,7 +290,7 @@ public class AuthController {
         String rawRefresh = cookieUtil.extractCookie(httpRequest, CookieUtil.REFRESH_COOKIE).orElse(null);
         authService.logout(rawRefresh, principal != null ? principal.getUserId() : null, resolveIp(httpRequest));
         cookieUtil.clearAuthCookies(httpRequest, httpResponse);
-        return ResponseEntity.ok(new AuthMessageResponse("LOGGED_OUT", "Signed out.", null));
+        return ResponseEntity.ok(new AuthMessageResponse("LOGGED_OUT", "Logged out.", null));
     }
 
     @GetMapping("/me")

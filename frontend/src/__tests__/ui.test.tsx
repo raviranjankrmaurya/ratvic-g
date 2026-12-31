@@ -2,7 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import {
   Accordion,
@@ -13,9 +13,12 @@ import {
   Icon3DBadge,
   Modal,
   PrimaryButton,
+  RatvicBrand,
   SectionHeading,
   Tabs,
   ThemeSwitcher,
+  TotpChallengeForm,
+  TwoFactorSecurityPanel,
   WorkflowVisualization,
   readThemePreference,
   useSystemThemeSync,
@@ -446,7 +449,7 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
       fireEvent.change(screen.getByLabelText(/Password/i), {
         target: { value: "WrongPass#2026" },
       });
-      fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^Log in$/i }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password.");
       const loginCall = fetchSpy.mock.calls.find(([url]) => String(url).includes("/api/v1/auth/login"));
@@ -685,5 +688,189 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
     fireEvent.click(screen.getByRole("button", { name: /Reveal/i }));
     const link = screen.getByRole("link", { name: "operations@ratvic.in" });
     expect(link).toHaveAttribute("href", "mailto:operations@ratvic.in");
+  });
+
+  it("renders canonical RATVIC horizontal brand without single-letter R fallback and supports collapsed monogram", () => {
+    cleanup();
+    const { container } = render(<RatvicBrand variant="horizontal" portalTag="Console" />);
+    expect(within(container).getByText("RATVIC")).toBeInTheDocument();
+    expect(within(container).getByText("Console")).toBeInTheDocument();
+    expect(container.querySelector("svg")).not.toBeNull();
+
+    const { container: monoContainer } = render(<RatvicBrand variant="monogram" />);
+    expect(monoContainer.textContent?.trim()).toBe("");
+    expect(monoContainer.querySelector("svg")).not.toBeNull();
+  });
+
+  it("transitions LoginPage cleanly into RFC 6238 two-factor verification on MFA_REQUIRED", async () => {
+    cleanup();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/login")) {
+        return new Response(
+          JSON.stringify({
+            status: "MFA_REQUIRED",
+            message: "Enter the 6-digit code from your authenticator app or a recovery code.",
+            mfaRequired: true,
+            challengeToken: "totp-challenge-123",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 401 });
+    });
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const view = render(
+        <QueryClientProvider client={qc}>
+          <ToastProvider>
+            <AuthProvider>
+              <MemoryRouter initialEntries={["/login"]}>
+                <LoginPage />
+              </MemoryRouter>
+            </AuthProvider>
+          </ToastProvider>
+        </QueryClientProvider>
+      );
+
+      fireEvent.change(within(view.container).getByLabelText(/Work Email/i), {
+        target: { value: "operator@company.in" },
+      });
+      fireEvent.change(within(view.container).getByLabelText(/Password/i), {
+        target: { value: "StrongPass#2026" },
+      });
+      fireEvent.click(within(view.container).getByRole("button", { name: /^Log in$/i }));
+
+      expect(await within(view.container).findByText(/Two-factor authentication required/i)).toBeInTheDocument();
+      expect(within(view.container).getByLabelText(/6-digit authenticator code/i)).toBeInTheDocument();
+
+      fireEvent.click(within(view.container).getByRole("button", { name: /Use a recovery code instead/i }));
+      expect(within(view.container).getByLabelText(/Single-use recovery code/i)).toBeInTheDocument();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("supports TOTP QR enrollment and recovery code issuance in TwoFactorSecurityPanel", async () => {
+    cleanup();
+    const fakeClient = {
+      getTotpStatus: vi.fn().mockResolvedValue({
+        enabled: false,
+        pendingSetup: false,
+        remainingRecoveryCodes: 0,
+        passwordConfigured: true,
+      }),
+      setupTotp: vi.fn().mockResolvedValue({
+        qrCodeDataUri: "data:image/png;base64,iVBORw0KGgo=",
+        manualKey: "JBSWY3DPEHPK3PXP",
+        issuer: "RATVIC",
+        accountLabel: "operator@company.in",
+        expiresInMinutes: 15,
+      }),
+      confirmTotp: vi.fn().mockResolvedValue({
+        enabled: true,
+        recoveryCodes: ["ABCD-EFGH", "JKLM-NPQR"],
+      }),
+      regenerateRecoveryCodes: vi.fn(),
+      disableTotp: vi.fn(),
+    };
+
+    const view = render(<TwoFactorSecurityPanel client={fakeClient} />);
+    const enableBtn = await within(view.container).findByRole("button", { name: /Enable two-factor authentication/i });
+    fireEvent.click(enableBtn);
+
+    expect(await within(view.container).findByText("JBSWY3DPEHPK3PXP")).toBeInTheDocument();
+    fireEvent.change(within(view.container).getByLabelText(/Enter the 6-digit code/i), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(within(view.container).getByRole("button", { name: /Verify & Activate/i }));
+
+    expect(await within(view.container).findByText("ABCD-EFGH")).toBeInTheDocument();
+    expect(within(view.container).getByText("JKLM-NPQR")).toBeInTheDocument();
+    expect(fakeClient.confirmTotp).toHaveBeenCalledWith("123456");
+  });
+
+  it("submits TOTP code or 16-char recovery code cleanly in TotpChallengeForm and honors OAuth mfa=required over cached session", async () => {
+    cleanup();
+    const onVerify = vi.fn();
+    const view = render(<TotpChallengeForm onVerify={onVerify} onCancel={() => {}} />);
+
+    fireEvent.change(within(view.container).getByLabelText(/6-digit authenticator code/i), {
+      target: { value: "654321" },
+    });
+    fireEvent.click(within(view.container).getByRole("button", { name: /Verify & Log in/i }));
+    expect(onVerify).toHaveBeenCalledWith({ code: "654321" });
+
+    fireEvent.click(within(view.container).getByRole("button", { name: /Use a recovery code instead/i }));
+    fireEvent.change(within(view.container).getByLabelText(/Single-use recovery code/i), {
+      target: { value: "abcd-efgh-jklm-npqr" },
+    });
+    fireEvent.click(within(view.container).getByRole("button", { name: /Verify & Log in/i }));
+    expect(onVerify).toHaveBeenCalledWith({ recoveryCode: "ABCD-EFGH-JKLM-NPQR" });
+
+    cleanup();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            id: "u1",
+            email: "cached-user@company.in",
+            fullName: "Cached Operator",
+            role: "MEMBER",
+            accountStatus: "ACTIVE",
+            emailVerified: true,
+            onboardingCompleted: true,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/v1/auth/mfa-challenge") && !url.includes("/cancel")) {
+        return new Response(
+          JSON.stringify({ pending: true, loginMethod: "OAUTH_GOOGLE", expiresAt: "2026-12-31T18:00:00Z" }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/v1/auth/verify-totp")) {
+        return new Response(
+          JSON.stringify({ status: "AUTHENTICATED", message: "Verified", user: null }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const oauthView = render(
+        <QueryClientProvider client={qc}>
+          <ToastProvider>
+            <AuthProvider>
+              <MemoryRouter initialEntries={["/login?mfa=required"]}>
+                <LoginPage />
+              </MemoryRouter>
+            </AuthProvider>
+          </ToastProvider>
+        </QueryClientProvider>
+      );
+
+      // Pending OAuth MFA challenge takes precedence over cached user session
+      expect(await within(oauthView.container).findByText(/Two-factor authentication required/i)).toBeInTheDocument();
+      expect(within(oauthView.container).queryByText(/Open Customer Dashboard/i)).not.toBeInTheDocument();
+
+      fireEvent.change(within(oauthView.container).getByLabelText(/6-digit authenticator code/i), {
+        target: { value: "654321" },
+      });
+      fireEvent.click(within(oauthView.container).getByRole("button", { name: /^Verify & Log in$/i }));
+      await within(oauthView.container).findByText(/Work Email/i).catch(() => undefined);
+      const verifyCall = fetchSpy.mock.calls.find(([url]) => String(url).includes("/api/v1/auth/verify-totp"));
+      expect(verifyCall).toBeDefined();
+      const bodyJson = JSON.parse(String((verifyCall?.[1] as RequestInit | undefined)?.body || "{}"));
+      expect(bodyJson.code).toBe("654321");
+      expect(bodyJson.challengeToken).toBeUndefined();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

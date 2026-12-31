@@ -15,6 +15,7 @@ import {
   PlugsConnectedIcon,
   PrimaryButton,
   PulseIcon,
+  RatvicBrand,
   RobotIcon,
   SecondaryButton,
   ShieldCheckIcon,
@@ -23,6 +24,7 @@ import {
   TextInput,
   ThemeSwitcher,
   TicketIcon,
+  TotpChallengeForm,
   UsersThreeIcon,
   WorkspaceShell,
   useSystemThemeSync,
@@ -41,20 +43,7 @@ import { SupportPage } from "./pages/SupportPage";
 import { CmsPage } from "./pages/CmsPage";
 import { AuditSecurityPage } from "./pages/AuditSecurityPage";
 import { SystemConfigPage } from "./pages/SystemConfigPage";
-
-function BrandLogo({ subtitle }: { subtitle: string }) {
-  return (
-    <div className="flex items-center gap-2.5">
-      <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#007A74]/40 bg-[#007A74]/15 font-mono text-xs font-bold text-[#007A74]">
-        R
-      </div>
-      <div className="flex items-baseline gap-1.5">
-        <span className="text-sm font-semibold text-[#E8EDF2]">RATVIC</span>
-        <span className="font-mono text-[10px] font-medium text-[#007A74]">{subtitle}</span>
-      </div>
-    </div>
-  );
-}
+import { AccountSecurityPage } from "./pages/AccountSecurityPage";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: false } },
@@ -67,6 +56,7 @@ function ConsoleShell() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
   const [quickJump, setQuickJump] = useState("");
 
   const meQuery = useQuery({
@@ -104,10 +94,33 @@ function ConsoleShell() {
     }
     setLoggingIn(true);
     try {
-      await apiClient.login({ email: trimmedEmail, password });
+      const res = await apiClient.login({ email: trimmedEmail, password });
+      if (res.mfaRequired && res.challengeToken) {
+        setMfaChallengeToken(res.challengeToken);
+        return;
+      }
       await qc.invalidateQueries({ queryKey: ["admin-me"] });
     } catch (err) {
       setLoginError(err instanceof ApiError ? err.message : "Authentication failed.");
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  async function handleTotpVerify(payload: { code?: string; recoveryCode?: string }) {
+    if (!mfaChallengeToken) return;
+    setLoginError(null);
+    setLoggingIn(true);
+    try {
+      await apiClient.verifyTotpLogin({
+        challengeToken: mfaChallengeToken,
+        code: payload.code,
+        recoveryCode: payload.recoveryCode,
+      });
+      setMfaChallengeToken(null);
+      await qc.invalidateQueries({ queryKey: ["admin-me"] });
+    } catch (err) {
+      setLoginError(err instanceof ApiError ? err.message : "Two-factor verification failed.");
     } finally {
       setLoggingIn(false);
     }
@@ -158,6 +171,7 @@ function ConsoleShell() {
             badgeTone: "red",
           },
           { to: "/system-config", label: "System & Health", icon: GearSixIcon },
+          { to: "/account-security", label: "Account & 2FA", icon: ShieldCheckIcon },
         ],
       },
     ],
@@ -231,41 +245,53 @@ function ConsoleShell() {
         <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
           <ThemeSwitcher compact />
         </div>
-        <motion.form
+        <motion.div
           initial={{ opacity: 0.3, y: 14, scale: 0.985 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-          onSubmit={handleLogin}
-          noValidate
           className="w-full max-w-[440px] space-y-5 rounded-3xl ratvic-glass-card p-7 sm:p-9"
         >
-          <div className="flex items-center justify-between">
-            <BrandLogo subtitle="CONSOLE" />
+          <div className="flex items-center justify-between gap-3">
+            <RatvicBrand variant="horizontal" portalTag="Console" />
             <span className="rounded-full border border-[#26313B] bg-[#0B0F14] px-3 py-1 font-mono text-[10px] text-[#007A74]">
               Control Plane
             </span>
           </div>
           <div>
-            <h1 className="text-xl font-semibold text-[#E8EDF2]">RATVIC Console Authentication</h1>
+            <h1 className="text-xl font-semibold text-[#E8EDF2]">Log in to RATVIC Console</h1>
             <p className="mt-1 text-xs text-[#94A3B8]">
               Internal Control Plane · Administrator access.
             </p>
           </div>
-          {loginError && (
-            <div role="alert" className="rounded-2xl border border-[#EF4444]/40 bg-[#EF4444]/10 px-3.5 py-2.5 text-xs text-[#EF4444]">{loginError}</div>
+          {mfaChallengeToken ? (
+            <TotpChallengeForm
+              onVerify={handleTotpVerify}
+              onCancel={() => {
+                setMfaChallengeToken(null);
+                setLoginError(null);
+              }}
+              busy={loggingIn}
+              error={loginError}
+            />
+          ) : (
+            <form onSubmit={handleLogin} noValidate className="space-y-4">
+              {loginError && (
+                <div role="alert" className="rounded-2xl border border-[#EF4444]/40 bg-[#EF4444]/10 px-3.5 py-2.5 text-xs text-[#EF4444]">{loginError}</div>
+              )}
+              <TextInput id="ad-email" label="Administrator Email *" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <TextInput id="ad-pw" label="Password *" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <PrimaryButton type="submit" disabled={loggingIn} className="min-h-[44px] w-full">
+                {loggingIn ? "Logging in..." : "Log in"}
+              </PrimaryButton>
+            </form>
           )}
-          <TextInput id="ad-email" label="Administrator Email *" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <TextInput id="ad-pw" label="Password *" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          <PrimaryButton type="submit" disabled={loggingIn} className="min-h-[44px] w-full">
-            {loggingIn ? "Verifying session..." : "Sign in to RATVIC Console"}
-          </PrimaryButton>
           <div className="flex items-center justify-between font-mono text-[11px] text-[#94A3B8]">
             <span>Build. Integrate. Automate. Govern.</span>
             <a href="https://app.ratvic.in/" className="text-[#007A74] hover:underline">
-              Customer Portal &rarr;
+              Customer Workspace &rarr;
             </a>
           </div>
-        </motion.form>
+        </motion.div>
       </div>
     );
   }
@@ -280,7 +306,7 @@ function ConsoleShell() {
           </div>
           <h1 className="text-lg font-semibold">Administrator Privileges Required</h1>
           <p className="text-xs leading-relaxed text-[#94A3B8]">
-            Signed in as <span className="font-mono text-[#E8EDF2]">{user.email}</span> with role{" "}
+            Logged in as <span className="font-mono text-[#E8EDF2]">{user.email}</span> with role{" "}
             <span className="font-mono text-[#F59E0B]">{user.role}</span>. Only authorized RATVIC platform administrators can access the Internal Control Plane.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -291,7 +317,7 @@ function ConsoleShell() {
               Open Customer Workspace
             </a>
             <SecondaryButton onClick={handleLogout} className="min-h-[44px] px-5 py-2 text-xs">
-              Sign Out
+              Log out
             </SecondaryButton>
           </div>
         </div>
@@ -305,6 +331,8 @@ function ConsoleShell() {
       brandTag="CONSOLE"
       navGroups={navGroups}
       navAriaLabel="Admin Console Navigation"
+      accountSettingsPath="/account-security"
+      accountSettingsLabel="Account & 2FA Security"
       searchValue={quickJump}
       onSearchChange={(val) => {
         setQuickJump(val);
@@ -362,6 +390,7 @@ function ConsoleShell() {
         <Route path="/audit" element={<Navigate to="/audit-security" replace />} />
         <Route path="/system-config" element={<SystemConfigPage />} />
         <Route path="/system" element={<Navigate to="/system-config" replace />} />
+        <Route path="/account-security" element={<AccountSecurityPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </WorkspaceShell>

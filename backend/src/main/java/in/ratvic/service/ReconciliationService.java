@@ -45,6 +45,46 @@ public class ReconciliationService {
         }
     }
 
+    /**
+     * Strictly authenticates financial reconciliation through Rust; if the Rust engine is unavailable,
+     * never silently triggers AUTO_APPROVE/AUTO_CLEARED and returns an explicit safe HOLD_FOR_HUMAN_APPROVAL
+     * review state marked RUST_ENGINE_UNAVAILABLE.
+     */
+    public ReconcileResponseDto reconcileForPersistence(UUID userId, ReconcileRequestDto request, String ipAddress) {
+        ReconcileRequestDto effective = resolveConfiguredDefaults(request);
+        try {
+            return reconcileAuthenticated(userId, effective, ipAddress);
+        } catch (ApiException ex) {
+            if (!"RECONCILIATION_ENGINE_UNAVAILABLE".equals(ex.getCode())) {
+                throw ex;
+            }
+            ReconcileResponseDto reviewCalc = deterministicPreviewFallback(effective);
+            List<String> exceptions = new ArrayList<>(reviewCalc.exceptions() == null ? List.of() : reviewCalc.exceptions());
+            exceptions.add("Deterministic Rust verification engine was unavailable; financial auto-approval is blocked and run is held for mandatory human review.");
+            auditService.record(userId, "RECONCILIATION_ENGINE_UNAVAILABLE_HELD", "INVOICE", effective.invoiceNumber(),
+                    "HOLD_FOR_HUMAN_APPROVAL", ipAddress,
+                    Map.of("po", effective.purchaseOrderNumber(), "executionMode", "RUST_ENGINE_UNAVAILABLE"));
+            return new ReconcileResponseDto(
+                    reviewCalc.purchaseOrderNumber(),
+                    reviewCalc.invoiceNumber(),
+                    reviewCalc.currency(),
+                    "HOLD_FOR_HUMAN_APPROVAL",
+                    reviewCalc.poSubtotal(),
+                    reviewCalc.invoiceSubtotal(),
+                    reviewCalc.poTaxTotal(),
+                    reviewCalc.invoiceTaxTotal(),
+                    reviewCalc.poGrandTotal(),
+                    reviewCalc.invoiceGrandTotal(),
+                    reviewCalc.totalVariance(),
+                    List.copyOf(exceptions),
+                    reviewCalc.lineComparisons(),
+                    reviewCalc.auditDigestSha256(),
+                    reviewCalc.evaluatedAtUtc(),
+                    reviewCalc.engineVersion(),
+                    "RUST_ENGINE_UNAVAILABLE");
+        }
+    }
+
     public ReconcileResponseDto reconcilePreview(ReconcileRequestDto request) {
         ReconcileRequestDto effective = resolveConfiguredDefaults(request);
         try {

@@ -69,6 +69,7 @@ import type {
   IndustryItem,
   IntegrationConnectorItem,
   IntegrationSyncLogItem,
+  MfaChallengeStatusResponse,
   OnboardingProfile,
   OrganizationInvitationItem,
   OrganizationMemberItem,
@@ -81,6 +82,10 @@ import type {
   SolutionItem,
   SupportTicketItem,
   SystemConfigItem,
+  TotpEnableResponse,
+  TotpRecoveryCodesResponse,
+  TotpSetupResponse,
+  TotpStatusResponse,
   UserProfile,
   WorkspaceNotificationItem,
   WorkspaceNotificationPreferences,
@@ -273,6 +278,26 @@ export function createRatvicApiClient(apiBaseUrl = "") {
       request<{ status: string; revokedCount: number }>("/api/v1/auth/sessions/revoke-all", { method: "POST" }),
     login: (body: { email: string; password: string }) =>
       request<AuthMessageResponse>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(body) }),
+    getMfaChallengeStatus: () =>
+      request<MfaChallengeStatusResponse>("/api/v1/auth/mfa-challenge"),
+    cancelMfaChallenge: () =>
+      request<AuthMessageResponse>("/api/v1/auth/mfa-challenge/cancel", { method: "POST" }),
+    verifyTotpLogin: (body: { challengeToken?: string; code?: string; recoveryCode?: string }) =>
+      request<AuthMessageResponse>("/api/v1/auth/verify-totp", { method: "POST", body: JSON.stringify(body) }),
+    getTotpStatus: () => request<TotpStatusResponse>("/api/v1/auth/totp/status"),
+    setupTotp: () => request<TotpSetupResponse>("/api/v1/auth/totp/setup", { method: "POST" }),
+    confirmTotp: (code: string) =>
+      request<TotpEnableResponse>("/api/v1/auth/totp/confirm", { method: "POST", body: JSON.stringify({ code }) }),
+    regenerateRecoveryCodes: (body: { currentPassword?: string; code?: string; recoveryCode?: string }) =>
+      request<TotpRecoveryCodesResponse>("/api/v1/auth/totp/recovery-codes/regenerate", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    disableTotp: (body: { currentPassword?: string; code?: string; recoveryCode?: string }) =>
+      request<AuthMessageResponse>("/api/v1/auth/totp/disable", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
     signup: (body: { fullName: string; email: string; password: string; companyName?: string; jobTitle?: string }) =>
       request<AuthMessageResponse>("/api/v1/auth/signup", { method: "POST", body: JSON.stringify(body) }),
     verifyOtp: (body: { email: string; otpCode: string }) =>

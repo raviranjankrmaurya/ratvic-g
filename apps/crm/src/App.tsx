@@ -18,9 +18,12 @@ import {
   MagnifyingGlassIcon,
   PrimaryButton,
   PulseIcon,
+  RatvicBrand,
+  ShieldCheckIcon,
   SquaresFourIcon,
   TextInput,
   ThemeSwitcher,
+  TotpChallengeForm,
   TrayIcon,
   UsersThreeIcon,
   WorkspaceShell,
@@ -40,6 +43,7 @@ import { ActivitiesPage, TasksPage } from "./pages/TasksAndActivitiesPages";
 import ProposalsPage from "./pages/ProposalsPage";
 import ReportsPage from "./pages/ReportsPage";
 import EmailMarketingView from "./pages/EmailMarketingView";
+import AccountSecurityPage from "./pages/AccountSecurityPage";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } });
 
@@ -66,10 +70,11 @@ const NAV_GROUPS: WorkspaceNavGroup[] = [
   },
   {
     id: "growth",
-    label: "Growth & Analytics",
+    label: "Growth & Security",
     items: [
       { to: "/email-campaigns", label: "Email Campaigns", icon: EnvelopeSimpleIcon },
       { to: "/reports", label: "Reports", icon: ChartBarIcon },
+      { to: "/account-security", label: "Account & 2FA", icon: ShieldCheckIcon },
     ],
   },
 ];
@@ -81,6 +86,7 @@ function CrmShell() {
   const [password, setPassword] = useState("");
   const [errMsg, setErrMsg] = useState<{ message: string; code?: string } | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState("");
   const [notifOpen, setNotifOpen] = useState(false);
@@ -159,86 +165,128 @@ function CrmShell() {
           transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
           className="w-full max-w-[440px] space-y-5 rounded-3xl ratvic-glass-card p-7 sm:p-9"
         >
-          <div className="flex items-center gap-3">
-            <img src="/ratvic-logo.png" alt="RATVIC" width={36} height={36} className="h-9 w-9 rounded-xl object-contain" />
-            <div>
-              <p className="text-xs font-medium text-[#007A74]">RATVIC CRM</p>
-              <h1 className="mt-0.5 text-2xl font-semibold text-[#E8EDF2]">Sign in to crm.ratvic.in</h1>
-            </div>
+          <div className="flex items-center justify-between gap-3">
+            <RatvicBrand variant="horizontal" portalTag="CRM" />
+            <span className="rounded-full border border-[#26313B] bg-[#0B0F14] px-3 py-1 font-mono text-[10px] text-[#007A74]">
+              Revenue Ops
+            </span>
           </div>
-          {errMsg && (
-            <div role="alert" className="space-y-2 rounded-2xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3.5 text-xs text-[#EF4444]">
-              <p>{errMsg.message}</p>
-              {errMsg.code === "EMAIL_NOT_VERIFIED" && (
-                <a
-                  href={`https://ratvic.in/verify-email?email=${encodeURIComponent(email.trim())}`}
-                  className="inline-block font-medium text-[#007A74] hover:underline"
-                >
-                  Verify email address &rarr;
-                </a>
+          <div>
+            <h1 className="text-xl font-semibold text-[#E8EDF2]">Log in to RATVIC CRM</h1>
+            <p className="mt-1 text-xs text-[#94A3B8]">
+              Commercial pipeline &amp; customer operations workspace.
+            </p>
+          </div>
+          {mfaChallengeToken ? (
+            <TotpChallengeForm
+              onVerify={async (payload) => {
+                setErrMsg(null);
+                setLoggingIn(true);
+                try {
+                  await apiClient.verifyTotpLogin({
+                    challengeToken: mfaChallengeToken,
+                    code: payload.code,
+                    recoveryCode: payload.recoveryCode,
+                  });
+                  setMfaChallengeToken(null);
+                  await qc.invalidateQueries({ queryKey: ["auth", "me"] });
+                } catch (err) {
+                  setErrMsg({
+                    message: err instanceof ApiError ? err.message : "Two-factor verification failed.",
+                    code: err instanceof ApiError ? err.code : undefined,
+                  });
+                } finally {
+                  setLoggingIn(false);
+                }
+              }}
+              onCancel={() => {
+                setMfaChallengeToken(null);
+                setErrMsg(null);
+              }}
+              busy={loggingIn}
+              error={errMsg?.message ?? null}
+            />
+          ) : (
+            <>
+              {errMsg && (
+                <div role="alert" className="space-y-2 rounded-2xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3.5 text-xs text-[#EF4444]">
+                  <p>{errMsg.message}</p>
+                  {errMsg.code === "EMAIL_NOT_VERIFIED" && (
+                    <a
+                      href={`https://ratvic.in/verify-email?email=${encodeURIComponent(email.trim())}`}
+                      className="inline-block font-medium text-[#007A74] hover:underline"
+                    >
+                      Verify email address &rarr;
+                    </a>
+                  )}
+                  {errMsg.code === "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED" && (
+                    <a
+                      href="https://ratvic.in/login"
+                      className="inline-block font-medium text-[#007A74] hover:underline"
+                    >
+                      Replace disposable email on ratvic.in &rarr;
+                    </a>
+                  )}
+                </div>
               )}
-              {errMsg.code === "DISPOSABLE_EMAIL_REMEDIATION_REQUIRED" && (
-                <a
-                  href="https://ratvic.in/login"
-                  className="inline-block font-medium text-[#007A74] hover:underline"
-                >
-                  Replace disposable email on ratvic.in &rarr;
-                </a>
-              )}
-            </div>
+              <form
+                className="space-y-4"
+                noValidate
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setErrMsg(null);
+                  const trimmedEmail = email.trim();
+                  if (!trimmedEmail || !trimmedEmail.includes("@")) {
+                    setErrMsg({ message: "Enter a valid work email address." });
+                    return;
+                  }
+                  if (!password) {
+                    setErrMsg({ message: "Enter your password." });
+                    return;
+                  }
+                  setLoggingIn(true);
+                  try {
+                    const res = await apiClient.login({ email: trimmedEmail, password });
+                    if (res.mfaRequired && res.challengeToken) {
+                      setMfaChallengeToken(res.challengeToken);
+                      return;
+                    }
+                    await qc.invalidateQueries({ queryKey: ["auth", "me"] });
+                  } catch (err) {
+                    setErrMsg({
+                      message: err instanceof ApiError ? err.message : "Invalid credentials",
+                      code: err instanceof ApiError ? err.code : undefined,
+                    });
+                  } finally {
+                    setLoggingIn(false);
+                  }
+                }}
+              >
+                <TextInput
+                  id="crm-email"
+                  label="Work Email *"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+                <TextInput
+                  id="crm-pass"
+                  label="Password *"
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <PrimaryButton type="submit" disabled={loggingIn} className="min-h-[44px] w-full">
+                  {loggingIn ? "Logging in..." : "Log in"}
+                </PrimaryButton>
+              </form>
+              <p className="text-center text-xs text-[#94A3B8]">
+                Commercial roles &amp; shared ratvic.in SSO required.
+              </p>
+            </>
           )}
-          <form
-            className="space-y-4"
-            noValidate
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setErrMsg(null);
-              const trimmedEmail = email.trim();
-              if (!trimmedEmail || !trimmedEmail.includes("@")) {
-                setErrMsg({ message: "Enter a valid work email address." });
-                return;
-              }
-              if (!password) {
-                setErrMsg({ message: "Enter your password." });
-                return;
-              }
-              setLoggingIn(true);
-              try {
-                await apiClient.login({ email: trimmedEmail, password });
-                await qc.invalidateQueries({ queryKey: ["auth", "me"] });
-              } catch (err) {
-                setErrMsg({
-                  message: err instanceof ApiError ? err.message : "Invalid credentials",
-                  code: err instanceof ApiError ? err.code : undefined,
-                });
-              } finally {
-                setLoggingIn(false);
-              }
-            }}
-          >
-            <TextInput
-              id="crm-email"
-              label="Work Email *"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <TextInput
-              id="crm-pass"
-              label="Password *"
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <PrimaryButton type="submit" disabled={loggingIn} className="min-h-[44px] w-full">
-              {loggingIn ? "Signing in..." : "Sign In"}
-            </PrimaryButton>
-          </form>
-          <p className="text-center text-xs text-[#94A3B8]">
-            Commercial roles &amp; shared ratvic.in SSO required.
-          </p>
         </motion.div>
       </div>
     );
@@ -249,7 +297,7 @@ function CrmShell() {
       <div className="mx-auto max-w-lg p-12">
         <ErrorState
           title="CRM Access Restricted"
-          description={`Signed in as ${user.email} (${user.role}). Access requires a commercial role (ADMIN, CRM_MANAGER, SALES_REP, MARKETING_MANAGER, or VIEWER).`}
+          description={`Logged in as ${user.email} (${user.role}). Access requires a commercial role (ADMIN, CRM_MANAGER, SALES_REP, MARKETING_MANAGER, or VIEWER).`}
           onRetry={() => void apiClient.logout().catch(() => undefined).finally(() => qc.setQueryData(["auth", "me"], null))}
         />
       </div>
@@ -267,6 +315,8 @@ function CrmShell() {
         brandTag="CRM"
         navGroups={NAV_GROUPS}
         navAriaLabel="CRM Navigation"
+        accountSettingsPath="/account-security"
+        accountSettingsLabel="Account & 2FA Security"
         searchPlaceholder="Search leads, contacts, deals..."
         onSearchButtonClick={() => setCmdOpen(true)}
         searchShortcutHint="⌘K"
@@ -339,6 +389,7 @@ function CrmShell() {
           <Route path="/proposals" element={<ProposalsPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/email-campaigns" element={<EmailMarketingView />} />
+          <Route path="/account-security" element={<AccountSecurityPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </WorkspaceShell>

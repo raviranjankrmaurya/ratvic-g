@@ -24,3 +24,9 @@ ratvic:
     verify-email-mx: false
     blocklist-update-enabled: false
     reputation-api-enabled: false
+    totp-encryption-key: ${RATVIC_TOTP_ENCRYPTION_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    totp-encryption-key-id: ${RATVIC_TOTP_ENCRYPTION_KEY_ID:k1}
+    totp-previous-encryption-keys: ${RATVIC_TOTP_PREVIOUS_ENCRYPTION_KEYS:}
+    totp-recovery-pepper: ${RATVIC_TOTP_RECOVERY_PEPPER:ratvic-test-only-totp-recovery-pepper-256bit-key-material}
+    totp-recovery-pepper-version: ${RATVIC_TOTP_RECOVERY_PEPPER_VERSION:1}
+    totp-previous-recovery-peppers: ${RATVIC_TOTP_PREVIOUS_RECOVERY_PEPPERS:}
