@@ -144,15 +144,15 @@ export function DocumentWorkflowStage() {
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#26313B] pb-5">
         <div>
           <p className="text-xs font-medium text-[#007A74]">Product Workflow · Synthetic Sample Flow</p>
-          <h3 className="mt-1 text-xl font-semibold text-[#E8EDF2]">
+          <h2 className="mt-1 text-xl font-semibold text-[#E8EDF2]">
             From supplier PDF intake to verified approval queue
-          </h3>
+          </h2>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setPaused((p) => !p)}
-            aria-label={paused ? "Resume document workflow animation" : "Pause document workflow animation"}
+            aria-label={paused ? "Play Flow — resume document workflow animation" : "Pause Flow — pause document workflow animation"}
             aria-pressed={paused}
             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#26313B] bg-[#141A20] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] hover:border-[#007A74] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
           >

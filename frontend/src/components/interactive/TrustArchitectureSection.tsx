@@ -88,7 +88,7 @@ export function TrustArchitectureSection() {
           <button
             type="button"
             onClick={() => setStripPaused((p) => !p)}
-            aria-label={stripPaused ? "Resume architecture ticker" : "Pause architecture ticker"}
+            aria-label={stripPaused ? "Play Strip — resume architecture ticker" : "Pause Strip — pause architecture ticker"}
             aria-pressed={stripPaused}
             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#94A3B8] hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
           >

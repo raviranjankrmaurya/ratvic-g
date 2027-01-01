@@ -156,7 +156,7 @@ export function HeroWorkflowStage() {
           <button
             type="button"
             onClick={() => setPaused((p) => !p)}
-            aria-label={paused ? "Resume workflow preview" : "Pause workflow preview"}
+            aria-label={paused ? "Play workflow preview" : "Pause workflow preview"}
             aria-pressed={paused}
             className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[#26313B] bg-[#0B0F14] px-2.5 py-1 text-[11px] font-medium text-[#94A3B8] transition-colors hover:text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
           >

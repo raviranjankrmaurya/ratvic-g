@@ -294,7 +294,7 @@ export function ReconciliationPreview() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-[#007A74]" aria-hidden="true" />
-            <p className="font-mono text-xs font-medium text-[#94A3B8]">
+            <p className="font-mono text-xs font-medium text-[#CBD5E1]">
               Illustrative sandbox fixture · Deterministic verification evaluator
             </p>
           </div>
