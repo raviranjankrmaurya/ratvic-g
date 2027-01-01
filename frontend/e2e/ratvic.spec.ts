@@ -700,7 +700,7 @@ test.describe("RATVIC Platform E2E", () => {
     const svcHtmlRes = await request.get("/services/ai-agent-development.html");
     expect(svcHtmlRes.status()).toBe(200);
     const svcHtml = await svcHtmlRes.text();
-    expect(svcHtml).toContain('data-ratvic-static="true"');
+    expect(svcHtml).toContain('<noscript><main data-ratvic-static="true"');
     expect(svcHtml).toContain("<h1>AI Agent Development</h1>");
     expect(svcHtml).toContain("Engineering Capabilities");
     expect(svcHtml).toContain('<link rel="canonical" href="https://ratvic.in/services/ai-agent-development" />');

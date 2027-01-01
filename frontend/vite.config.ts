@@ -149,7 +149,7 @@ function applyRouteMetadata(baseHtml: string, snap: StaticRouteSnapshot, rawSite
         )
         .join("")}</section>`
     : "";
-  const semanticShell = `<main data-ratvic-static="true" style="max-width:960px;margin:48px auto;padding:0 24px;color:#E8EDF2;font-family:sans-serif;line-height:1.65"><header><p><strong>RATVIC AgentOS</strong> — Governed AI Agents for Enterprise Operations</p><nav aria-label="RATVIC Navigation"><ul>${navHtml}</ul></nav></header><article><h1>${escapeText(snap.heading)}</h1><p>${escapeText(snap.summary)}</p>${sectionsHtml}${faqsHtml}</article><footer><p>RATVIC — Greater Noida, Uttar Pradesh, India · <a href="/contact">Contact Engineering</a> · <a href="/book-consultation">Book a Demo</a> · <a href="/legal/privacy-policy">Privacy Policy</a></p></footer></main>`;
+  const semanticShell = `<noscript><main data-ratvic-static="true" style="max-width:960px;margin:48px auto;padding:0 24px;font-family:system-ui,sans-serif;line-height:1.65"><header><p><strong>RATVIC AgentOS</strong> — Governed AI Agents for Enterprise Operations</p><nav aria-label="RATVIC Navigation"><ul>${navHtml}</ul></nav></header><article><h1>${escapeText(snap.heading)}</h1><p>${escapeText(snap.summary)}</p>${sectionsHtml}${faqsHtml}</article><footer><p>RATVIC — Greater Noida, Uttar Pradesh, India · <a href="/contact">Contact Engineering</a> · <a href="/book-consultation">Book a Demo</a> · <a href="/legal/privacy-policy">Privacy Policy</a></p></footer></main></noscript>`;
   html = html.replace('<div id="root"></div>', `<div id="root">${semanticShell}</div>`);
 
   return html;
