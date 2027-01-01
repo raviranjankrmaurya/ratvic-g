@@ -119,14 +119,8 @@
 .ratvic-marquee-track {
   display: flex;
   width: max-content;
-  animation: ratvicMarqueeScroll 46s linear infinite;
+  animation: ratvicMarqueeScroll 24s linear infinite;
   will-change: transform;
-}
-
-.ratvic-marquee-viewport:hover .ratvic-marquee-track,
-.ratvic-marquee-viewport:focus-within .ratvic-marquee-track,
-.ratvic-marquee-track[data-paused="true"] {
-  animation-play-state: paused;
 }
 
 /* Selected 3D Feature Flip Cards */

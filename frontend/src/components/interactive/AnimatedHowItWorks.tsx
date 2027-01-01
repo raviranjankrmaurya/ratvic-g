@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 const HOW_IT_WORKS_STEPS = [
   {
@@ -36,51 +36,23 @@ const HOW_IT_WORKS_STEPS = [
 ];
 
 /**
- * Five-stage workflow progression strip with IntersectionObserver activation
- * and sequential focus highlight that pauses under prefers-reduced-motion or hover.
+ * Clean five-stage horizontal progression with automatic active stepping.
  */
 export function AnimatedHowItWorks() {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [inView, setInView] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [manualHoldUntil, setManualHoldUntil] = useState(0);
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
-    const onChange = () => setReducedMotion(mq.matches);
-    mq.addEventListener?.("change", onChange);
-    return () => mq.removeEventListener?.("change", onChange);
-  }, []);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => setInView(entries.some((e) => e.isIntersecting)),
-      { threshold: 0.15 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!inView || paused || reducedMotion) return;
     const timer = window.setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
+      if (Date.now() < manualHoldUntil) return;
       setActiveStep((prev) => (prev + 1) % HOW_IT_WORKS_STEPS.length);
     }, 2600);
     return () => window.clearInterval(timer);
-  }, [inView, paused, reducedMotion]);
+  }, [manualHoldUntil]);
 
   return (
-    <div
-      ref={containerRef}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-    >
+    <div>
       <div className="max-w-2xl">
         <h2 className="text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">How it works</h2>
         <p className="mt-3 text-base leading-relaxed text-[#94A3B8]">
@@ -88,7 +60,7 @@ export function AnimatedHowItWorks() {
         </p>
       </div>
 
-      {/* Sequential Progress Track (Desktop) */}
+      {/* Sequential Progress Track */}
       <div className="mt-8 hidden h-1 w-full overflow-hidden rounded-full bg-[#141A20] lg:block" aria-hidden="true">
         <div
           className="h-full origin-left rounded-full bg-[#007A74] transition-transform duration-500 ease-out"
@@ -96,34 +68,26 @@ export function AnimatedHowItWorks() {
         />
       </div>
 
-      <ol className="mt-6 grid gap-5 sm:grid-cols-2 lg:mt-6 lg:grid-cols-5">
+      <ol className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
         {HOW_IT_WORKS_STEPS.map((item, idx) => {
-          const isCurrent = idx === activeStep && !reducedMotion;
+          const isCurrent = idx === activeStep;
           return (
             <li key={item.step} className="flex min-w-0">
               <button
                 type="button"
                 onClick={() => {
                   setActiveStep(idx);
-                  setPaused(true);
+                  setManualHoldUntil(Date.now() + 9000);
                 }}
                 aria-current={isCurrent ? "step" : undefined}
-                className={`flex w-full min-w-0 flex-col rounded-xl border p-5 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
+                className={`flex w-full min-w-0 flex-col rounded-2xl p-5 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] ${
                   isCurrent
-                    ? "border-[#007A74] bg-[#1B232B] -translate-y-0.5 motion-reduce:transform-none"
-                    : "border-[#26313B] bg-[#141A20] hover:border-[#007A74]/60"
+                    ? "bg-[#1B232B] ring-1 ring-[#007A74] -translate-y-0.5 motion-reduce:transform-none"
+                    : "bg-[#141A20] ring-1 ring-[#26313B] hover:ring-[#007A74]/60"
                 }`}
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold text-[#007A74]">{item.step}</span>
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full transition-colors ${
-                      isCurrent ? "bg-[#007A74]" : "bg-[#26313B]"
-                    }`}
-                    aria-hidden="true"
-                  />
-                </div>
-                <span className="mt-2.5 block font-heading text-base font-semibold text-[#E8EDF2]">
+                <span className="text-xs font-semibold text-[#007A74]">{item.step}</span>
+                <span className="mt-2 block font-heading text-base font-semibold text-[#E8EDF2]">
                   {item.title}
                 </span>
                 <span className="mt-2 block text-xs leading-relaxed text-[#94A3B8]">

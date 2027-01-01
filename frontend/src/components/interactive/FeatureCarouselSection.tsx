@@ -1,94 +1,80 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Cpu,
-  FileSpreadsheet,
-  LockKeyhole,
-  Scale,
-  ShieldAlert,
-  UserCheck,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, LockKeyhole, Scale, ShieldCheck } from "lucide-react";
 
 interface FeatureCardItem {
   id: string;
   title: string;
   summary: string;
   to: string;
-  mockupKind: "capture" | "matching" | "approvals" | "rust" | "queue" | "tenant";
+  kind: "capture" | "matching" | "approvals" | "calculation" | "queue" | "security";
 }
 
 const PLATFORM_FEATURES: FeatureCardItem[] = [
   {
     id: "intake",
     title: "Automated Document Intake",
-    summary: "Extract supplier invoice PDFs into canonical line items verified by checksum parity.",
+    summary: "Extract supplier invoice PDFs into structured line items checked for total parity.",
     to: "/solutions/document-processing",
-    mockupKind: "capture",
+    kind: "capture",
   },
   {
     id: "matching",
     title: "Three-Way Matching",
-    summary: "Reconcile purchase orders, goods receipts, and invoices without manual spreadsheets.",
+    summary: "Match purchase orders, goods receipts, and vendor invoices without spreadsheets.",
     to: "/solutions/invoice-po-reconciliation",
-    mockupKind: "matching",
+    kind: "matching",
   },
   {
     id: "approvals",
     title: "Policy & Tolerance Gates",
-    summary: "Hold unit-price variances, unscheduled surcharges, and tax mismatches for review.",
+    summary: "Hold price spikes, unapproved surcharges, and tax mismatches for team approval.",
     to: "/solutions/approval-workflows",
-    mockupKind: "approvals",
+    kind: "approvals",
   },
   {
-    id: "rust",
-    title: "Fixed-Point Rust Engine",
-    summary: "Execute every financial comparison in deterministic Rust with SHA-256 audit digests.",
+    id: "calculation",
+    title: "Exact Decimal Verification",
+    summary: "Run every monetary comparison in fixed-point arithmetic with zero rounding drift.",
     to: "/services/software-engineering",
-    mockupKind: "rust",
+    kind: "calculation",
   },
   {
     id: "queue",
-    title: "Exception Queue Routing",
-    summary: "Present SKU variance evidence side-by-side so finance reviewers resolve items fast.",
+    title: "Clear Exception Queues",
+    summary: "Show finance reviewers side-by-side line evidence so discrepancies resolve quickly.",
     to: "/solutions/approval-workflows",
-    mockupKind: "queue",
+    kind: "queue",
   },
   {
-    id: "isolation",
-    title: "Tenant & Security Controls",
-    summary: "Isolate every organization via PostgreSQL Row-Level Security, RBAC, and TOTP 2FA.",
+    id: "security",
+    title: "Organization Isolation",
+    summary: "Protect company workflows with database row-level isolation, roles, and 2FA.",
     to: "/services/ai-governance-operations",
-    mockupKind: "tenant",
+    kind: "security",
   },
 ];
 
-function FeatureMiniMockup({ kind }: { kind: FeatureCardItem["mockupKind"] }) {
+function FeaturePreviewVisual({ kind }: { kind: FeatureCardItem["kind"] }) {
   if (kind === "capture") {
     return (
-      <div className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3 text-[11px]">
-        <div className="flex items-center justify-between border-b border-[#26313B] pb-2">
-          <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#E8EDF2]">
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[#007A74]" aria-hidden="true" />
-            INV-99813.pdf
-          </span>
-          <span className="ratvic-pill-ok rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold">
-            PARSED
+      <div className="rounded-xl bg-[#141A20] p-3.5 text-xs">
+        <div className="flex items-center justify-between pb-2">
+          <span className="font-medium text-[#E8EDF2]">Vendor Invoice</span>
+          <span className="ratvic-pill-ok rounded-full border px-2 py-0.5 text-[10px] font-semibold">
+            Parsed
           </span>
         </div>
-        <div className="mt-2.5 space-y-1.5">
+        <div className="space-y-1.5 border-t border-[#26313B] pt-2 text-[11px]">
           <div className="flex justify-between">
-            <span className="text-[#94A3B8]">Subtotal Parity</span>
-            <span className="font-mono font-medium text-[#E8EDF2]">130,850.00</span>
+            <span className="text-[#94A3B8]">Line Subtotal</span>
+            <span className="font-medium tabular-nums text-[#E8EDF2]">130,850.00</span>
           </div>
           <div className="flex justify-between">
             <span className="text-[#94A3B8]">Tax Verified</span>
-            <span className="font-mono font-medium text-[#E8EDF2]">23,553.00</span>
+            <span className="font-medium tabular-nums text-[#E8EDF2]">23,553.00</span>
           </div>
         </div>
       </div>
@@ -97,25 +83,25 @@ function FeatureMiniMockup({ kind }: { kind: FeatureCardItem["mockupKind"] }) {
 
   if (kind === "matching") {
     return (
-      <div className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3 text-[11px]">
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1 font-mono font-semibold text-[#E8EDF2]">
+      <div className="rounded-xl bg-[#141A20] p-3.5 text-xs">
+        <div className="flex items-center justify-between pb-2">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#E8EDF2]">
             <Scale className="h-3.5 w-3.5 text-[#007A74]" aria-hidden="true" />
-            PO ↔ GRN ↔ INV
+            PO &amp; GRN Match
           </span>
-          <span className="font-mono text-[10px] text-[#94A3B8]">350 UNITS</span>
+          <span className="text-[11px] text-[#94A3B8]">350 units</span>
         </div>
-        <div className="mt-2.5 space-y-1.5">
-          <div className="flex items-center justify-between rounded border border-[#26313B] bg-[#141A20] px-2 py-1.5">
-            <span className="font-mono text-[#E8EDF2]">CABLE-SHLD</span>
-            <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[#007A74]">
-              <Check className="h-3 w-3" aria-hidden="true" /> MATCH
+        <div className="space-y-1.5 border-t border-[#26313B] pt-2 text-[11px]">
+          <div className="flex items-center justify-between">
+            <span className="text-[#94A3B8]">CABLE-SHLD</span>
+            <span className="inline-flex items-center gap-1 font-medium text-[#007A74]">
+              <Check className="h-3 w-3" aria-hidden="true" /> Matched
             </span>
           </div>
-          <div className="flex items-center justify-between rounded border border-[#26313B] bg-[#141A20] px-2 py-1.5">
-            <span className="font-mono text-[#E8EDF2]">VALVE-PN2</span>
-            <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[#007A74]">
-              <Check className="h-3 w-3" aria-hidden="true" /> MATCH
+          <div className="flex items-center justify-between">
+            <span className="text-[#94A3B8]">VALVE-PN2</span>
+            <span className="inline-flex items-center gap-1 font-medium text-[#007A74]">
+              <Check className="h-3 w-3" aria-hidden="true" /> Matched
             </span>
           </div>
         </div>
@@ -125,41 +111,47 @@ function FeatureMiniMockup({ kind }: { kind: FeatureCardItem["mockupKind"] }) {
 
   if (kind === "approvals") {
     return (
-      <div className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3 text-[11px]">
+      <div className="rounded-xl bg-[#141A20] p-3.5 text-xs">
         <div className="flex items-center justify-between">
-          <span className="font-semibold text-[#E8EDF2]">SENSOR-TX9 Variance</span>
-          <span className="ratvic-pill-hold rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+          <span className="font-medium text-[#E8EDF2]">SENSOR-TX9</span>
+          <span className="ratvic-pill-hold rounded-full border px-2 py-0.5 text-[10px] font-semibold">
             +5.14%
           </span>
         </div>
-        <p className="mt-1 font-mono text-[10px] text-[#94A3B8]">Rule cap: 0.50% unit variance</p>
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
-          <span className="flex items-center justify-center rounded-md bg-[#007A74] py-1.5 text-[10px] font-semibold text-white">
-            Approve Gate
+        <p className="mt-1 text-[11px] text-[#94A3B8]">Exceeds 0.50% price cap</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <span className="flex items-center justify-center rounded-lg bg-[#007A74] py-1.5 text-[11px] font-semibold text-white">
+            Approve
           </span>
-          <span className="flex items-center justify-center rounded-md border border-[#26313B] bg-[#141A20] py-1.5 text-[10px] font-semibold text-[#E8EDF2]">
-            Flag Vendor
+          <span className="flex items-center justify-center rounded-lg bg-[#0B0F14] py-1.5 text-[11px] font-medium text-[#E8EDF2]">
+            Hold Item
           </span>
         </div>
       </div>
     );
   }
 
-  if (kind === "rust") {
+  if (kind === "calculation") {
     return (
-      <div className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3 text-[11px]">
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[#E8EDF2]">
-            <Cpu className="h-3.5 w-3.5 text-[#007A74]" aria-hidden="true" />
-            Rust Fixed-Point
+      <div className="rounded-xl bg-[#141A20] p-3.5 text-xs">
+        <div className="flex items-center justify-between pb-2">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#E8EDF2]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#007A74]" aria-hidden="true" />
+            Exact Totals
           </span>
-          <span className="ratvic-pill-ok rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold">
-            EXACT
+          <span className="ratvic-pill-ok rounded-full border px-2 py-0.5 text-[10px] font-semibold">
+            Verified
           </span>
         </div>
-        <div className="mt-2.5 rounded-md border border-[#26313B] bg-[#141A20] p-2 font-mono text-[10px]">
-          <p className="text-[#94A3B8]">Floating drift: <span className="text-[#E8EDF2]">0.0000 INR</span></p>
-          <p className="mt-1 truncate text-[#007A74]">sha256:7e7be4cc9f5b...50a</p>
+        <div className="space-y-1 border-t border-[#26313B] pt-2 text-[11px]">
+          <div className="flex justify-between">
+            <span className="text-[#94A3B8]">Rounding Variance</span>
+            <span className="font-medium tabular-nums text-[#E8EDF2]">0.0000 INR</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-[#94A3B8]">Audit Digest</span>
+            <span className="font-medium text-[#007A74]">Recorded</span>
+          </div>
         </div>
       </div>
     );
@@ -167,44 +159,37 @@ function FeatureMiniMockup({ kind }: { kind: FeatureCardItem["mockupKind"] }) {
 
   if (kind === "queue") {
     return (
-      <div className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3 text-[11px]">
+      <div className="rounded-xl bg-[#141A20] p-3.5 text-xs">
         <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[#E8EDF2]">
-            <ShieldAlert className="h-3.5 w-3.5 text-[#007A74]" aria-hidden="true" />
-            Review Queue #1
-          </span>
-          <span className="ratvic-pill-warn rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold">
-            AWAITING
+          <span className="font-medium text-[#E8EDF2]">Exception #1042</span>
+          <span className="ratvic-pill-warn rounded-full border px-2 py-0.5 text-[10px] font-semibold">
+            In Review
           </span>
         </div>
-        <div className="mt-2.5 flex items-center justify-between rounded-md border border-[#26313B] bg-[#141A20] px-2.5 py-2">
-          <div>
-            <p className="font-mono font-semibold text-[#E8EDF2]">Net Delta</p>
-            <p className="text-[10px] text-[#94A3B8]">PO 148,798 vs INV 154,403</p>
-          </div>
-          <span className="font-mono font-semibold text-[#007A74]">+5,605.00</span>
+        <div className="mt-2.5 flex items-center justify-between border-t border-[#26313B] pt-2 text-[11px]">
+          <span className="text-[#94A3B8]">Net Difference</span>
+          <span className="font-semibold tabular-nums text-[#007A74]">+5,605.00 INR</span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border border-[#26313B] bg-[#0B0F14] p-3 text-[11px]">
-      <div className="flex items-center justify-between">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-[#E8EDF2]">
+    <div className="rounded-xl bg-[#141A20] p-3.5 text-xs">
+      <div className="flex items-center justify-between pb-2">
+        <span className="inline-flex items-center gap-1.5 font-medium text-[#E8EDF2]">
           <LockKeyhole className="h-3.5 w-3.5 text-[#007A74]" aria-hidden="true" />
-          Organization Security
+          Workspace Access
         </span>
-        <UserCheck className="h-3.5 w-3.5 text-[#007A74]" aria-hidden="true" />
       </div>
-      <div className="mt-2.5 space-y-1.5">
-        <div className="flex items-center justify-between rounded border border-[#26313B] bg-[#141A20] px-2 py-1">
-          <span className="text-[#94A3B8]">PostgreSQL RLS</span>
-          <span className="font-mono text-[10px] font-semibold text-[#007A74]">ENFORCED</span>
+      <div className="space-y-1.5 border-t border-[#26313B] pt-2 text-[11px]">
+        <div className="flex justify-between">
+          <span className="text-[#94A3B8]">Tenant Isolation</span>
+          <span className="font-medium text-[#007A74]">Enforced</span>
         </div>
-        <div className="flex items-center justify-between rounded border border-[#26313B] bg-[#141A20] px-2 py-1">
-          <span className="text-[#94A3B8]">Session + TOTP 2FA</span>
-          <span className="font-mono text-[10px] font-semibold text-[#007A74]">HttpOnly</span>
+        <div className="flex justify-between">
+          <span className="text-[#94A3B8]">Two-Factor Auth</span>
+          <span className="font-medium text-[#007A74]">Supported</span>
         </div>
       </div>
     </div>
@@ -212,38 +197,39 @@ function FeatureMiniMockup({ kind }: { kind: FeatureCardItem["mockupKind"] }) {
 }
 
 /**
- * BILL-inspired horizontal card carousel showcasing RATVIC's modular platform
- * features with circular directional controls and interactive card previews.
+ * BILL-inspired auto-sliding horizontal feature carousel with clean GPU track
+ * transitions and previous/next controls.
  */
 export function FeatureCarouselSection() {
-  const scrollerRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [hoverPaused, setHoverPaused] = useState(false);
 
-  const stepTo = (nextIndex: number) => {
-    const bounded = (nextIndex + PLATFORM_FEATURES.length) % PLATFORM_FEATURES.length;
-    setActiveIndex(bounded);
-    const el = scrollerRef.current;
-    if (!el) return;
-    const card = el.children.item(bounded) as HTMLElement | null;
-    if (card && typeof el.scrollTo === "function") {
-      el.scrollTo({
-        left: Math.max(0, card.offsetLeft - 8),
-        behavior: "smooth",
-      });
-    }
-  };
+  useEffect(() => {
+    if (hoverPaused) return;
+    const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      setActiveIndex((i) => (i + 1) % PLATFORM_FEATURES.length);
+    }, 3400);
+    return () => window.clearInterval(timer);
+  }, [hoverPaused]);
+
+  const orderedFeatures = [
+    ...PLATFORM_FEATURES.slice(activeIndex),
+    ...PLATFORM_FEATURES.slice(0, activeIndex),
+  ];
+
+  const stepPrev = () =>
+    setActiveIndex((i) => (i - 1 + PLATFORM_FEATURES.length) % PLATFORM_FEATURES.length);
+  const stepNext = () => setActiveIndex((i) => (i + 1) % PLATFORM_FEATURES.length);
 
   return (
     <section className="bg-[#141A20] py-16 sm:py-20" aria-labelledby="platform-features-heading">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#007A74]">
-              Platform Capabilities
-            </p>
             <h2
               id="platform-features-heading"
-              className="mt-1.5 text-2xl font-semibold text-[#E8EDF2] sm:text-3xl"
+              className="text-2xl font-semibold text-[#E8EDF2] sm:text-3xl"
             >
               Features engineered for financial verification
             </h2>
@@ -252,7 +238,7 @@ export function FeatureCarouselSection() {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => stepTo(activeIndex - 1)}
+              onClick={stepPrev}
               aria-label="Previous platform feature"
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#007A74] bg-[#0B0F14] text-[#007A74] transition-colors hover:bg-[#007A74] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
             >
@@ -260,7 +246,7 @@ export function FeatureCarouselSection() {
             </button>
             <button
               type="button"
-              onClick={() => stepTo(activeIndex + 1)}
+              onClick={stepNext}
               aria-label="Next platform feature"
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#007A74] bg-[#007A74] text-white transition-colors hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
             >
@@ -269,29 +255,29 @@ export function FeatureCarouselSection() {
           </div>
         </div>
 
+        {/* Overflow-hidden track ensures clean animation and zero document horizontal overflow */}
         <div
-          ref={scrollerRef}
           role="region"
           aria-roledescription="carousel"
           aria-label="RATVIC platform features"
-          className="ratvic-no-scrollbar mt-8 flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
+          onMouseEnter={() => setHoverPaused(true)}
+          onMouseLeave={() => setHoverPaused(false)}
+          className="mt-8 grid grid-cols-1 gap-5 overflow-hidden sm:grid-cols-2 lg:grid-cols-4"
         >
-          {PLATFORM_FEATURES.map((feat, idx) => (
+          {orderedFeatures.slice(0, 4).map((feat, pos) => (
             <article
               key={feat.id}
-              className={`flex w-[264px] shrink-0 snap-start flex-col justify-between rounded-2xl border bg-[#0B0F14] p-5 transition-all duration-300 sm:w-[318px] ${
-                idx === activeIndex
-                  ? "border-[#007A74] shadow-sm"
-                  : "border-[#26313B] hover:-translate-y-0.5 hover:border-[#007A74]/70 motion-reduce:transform-none"
+              className={`flex flex-col justify-between rounded-2xl bg-[#0B0F14] p-6 transition-all duration-500 ${
+                pos === 0 ? "ring-1 ring-[#007A74]" : "ring-1 ring-[#26313B]"
               }`}
             >
               <div>
                 <h3 className="text-lg font-semibold text-[#E8EDF2]">{feat.title}</h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">{feat.summary}</p>
+                <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">{feat.summary}</p>
               </div>
 
-              <div className="mt-5 space-y-3">
-                <FeatureMiniMockup kind={feat.mockupKind} />
+              <div className="mt-6 space-y-3">
+                <FeaturePreviewVisual kind={feat.kind} />
                 <Link
                   to={feat.to}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#007A74] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"

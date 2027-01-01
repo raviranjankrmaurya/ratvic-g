@@ -19,25 +19,25 @@ export function RatvicLogoMark({
       aria-hidden="true"
       className={`shrink-0 ${className}`}
     >
-      <rect width="512" height="512" rx="116" fill="#0B0F14" />
-      <rect x="8" y="8" width="496" height="496" rx="108" stroke="#26313B" strokeWidth="14" />
+      <rect width="512" height="512" rx="116" fill="#F5F6F7" />
+      <rect x="6" y="6" width="500" height="500" rx="110" stroke="#E2E8F0" strokeWidth="10" />
       <path
         d="M174 232L256 138L374 274"
-        stroke="#F4F7FA"
+        stroke="#0D1418"
         strokeWidth="46"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
         d="M138 238L256 374L336 282"
-        stroke="#F4F7FA"
+        stroke="#0D1418"
         strokeWidth="46"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <path d="M142 308L164 282" stroke="#F4F7FA" strokeWidth="34" strokeLinecap="round" />
-      <path d="M348 228L370 202" stroke="#F4F7FA" strokeWidth="34" strokeLinecap="round" />
-      <circle cx="256" cy="256" r="28" fill="#3DDC97" />
+      <path d="M142 308L164 282" stroke="#0D1418" strokeWidth="34" strokeLinecap="round" />
+      <path d="M348 228L370 202" stroke="#0D1418" strokeWidth="34" strokeLinecap="round" />
+      <circle cx="256" cy="256" r="28" fill="#00A676" />
     </svg>
   );
 }
