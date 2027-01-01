@@ -138,11 +138,11 @@ export function SectorShowcaseCarousel({
               >
                 <img
                   src={sector.image}
-                  srcSet={`${sector.image400} 400w, ${sector.image} 900w`}
+                  srcSet={`${sector.image400} 400w, ${sector.image} 800w`}
                   sizes="(max-width: 767px) 92vw, 1200px"
                   alt={sector.alt}
-                  width={900}
-                  height={500}
+                  width={800}
+                  height={450}
                   loading="lazy"
                   decoding="async"
                   className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
@@ -166,6 +166,7 @@ export function SectorShowcaseCarousel({
                 <div className="relative z-10 flex flex-wrap items-center gap-3">
                   <Link
                     to={`/industries/${sector.slug}`}
+                    tabIndex={active ? undefined : -1}
                     className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#111820] transition-colors hover:bg-[#EAF1FB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                   >
                     <span>Explore {sector.title}</span>
@@ -173,6 +174,7 @@ export function SectorShowcaseCarousel({
                   </Link>
                   <a
                     href="#reconciliation-sandbox"
+                    tabIndex={active ? undefined : -1}
                     className="inline-flex min-h-[42px] items-center rounded-full border border-white/35 bg-[#0B0F14]/55 px-5 py-2 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-[#0B0F14]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
                   >
                     Inspect Live Sandbox

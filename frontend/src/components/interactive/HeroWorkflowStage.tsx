@@ -203,11 +203,11 @@ export function HeroWorkflowStage() {
             <img
               key={stage.id}
               src={stage.photo}
-              srcSet={`${stage.photo400} 400w, ${stage.photo} 900w`}
+              srcSet={`${stage.photo400} 400w, ${stage.photo} 800w`}
               sizes="(max-width: 1023px) 92vw, 32vw"
               alt={stage.photoAlt}
-              width={900}
-              height={600}
+              width={800}
+              height={533}
               loading={idx === 0 ? "eager" : "lazy"}
               fetchPriority={idx === 0 ? "high" : "auto"}
               decoding={idx === 0 ? "sync" : "async"}

@@ -181,11 +181,11 @@ export default function HomePage() {
                   <div className="mt-5 overflow-hidden rounded-2xl bg-[#141A20] shadow-md ring-1 ring-[#26313B]">
                     <img
                       src="/assets/images/human-audit-meeting.jpg"
-                      srcSet="/assets/images/human-audit-meeting-400.jpg 400w, /assets/images/human-audit-meeting.jpg 900w"
+                      srcSet="/assets/images/human-audit-meeting-400.jpg 400w, /assets/images/human-audit-meeting.jpg 800w"
                       sizes="(max-width: 1023px) 92vw, 44vw"
                       alt="Finance managers reviewing purchase order tolerances together in a bright conference room"
-                      width={900}
-                      height={506}
+                      width={800}
+                      height={450}
                       loading="lazy"
                       decoding="async"
                       className="aspect-[16/10] h-auto w-full object-cover"
@@ -263,11 +263,11 @@ export default function HomePage() {
                   <div className="relative aspect-[16/10] overflow-hidden rounded-xl bg-[#0B0F14]">
                     <img
                       src="/assets/images/human-warehouse-tablet.jpg"
-                      srcSet="/assets/images/human-warehouse-tablet-400.jpg 400w, /assets/images/human-warehouse-tablet.jpg 900w"
+                      srcSet="/assets/images/human-warehouse-tablet-400.jpg 400w, /assets/images/human-warehouse-tablet.jpg 800w"
                       sizes="(max-width: 1023px) 92vw, 44vw"
                       alt="Operations specialist verifying incoming purchase order deliveries on a tablet"
-                      width={900}
-                      height={560}
+                      width={800}
+                      height={500}
                       loading="lazy"
                       decoding="async"
                       className="h-full w-full object-cover"
@@ -319,11 +319,11 @@ export default function HomePage() {
                   <div className="relative aspect-[16/10] overflow-hidden rounded-xl bg-[#0B0F14]">
                     <img
                       src="/assets/images/human-supply-chain-ops.jpg"
-                      srcSet="/assets/images/human-supply-chain-ops-400.jpg 400w, /assets/images/human-supply-chain-ops.jpg 900w"
+                      srcSet="/assets/images/human-supply-chain-ops-400.jpg 400w, /assets/images/human-supply-chain-ops.jpg 800w"
                       sizes="(max-width: 1023px) 92vw, 44vw"
                       alt="Supply chain coordinator managing global shipment manifests beside terminal windows"
-                      width={900}
-                      height={560}
+                      width={800}
+                      height={500}
                       loading="lazy"
                       decoding="async"
                       className="h-full w-full object-cover"
@@ -453,11 +453,11 @@ export default function HomePage() {
                 <div className="overflow-hidden rounded-2xl bg-[#141A20] shadow-md ring-1 ring-[#26313B]">
                   <img
                     src="/assets/images/hero-human-collaboration.jpg"
-                    srcSet="/assets/images/hero-human-collaboration-400.jpg 400w, /assets/images/hero-human-collaboration.jpg 900w"
+                    srcSet="/assets/images/hero-human-collaboration-400.jpg 400w, /assets/images/hero-human-collaboration.jpg 800w"
                     sizes="(max-width: 1023px) 92vw, 48vw"
                     alt="Finance and procurement teammates collaborating around a laptop in a sunlit office"
-                    width={900}
-                    height={506}
+                    width={800}
+                    height={450}
                     loading="lazy"
                     decoding="async"
                     className="aspect-[16/10] h-auto w-full object-cover"

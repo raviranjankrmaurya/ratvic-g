@@ -184,11 +184,11 @@ export function DocumentWorkflowStage() {
               <img
                 key={item.id}
                 src={item.image}
-                srcSet={`${item.image400} 400w, ${item.image} 900w`}
+                srcSet={`${item.image400} 400w, ${item.image} 800w`}
                 sizes="(max-width: 1023px) 92vw, 48vw"
                 alt={item.imageAlt}
-                width={900}
-                height={560}
+                width={800}
+                height={500}
                 loading="lazy"
                 decoding="async"
                 className={`absolute inset-0 h-full w-full object-cover transition-all duration-700 ${
