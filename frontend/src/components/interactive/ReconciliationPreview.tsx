@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
 import { useEffect, useState } from "react";
-import { Play, ShieldAlert, CheckCircle2, AlertTriangle, Layers } from "lucide-react";
+import { motion } from "framer-motion";
+import { Play, ShieldAlert, CheckCircle2, AlertTriangle, Layers, Copy, Check } from "lucide-react";
 import { api } from "../../lib/api";
 import type { BatchReconcileResponse, ReconcileRequest, ReconcileResponse } from "../../types/api";
 
@@ -197,6 +198,7 @@ export function ReconciliationPreview() {
   const [tolerancePct, setTolerancePct] = useState<number>(0.5);
   const [loading, setLoading] = useState(false);
   const [batchLoading, setBatchLoading] = useState(false);
+  const [copiedDigest, setCopiedDigest] = useState(false);
   const [result, setResult] = useState<ReconcileResponse>(() =>
     computeLocalFallback(PRESETS[1].payload)
   );
@@ -277,13 +279,25 @@ export function ReconciliationPreview() {
     void runCheck(preset, preset.payload.unitPriceTolerancePct);
   };
 
+  const handleCopyDigest = (digest: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(digest).then(() => {
+        setCopiedDigest(true);
+        window.setTimeout(() => setCopiedDigest(false), 1800);
+      }).catch(() => undefined);
+    }
+  };
+
   return (
-    <div className="overflow-hidden rounded-md bg-[#141A20]">
-      <div className="flex flex-col gap-5 bg-[#1B232B] p-6 sm:flex-row sm:items-center sm:justify-between">
+    <div className="overflow-hidden rounded-xl bg-[#141A20]">
+      <div className="flex flex-col gap-5 border-b border-[#26313B] bg-[#1B232B] p-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-medium text-[#94A3B8]">
-            Illustrative sandbox fixture · Deterministic verification evaluator
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-[#007A74]" aria-hidden="true" />
+            <p className="font-mono text-xs font-medium text-[#CBD5E1]">
+              Illustrative sandbox fixture · Deterministic verification evaluator
+            </p>
+          </div>
           <h3 className="mt-1 text-lg font-semibold text-[#E8EDF2]">
             PO-to-Invoice Deterministic Evaluator
           </h3>
@@ -320,7 +334,13 @@ export function ReconciliationPreview() {
       </div>
 
       {batchResult ? (
-        <div className="p-6">
+        <motion.div
+          key="batch-summary"
+          initial={{ opacity: 0.72, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="p-6"
+        >
           <div className="flex flex-wrap items-center justify-between gap-4 pb-5">
             <div>
               <h4 className="text-base font-semibold text-[#E8EDF2]">
@@ -379,13 +399,29 @@ export function ReconciliationPreview() {
             </table>
           </div>
 
-          <div className="mt-5 bg-[#0B0F14] p-4 text-xs">
-            <span className="text-[#94A3B8]">Combined Batch SHA-256 Digest: </span>
-            <span className="break-all font-mono text-[#E8EDF2]">{batchResult.batchDigestSha256}</span>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#26313B] bg-[#0B0F14] p-4 text-xs">
+            <div className="min-w-0">
+              <span className="text-[#94A3B8]">Combined Batch SHA-256 Digest: </span>
+              <span className="break-all font-mono text-[#E8EDF2]">{batchResult.batchDigestSha256}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleCopyDigest(batchResult.batchDigestSha256)}
+              className="inline-flex min-h-[30px] items-center gap-1 rounded border border-[#26313B] bg-[#141A20] px-2.5 py-1 text-[11px] font-medium text-[#94A3B8] hover:text-[#E8EDF2]"
+            >
+              {copiedDigest ? <Check className="h-3 w-3 text-[#22C55E]" /> : <Copy className="h-3 w-3" />}
+              <span>{copiedDigest ? "Copied" : "Copy"}</span>
+            </button>
           </div>
-        </div>
+        </motion.div>
       ) : (
-      <div className="grid lg:grid-cols-12">
+      <motion.div
+        key={`${result.purchaseOrderNumber}-${result.decision}-${tolerancePct}-${result.executionMode}`}
+        initial={{ opacity: 0.72, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        className="grid lg:grid-cols-12"
+      >
         {/* Controls & Line Comparison */}
         <div className="min-w-0 p-6 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-4 pb-5">
@@ -413,7 +449,7 @@ export function ReconciliationPreview() {
                   setTolerancePct(val);
                   void runCheck(activePreset, val);
                 }}
-                className="min-h-[40px] rounded bg-[#0B0F14] px-3 py-1.5 text-xs font-medium text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
+                className="min-h-[40px] rounded-lg border border-[#26313B] bg-[#0B0F14] px-3 py-1.5 font-mono text-xs font-medium text-[#E8EDF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
               >
                 <option value={0}>0.00%</option>
                 <option value={0.5}>0.50%</option>
@@ -424,10 +460,36 @@ export function ReconciliationPreview() {
                 type="button"
                 disabled={loading}
                 onClick={() => void runCheck(activePreset, tolerancePct)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[#007A74] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#006863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#007A74] px-4 py-1.5 text-xs font-medium text-white transition-transform hover:bg-[#006863] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] disabled:opacity-50"
               >
                 <Play className="h-3.5 w-3.5" /> {loading ? "Evaluating..." : "Evaluate"}
               </button>
+            </div>
+          </div>
+
+          {/* Workflow Stage Progress Indicator */}
+          <div className="mb-4 grid grid-cols-3 gap-2 rounded-lg border border-[#26313B] bg-[#0B0F14] p-2.5 text-[11px]">
+            <div className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[#22C55E]" aria-hidden="true" />
+              <span className="font-semibold text-[#E8EDF2]">MATCHED</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  result.exceptions.length > 0 || result.totalVariance !== 0 ? "bg-[#F59E0B]" : "bg-[#26313B]"
+                }`}
+                aria-hidden="true"
+              />
+              <span className="font-semibold text-[#94A3B8]">VARIANCE</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  result.decision === "HOLD_FOR_HUMAN_APPROVAL" ? "bg-[#EF4444]" : "bg-[#22C55E]"
+                }`}
+                aria-hidden="true"
+              />
+              <span className="font-semibold text-[#94A3B8]">HUMAN REVIEW</span>
             </div>
           </div>
 
@@ -522,11 +584,28 @@ export function ReconciliationPreview() {
         </div>
 
         {/* Decision & SHA-256 Digest */}
-        <div className="min-w-0 flex flex-col justify-between bg-[#0B0F14] p-6 lg:col-span-4">
+        <div className="min-w-0 flex flex-col justify-between border-t border-[#26313B] bg-[#0B0F14] p-6 lg:col-span-4 lg:border-l lg:border-t-0">
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#94A3B8]">
-              Deterministic Verdict
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-[#94A3B8]">
+                Deterministic Verdict
+              </p>
+              <span
+                className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                  result.decision === "AUTO_APPROVE"
+                    ? "border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]"
+                    : result.decision === "APPROVE_WITHIN_TOLERANCE"
+                      ? "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]"
+                      : "border-[#EF4444]/40 bg-[#EF4444]/10 text-[#EF4444]"
+                }`}
+              >
+                {result.decision === "AUTO_APPROVE"
+                  ? "MATCHED"
+                  : result.decision === "APPROVE_WITHIN_TOLERANCE"
+                    ? "VARIANCE"
+                    : "HUMAN REVIEW"}
+              </span>
+            </div>
             <div className="mt-3 flex items-start gap-2">
               {result.decision === "AUTO_APPROVE" ? (
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#22C55E]" />
@@ -580,7 +659,7 @@ export function ReconciliationPreview() {
             )}
           </div>
 
-          <div className="mt-6 pt-4">
+          <div className="mt-6 border-t border-[#26313B] pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <p className="text-[#94A3B8]">
                 Audit Digest ({result.executionMode})
@@ -599,9 +678,20 @@ export function ReconciliationPreview() {
                   : "Local Preview"}
               </span>
             </div>
-            <p className="mt-1.5 break-all font-mono text-[11px] text-[#E8EDF2]">
-              {result.auditDigestSha256}
-            </p>
+            <div className="mt-2 flex items-start justify-between gap-2 rounded-lg border border-[#26313B] bg-[#141A20] p-2.5">
+              <p className="min-w-0 break-all font-mono text-[11px] text-[#E8EDF2]">
+                {result.auditDigestSha256}
+              </p>
+              <button
+                type="button"
+                onClick={() => handleCopyDigest(result.auditDigestSha256)}
+                aria-label="Copy SHA-256 digest"
+                className="inline-flex shrink-0 items-center gap-1 rounded border border-[#26313B] bg-[#0B0F14] px-2 py-1 text-[10px] font-medium text-[#94A3B8] hover:text-[#E8EDF2]"
+              >
+                {copiedDigest ? <Check className="h-3 w-3 text-[#22C55E]" /> : <Copy className="h-3 w-3" />}
+                <span>{copiedDigest ? "Copied" : "Copy"}</span>
+              </button>
+            </div>
             <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]" role="status" aria-live="polite">
               {result.executionMode === "RUST_ENGINE"
                 ? "Backend-verified execution: the server returned this result from the Rust reconciliation engine."
@@ -611,7 +701,7 @@ export function ReconciliationPreview() {
             </p>
           </div>
         </div>
-      </div>
+      </motion.div>
       )}
     </div>
   );

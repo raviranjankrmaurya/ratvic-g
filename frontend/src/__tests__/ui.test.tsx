@@ -59,6 +59,11 @@ import {
 } from "../lib/analytics";
 import { ProtectedEmail } from "../components/interactive/ProtectedEmail";
 import { CookieConsentBanner } from "../components/interactive/CookieConsentBanner";
+import { HeroWorkflowStage } from "../components/interactive/HeroWorkflowStage";
+import { DocumentWorkflowStage } from "../components/interactive/DocumentWorkflowStage";
+import { TrustArchitectureSection } from "../components/interactive/TrustArchitectureSection";
+import { CapabilityFlipCards } from "../components/interactive/CapabilityFlipCards";
+import { AnimatedHowItWorks } from "../components/interactive/AnimatedHowItWorks";
 import indexHtmlRaw from "../../index.html?raw";
 import sitemapXml from "../../public/sitemap.xml?raw";
 import publicRobots from "../../public/robots-public.txt?raw";
@@ -458,6 +463,37 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it("renders interactive landing workflow stages, trust architecture pillars, and accessible flip cards", () => {
+    cleanup();
+    const view = render(
+      <div>
+        <HeroWorkflowStage />
+        <DocumentWorkflowStage />
+        <TrustArchitectureSection />
+        <CapabilityFlipCards />
+        <AnimatedHowItWorks />
+      </div>
+    );
+
+    const container = within(view.container);
+    expect(container.getByText(/PO-2026-1042 ↔ INV-99813 ↔ GRN-8841/i)).toBeInTheDocument();
+    fireEvent.click(container.getByRole("tab", { name: /Human Approval/i }));
+    expect(container.getByText(/Stage 04: Human Approval/i)).toBeInTheDocument();
+
+    expect(
+      container.getByRole("heading", { name: "Built for Trust. Designed for Enterprise Operations." })
+    ).toBeInTheDocument();
+    expect(container.getByText(/PostgreSQL Tenant Isolation/i)).toBeInTheDocument();
+
+    const flipBtn = container.getByRole("button", { name: /Three-Way Matching:/i });
+    const initialPressed = flipBtn.getAttribute("aria-pressed");
+    fireEvent.click(flipBtn);
+    expect(flipBtn.getAttribute("aria-pressed")).toBe(initialPressed === "true" ? "false" : "true");
+
+    expect(container.getByText(/Upload business documents/i)).toBeInTheDocument();
+    expect(container.getByText(/Route exceptions for human review/i)).toBeInTheDocument();
   });
 });
 
@@ -872,5 +908,36 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it("renders interactive landing workflow stages, trust architecture pillars, and accessible flip cards", () => {
+    cleanup();
+    const view = render(
+      <div>
+        <HeroWorkflowStage />
+        <DocumentWorkflowStage />
+        <TrustArchitectureSection />
+        <CapabilityFlipCards />
+        <AnimatedHowItWorks />
+      </div>
+    );
+
+    const container = within(view.container);
+    expect(container.getByText(/PO-2026-1042 ↔ INV-99813 ↔ GRN-8841/i)).toBeInTheDocument();
+    fireEvent.click(container.getByRole("tab", { name: /Human Approval/i }));
+    expect(container.getByText(/Stage 04: Human Approval/i)).toBeInTheDocument();
+
+    expect(
+      container.getByRole("heading", { name: "Built for Trust. Designed for Enterprise Operations." })
+    ).toBeInTheDocument();
+    expect(container.getByText(/PostgreSQL Tenant Isolation/i)).toBeInTheDocument();
+
+    const flipBtn = container.getByRole("button", { name: /Three-Way Matching:/i });
+    const initialPressed = flipBtn.getAttribute("aria-pressed");
+    fireEvent.click(flipBtn);
+    expect(flipBtn.getAttribute("aria-pressed")).toBe(initialPressed === "true" ? "false" : "true");
+
+    expect(container.getByText(/Upload business documents/i)).toBeInTheDocument();
+    expect(container.getByText(/Route exceptions for human review/i)).toBeInTheDocument();
   });
 });

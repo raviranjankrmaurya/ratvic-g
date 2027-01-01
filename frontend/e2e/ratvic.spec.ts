@@ -173,6 +173,7 @@ test.describe("RATVIC Platform E2E", () => {
     await expect(page.getByRole("dialog", { name: "RATVIC AI Search" })).toBeHidden();
 
     for (const groupHeading of [
+      "Built for Trust. Designed for Enterprise Operations.",
       "Invoice & PO Reconciliation",
       "AI & Agent Engineering",
       "Document Intelligence & Reconciliation",
@@ -180,6 +181,15 @@ test.describe("RATVIC Platform E2E", () => {
     ]) {
       await expect(page.getByRole("heading", { name: groupHeading }).first()).toBeVisible();
     }
+
+    // Exercise interactive Hero workflow stage and selected 3D flip card
+    await page.getByRole("tab", { name: /Human Approval/i }).click();
+    await expect(page.getByText(/Stage 04: Human Approval/i)).toBeVisible();
+    const flipCard = page.getByRole("button", { name: /Three-Way Matching:/i });
+    await flipCard.scrollIntoViewIfNeeded();
+    const wasFlipped = await flipCard.getAttribute("aria-pressed");
+    await flipCard.click();
+    await expect(flipCard).toHaveAttribute("aria-pressed", wasFlipped === "true" ? "false" : "true");
 
     await expect(page.getByText("Interactive Demo — Sandbox Sample Data")).toBeVisible();
     await expect(page.getByText(/Custom integrations available based on project requirements/i)).toBeVisible();
