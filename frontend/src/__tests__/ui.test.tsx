@@ -60,9 +60,12 @@ import {
 import { ProtectedEmail } from "../components/interactive/ProtectedEmail";
 import { CookieConsentBanner } from "../components/interactive/CookieConsentBanner";
 import { HeroWorkflowStage } from "../components/interactive/HeroWorkflowStage";
+import { AnnouncementBar } from "../components/interactive/AnnouncementBar";
 import { DocumentWorkflowStage } from "../components/interactive/DocumentWorkflowStage";
+import { FeatureCarouselSection } from "../components/interactive/FeatureCarouselSection";
 import { TrustArchitectureSection } from "../components/interactive/TrustArchitectureSection";
 import { CapabilityFlipCards } from "../components/interactive/CapabilityFlipCards";
+import { SectorShowcaseCarousel } from "../components/interactive/SectorShowcaseCarousel";
 import { AnimatedHowItWorks } from "../components/interactive/AnimatedHowItWorks";
 import indexHtmlRaw from "../../index.html?raw";
 import sitemapXml from "../../public/sitemap.xml?raw";
@@ -468,13 +471,18 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
   it("renders interactive landing workflow stages, trust architecture pillars, and accessible flip cards", () => {
     cleanup();
     const view = render(
-      <div>
-        <HeroWorkflowStage />
-        <DocumentWorkflowStage />
-        <TrustArchitectureSection />
-        <CapabilityFlipCards />
-        <AnimatedHowItWorks />
-      </div>
+      <MemoryRouter>
+        <div>
+          <AnnouncementBar />
+          <HeroWorkflowStage />
+          <FeatureCarouselSection />
+          <DocumentWorkflowStage />
+          <TrustArchitectureSection />
+          <CapabilityFlipCards />
+          <SectorShowcaseCarousel title="Industries" allIndustriesLabel="View industries" />
+          <AnimatedHowItWorks />
+        </div>
+      </MemoryRouter>
     );
 
     const container = within(view.container);
@@ -482,16 +490,20 @@ describe("RATVIC Phase 2 Design System & Interactive Components", () => {
     fireEvent.click(container.getByRole("tab", { name: /Human Approval/i }));
     expect(container.getByText(/Stage 04: Human Approval/i)).toBeInTheDocument();
 
+    fireEvent.click(container.getByRole("button", { name: "Next platform feature" }));
+    expect(container.getByText(/Features engineered for financial verification/i)).toBeInTheDocument();
+
     expect(
       container.getByRole("heading", { name: "Built for Trust. Designed for Enterprise Operations." })
     ).toBeInTheDocument();
-    expect(container.getByText(/PostgreSQL Tenant Isolation/i)).toBeInTheDocument();
+    expect(container.getByText(/Tenant Isolation/i)).toBeInTheDocument();
 
     const flipBtn = container.getByRole("button", { name: /Three-Way Matching:/i });
     const initialPressed = flipBtn.getAttribute("aria-pressed");
     fireEvent.click(flipBtn);
     expect(flipBtn.getAttribute("aria-pressed")).toBe(initialPressed === "true" ? "false" : "true");
 
+    expect(container.getByRole("heading", { name: "Manufacturing" })).toBeInTheDocument();
     expect(container.getByText(/Upload business documents/i)).toBeInTheDocument();
     expect(container.getByText(/Route exceptions for human review/i)).toBeInTheDocument();
   });
@@ -913,13 +925,18 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
   it("renders interactive landing workflow stages, trust architecture pillars, and accessible flip cards", () => {
     cleanup();
     const view = render(
-      <div>
-        <HeroWorkflowStage />
-        <DocumentWorkflowStage />
-        <TrustArchitectureSection />
-        <CapabilityFlipCards />
-        <AnimatedHowItWorks />
-      </div>
+      <MemoryRouter>
+        <div>
+          <AnnouncementBar />
+          <HeroWorkflowStage />
+          <FeatureCarouselSection />
+          <DocumentWorkflowStage />
+          <TrustArchitectureSection />
+          <CapabilityFlipCards />
+          <SectorShowcaseCarousel title="Industries" allIndustriesLabel="View industries" />
+          <AnimatedHowItWorks />
+        </div>
+      </MemoryRouter>
     );
 
     const container = within(view.container);
@@ -927,16 +944,20 @@ describe("RATVIC SEO, GEO/AEO & Crawler Policy", () => {
     fireEvent.click(container.getByRole("tab", { name: /Human Approval/i }));
     expect(container.getByText(/Stage 04: Human Approval/i)).toBeInTheDocument();
 
+    fireEvent.click(container.getByRole("button", { name: "Next platform feature" }));
+    expect(container.getByText(/Features engineered for financial verification/i)).toBeInTheDocument();
+
     expect(
       container.getByRole("heading", { name: "Built for Trust. Designed for Enterprise Operations." })
     ).toBeInTheDocument();
-    expect(container.getByText(/PostgreSQL Tenant Isolation/i)).toBeInTheDocument();
+    expect(container.getByText(/Tenant Isolation/i)).toBeInTheDocument();
 
     const flipBtn = container.getByRole("button", { name: /Three-Way Matching:/i });
     const initialPressed = flipBtn.getAttribute("aria-pressed");
     fireEvent.click(flipBtn);
     expect(flipBtn.getAttribute("aria-pressed")).toBe(initialPressed === "true" ? "false" : "true");
 
+    expect(container.getByRole("heading", { name: "Manufacturing" })).toBeInTheDocument();
     expect(container.getByText(/Upload business documents/i)).toBeInTheDocument();
     expect(container.getByText(/Route exceptions for human review/i)).toBeInTheDocument();
   });

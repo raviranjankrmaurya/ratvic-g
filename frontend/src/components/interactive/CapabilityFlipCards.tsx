@@ -123,9 +123,11 @@ export function CapabilityFlipCards() {
               type="button"
               onClick={() => toggleCard(card.id, isFlipped)}
               aria-pressed={isFlipped}
-              aria-label={`${card.title}: ${isFlipped ? "show overview" : "show workflow details"}`}
               className="group h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74]"
             >
+              <span className="sr-only">
+                {card.title}: {isFlipped ? "show overview" : "show workflow details"}
+              </span>
               {reducedMotion ? (
                 <div className="flex h-full flex-col justify-between rounded-xl border border-[#26313B] bg-[#0B0F14] p-5">
                   {isFlipped ? (
