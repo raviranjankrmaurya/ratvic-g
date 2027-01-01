@@ -92,7 +92,7 @@
 }
 
 .ratvic-reveal-section[data-visible="false"] {
-  opacity: 0.92;
+  opacity: 0.99;
   transform: translate3d(0, 10px, 0);
 }
 
@@ -243,41 +243,41 @@ html.light .ratvic-stage-cool {
     linear-gradient(135deg, #EEF4FF 0%, #F6F8FC 100%);
 }
 
-/* High-contrast semantic status pills for WCAG AA/AAA compliance in Dark & Light modes */
+/* High-contrast opaque semantic status pills for WCAG AA/AAA compliance in Dark & Light modes */
 .ratvic-pill-ok {
-  border-color: rgba(74, 222, 128, 0.45);
-  background-color: rgba(22, 101, 52, 0.28);
-  color: #86EFAC;
+  border-color: #166534 !important;
+  background-color: #052E16 !important;
+  color: #BBF7D0 !important;
 }
 
 .ratvic-pill-warn {
-  border-color: rgba(251, 191, 36, 0.45);
-  background-color: rgba(146, 64, 14, 0.28);
-  color: #FDE68A;
+  border-color: #92400E !important;
+  background-color: #422006 !important;
+  color: #FEF08A !important;
 }
 
 .ratvic-pill-hold {
-  border-color: rgba(248, 113, 113, 0.48);
-  background-color: rgba(153, 27, 27, 0.32);
-  color: #FECACA;
+  border-color: #991B1B !important;
+  background-color: #450A0A !important;
+  color: #FECACA !important;
 }
 
 html.light .ratvic-pill-ok {
-  border-color: #CEEAD6;
-  background-color: #E6F4EA;
-  color: #136C2E;
+  border-color: #CEEAD6 !important;
+  background-color: #E6F4EA !important;
+  color: #136C2E !important;
 }
 
 html.light .ratvic-pill-warn {
-  border-color: #FEEFC3;
-  background-color: #FEF7E0;
-  color: #8A4700;
+  border-color: #FEEFC3 !important;
+  background-color: #FEF7E0 !important;
+  color: #78350F !important;
 }
 
 html.light .ratvic-pill-hold {
-  border-color: #FAD2CF;
-  background-color: #FCE8E6;
-  color: #C5221F;
+  border-color: #FAD2CF !important;
+  background-color: #FCE8E6 !important;
+  color: #991B1B !important;
 }
 
 .ratvic-no-scrollbar {
