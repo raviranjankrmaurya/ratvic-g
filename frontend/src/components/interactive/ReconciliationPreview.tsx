@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Play, ShieldAlert, CheckCircle2, AlertTriangle, Layers, Copy, Check } from "lucide-react";
 import { api } from "../../lib/api";
 import type { BatchReconcileResponse, ReconcileRequest, ReconcileResponse } from "../../types/api";
@@ -333,14 +333,12 @@ export function ReconciliationPreview() {
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
       {batchResult ? (
         <motion.div
           key="batch-summary"
           initial={{ opacity: 0.72, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0.72 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           className="p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-4 pb-5">
@@ -421,8 +419,7 @@ export function ReconciliationPreview() {
         key={`${result.purchaseOrderNumber}-${result.decision}-${tolerancePct}-${result.executionMode}`}
         initial={{ opacity: 0.72, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0.72 }}
-        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
         className="grid lg:grid-cols-12"
       >
         {/* Controls & Line Comparison */}
@@ -706,7 +703,6 @@ export function ReconciliationPreview() {
         </div>
       </motion.div>
       )}
-      </AnimatePresence>
     </div>
   );
 }
