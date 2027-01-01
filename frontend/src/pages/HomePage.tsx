@@ -180,10 +180,10 @@ export default function HomePage() {
 
                   <div className="mt-5 overflow-hidden rounded-2xl bg-[#141A20] shadow-md ring-1 ring-[#26313B]">
                     <img
-                      src="/assets/images/human-audit-meeting.jpg"
-                      srcSet="/assets/images/human-audit-meeting-400.jpg 400w, /assets/images/human-audit-meeting.jpg 800w"
+                      src="/assets/images/sector-finance-treasury.jpg"
+                      srcSet="/assets/images/sector-finance-treasury-400.jpg 400w, /assets/images/sector-finance-treasury.jpg 800w"
                       sizes="(max-width: 1023px) 92vw, 44vw"
-                      alt="Finance managers reviewing purchase order tolerances together in a bright conference room"
+                      alt="Corporate finance and treasury operations team reviewing reconciled payables metrics"
                       width={800}
                       height={450}
                       loading="lazy"
