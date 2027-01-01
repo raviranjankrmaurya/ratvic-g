@@ -1,8 +1,7 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
 import { Link } from "react-router-dom";
-import { Cpu, GitBranch, LockKeyhole, Sparkles } from "lucide-react";
-import { ArrowRightIcon, CheckCircleIcon, ShieldCheckIcon } from "../../../packages/ui/src";
+import { ArrowRightIcon, CheckCircleIcon } from "../../../packages/ui/src";
 import { PublicLayout } from "../components/layout/PublicLayout";
 import { AnimatedHowItWorks } from "../components/interactive/AnimatedHowItWorks";
 import { AnnouncementBar } from "../components/interactive/AnnouncementBar";
@@ -59,7 +58,7 @@ export default function HomePage() {
     description:
       "RATVIC builds governed AI agents, document intelligence systems and enterprise workflow automation for finance, procurement and operations.",
     path: "/",
-    image: "/assets/images/hero-operations-facility.webp",
+    image: "/assets/images/hero-human-finance.jpg",
     imageAlt: "RATVIC AgentOS enterprise AI and workflow automation platform",
     jsonLd: [
       {
@@ -96,17 +95,14 @@ export default function HomePage() {
 
   return (
     <PublicLayout>
-      {/* 1. Dismissible Platform Announcement Strip */}
+      {/* 1. Compact Rotating Announcement Strip */}
       <AnnouncementBar />
 
-      {/* 2. Centered Enterprise Hero + 3-Column Visual Product Bento */}
+      {/* 2. Centered Editorial Hero + Auto-Sliding 3-Column Visual Bento */}
       <section className="bg-[#0B0F14] pb-16 pt-12 sm:pb-20 sm:pt-16 lg:pb-24 lg:pt-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mx-auto max-w-4xl text-center">
-            <p className="ratvic-hero-enter font-mono text-xs font-semibold uppercase tracking-wider text-[#007A74]">
-              RATVIC · Enterprise AI &amp; Automation Platform
-            </p>
-            <h1 className="ratvic-hero-enter mt-4 text-3xl font-semibold leading-[1.08] text-[#E8EDF2] sm:text-5xl lg:text-[54px]">
+            <h1 className="ratvic-hero-enter text-3xl font-semibold leading-[1.08] text-[#E8EDF2] sm:text-5xl lg:text-[54px]">
               <span className="text-[#007A74]">Meet RATVIC.</span> {copy.hero.title}
             </h1>
             <p className="ratvic-hero-enter-delay mx-auto mt-5 max-w-2xl text-base leading-relaxed text-[#94A3B8] sm:text-lg">
@@ -159,10 +155,10 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 3. BILL-Style Horizontal Features Carousel */}
+      {/* 3. Auto-Sliding Platform Features Carousel */}
       <FeatureCarouselSection />
 
-      {/* 4. Split Section 1: Animated Document Capture Stage */}
+      {/* 4. Split Section 1: Document Capture Stage with Human Photography */}
       <section className="bg-[#0B0F14] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <RevealSection>
@@ -171,65 +167,46 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 5. Split Section 2: Flagship Reconciliation Validate Stage + 3D Flip Cards */}
+      {/* 5. Split Section 2: Invoice & PO Reconciliation + Flip Cards */}
       <section className="bg-[#141A20] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <RevealSection>
             <div className="grid items-center gap-10 lg:grid-cols-12">
-              {/* Left Soft Tinted Validation Stage */}
               <div className="min-w-0 lg:col-span-6">
-                <div className="ratvic-stage-cool overflow-hidden rounded-2xl border border-[#26313B] p-5 sm:p-8">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#26313B] bg-[#141A20] px-3 py-1 text-xs font-semibold text-[#E8EDF2] shadow-sm">
-                      <ShieldCheckIcon size={14} weight="duotone" className="text-[#007A74]" />
-                      Validate
-                    </span>
-                    <span className="ratvic-pill-ok rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold">
-                      RUST_VERIFIED
-                    </span>
-                  </div>
+                <div className="ratvic-stage-cool overflow-hidden rounded-2xl p-5 sm:p-8 ring-1 ring-[#26313B]">
+                  <span className="inline-flex items-center rounded-full bg-[#141A20] px-3.5 py-1 text-xs font-semibold text-[#E8EDF2] shadow-sm">
+                    Validate
+                  </span>
 
-                  <div className="mt-5 overflow-hidden rounded-xl border border-[#26313B] bg-[#0B0F14] shadow-lg">
+                  <div className="mt-5 overflow-hidden rounded-2xl bg-[#141A20] shadow-md ring-1 ring-[#26313B]">
                     <img
-                      src="/assets/images/solution-reconciliation-photo.webp"
-                      srcSet="/assets/images/solution-reconciliation-photo-400.webp 400w, /assets/images/solution-reconciliation-photo.webp 800w"
+                      src="/assets/images/human-audit-meeting.jpg"
+                      srcSet="/assets/images/human-audit-meeting-400.jpg 400w, /assets/images/human-audit-meeting.jpg 800w"
                       sizes="(max-width: 1023px) 92vw, 44vw"
-                      alt="Invoice and purchase order reconciliation desk and deterministic audit flow"
+                      alt="Finance managers reviewing purchase order tolerances together in a bright conference room"
                       width={800}
                       height={450}
                       loading="lazy"
                       decoding="async"
-                      className="aspect-[16/9] h-auto w-full object-cover"
+                      className="aspect-[16/10] h-auto w-full object-cover"
                     />
-                    <div className="border-t border-[#26313B] bg-[#141A20] p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-mono font-semibold text-[#E8EDF2]">
-                          PO-2026-1042 ↔ INV-99813
-                        </span>
-                        <span className="font-mono font-semibold text-[#007A74]">0.50% Tolerance</span>
+                    <div className="grid grid-cols-2 gap-4 p-4 text-xs tabular-nums">
+                      <div>
+                        <p className="text-[11px] text-[#94A3B8]">Purchase Order Baseline</p>
+                        <p className="mt-0.5 font-semibold text-[#E8EDF2]">INR 148,798.00</p>
                       </div>
-                      <div className="mt-3 grid grid-cols-2 gap-3 text-xs tabular-nums">
-                        <div>
-                          <p className="text-[11px] text-[#94A3B8]">PO Grand Total</p>
-                          <p className="font-mono font-semibold text-[#E8EDF2]">INR 148,798.00</p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] text-[#94A3B8]">Invoice Grand Total</p>
-                          <p className="font-mono font-semibold text-[#E8EDF2]">INR 154,403.00</p>
-                        </div>
-                      </div>
-                      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#0B0F14]" aria-hidden="true">
-                        <div className="h-full w-4/5 rounded-full bg-[#007A74]" />
+                      <div>
+                        <p className="text-[11px] text-[#94A3B8]">Vendor Invoice Total</p>
+                        <p className="mt-0.5 font-semibold text-[#E8EDF2]">INR 154,403.00</p>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Right Reconciliation Narrative */}
               <div className="min-w-0 lg:col-span-6">
-                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#007A74]">
-                  Flagship Offering · RATVIC AgentOS
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#007A74]">
+                  Invoice &amp; PO Verification
                 </p>
                 <h2 className="mt-2.5 text-2xl font-semibold text-[#E8EDF2] sm:text-3xl">
                   {copy.sections.workbenchTitle}
@@ -276,71 +253,53 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 6. BILL-Style Dual 2-Column Platform & Integration Feature Cards */}
+      {/* 6. Dual 2-Column Platform & Integration Cards with Human Photography */}
       <section className="bg-[#0B0F14] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <RevealSection>
             <div className="grid gap-6 lg:grid-cols-2">
-              {/* Dual Card 1: AgentOS Platform with Orbit Overlay */}
-              <article className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-6 sm:p-8">
+              <article className="flex flex-col justify-between overflow-hidden rounded-2xl bg-[#141A20] p-6 ring-1 ring-[#26313B] sm:p-8">
                 <div>
-                  <div className="ratvic-media-surface relative aspect-[16/9] overflow-hidden rounded-xl border border-[#26313B]">
+                  <div className="relative aspect-[16/10] overflow-hidden rounded-xl bg-[#0B0F14]">
                     <img
-                      src="/assets/images/service-agents-photo.webp"
-                      srcSet="/assets/images/service-agents-photo-400.webp 400w, /assets/images/service-agents-photo.webp 800w"
+                      src="/assets/images/human-warehouse-tablet.jpg"
+                      srcSet="/assets/images/human-warehouse-tablet-400.jpg 400w, /assets/images/human-warehouse-tablet.jpg 800w"
                       sizes="(max-width: 1023px) 92vw, 44vw"
-                      alt="Optical verification nodes representing RATVIC AgentOS multi-stage pipeline"
+                      alt="Operations specialist verifying incoming purchase order deliveries on a tablet"
                       width={800}
-                      height={450}
+                      height={500}
                       loading="lazy"
                       decoding="async"
-                      className="h-full w-full object-cover opacity-80"
+                      className="h-full w-full object-cover"
                     />
+                    {/* Clean subtle orbit accent */}
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 flex items-center justify-center"
                     >
-                      <svg viewBox="0 0 240 240" className="ratvic-orbit-spin h-52 w-52 opacity-75">
+                      <svg viewBox="0 0 240 240" className="ratvic-orbit-spin h-48 w-48 opacity-45">
                         <circle
                           cx="120"
                           cy="120"
-                          r="70"
+                          r="78"
                           fill="none"
-                          stroke="#8AB4F8"
-                          strokeWidth="1"
+                          stroke="#FFFFFF"
+                          strokeWidth="1.25"
                           strokeDasharray="6 6"
                         />
-                        <circle
-                          cx="120"
-                          cy="120"
-                          r="102"
-                          fill="none"
-                          stroke="#007A74"
-                          strokeWidth="1"
-                          strokeOpacity="0.8"
-                        />
+                        <circle cx="120" cy="120" r="106" fill="none" stroke="#FFFFFF" strokeWidth="1" strokeOpacity="0.6" />
                       </svg>
-                    </div>
-                    <div className="pointer-events-none absolute inset-4 flex items-end justify-between">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#0B0F14]/80 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md">
-                        <Cpu className="h-3.5 w-3.5 text-[#8AB4F8]" aria-hidden="true" />
-                        Deterministic Guardrails
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#0B0F14]/80 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md">
-                        <Sparkles className="h-3.5 w-3.5 text-[#8AB4F8]" aria-hidden="true" />
-                        Schema Bounded
-                      </span>
                     </div>
                   </div>
 
-                  <p className="mt-6 font-mono text-xs font-semibold uppercase tracking-wider text-[#007A74]">
+                  <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-[#007A74]">
                     RATVIC AgentOS Platform
                   </p>
                   <h2 className="mt-2 text-2xl font-semibold text-[#E8EDF2]">
                     Unify document intelligence, rule verification, and human sign-off
                   </h2>
                   <p className="mt-3 text-sm leading-relaxed text-[#94A3B8]">
-                    Separate probabilistic parsing from deterministic arithmetic. RATVIC runs Java 21 orchestration alongside isolated Rust fixed-point verifiers and role-scoped review queues.
+                    Separate document parsing from deterministic arithmetic. Teams get clear exception queues while financial calculations remain exact and verifiable.
                   </p>
                 </div>
 
@@ -355,34 +314,23 @@ export default function HomePage() {
                 </div>
               </article>
 
-              {/* Dual Card 2: Enterprise REST & Scoped ERP Integrations */}
-              <article className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#26313B] bg-[#141A20] p-6 sm:p-8">
+              <article className="flex flex-col justify-between overflow-hidden rounded-2xl bg-[#141A20] p-6 ring-1 ring-[#26313B] sm:p-8">
                 <div>
-                  <div className="ratvic-media-surface relative aspect-[16/9] overflow-hidden rounded-xl border border-[#26313B]">
+                  <div className="relative aspect-[16/10] overflow-hidden rounded-xl bg-[#0B0F14]">
                     <img
-                      src="/assets/images/service-integration-photo.webp"
-                      srcSet="/assets/images/service-integration-photo-400.webp 400w, /assets/images/service-integration-photo.webp 800w"
+                      src="/assets/images/human-supply-chain-ops.jpg"
+                      srcSet="/assets/images/human-supply-chain-ops-400.jpg 400w, /assets/images/human-supply-chain-ops.jpg 800w"
                       sizes="(max-width: 1023px) 92vw, 44vw"
-                      alt="Enterprise server and API integration architecture corridor"
+                      alt="Supply chain coordinator managing global shipment manifests beside terminal windows"
                       width={800}
-                      height={450}
+                      height={500}
                       loading="lazy"
                       decoding="async"
-                      className="h-full w-full object-cover opacity-85"
+                      className="h-full w-full object-cover"
                     />
-                    <div className="pointer-events-none absolute inset-4 flex items-end justify-between">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#0B0F14]/80 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md">
-                        <GitBranch className="h-3.5 w-3.5 text-[#8AB4F8]" aria-hidden="true" />
-                        REST JSON &amp; Webhooks
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#0B0F14]/80 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md">
-                        <LockKeyhole className="h-3.5 w-3.5 text-[#8AB4F8]" aria-hidden="true" />
-                        PostgreSQL RLS
-                      </span>
-                    </div>
                   </div>
 
-                  <p className="mt-6 font-mono text-xs font-semibold uppercase tracking-wider text-[#007A74]">
+                  <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-[#007A74]">
                     Integration Architecture
                   </p>
                   <h2 className="mt-2 text-2xl font-semibold text-[#E8EDF2]">
@@ -408,11 +356,11 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 7. Interactive Deterministic Evaluator */}
+      {/* 7. Interactive Deterministic Sandbox */}
       <section id="reconciliation-sandbox" className="bg-[#141A20] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <RevealSection>
-            <div className="overflow-hidden rounded-2xl border border-[#26313B] bg-[#0B0F14]">
+            <div className="overflow-hidden rounded-2xl bg-[#0B0F14] ring-1 ring-[#26313B]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26313B] px-5 py-3">
                 <span className="text-xs font-semibold text-[#E8EDF2]">
                   Interactive Demo — Sandbox Sample Data
@@ -427,7 +375,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 8. How it works — Animated Five-Stage Workflow */}
+      {/* 8. Auto-Stepping Five-Stage Workflow */}
       <section className="bg-[#0B0F14] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <RevealSection>
@@ -436,7 +384,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 9. Core Capabilities Directory */}
+      {/* 9. Core Capabilities Index */}
       <section className="bg-[#141A20] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <RevealSection>
@@ -457,17 +405,17 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <div className="mt-10 grid gap-6 lg:grid-cols-3">
+            <div className="mt-10 grid gap-8 lg:grid-cols-3">
               {CAPABILITY_GROUPS.map((group) => (
                 <div
                   key={group.title}
-                  className="flex flex-col justify-between rounded-2xl border border-[#26313B] bg-[#0B0F14] p-6 transition-transform duration-300 hover:-translate-y-0.5 motion-reduce:transform-none"
+                  className="flex flex-col justify-between border-t-2 border-[#007A74] pt-5"
                 >
                   <div>
                     <h3 className="text-lg font-semibold text-[#E8EDF2]">{group.title}</h3>
                     <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8]">{group.summary}</p>
                   </div>
-                  <ul className="mt-6 space-y-2 border-t border-[#26313B] pt-4 text-xs">
+                  <ul className="mt-5 space-y-2 text-xs">
                     {group.links.map((lnk) => (
                       <li key={lnk.to}>
                         <Link
@@ -487,41 +435,33 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 10. BILL-Style Peeking Sector Architecture Carousel */}
+      {/* 10. Auto-Sliding Human & Sector Showcase */}
       <SectorShowcaseCarousel
         title={copy.sections.industriesTitle}
         allIndustriesLabel={copy.sections.allIndustries}
       />
 
-      {/* 11. BILL-Style Capability Marquee & Asymmetric Architectural Guarantees */}
+      {/* 11. Continuous Marquee & Asymmetric Trust Guarantees */}
       <TrustArchitectureSection />
 
-      {/* 12. BILL-Style 60/40 Image + Closing Consultation CTA */}
+      {/* 12. 60/40 Team Photography + Closing CTA (BILL Closing Section Style) */}
       <section className="bg-[#0B0F14] py-16 sm:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <RevealSection>
             <div className="grid items-center gap-10 lg:grid-cols-12">
               <div className="min-w-0 lg:col-span-6">
-                <div className="ratvic-media-surface relative overflow-hidden rounded-2xl border border-[#26313B] shadow-md">
+                <div className="overflow-hidden rounded-2xl bg-[#141A20] shadow-md ring-1 ring-[#26313B]">
                   <img
-                    src="/assets/images/service-governance-photo.webp"
-                    srcSet="/assets/images/service-governance-photo-400.webp 400w, /assets/images/service-governance-photo.webp 800w"
+                    src="/assets/images/hero-human-collaboration.jpg"
+                    srcSet="/assets/images/hero-human-collaboration-400.jpg 400w, /assets/images/hero-human-collaboration.jpg 800w"
                     sizes="(max-width: 1023px) 92vw, 48vw"
-                    alt="Precision mechanical governance assembly representing deterministic RATVIC verification controls"
+                    alt="Finance and procurement teammates collaborating around a laptop in a sunlit office"
                     width={800}
                     height={450}
                     loading="lazy"
                     decoding="async"
                     className="aspect-[16/10] h-auto w-full object-cover"
                   />
-                  <div className="pointer-events-none absolute inset-x-4 bottom-4 flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded-full border border-white/25 bg-[#0B0F14]/80 px-3 py-1 font-mono text-[11px] font-medium text-white backdrop-blur-md">
-                      SHA-256 Digest · PostgreSQL RLS
-                    </span>
-                    <span className="rounded-full border border-white/25 bg-[#0B0F14]/80 px-3 py-1 font-mono text-[11px] font-medium text-[#8AB4F8] backdrop-blur-md">
-                      Human Approval Enforced
-                    </span>
-                  </div>
                 </div>
               </div>
 

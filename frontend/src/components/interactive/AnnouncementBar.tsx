@@ -1,37 +1,44 @@
 // Copyright (c) 2026 Raviranjan Kumar (RATVIC). All rights reserved.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Sparkles, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
 const ANNOUNCEMENTS = [
   {
     id: "reconciliation",
-    text: "Deterministic 2-way & 3-way invoice matching powered by isolated Rust fixed-point arithmetic.",
+    text: "Automate two-way and three-way invoice matching with exact decimal checks and human approval.",
     actionLabel: "Explore Reconciliation",
     to: "/solutions/invoice-po-reconciliation",
   },
   {
     id: "governance",
-    text: "Role-scoped human approval queues with PostgreSQL Row-Level Security & SHA-256 digests.",
-    actionLabel: "View Governance",
+    text: "Keep finance sign-off authority in place with role-scoped exception queues and tenant isolation.",
+    actionLabel: "View Approval Workflows",
     to: "/solutions/approval-workflows",
   },
   {
     id: "integration",
-    text: "REST ingestion APIs and scoped ERP adapters tailored to finance and procurement teams.",
+    text: "Connect existing ERP ledgers, REST APIs, and accounting workflows scoped to your team.",
     actionLabel: "Book a Consultation",
     to: "/book-consultation",
   },
 ];
 
 /**
- * Compact BILL-inspired announcement carousel bar below the main navigation bar.
- * Dismissible and keyboard-navigable; switches purely across verified RATVIC capabilities.
+ * Compact announcement bar below navigation with gentle auto-rotation and manual controls.
  */
 export function AnnouncementBar() {
   const [index, setIndex] = useState(0);
   const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      setIndex((i) => (i + 1) % ANNOUNCEMENTS.length);
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, []);
 
   if (dismissed) return null;
 
@@ -52,7 +59,6 @@ export function AnnouncementBar() {
         </button>
 
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center">
-          <Sparkles className="hidden h-3.5 w-3.5 shrink-0 text-[#007A74] sm:inline-block" aria-hidden="true" />
           <span className="truncate font-medium text-[#E8EDF2]">{item.text}</span>
           <Link
             to={item.to}
