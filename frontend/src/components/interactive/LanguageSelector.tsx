@@ -42,7 +42,7 @@ export function LanguageSelector({ align = "right" }: { align?: "left" | "right"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Language: ${localeOption.label}`}
+        aria-label={`Language: ${localeOption.label} (${localeOption.shortLabel})`}
         className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-full border border-[#26313B] bg-[#141A20] px-2.5 py-1.5 text-xs font-medium text-[#E8EDF2] transition-colors hover:bg-[#1B232B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007A74] xl:gap-1.5 xl:px-3"
       >
         <Languages className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" strokeWidth={1.75} />

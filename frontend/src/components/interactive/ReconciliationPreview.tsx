@@ -593,10 +593,10 @@ export function ReconciliationPreview() {
               <span
                 className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${
                   result.decision === "AUTO_APPROVE"
-                    ? "border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]"
+                    ? "ratvic-pill-ok"
                     : result.decision === "APPROVE_WITHIN_TOLERANCE"
-                      ? "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]"
-                      : "border-[#EF4444]/40 bg-[#EF4444]/10 text-[#EF4444]"
+                      ? "ratvic-pill-warn"
+                      : "ratvic-pill-hold"
                 }`}
               >
                 {result.decision === "AUTO_APPROVE"
