@@ -3,8 +3,12 @@
 package in.ratvic.service;
 
 import in.ratvic.service.StructuredExtractionQueueService.ClaimedJob;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -16,6 +20,8 @@ public class StructuredDocumentExtractionWorker {
     private final StructuredDocumentExtractionService extractor;
     private final boolean enabled;
     private final int batchSize;
+    private final AtomicBoolean pollInFlight = new AtomicBoolean(false);
+    private Executor workerTaskExecutor;
 
     public StructuredDocumentExtractionWorker(StructuredExtractionQueueService queue,
             StructuredDocumentExtractionService extractor,
@@ -27,10 +33,30 @@ public class StructuredDocumentExtractionWorker {
         this.batchSize = Math.max(1, Math.min(batchSize, 2));
     }
 
+    @Autowired(required = false)
+    public void setWorkerTaskExecutor(@Qualifier("workerTaskExecutor") Executor workerTaskExecutor) {
+        this.workerTaskExecutor = workerTaskExecutor;
+    }
+
     @Scheduled(fixedDelayString = "${RATVIC_STRUCTURED_EXTRACTION_POLL_MS:10000}",
             initialDelayString = "${RATVIC_STRUCTURED_EXTRACTION_INITIAL_DELAY_MS:30000}")
     public void poll() {
         if (!enabled) return;
+        if (workerTaskExecutor != null) {
+            if (!pollInFlight.compareAndSet(false, true)) return;
+            workerTaskExecutor.execute(() -> {
+                try {
+                    runBatch();
+                } finally {
+                    pollInFlight.set(false);
+                }
+            });
+            return;
+        }
+        runBatch();
+    }
+
+    private void runBatch() {
         for (int i = 0; i < batchSize; i++) {
             var claimed = queue.claimNext();
             if (claimed.isEmpty()) return;

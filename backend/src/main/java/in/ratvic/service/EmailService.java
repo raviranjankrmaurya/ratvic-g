@@ -8,6 +8,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -25,6 +26,7 @@ public class EmailService {
         this.restClient = builder.baseUrl(properties.getResend().getBaseUrl()).build();
     }
 
+    @Async("emailTaskExecutor")
     public void sendVerificationOtpAndLink(String toEmail, String fullName, String otpCode, String rawToken) {
         String verifyUrl = properties.getFrontendUrl() + "/verify-email?token=" + rawToken;
         String subject = "Verify your RATVIC workspace email";
@@ -39,6 +41,7 @@ public class EmailService {
         dispatch(toEmail, subject, wrapBrandedEmail(body), "OTP_DISPATCH");
     }
 
+    @Async("emailTaskExecutor")
     public void sendEmailChangeOtpAndLink(String toEmail, String fullName, String otpCode, String rawToken) {
         String confirmUrl = properties.getFrontendUrl() + "/verify-email?mode=email-change&token=" + rawToken;
         String subject = "Confirm your new RATVIC account email";
@@ -53,6 +56,7 @@ public class EmailService {
         dispatch(toEmail, subject, wrapBrandedEmail(body), "EMAIL_CHANGE_OTP_DISPATCH");
     }
 
+    @Async("emailTaskExecutor")
     public void sendPasswordResetOtpAndLink(String toEmail, String fullName, String otpCode, String rawToken) {
         String resetUrl = properties.getFrontendUrl() + "/reset-password?token=" + rawToken;
         String subject = "Reset your RATVIC password";
@@ -69,6 +73,7 @@ public class EmailService {
         dispatch(toEmail, subject, wrapBrandedEmail(body), "PASSWORD_RESET_DISPATCH");
     }
 
+    @Async("emailTaskExecutor")
     public void sendPasswordResetEmail(String toEmail, String fullName, String rawToken) {
         String resetUrl = properties.getFrontendUrl() + "/reset-password?token=" + rawToken;
         String subject = "Reset your RATVIC password";
@@ -124,6 +129,7 @@ public class EmailService {
         return dispatchDetailed(toEmail, subject, wrapBrandedEmail(body), plainText, "WELCOME_EMAIL");
     }
 
+    @Async("emailTaskExecutor")
     public void sendLeadNotification(String subject, String summaryBody) {
         String notifyTo = properties.getResend().getNotifyEmail();
         String body = """

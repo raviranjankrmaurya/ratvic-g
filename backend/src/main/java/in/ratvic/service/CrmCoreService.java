@@ -890,10 +890,7 @@ public class CrmCoreService {
         out.put("proposals", proposals);
         out.put("activities", activities);
         out.put("tasks", tasks);
-        out.put("auditLogs", auditLogRepo.findAll().stream()
-                .filter(a -> companyId.toString().equals(a.getResourceId()))
-                .limit(25)
-                .toList());
+        out.put("auditLogs", auditLogRepo.findTop25ByResourceIdOrderByCreatedAtDesc(companyId.toString()));
         out.put("stats", Map.of(
                 "contactsCount", contacts.size(),
                 "dealsCount", deals.size(),

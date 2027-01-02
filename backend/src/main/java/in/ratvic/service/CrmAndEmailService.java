@@ -954,8 +954,10 @@ public class CrmAndEmailService {
         boolean webhookConfigured = webhookSecret != null && !webhookSecret.isBlank();
 
         Map<String, Long> statusCounts = new LinkedHashMap<>();
-        for (EmailDeliveryEntity d : deliveryRepo.findAll()) {
-            statusCounts.merge(d.getStatus(), 1L, Long::sum);
+        for (Object[] row : deliveryRepo.countGroupedByStatus()) {
+            if (row != null && row.length >= 2 && row[0] != null) {
+                statusCounts.put(String.valueOf(row[0]), ((Number) row[1]).longValue());
+            }
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("resendConfigured", resendConfigured);

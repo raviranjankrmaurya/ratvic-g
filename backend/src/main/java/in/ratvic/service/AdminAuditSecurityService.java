@@ -90,7 +90,7 @@ public class AdminAuditSecurityService {
             int size) {
         return queryLedger(
                 q, eventType, outcome, severity, organizationId, actorEmail, fromDate, toDate,
-                page, size, 0, DEFAULT_ALERT_PAGE_SIZE, null);
+                page, size, 0, DEFAULT_ALERT_PAGE_SIZE, null, null, null, null, null);
     }
 
     @Transactional(readOnly = true)
@@ -108,6 +108,30 @@ public class AdminAuditSecurityService {
             int alertPage,
             int alertSize,
             String alertStatus) {
+        return queryLedger(
+                q, eventType, outcome, severity, organizationId, actorEmail, fromDate, toDate,
+                page, size, alertPage, alertSize, alertStatus, null, null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> queryLedger(
+            String q,
+            String eventType,
+            String outcome,
+            String severity,
+            UUID organizationId,
+            String actorEmail,
+            Instant fromDate,
+            Instant toDate,
+            int page,
+            int size,
+            int alertPage,
+            int alertSize,
+            String alertStatus,
+            Instant cursorCreatedAt,
+            UUID cursorId,
+            Instant alertCursorCreatedAt,
+            UUID alertCursorId) {
         enableAdminBypass();
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(100, size));
@@ -130,7 +154,9 @@ public class AdminAuditSecurityService {
         long criticalCount = ((Number) counts.get("critical_count")).longValue();
         long highCount = ((Number) counts.get("high_count")).longValue();
 
-        List<Map<String, Object>> pageItems = queryAuditRows(filter, safeSize, (long) safePage * safeSize);
+        List<Map<String, Object>> pageItems = (cursorCreatedAt != null && cursorId != null)
+                ? queryAuditRowsKeyset(filter, safeSize, cursorCreatedAt, cursorId)
+                : queryAuditRows(filter, safeSize, (long) safePage * safeSize);
 
         StringBuilder alertScopeWhere = new StringBuilder(" WHERE 1=1 ");
         List<Object> alertCountParams = new ArrayList<>();
@@ -170,8 +196,21 @@ public class AdminAuditSecurityService {
         long openCriticalAlerts = ((Number) alertCounts.get("open_critical_alerts_count")).longValue();
         long alertsFilteredCount = ((Number) alertCounts.get("filtered_alerts_count")).longValue();
 
-        List<Map<String, Object>> alerts = queryBoundedSecurityAlerts(
-                organizationId, normalizedAlertStatus, safeAlertSize, (long) safeAlertPage * safeAlertSize);
+        List<Map<String, Object>> alerts = (alertCursorCreatedAt != null && alertCursorId != null)
+                ? queryBoundedSecurityAlertsKeyset(organizationId, normalizedAlertStatus, safeAlertSize, alertCursorCreatedAt, alertCursorId)
+                : queryBoundedSecurityAlerts(organizationId, normalizedAlertStatus, safeAlertSize, (long) safeAlertPage * safeAlertSize);
+
+        Instant nextCursorCreatedAt = pageItems.isEmpty() ? null : (Instant) pageItems.get(pageItems.size() - 1).get("createdAt");
+        UUID nextCursorId = pageItems.isEmpty() ? null : (UUID) pageItems.get(pageItems.size() - 1).get("id");
+        boolean hasMore = (cursorCreatedAt != null && cursorId != null)
+                ? pageItems.size() == safeSize
+                : ((long) safePage + 1) * safeSize < totalCount;
+
+        Instant nextAlertCursorCreatedAt = alerts.isEmpty() ? null : (Instant) alerts.get(alerts.size() - 1).get("createdAt");
+        UUID nextAlertCursorId = alerts.isEmpty() ? null : (UUID) alerts.get(alerts.size() - 1).get("id");
+        boolean alertHasMore = (alertCursorCreatedAt != null && alertCursorId != null)
+                ? alerts.size() == safeAlertSize
+                : ((long) safeAlertPage + 1) * safeAlertSize < alertsFilteredCount;
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("items", pageItems);
@@ -179,6 +218,9 @@ public class AdminAuditSecurityService {
         response.put("page", safePage);
         response.put("size", safeSize);
         response.put("totalPages", totalCount == 0 ? 0 : (long) Math.ceil((double) totalCount / safeSize));
+        response.put("nextCursorCreatedAt", hasMore ? nextCursorCreatedAt : null);
+        response.put("nextCursorId", hasMore ? nextCursorId : null);
+        response.put("hasMore", hasMore);
         response.put("openAlertsCount", openAlerts);
         response.put("criticalAlertsCount", criticalAlerts);
         response.put("openCriticalAlertsCount", openCriticalAlerts);
@@ -187,12 +229,65 @@ public class AdminAuditSecurityService {
         response.put("alertPage", safeAlertPage);
         response.put("alertSize", safeAlertSize);
         response.put("alertTotalPages", alertsFilteredCount == 0 ? 0 : (long) Math.ceil((double) alertsFilteredCount / safeAlertSize));
+        response.put("alertNextCursorCreatedAt", alertHasMore ? nextAlertCursorCreatedAt : null);
+        response.put("alertNextCursorId", alertHasMore ? nextAlertCursorId : null);
+        response.put("alertHasMore", alertHasMore);
         response.put("maxAlertPageSize", MAX_ALERT_PAGE_SIZE);
         response.put("criticalEventsCount", criticalCount);
         response.put("highSeverityEventsCount", highCount);
         response.put("ledgerGuaranteeNote", "PostgreSQL append-only operational audit ledger (non-destructive; no cryptographic notarization claimed).");
         response.put("alerts", alerts);
         return response;
+    }
+
+    private List<Map<String, Object>> queryBoundedSecurityAlertsKeyset(
+            UUID organizationId,
+            String alertStatus,
+            int limit,
+            Instant cursorCreatedAt,
+            UUID cursorId) {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        List<Object> params = new ArrayList<>();
+        if (organizationId != null) {
+            where.append(" AND sa.organization_id = ? ");
+            params.add(organizationId);
+        }
+        if (alertStatus != null) {
+            where.append(" AND UPPER(sa.status) = ? ");
+            params.add(alertStatus);
+        }
+        where.append(" AND (sa.created_at, sa.id) < (?, ?) ");
+        params.add(Timestamp.from(cursorCreatedAt));
+        params.add(cursorId);
+        params.add(limit);
+
+        String sql = """
+                SELECT sa.id,
+                       sa.audit_log_id,
+                       sa.alert_type,
+                       COALESCE(NULLIF(sa.severity, ''), 'MEDIUM') AS severity,
+                       sa.status,
+                       sa.organization_id,
+                       sa.actor_email,
+                       sa.summary,
+                       sa.details_json::text AS details_json_text,
+                       sa.acknowledged_by_email,
+                       sa.acknowledged_at,
+                       sa.resolved_by_email,
+                       sa.resolved_at,
+                       sa.resolution_note,
+                       sa.dedup_key,
+                       sa.occurrence_count,
+                       sa.first_seen_at,
+                       sa.last_seen_at,
+                       sa.created_at,
+                       sa.updated_at
+                FROM security_alerts sa
+                """ + where + """
+                ORDER BY sa.created_at DESC, sa.id DESC
+                LIMIT ?
+                """;
+        return mapSecurityAlertRows(sql, params);
     }
 
     private List<Map<String, Object>> queryBoundedSecurityAlerts(
@@ -239,6 +334,10 @@ public class AdminAuditSecurityService {
                 ORDER BY sa.created_at DESC, sa.id DESC
                 LIMIT ? OFFSET ?
                 """;
+        return mapSecurityAlertRows(sql, params);
+    }
+
+    private List<Map<String, Object>> mapSecurityAlertRows(String sql, List<Object> params) {
 
         return jdbcTemplate.query(sql, (rs, rowNum) -> {
             Map<String, Object> alert = new LinkedHashMap<>();
@@ -319,6 +418,42 @@ public class AdminAuditSecurityService {
         return sb.toString();
     }
 
+    private List<Map<String, Object>> queryAuditRowsKeyset(
+            SqlFilter filter,
+            int limit,
+            Instant cursorCreatedAt,
+            UUID cursorId) {
+        List<Object> pageParams = new ArrayList<>(filter.params());
+        pageParams.add(Timestamp.from(cursorCreatedAt));
+        pageParams.add(cursorId);
+        pageParams.add(limit);
+
+        String sql = """
+                SELECT a.id,
+                       a.organization_id,
+                       o.name AS organization_name,
+                       a.actor_user_id,
+                       COALESCE(NULLIF(a.actor_email, ''), u.email) AS resolved_actor_email,
+                       a.event_type,
+                       a.resource_type,
+                       a.resource_id,
+                       a.outcome,
+                       COALESCE(NULLIF(a.severity, ''), 'INFO') AS severity,
+                       a.ip_address,
+                       a.correlation_id,
+                       a.metadata_json::text AS metadata_json_text,
+                       a.created_at
+                FROM audit_logs a
+                LEFT JOIN organizations o ON o.id = a.organization_id
+                LEFT JOIN users u ON u.id = a.actor_user_id
+                """ + filter.whereClause() + """
+                  AND (a.created_at, a.id) < (?, ?)
+                ORDER BY a.created_at DESC, a.id DESC
+                LIMIT ?
+                """;
+        return mapAuditRows(sql, pageParams);
+    }
+
     private List<Map<String, Object>> queryAuditRows(SqlFilter filter, int limit, long offset) {
         List<Object> pageParams = new ArrayList<>(filter.params());
         pageParams.add(limit);
@@ -346,6 +481,10 @@ public class AdminAuditSecurityService {
                 ORDER BY a.created_at DESC, a.id DESC
                 LIMIT ? OFFSET ?
                 """;
+        return mapAuditRows(sql, pageParams);
+    }
+
+    private List<Map<String, Object>> mapAuditRows(String sql, List<Object> pageParams) {
 
         return jdbcTemplate.query(sql, (rs, rowNum) -> {
             Map<String, Object> item = new LinkedHashMap<>();

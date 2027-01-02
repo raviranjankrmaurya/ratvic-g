@@ -17,6 +17,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1805,21 +1807,32 @@ public class CustomerAppService {
         return auditLogRepo.findTop100ByOrganizationIdOrderByCreatedAtDesc(orgId);
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> listMembers(UUID userId) {
         UUID orgId = tenantContext.resolveAndBindOrganization(userId);
         List<OrganizationMemberEntity> members = memberRepo.findByOrganizationId(orgId);
-        List<Map<String, Object>> out = new ArrayList<>();
+        if (members.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> memberUserIds = members.stream()
+                .map(OrganizationMemberEntity::getUserId)
+                .collect(Collectors.toSet());
+        Map<UUID, UserEntity> usersById = userRepo.findAllByIdIn(memberUserIds).stream()
+                .collect(Collectors.toMap(UserEntity::getId, Function.identity()));
+        List<Map<String, Object>> out = new ArrayList<>(members.size());
         for (OrganizationMemberEntity m : members) {
-            userRepo.findById(m.getUserId()).ifPresent(u -> out.add(Map.of(
-                    "userId", u.getId(),
-                    "email", u.getEmail(),
-                    "fullName", u.getFullName(),
-                    "memberRole", m.getMemberRole(),
-                    "memberStatus", m.getMemberStatus() != null ? m.getMemberStatus() : "ACTIVE",
-                    "accountStatus", u.getAccountStatus(),
-                    "createdAt", m.getCreatedAt()
-            )));
+            UserEntity u = usersById.get(m.getUserId());
+            if (u != null) {
+                out.add(Map.of(
+                        "userId", u.getId(),
+                        "email", u.getEmail(),
+                        "fullName", u.getFullName(),
+                        "memberRole", m.getMemberRole(),
+                        "memberStatus", m.getMemberStatus() != null ? m.getMemberStatus() : "ACTIVE",
+                        "accountStatus", u.getAccountStatus(),
+                        "createdAt", m.getCreatedAt()
+                ));
+            }
         }
         return out;
     }

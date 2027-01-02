@@ -5,6 +5,8 @@ spring:
       minimum-idle: 1
   jpa:
     show-sql: false
+  cache:
+    type: simple
   autoconfigure:
     exclude:
       - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration

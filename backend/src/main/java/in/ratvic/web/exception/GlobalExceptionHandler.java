@@ -76,7 +76,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> handleMaxUpload(MaxUploadSizeExceededException ex) {
-        return build(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "Uploaded file exceeds the 10 MB maximum limit.", null);
+        return build(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "Uploaded file exceeds the 12 MB maximum limit.", null);
     }
 
     @ExceptionHandler(Exception.class)
@@ -95,6 +95,10 @@ public class GlobalExceptionHandler {
         body.put("status", status.value());
         body.put("code", code);
         body.put("message", message);
+        String correlationId = org.slf4j.MDC.get("correlationId");
+        if (correlationId != null && !correlationId.isBlank()) {
+            body.put("correlationId", correlationId);
+        }
         if (fieldErrors != null && !fieldErrors.isEmpty()) {
             body.put("fieldErrors", fieldErrors);
         }

@@ -4,8 +4,12 @@ package in.ratvic.service;
 
 import in.ratvic.service.DocumentExtractionQueueService.ClaimedJob;
 import in.ratvic.service.DocumentExtractionQueueService.SourceDocument;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -18,6 +22,8 @@ public class DocumentExtractionWorker {
     private final DocumentExtractionRouterService router;
     private final boolean enabled;
     private final int batchSize;
+    private final AtomicBoolean pollInFlight = new AtomicBoolean(false);
+    private Executor workerTaskExecutor;
 
     public DocumentExtractionWorker(
             DocumentExtractionQueueService queue,
@@ -30,10 +36,30 @@ public class DocumentExtractionWorker {
         this.batchSize = Math.max(1, Math.min(batchSize, 5));
     }
 
+    @Autowired(required = false)
+    public void setWorkerTaskExecutor(@Qualifier("workerTaskExecutor") Executor workerTaskExecutor) {
+        this.workerTaskExecutor = workerTaskExecutor;
+    }
+
     @Scheduled(fixedDelayString = "${RATVIC_DOCUMENT_EXTRACTION_POLL_MS:5000}",
             initialDelayString = "${RATVIC_DOCUMENT_EXTRACTION_INITIAL_DELAY_MS:15000}")
     public void poll() {
         if (!enabled) return;
+        if (workerTaskExecutor != null) {
+            if (!pollInFlight.compareAndSet(false, true)) return;
+            workerTaskExecutor.execute(() -> {
+                try {
+                    runBatch();
+                } finally {
+                    pollInFlight.set(false);
+                }
+            });
+            return;
+        }
+        runBatch();
+    }
+
+    private void runBatch() {
         for (int i = 0; i < batchSize; i++) {
             var claimed = queue.claimNext();
             if (claimed.isEmpty()) return;
