@@ -11,6 +11,9 @@ server:
 spring:
   application:
     name: ratvic-backend
+  threads:
+    virtual:
+      enabled: ${VIRTUAL_THREADS_ENABLED:true}
   lifecycle:
     timeout-per-shutdown-phase: 20s
   servlet:
@@ -22,6 +25,25 @@ spring:
     username: ${DATABASE_USERNAME:ratvic}
     password: ${DATABASE_PASSWORD:ratvic_dev_password}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: RatvicHikariPool
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: ${DB_POOL_CONN_TIMEOUT_MS:5000}
+      idle-timeout: ${DB_POOL_IDLE_TIMEOUT_MS:120000}
+      max-lifetime: ${DB_POOL_MAX_LIFETIME_MS:240000}
+      keepalive-time: ${DB_POOL_KEEPALIVE_MS:60000}
+      leak-detection-threshold: ${DB_POOL_LEAK_DETECTION_MS:15000}
+      data-source-properties:
+        prepareThreshold: 5
+        preparedStatementCacheQueries: 256
+        preparedStatementCacheSizeMiB: 5
+  cache:
+    type: ${CACHE_TYPE:redis}
+    redis:
+      time-to-live: 300000
+      use-key-prefix: true
+      key-prefix: "ratvic:cache:"
   jpa:
     hibernate:
       ddl-auto: validate

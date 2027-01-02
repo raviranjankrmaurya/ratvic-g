@@ -8,6 +8,7 @@ import in.ratvic.web.exception.ApiException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,6 +65,7 @@ public class AdminCmsService {
         return out;
     }
 
+    @CacheEvict(cacheNames = "cms_catalog", allEntries = true)
     @Transactional
     public ArticleEntity createArticle(UUID actorUserId, String actorEmail, Map<String, Object> body, String ip) {
         String title = String.valueOf(body.getOrDefault("title", "RATVIC Technical Note")).trim();
@@ -110,6 +112,7 @@ public class AdminCmsService {
         return article;
     }
 
+    @CacheEvict(cacheNames = "cms_catalog", allEntries = true)
     @Transactional
     public ArticleEntity updateArticle(UUID actorUserId, String actorEmail, UUID id, Map<String, Object> body, String ip) {
         ArticleEntity article = articleRepo.findById(id)
@@ -163,6 +166,7 @@ public class AdminCmsService {
         return article;
     }
 
+    @CacheEvict(cacheNames = "cms_catalog", allEntries = true)
     @Transactional
     public ArticleEntity transitionArticleStatus(UUID actorUserId, String actorEmail, UUID id, String status, String scheduledFor, String ip) {
         ArticleEntity article = articleRepo.findById(id)
@@ -189,6 +193,7 @@ public class AdminCmsService {
         return Map.of("sanitizedHtml", safeHtml, "wordCount", markdown == null || markdown.isBlank() ? 0 : markdown.trim().split("\\s+").length);
     }
 
+    @CacheEvict(cacheNames = "cms_catalog", allEntries = true)
     @Transactional
     public ServiceEntity updateServiceCatalogItem(UUID actorUserId, String actorEmail, UUID id, Map<String, Object> body, String ip) {
         ServiceEntity svc = serviceRepo.findById(id)
@@ -226,6 +231,7 @@ public class AdminCmsService {
         return svc;
     }
 
+    @CacheEvict(cacheNames = "cms_catalog", allEntries = true)
     @Transactional
     public SolutionEntity updateSolutionCatalogItem(UUID actorUserId, String actorEmail, UUID id, Map<String, Object> body, String ip) {
         SolutionEntity sol = solutionRepo.findById(id)
@@ -260,6 +266,7 @@ public class AdminCmsService {
         return sol;
     }
 
+    @CacheEvict(cacheNames = "cms_catalog", allEntries = true)
     @Transactional
     public IndustryEntity updateIndustryCatalogItem(UUID actorUserId, String actorEmail, UUID id, Map<String, Object> body, String ip) {
         IndustryEntity ind = industryRepo.findById(id)
@@ -294,6 +301,7 @@ public class AdminCmsService {
         return ind;
     }
 
+    @CacheEvict(cacheNames = "cms_catalog", allEntries = true)
     @Transactional
     public CaseStudyEntity updateCaseStudyCatalogItem(UUID actorUserId, String actorEmail, UUID id, Map<String, Object> body, String ip) {
         CaseStudyEntity cs = caseStudyRepo.findById(id)
@@ -328,6 +336,7 @@ public class AdminCmsService {
         return cs;
     }
 
+    @CacheEvict(cacheNames = "cms_catalog", allEntries = true)
     @Transactional
     public CmsFaqEntity upsertFaq(UUID actorUserId, UUID id, Map<String, Object> body, String ip) {
         CmsFaqEntity faq = id != null

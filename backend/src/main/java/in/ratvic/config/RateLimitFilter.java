@@ -34,6 +34,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
     private static final long WINDOW_MILLIS = 60_000L;
+    private static final int MAX_FALLBACK_ENTRIES = 10_000;
     private static final DefaultRedisScript<Long> INCREMENT_WITH_TTL_SCRIPT = createRateLimitScript();
 
     private final Map<String, Bucket> fallbackBuckets = new ConcurrentHashMap<>();
@@ -54,15 +55,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
+        if ("/api/v1/health/ping".equals(path) || "/actuator/health".equals(path)) {
+            return true;
+        }
         if ("GET".equalsIgnoreCase(request.getMethod())
                 && ("/api/v1/auth/me".equals(path) || "/api/v1/auth/sessions".equals(path))) {
             return true;
         }
-        return !(path.startsWith("/api/v1/auth/")
+        return !(path.startsWith("/api/")
                 || path.startsWith("/oauth2/authorization/")
-                || path.startsWith("/login/oauth2/code/")
-                || path.equals("/api/v1/public/contact")
-                || path.equals("/api/v1/public/consultations"));
+                || path.startsWith("/login/oauth2/code/"));
     }
 
     @Override
@@ -105,6 +107,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 log.warn("Redis distributed rate limit unavailable; falling back to local Bucket4j ({})", ex.getMessage());
             }
         }
+        if (fallbackBuckets.size() > MAX_FALLBACK_ENTRIES) {
+            fallbackBuckets.clear();
+        }
         Bucket bucket = fallbackBuckets.computeIfAbsent(clientKey, k -> createBucket(capacity));
         return bucket.tryConsume(1);
     }
@@ -123,6 +128,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             case "verify_challenge" -> 20;
             case "oauth_init", "oauth_callback" -> 30;
             case "lead" -> 15;
+            case "public_api" -> 60;
+            case "authenticated_api" -> 240;
             default -> 40;
         };
     }
@@ -149,7 +156,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 || "/api/v1/auth/remediate-disposable-email/confirm".equals(path)) {
             return "verify_challenge";
         }
-        return path.startsWith("/api/v1/public/") ? "lead" : "auth";
+        if ("/api/v1/public/contact".equals(path) || "/api/v1/public/consultations".equals(path)) {
+            return "lead";
+        }
+        if (path.startsWith("/api/v1/public/")) {
+            return "public_api";
+        }
+        return path.startsWith("/api/v1/auth/") ? "auth" : "authenticated_api";
     }
 
     private static DefaultRedisScript<Long> createRateLimitScript() {

@@ -3,7 +3,9 @@
 package in.ratvic.service;
 
 import in.ratvic.web.exception.ApiException;
+import jakarta.annotation.PreDestroy;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +32,7 @@ import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 public class NeonObjectStorageService {
     private final String endpoint, region, bucket, accessKeyId, secretAccessKey;
     private final S3Client suppliedClient;
+    private final S3Client sharedClient;
 
     @Autowired
     public NeonObjectStorageService(
@@ -44,9 +47,31 @@ public class NeonObjectStorageService {
     public NeonObjectStorageService(
             String endpoint, String region, String bucket, String accessKeyId, String secretAccessKey,
             S3Client suppliedClient) {
-        this.endpoint=clean(endpoint); this.region=clean(region); this.bucket=clean(bucket);
-        this.accessKeyId=clean(accessKeyId); this.secretAccessKey=clean(secretAccessKey);
+        this.endpoint = clean(endpoint);
+        this.region = clean(region);
+        this.bucket = clean(bucket);
+        this.accessKeyId = clean(accessKeyId);
+        this.secretAccessKey = clean(secretAccessKey);
         this.suppliedClient = suppliedClient;
+        this.sharedClient = (suppliedClient == null && isEnabled())
+                ? S3Client.builder()
+                        .endpointOverride(URI.create(this.endpoint))
+                        .region(Region.of(this.region))
+                        .credentialsProvider(StaticCredentialsProvider.create(
+                                AwsBasicCredentials.create(this.accessKeyId, this.secretAccessKey)))
+                        .serviceConfiguration(b -> b.pathStyleAccessEnabled(true))
+                        .httpClientBuilder(UrlConnectionHttpClient.builder()
+                                .connectionTimeout(Duration.ofSeconds(5))
+                                .socketTimeout(Duration.ofSeconds(20)))
+                        .build()
+                : null;
+    }
+
+    @PreDestroy
+    void shutdown() {
+        if (sharedClient != null) {
+            sharedClient.close();
+        }
     }
 
     public boolean isEnabled() {
@@ -164,14 +189,11 @@ public class NeonObjectStorageService {
 
     private S3Client client() {
         if (suppliedClient != null) return suppliedClient;
-        return S3Client.builder().endpointOverride(URI.create(endpoint)).region(Region.of(region))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKeyId,secretAccessKey)))
-                .serviceConfiguration(b -> b.pathStyleAccessEnabled(true))
-                .httpClientBuilder(UrlConnectionHttpClient.builder()).build();
+        return sharedClient;
     }
 
     private void closeOwnedClient(S3Client client) {
-        if (suppliedClient == null) client.close();
+        // Shared thread-safe S3Client stays pooled across requests and closes on @PreDestroy.
     }
 
     private void validateDocumentKey(String key) {

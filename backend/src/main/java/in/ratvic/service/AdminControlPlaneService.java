@@ -18,9 +18,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -70,6 +73,8 @@ public class AdminControlPlaneService {
     private PlatformTransactionManager transactionManager;
     @PersistenceContext
     private EntityManager entityManager;
+    @Autowired(required = false)
+    private JdbcTemplate jdbcTemplate;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public AdminControlPlaneService(
@@ -148,39 +153,106 @@ public class AdminControlPlaneService {
         List<Map<String, Object>> healthChecks = systemHealthService.runHealthProbes();
         java.util.function.Supplier<Map<String, Object>> dbWork = () -> {
             bypassRls();
-            List<OrganizationEntity> orgs = orgRepo.findAll();
-            List<UserEntity> users = userRepo.findAll();
-            List<PlatformProductEntity> products = productRepo.findAll();
-            List<AiAgentEntity> agents = agentRepo.findAll();
-            List<IntegrationEntity> integrations = integrationRepo.findAll();
-            List<AdminProjectEntity> projects = projectRepo.findAllByOrderByUpdatedAtDesc();
-            List<OrganizationSubscriptionEntity> subs = subscriptionRepo.findAllByOrderByUpdatedAtDesc();
-            List<BillingInvoiceEntity> invoices = invoiceRepo.findAllByOrderByCreatedAtDesc();
-            List<SupportTicketEntity> tickets = ticketRepo.findAllByOrderByCreatedAtDesc();
+            long totalOrganizations;
+            long activeOrgs;
+            long suspendedOrgs;
+            long totalUsers;
+            long verifiedUsers;
+            long adminUsers;
+            long activeProducts;
+            long activeAgents;
+            long emergencyDisabledAgents;
+            long connectedIntegrations;
+            long erroredIntegrations;
+            BigDecimal activeMrr;
+            BigDecimal totalInvoiced;
+            BigDecimal totalCollected;
+            long openTickets;
+            long escalatedTickets;
+            long totalProjects;
+            long projectsAtRisk;
+            Map<String, Long> subscriptionBreakdown = new LinkedHashMap<>();
+            Map<String, Long> projectHealthBreakdown = new LinkedHashMap<>();
 
-            long activeOrgs = orgs.stream().filter(o -> !"SUSPENDED".equalsIgnoreCase(o.getStatus())).count();
-            long suspendedOrgs = orgs.stream().filter(o -> "SUSPENDED".equalsIgnoreCase(o.getStatus())).count();
-            long verifiedUsers = users.stream().filter(UserEntity::isEmailVerified).count();
-            long adminUsers = users.stream().filter(u -> "ADMIN".equalsIgnoreCase(u.getRole())).count();
-            long activeAgents = agents.stream().filter(a -> "ACTIVE".equalsIgnoreCase(a.getStatus())).count();
-            long emergencyDisabledAgents = agents.stream().filter(a -> "DISABLED_EMERGENCY".equalsIgnoreCase(a.getStatus())).count();
-            long connectedIntegrations = integrations.stream().filter(i -> "CONNECTED".equalsIgnoreCase(i.getStatus())).count();
-            long erroredIntegrations = integrations.stream().filter(i -> "ERROR".equalsIgnoreCase(i.getStatus()) || "PAUSED".equalsIgnoreCase(i.getStatus())).count();
+            if (jdbcTemplate != null) {
+                Map<String, Object> agg = jdbcTemplate.queryForMap("""
+                        SELECT
+                            (SELECT COUNT(*)::bigint FROM organizations) AS total_orgs,
+                            (SELECT COUNT(*)::bigint FROM organizations WHERE UPPER(COALESCE(status, 'ACTIVE')) <> 'SUSPENDED') AS active_orgs,
+                            (SELECT COUNT(*)::bigint FROM organizations WHERE UPPER(COALESCE(status, '')) = 'SUSPENDED') AS suspended_orgs,
+                            (SELECT COUNT(*)::bigint FROM users) AS total_users,
+                            (SELECT COUNT(*)::bigint FROM users WHERE email_verified = TRUE) AS verified_users,
+                            (SELECT COUNT(*)::bigint FROM users WHERE UPPER(role) = 'ADMIN') AS admin_users,
+                            (SELECT COUNT(*)::bigint FROM platform_products WHERE active = TRUE) AS active_products,
+                            (SELECT COUNT(*)::bigint FROM ai_agents WHERE UPPER(status) = 'ACTIVE') AS active_agents,
+                            (SELECT COUNT(*)::bigint FROM ai_agents WHERE UPPER(status) = 'DISABLED_EMERGENCY') AS emergency_disabled_agents,
+                            (SELECT COUNT(*)::bigint FROM integrations WHERE UPPER(status) = 'CONNECTED') AS connected_integrations,
+                            (SELECT COUNT(*)::bigint FROM integrations WHERE UPPER(status) IN ('ERROR', 'PAUSED')) AS errored_integrations,
+                            (SELECT COALESCE(SUM(monthly_usd), 0) FROM organization_subscriptions WHERE UPPER(billing_status) = 'ACTIVE') AS active_mrr,
+                            (SELECT COALESCE(SUM(total_amount), 0) FROM billing_invoices) AS total_invoiced,
+                            (SELECT COALESCE(SUM(collected_amount), 0) FROM billing_invoices) AS total_collected,
+                            (SELECT COUNT(*)::bigint FROM support_tickets WHERE UPPER(status) NOT IN ('RESOLVED', 'CLOSED')) AS open_tickets,
+                            (SELECT COUNT(*)::bigint FROM support_tickets WHERE UPPER(status) = 'ESCALATED' OR UPPER(priority) = 'CRITICAL') AS escalated_tickets,
+                            (SELECT COUNT(*)::bigint FROM admin_projects) AS total_projects,
+                            (SELECT COUNT(*)::bigint FROM admin_projects WHERE UPPER(status) = 'AT_RISK' OR UPPER(health) = 'BLOCKED') AS projects_at_risk
+                        """);
+                totalOrganizations = ((Number) agg.get("total_orgs")).longValue();
+                activeOrgs = ((Number) agg.get("active_orgs")).longValue();
+                suspendedOrgs = ((Number) agg.get("suspended_orgs")).longValue();
+                totalUsers = ((Number) agg.get("total_users")).longValue();
+                verifiedUsers = ((Number) agg.get("verified_users")).longValue();
+                adminUsers = ((Number) agg.get("admin_users")).longValue();
+                activeProducts = ((Number) agg.get("active_products")).longValue();
+                activeAgents = ((Number) agg.get("active_agents")).longValue();
+                emergencyDisabledAgents = ((Number) agg.get("emergency_disabled_agents")).longValue();
+                connectedIntegrations = ((Number) agg.get("connected_integrations")).longValue();
+                erroredIntegrations = ((Number) agg.get("errored_integrations")).longValue();
+                activeMrr = toBigDecimal(agg.get("active_mrr"));
+                totalInvoiced = toBigDecimal(agg.get("total_invoiced"));
+                totalCollected = toBigDecimal(agg.get("total_collected"));
+                openTickets = ((Number) agg.get("open_tickets")).longValue();
+                escalatedTickets = ((Number) agg.get("escalated_tickets")).longValue();
+                totalProjects = ((Number) agg.get("total_projects")).longValue();
+                projectsAtRisk = ((Number) agg.get("projects_at_risk")).longValue();
 
-            BigDecimal activeMrr = subs.stream()
-                    .filter(s -> "ACTIVE".equalsIgnoreCase(s.getBillingStatus()))
-                    .map(OrganizationSubscriptionEntity::getMonthlyUsd)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal totalInvoiced = invoices.stream()
-                    .map(BillingInvoiceEntity::getTotalAmount)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal totalCollected = invoices.stream()
-                    .map(BillingInvoiceEntity::getCollectedAmount)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+                jdbcTemplate.query(
+                        "SELECT billing_status, COUNT(*)::bigint AS cnt FROM organization_subscriptions GROUP BY billing_status",
+                        rs -> { subscriptionBreakdown.put(rs.getString("billing_status"), rs.getLong("cnt")); });
+                jdbcTemplate.query(
+                        "SELECT status, COUNT(*)::bigint AS cnt FROM admin_projects GROUP BY status",
+                        rs -> { projectHealthBreakdown.put(rs.getString("status"), rs.getLong("cnt")); });
+            } else {
+                List<OrganizationEntity> orgs = orgRepo.findAll();
+                List<UserEntity> users = userRepo.findAll();
+                List<PlatformProductEntity> products = productRepo.findAll();
+                List<AiAgentEntity> agents = agentRepo.findAll();
+                List<IntegrationEntity> integrations = integrationRepo.findAll();
+                List<AdminProjectEntity> projects = projectRepo.findAllByOrderByUpdatedAtDesc();
+                List<OrganizationSubscriptionEntity> subs = subscriptionRepo.findAllByOrderByUpdatedAtDesc();
+                List<BillingInvoiceEntity> invoices = invoiceRepo.findAllByOrderByCreatedAtDesc();
+                List<SupportTicketEntity> tickets = ticketRepo.findAllByOrderByCreatedAtDesc();
 
-            long openTickets = tickets.stream().filter(t -> !"RESOLVED".equalsIgnoreCase(t.getStatus()) && !"CLOSED".equalsIgnoreCase(t.getStatus())).count();
-            long escalatedTickets = tickets.stream().filter(t -> "ESCALATED".equalsIgnoreCase(t.getStatus()) || "CRITICAL".equalsIgnoreCase(t.getPriority())).count();
-            long projectsAtRisk = projects.stream().filter(p -> "AT_RISK".equalsIgnoreCase(p.getStatus()) || "BLOCKED".equalsIgnoreCase(p.getHealth())).count();
+                totalOrganizations = orgs.size();
+                activeOrgs = orgs.stream().filter(o -> !"SUSPENDED".equalsIgnoreCase(o.getStatus())).count();
+                suspendedOrgs = orgs.stream().filter(o -> "SUSPENDED".equalsIgnoreCase(o.getStatus())).count();
+                totalUsers = users.size();
+                verifiedUsers = users.stream().filter(UserEntity::isEmailVerified).count();
+                adminUsers = users.stream().filter(u -> "ADMIN".equalsIgnoreCase(u.getRole())).count();
+                activeProducts = products.stream().filter(PlatformProductEntity::isActive).count();
+                activeAgents = agents.stream().filter(a -> "ACTIVE".equalsIgnoreCase(a.getStatus())).count();
+                emergencyDisabledAgents = agents.stream().filter(a -> "DISABLED_EMERGENCY".equalsIgnoreCase(a.getStatus())).count();
+                connectedIntegrations = integrations.stream().filter(i -> "CONNECTED".equalsIgnoreCase(i.getStatus())).count();
+                erroredIntegrations = integrations.stream().filter(i -> "ERROR".equalsIgnoreCase(i.getStatus()) || "PAUSED".equalsIgnoreCase(i.getStatus())).count();
+                activeMrr = subs.stream().filter(s -> "ACTIVE".equalsIgnoreCase(s.getBillingStatus())).map(OrganizationSubscriptionEntity::getMonthlyUsd).reduce(BigDecimal.ZERO, BigDecimal::add);
+                totalInvoiced = invoices.stream().map(BillingInvoiceEntity::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+                totalCollected = invoices.stream().map(BillingInvoiceEntity::getCollectedAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+                openTickets = tickets.stream().filter(t -> !"RESOLVED".equalsIgnoreCase(t.getStatus()) && !"CLOSED".equalsIgnoreCase(t.getStatus())).count();
+                escalatedTickets = tickets.stream().filter(t -> "ESCALATED".equalsIgnoreCase(t.getStatus()) || "CRITICAL".equalsIgnoreCase(t.getPriority())).count();
+                totalProjects = projects.size();
+                projectsAtRisk = projects.stream().filter(p -> "AT_RISK".equalsIgnoreCase(p.getStatus()) || "BLOCKED".equalsIgnoreCase(p.getHealth())).count();
+                subs.forEach(s -> subscriptionBreakdown.merge(s.getBillingStatus(), 1L, Long::sum));
+                projects.forEach(p -> projectHealthBreakdown.merge(p.getStatus(), 1L, Long::sum));
+            }
 
             long openAlerts = alertRepo.countByStatusIn(List.of("OPEN", "INVESTIGATING"));
             List<Map<String, Object>> recentEvents = auditRepo.findTop100ByOrderByCreatedAtDesc().stream()
@@ -199,20 +271,14 @@ public class AdminControlPlaneService {
                     })
                     .toList();
 
-            Map<String, Long> subscriptionBreakdown = new LinkedHashMap<>();
-            subs.forEach(s -> subscriptionBreakdown.merge(s.getBillingStatus(), 1L, Long::sum));
-
-            Map<String, Long> projectHealthBreakdown = new LinkedHashMap<>();
-            projects.forEach(p -> projectHealthBreakdown.merge(p.getStatus(), 1L, Long::sum));
-
             Map<String, Object> out = new LinkedHashMap<>();
-            out.put("totalOrganizations", orgs.size());
+            out.put("totalOrganizations", totalOrganizations);
             out.put("activeOrganizations", activeOrgs);
             out.put("suspendedOrganizations", suspendedOrgs);
-            out.put("totalUsers", users.size());
+            out.put("totalUsers", totalUsers);
             out.put("verifiedUsers", verifiedUsers);
             out.put("adminUsers", adminUsers);
-            out.put("activeProducts", products.stream().filter(PlatformProductEntity::isActive).count());
+            out.put("activeProducts", activeProducts);
             out.put("activeAgents", activeAgents);
             out.put("emergencyDisabledAgents", emergencyDisabledAgents);
             out.put("connectedIntegrations", connectedIntegrations);
@@ -222,7 +288,7 @@ public class AdminControlPlaneService {
             out.put("totalCollectedUsd", totalCollected);
             out.put("openSupportTickets", openTickets);
             out.put("escalatedOrCriticalTickets", escalatedTickets);
-            out.put("totalProjects", projects.size());
+            out.put("totalProjects", totalProjects);
             out.put("projectsAtRisk", projectsAtRisk);
             out.put("openSecurityAlerts", openAlerts);
             out.put("subscriptionBreakdown", subscriptionBreakdown);
@@ -502,16 +568,22 @@ public class AdminControlPlaneService {
         bypassRls();
         UserEntity u = userRepo.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
-        List<Map<String, Object>> orgMemberships = memberRepo.findByUserIdOrderByCreatedAtAsc(userId).stream()
+        List<OrganizationMemberEntity> memberships = memberRepo.findByUserIdOrderByCreatedAtAsc(userId);
+        Set<UUID> orgIds = memberships.stream().map(OrganizationMemberEntity::getOrganizationId).collect(Collectors.toSet());
+        Map<UUID, OrganizationEntity> orgsById = orgIds.isEmpty()
+                ? Map.of()
+                : orgRepo.findAllByIdIn(orgIds).stream().collect(Collectors.toMap(OrganizationEntity::getId, Function.identity()));
+        List<Map<String, Object>> orgMemberships = memberships.stream()
                 .map(m -> {
                     Map<String, Object> map = new LinkedHashMap<>();
                     map.put("organizationId", m.getOrganizationId());
                     map.put("memberRole", m.getMemberRole());
                     map.put("joinedAt", m.getCreatedAt());
-                    orgRepo.findById(m.getOrganizationId()).ifPresent(o -> {
+                    OrganizationEntity o = orgsById.get(m.getOrganizationId());
+                    if (o != null) {
                         map.put("organizationName", o.getName());
                         map.put("organizationStatus", o.getStatus());
-                    });
+                    }
                     return map;
                 }).toList();
         int activeSessionsCount = refreshTokenRepo
@@ -1439,11 +1511,8 @@ public class AdminControlPlaneService {
         inv = invoiceRepo.save(inv);
         final UUID subId = inv.getSubscriptionId();
         subscriptionRepo.findById(subId).ifPresent(sub -> {
-            BigDecimal collectedSum = invoiceRepo.findAll().stream()
-                    .filter(i -> subId.equals(i.getSubscriptionId()))
-                    .map(BillingInvoiceEntity::getCollectedAmount)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            sub.setCollectedAmount(collectedSum);
+            BigDecimal collectedSum = invoiceRepo.sumCollectedAmountBySubscriptionId(subId);
+            sub.setCollectedAmount(collectedSum != null ? collectedSum : BigDecimal.ZERO);
             subscriptionRepo.save(sub);
         });
         auditService.record(actorUserId, "BILLING_INVOICE_" + action, "BILLING_INVOICE", inv.getId().toString(),
@@ -1787,5 +1856,11 @@ public class AdminControlPlaneService {
 
     private String str(Object v) {
         return v == null ? null : String.valueOf(v).trim();
+    }
+
+    private static BigDecimal toBigDecimal(Object val) {
+        if (val == null) return BigDecimal.ZERO;
+        if (val instanceof BigDecimal bd) return bd;
+        return new BigDecimal(String.valueOf(val));
     }
 }
