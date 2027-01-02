@@ -128,7 +128,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             case "verify_challenge" -> 20;
             case "oauth_init", "oauth_callback" -> 30;
             case "lead" -> 15;
-            case "public_api" -> 60;
+            case "public_compute" -> 120;
+            case "public_read" -> 300;
             case "authenticated_api" -> 240;
             default -> 40;
         };
@@ -159,8 +160,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if ("/api/v1/public/contact".equals(path) || "/api/v1/public/consultations".equals(path)) {
             return "lead";
         }
+        if ("/api/v1/public/reconcile-preview".equals(path)
+                || "/api/v1/public/batch-reconcile-preview".equals(path)
+                || "/api/v1/public/document-checksum".equals(path)) {
+            return "public_compute";
+        }
         if (path.startsWith("/api/v1/public/")) {
-            return "public_api";
+            return "public_read";
         }
         return path.startsWith("/api/v1/auth/") ? "auth" : "authenticated_api";
     }

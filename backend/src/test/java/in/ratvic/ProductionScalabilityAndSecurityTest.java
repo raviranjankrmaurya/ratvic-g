@@ -108,7 +108,7 @@ class ProductionScalabilityAndSecurityTest {
             assertThat(res.getStatus()).isEqualTo(200);
         }
 
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 120; i++) {
             MockHttpServletRequest pubReq = new MockHttpServletRequest("POST", "/api/v1/public/reconcile-preview");
             pubReq.setRemoteAddr("198.51.100.99");
             MockHttpServletResponse res = new MockHttpServletResponse();
